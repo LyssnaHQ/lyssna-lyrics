@@ -71,7 +71,7 @@ function preferredEdits(dict: EnglishDictionary, word: string, visit: Visit) {
 }
 
 // Keep edit order stable. A second pass searches the first batch with a hit.
-function edits(word: string, letters: string, visit: Visit) {
+function edits(word: string, letters: string, visit: Visit, allowed?: EnglishDictionary["allowed"]) {
   const sentence = casing(word) === "sentence";
   let upper = false;
   for (let i = 0; i <= word.length; i++) {
@@ -86,14 +86,19 @@ function edits(word: string, letters: string, visit: Visit) {
     }
     visit(before + after);
     if (after) visit(before + after[0] + c + after.slice(1));
-    for (const letter of letters) {
+    const insert = allowed ? allowed(word, i, i) : -1;
+    const replace = allowed ? allowed(word, i, i + 1) : -1;
+    for (let j = 0; j < letters.length; j++) {
+      const bit = 1 << (letters.charCodeAt(j) & 31);
+      if (!((insert | replace) & bit)) continue;
+      const letter = letters[j];
       const replacement = upper ? letter.toUpperCase() : letter;
       if (!sentence && replacement !== letter) {
-        visit(before + letter + rest);
-        visit(before + letter + after);
+        if (insert & bit) visit(before + letter + rest);
+        if (replace & bit) visit(before + letter + after);
       }
-      visit(before + replacement + rest);
-      visit(before + replacement + after);
+      if (insert & bit) visit(before + replacement + rest);
+      if (replace & bit) visit(before + replacement + after);
     }
   }
 }
@@ -135,9 +140,12 @@ function suggest(dict: EnglishDictionary, text: string) {
   collect = false;
   const hits = () => Array.from(weights.keys()).filter(key => weights.get(key));
   let choices = hits();
+  // Only prune the second pass. First-pass misses determine which edits
+  // are retried. Numeric compounds have no index entry.
+  const allowed = /[0-9]/.test(word) ? undefined : dict.allowed;
   for (let start = 0; !choices.length && start < first.length; start += batch) {
     const end = Math.min(start + batch, first.length);
-    for (let i = start; i < end; i++) edits(first[i], dict.letters, visit);
+    for (let i = start; i < end; i++) edits(first[i], dict.letters, visit, allowed);
     choices = hits();
   }
 

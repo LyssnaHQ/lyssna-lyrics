@@ -1,3 +1,5 @@
+import { letterIndex } from "./spelling-letters";
+
 // English subset of nspell 2.1.5. See vendor/nspell-2.1.5/LICENSE.
 // The two inputs are digest-pinned to dictionary-en 4.0.0 in review-field.
 // Its flags are single characters, with no continuation or escaped slashes.
@@ -51,11 +53,15 @@ export async function readDictionary(source: string, words: string) {
   const { rules, compounds, parts, ...settings } = parseRules(source);
   // Store flags together. An empty string is a valid inflection with no flags.
   const data = new Map<string, string>();
+  const { add: indexWord, allowed } = letterIndex();
   function expand(word: string, rule: Affix, flags: string, next: number) {
     for (const { match, strip, add } of rule.entries) {
       if (match && !match.test(word)) continue;
       const form = rule.prefix ? add + word.slice(strip) : (strip ? word.slice(0, -strip) : word) + add;
-      if (!data.has(form)) data.set(form, "");
+      if (!data.has(form)) {
+        data.set(form, "");
+        indexWord(form);
+      }
       // Combine at most one prefix with one suffix, in dictionary order.
       if (rule.combine) {
         for (let i = next; i < flags.length; i++) {
@@ -77,6 +83,7 @@ export async function readDictionary(source: string, words: string) {
     const slash = line.indexOf("/");
     const word = slash < 0 ? line : line.slice(0, slash);
     const flags = slash < 0 ? "" : line.slice(slash + 1);
+    indexWord(word);
     data.set(word, (data.get(word) ?? "") + flags);
     for (let i = 0; i < flags.length; i++) {
       const code = flags[i];
@@ -97,7 +104,7 @@ export async function readDictionary(source: string, words: string) {
     const choices = parts.get(c)!;
     return choices.length ? "(?:" + choices.join("|") + ")" : c;
   }).join(""), "i"));
-  return { ...settings, data, compoundRules };
+  return { ...settings, data, compoundRules, allowed };
 }
 
 export type EnglishDictionary = Awaited<ReturnType<typeof readDictionary>>;
