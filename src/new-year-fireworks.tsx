@@ -1,4 +1,3 @@
-import { splitGraphemes } from "./segmentation";
 import { runtime } from "./seasonal-runtime";
 import { useEffect, useRef } from "react";
 import { fireworkAudio } from "./firework-audio";
@@ -11,6 +10,7 @@ const palettes = [
   ["#4fe0c0", "#dcfff6"],
 ];
 
+const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 const flightMs = 850;
 
 function randomWord(canvas: HTMLCanvasElement) {
@@ -96,7 +96,7 @@ function rocket(time: number, index: number, canvas: HTMLCanvasElement, finale: 
       life: 1.25 + Math.random() * 0.9, colour: colours[Number(inner)], phase: Math.random() * 6 };
   });
   const rotation = Math.random() * Math.PI * 2;
-  const letters = word ? splitGraphemes(word.text).map((segment, i) => {
+  const letters = word ? Array.from(graphemes.segment(word.text), ({ segment }, i) => {
     const angle = rotation + i * 2.39996;
     const speed = radius * (0.8 + Math.random() * 0.8);
     return { segment, dx: Math.cos(angle) * speed, dy: Math.sin(angle) * speed,
