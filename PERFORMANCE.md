@@ -186,6 +186,10 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 5529e2fe | Share playbar and sidebar selectors | 2,606,268 | 1,333.62 |
 | 18ba19ea | Skip playbar searches for text-only updates | 2,606,278 | 1,333.62 |
 | 0910a59d | Reuse spectrogram icons and captions | 2,605,295 | 1,333.71 |
+| 4e207051 | Rebuild corrected words in one pass | 2,605,362 | 1,333.75 |
+| 54ce39c4 | Scan ordered cuts across beat boundaries | 2,605,808 | 1,333.87 |
+| aadcb208 | Share word grouping outside animation code | 2,605,826 | 1,333.91 |
+| c87a6c79 | Reuse playback syllables across repetitions | 2,606,336 | 1,334.07 |
 
 ## Clean builds at 6761838c
 
@@ -466,6 +470,15 @@ The archived branch built the same module SHA-256 as the working checkout. The a
 - **Clipboard.** Moved line copy and paste into line-clipboard.ts. Sharing shortcut handling reduced the active clipboard listeners from seven to five. Matched 27,600 simulated Windows and Mac events against fef7e4ae, including repeated keys, release, native paste, fallback, focus loss and cleanup. Median time for 100,000 unrelated keydowns on a Node EventTarget fell from 8.70 to 6.14 ms over 25 alternating sample pairs after warmup.
 - **Playbar.** Compared 23 selector values and 32 generated lookup cases with f8845f91. With both slots mounted, replayed 30,000 synthetic mutation batches against 5529e2fe. Of these, 27,049 changed only text. Slot choices matched, including control replacements. Selector calls including closest fell from 107,201 to 10,495 and state setter calls from 30,308 to 597. These are operation counts on a simplified DOM, not React render counts.
 - **Spectrogram.** Matched toolbar content and click behavior in 2,000 generated states against 18ba19ea. For 10,000 builds of the nine shortcut buttons using production React, median element creation time fell from 13.58 to 12.13 ms over 19 alternating sample pairs after four warmups. This excludes reconciliation and layout. Together these changes saved 1,779 module bytes and increased the Vite gzip estimate by 0.24 kB.
+
+## Playback and Creator alignment
+
+Local minified Vite and Node medians after four warmups. Together these changes cost 1,041 plugin bytes. The clean install reproduced the plugin exactly and the seasonal build stayed at 34,456 bytes compressed.
+
+- **Split repair.** Process words in order and append corrected units instead of splicing the rest of a line after every merge. All 10,000 draft comparisons matched 6bab3524, including retained references. In 21 alternating sample pairs, 20 passes of 3,600 units took 8.53 vs 7.99 ms mixed, 15.73 vs 14.48 ms with cuts to move, 11.05 vs 9.35 ms with aligned splits and 0.31 vs 0.19 ms with no joins. Three passes on one line of 12,000 units with 4,000 merges took 5.40 vs 3.75 ms.
+- **Alignment.** Reuse the previous match position for ordered cuts, keeping full search for malformed or unordered input. Matched 110,000 comparisons against 4e207051, including ties and duplicate cuts. Over 13 sample pairs, 24,000 three-beat nearest searches fell from 4.61 to 1.46 ms and refinements from 15.06 to 11.18 ms. The exact match case took 1.80 vs 1.91 ms for 40,000 searches. A Set slowed 6,000 16-beat subset lookups from 2.48 to 5.27 ms. A moving index instead took 2.42 vs 1.65 ms. Subdividing 200 beats with 599 cuts 90 times fell from 63.56 to 3.10 ms.
+- **Grouping.** Moved whitespace checks and word grouping into word-groups.ts. Matched 15,000 inputs against 54ce39c4. Slicing groups slowed single words, so kept indexed appends. In 13 sample pairs over 16,000 rows with 24 units each, individual words fell from 5.93 to 5.58 ms and mixed whitespace from 10.49 to 9.40 ms.
+- **Playback.** Split out playback-splits.ts, build output only on changes, cache full cuts without surrounding whitespace for the current song and calculate timings per occurrence. Matched 11,000 generated lyric inputs against aadcb208, including unchanged line and word references. Across 15 sample pairs of eight passes on 3,000 units, repeated learned splits fell from 7.36 to 3.71 ms, dictionary splits from 7.28 to 3.55 ms, mixed lyrics from 6.17 to 5.02 ms, short beats from 0.60 to 0.39 ms and distinct words from 21.03 to 20.31 ms.
 
 ## Follow-up measurements
 
