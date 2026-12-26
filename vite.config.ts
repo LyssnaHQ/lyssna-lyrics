@@ -10,9 +10,9 @@ export default defineConfig({
   plugins: [
     compressStyles(),
     {
-      name: "lyssna-inline-wasm",
+      name: "lyssna-inline-gzip",
       load(id) {
-        if (!id.endsWith(".wasm?gzip")) return;
+        if (!id.endsWith("?gzip")) return;
         const bytes = readFileSync(id.slice(0, -"?gzip".length));
         const packed = gzipSync(bytes, { level: 9 }).toString("base64");
         return `export default "${packed}";`;

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { transliterate } from "transliteration";
+import fallbackSource from "transliteration/dist/browser/bundle.esm.min.js?gzip";
+import { importModule, inflate } from "../inline-assets";
 import asset from "./romanization-asset.json";
 import workerSource from "./romanization-worker.js?raw";
 import type { Lyrics, Word } from "./types";
@@ -58,9 +59,22 @@ function requestReadings(request: Request): Promise<RomanizedLine[] | null> {
   });
 }
 
-function automaticFallback(text: string) {
-  if (!needsReading.test(text)) return text;
-  return text.replace(/\S(?:[\s\S]*\S)?/u, content => transliterate(content).trim() || content);
+type Fallback = typeof import("transliteration");
+let pendingFallback: Promise<Fallback> | undefined;
+
+// Keep the fallback dictionary offline without parsing it during startup.
+// Concurrent surfaces share the import, and a failed load can retry later.
+async function loadFallback() {
+  try {
+    pendingFallback ??= importModule<Fallback>(inflate(fallbackSource));
+    const { transliterate } = await pendingFallback;
+    return (text: string) => needsReading.test(text)
+      ? text.replace(/\S(?:[\s\S]*\S)?/u, content => transliterate(content).trim() || content)
+      : text;
+  } catch {
+    pendingFallback = undefined;
+    return undefined;
+  }
 }
 
 function suppliedWord(word: Word, text: string) {
@@ -81,6 +95,7 @@ export async function romanizeLyrics(lyrics: Lyrics, romajiAsWritten = true): Pr
     })),
     options: { romaji_as_written: romajiAsWritten },
   });
+  const fallback = readings ? undefined : await loadFallback();
   let changed = false;
   let estimated = !!lyrics.estimated_words;
   const lines = lyrics.lines.map((line, index) => {
@@ -101,10 +116,10 @@ export async function romanizeLyrics(lyrics: Lyrics, romajiAsWritten = true): Pr
     });
     const words = convertedWords ?? (
       !readings && line.romanization && !authoredWords ? [] :
-      line.words.map(word => ({ ...word, text: suppliedWord(word, readings ? word.text : automaticFallback(word.text)) }))
+      line.words.map(word => ({ ...word, text: suppliedWord(word, fallback?.(word.text) ?? word.text) }))
     );
     const text = words.length ? words.map(word => word.text).join("") :
-      converted?.text ?? (line.romanization || automaticFallback(line.text));
+      converted?.text ?? (line.romanization || fallback?.(line.text) || line.text);
     if (!text.trim() || (text === line.text && words.length === line.words.length &&
         words.every((word, i) => word.text === line.words[i].text))) return line;
     changed = true;

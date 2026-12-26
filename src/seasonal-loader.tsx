@@ -1,3 +1,4 @@
+import { decompress, importModule } from "./inline-assets";
 import { useEffect, useState } from "react";
 import { onLyssnaProfile } from "./lyssna-account";
 import { cappedFps, frameDue } from "./lyssna/frame-cap";
@@ -18,16 +19,10 @@ let pending: Promise<Effects> | undefined;
 
 async function importEffects() {
   const compressed = await download();
-  const stream = new Blob([compressed]).stream().pipeThrough(new DecompressionStream("gzip"));
-  const url = URL.createObjectURL(new Blob([await new Response(stream).arrayBuffer()], { type: "text/javascript" }));
-  try {
-    const effects: Effects = await import(/* @vite-ignore */ url);
-    effects.connect(seasonalRuntime);
-    loaded = effects;
-    return effects;
-  } finally {
-    URL.revokeObjectURL(url);
-  }
+  const effects = await importModule<Effects>(decompress(compressed));
+  effects.connect(seasonalRuntime);
+  loaded = effects;
+  return effects;
 }
 
 function load() {
