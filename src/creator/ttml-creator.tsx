@@ -1,3 +1,4 @@
+import { dropIndicator, firstHalf, moveDragged, wordTargets, type Drag, type LineDrag } from "./creator-drag";
 import { focusWithoutScroll } from "../focus";
 import { artistLabel } from "../spotify-song";
 import { tryReadLocal } from "../local-storage";
@@ -149,8 +150,6 @@ import {
   mergeSegments,
   moveLines,
   moveSectionHeading,
-  moveWord,
-  moveWords,
   deletePicked,
   nextCursor,
   sameReadings,
@@ -176,7 +175,6 @@ import {
   toggleLine,
   wordBounds,
   adjustSplit,
-  moveSpace,
   setLineFlag,
   shiftLines,
   clearLines,
@@ -302,16 +300,6 @@ type DraftHistory = {
   timingCursor?: Cursor;
   structure?: boolean;
   draft?: { assist?: DraftAssist; text: string; metadata?: MetaEntry[]; appleOriginal?: Lyrics["appleOriginal"] };
-};
-
-type LineDrag = { kind: "line"; line: number; selected: ReadonlySet<number>; sections: ReadonlySet<number> };
-type Drag = LineDrag | { kind: "heading"; line: number } | { kind: "word" | "space"; at: Cursor; group?: Cursor[] };
-
-const firstHalf = (event: ReactDragEvent, vertical: boolean) => {
-  const box = event.currentTarget.getBoundingClientRect();
-  return vertical
-    ? event.clientY < box.top + box.height / 2
-    : (event.clientX < box.left + box.width / 2) !== event.currentTarget.matches(":dir(rtl)");
 };
 
 const AUTHOR_KEY = "lyssna.ttml-author";
@@ -1249,13 +1237,6 @@ export function TtmlCreator({
     pickWord(at, event.shiftKey);
     return true;
   }, [group, inGroup, lines, pickWord]);
-  const moveDragged = (
-    dragged: { at: Cursor; group?: Cursor[] },
-    to: Cursor,
-  ) =>
-    dragged.group
-      ? moveWords(lines, dragged.group, to)
-      : moveWord(lines, dragged.at, to);
   // A new blank line's Type word here box takes focus once it renders.
   const [focusLine, setFocusLine] = useState<number | null>(null);
   const addBlankLine = useCallback((after: number) => {
@@ -1706,8 +1687,12 @@ export function TtmlCreator({
     const before = firstHalf(event, true);
     over(event, `${before && lines[index].part ? "section" : "line"}:${index}:${before ? "before" : "after"}`);
   };
-  const dropClass = (key: string) =>
-    drop.startsWith(`${key}:`) ? ` drop-${drop.slice(key.length + 1)}` : "";
+  const wordTarget = wordTargets(lines, drag, over, land);
+  const dropClass = dropIndicator(drop);
+  const wordDragClass = (at: Cursor) => {
+    const moving = drag?.kind === "word" && ((drag.at.line === at.line && drag.at.unit === at.unit) || (drag.group && inGroup(at)));
+    return (moving ? " dragging" : "") + dropClass("unit", at.line, at.unit);
+  };
   const voiceGroup = (index: number, word?: { at: Cursor; targets: Cursor[] }): MenuAction[][] => {
     const voices = sectionVoices(lines, index);
     if (!voices.length) return [];
@@ -2205,6 +2190,7 @@ export function TtmlCreator({
   const [editingSettings, setEditingSettings] = useState(false);
   const [predictAfterPause, setPredictAfterPause] = useState(() => tryReadLocal(PREDICT_AFTER_PAUSE_KEY) === "1");
   const [replayOnDoubleClick, setReplayOnDoubleClick] = useState(() => tryReadLocal(REPLAY_ON_DOUBLE_CLICK_KEY) !== "0");
+  const wordTitle = `Double-click to edit${replayOnDoubleClick ? ", or to replay while playing" : ""}, right-click for word options, ${IS_MAC ? "Cmd+E" : "F2"} to edit, drag to move`;
   const [timingAssistance, setTimingAssistance] = useState(() => readTimingAssistance(tryReadLocal(timingAssistanceKey)));
   const changeTimingAssistance = useCallback((next: TimingAssistance) => {
     setTimingAssistance(next);
@@ -3899,7 +3885,7 @@ export function TtmlCreator({
             {(lineIndex, singing, { position, playingLine, liveWord }) => {
               const line = lines[lineIndex];
               const colors = singerColors[lineIndex];
-              const sectionHeader = line.part && <div className={`ttml-part-row${dropClass(`section:${lineIndex}`)}`}
+              const sectionHeader = line.part && <div className={`ttml-part-row${dropClass("section", lineIndex)}`}
                 onDragOver={(event) => {
                   if (drag?.kind === "heading") {
                     over(event, `section:${lineIndex}:before`);
@@ -3934,7 +3920,7 @@ export function TtmlCreator({
                 menu?.at.line !== lineIndex && dragLine !== lineIndex) {
                 const height = rowHeights.current.get(lineIndex) ?? ESTIMATED_ROW_HEIGHT;
                 return rowSlot(lineIndex, height, sectionHeader, drag?.kind === "heading" || drop ? {
-                  className: dropClass(`line:${lineIndex}`),
+                  className: dropClass("line", lineIndex),
                   onDragOver: event => { if (drag?.kind === "heading") overHeadingRow(event, lineIndex); },
                   onDrop: event => {
                     if (drag?.kind === "heading") landHeading(event, drag.line, lineIndex + Number(!firstHalf(event, true)));
@@ -4010,7 +3996,7 @@ export function TtmlCreator({
                   dir={direction}
                   tabIndex={-1}
                   onContextMenu={(event) => openLineMenu(event, lineIndex)}
-                  className={`ttml-card ttml-line${VOICE_CLASS[voice] ?? ""}${line.background ? " background" : ""}${line.opposite ? " opposite" : ""}${cursor.line === lineIndex ? " current" : ""}${line.units.length ? "" : " empty"}${playingLine === lineIndex || singing ? " playing" : ""}${picked.has(lineIndex) ? " picked" : ""}${drag?.kind === "line" && drag.selected.has(lineIndex) ? " dragging" : ""}${dropClass(`line:${lineIndex}`)}`}
+                  className={`ttml-card ttml-line${VOICE_CLASS[voice] ?? ""}${line.background ? " background" : ""}${line.opposite ? " opposite" : ""}${cursor.line === lineIndex ? " current" : ""}${line.units.length ? "" : " empty"}${playingLine === lineIndex || singing ? " playing" : ""}${picked.has(lineIndex) ? " picked" : ""}${drag?.kind === "line" && drag.selected.has(lineIndex) ? " dragging" : ""}${dropClass("line", lineIndex)}`}
                   onPointerDown={(event) => {
                     event.currentTarget.draggable = !textLocked && !(
                       event.target as Element
@@ -4038,7 +4024,7 @@ export function TtmlCreator({
                     } else if (drag?.kind === "word")
                       land(
                         event,
-                        moveDragged(drag, {
+                        moveDragged(lines, drag, {
                           line: lineIndex,
                           unit: line.units.length,
                         }),
@@ -4064,11 +4050,14 @@ export function TtmlCreator({
                               cursor.unit === unitIndex &&
                               !spaces.length) ||
                             inGroup(at);
+                          const handlers = wordTarget?.(at, "chip");
+                          const hasGap = unitIndex > 0 && !unit.joined;
+                          const gap = hasGap ? wordTarget?.(at, "gap") : undefined;
                           return (
                             <Fragment key={unitIndex}>
-                              {unitIndex > 0 && !unit.joined && (
+                              {hasGap && (
                                 <button
-                                  className={`ttml-space${isSpace(at) ? " chosen" : ""}${dropClass(`gap:${lineIndex}:${unitIndex}`)}`}
+                                  className={`ttml-space${isSpace(at) ? " chosen" : ""}${dropClass("gap", lineIndex, unitIndex)}`}
                                   draggable={!textLocked}
                                   onClick={(event) => pickSpace(event, at)}
                                   onDragStart={(event) => {
@@ -4085,17 +4074,8 @@ export function TtmlCreator({
                                     else
                                       startDrag(event, { kind: "space", at });
                                   }}
-                                  onDragOver={(event) =>
-                                    drag?.kind === "word" &&
-                                    over(
-                                      event,
-                                      `gap:${lineIndex}:${unitIndex}:word`,
-                                    )
-                                  }
-                                  onDrop={(event) =>
-                                    drag?.kind === "word" &&
-                                    land(event, moveDragged(drag, at))
-                                  }
+                                  onDragOver={gap?.onDragOver}
+                                  onDrop={gap?.onDrop}
                                 >
                                   Space
                                 </button>
@@ -4136,7 +4116,7 @@ export function TtmlCreator({
                                   />
                                 ) : (
                                   <button
-                                    className={`ttml-chip${unit.joined ? " joined" : ""}${chosen ? " chosen" : ""}${drag?.kind === "word" && ((drag.at.line === lineIndex && drag.at.unit === unitIndex) || (drag.group && inGroup(at))) ? " dragging" : ""}${dropClass(`unit:${lineIndex}:${unitIndex}`)}`}
+                                    className={`ttml-chip${unit.joined ? " joined" : ""}${chosen ? " chosen" : ""}${wordDragClass(at)}`}
                                     title={
                                       textLocked ? unit.text : unit.joined
                                         ? "Syllable. Double-click to edit; right-click to make it its own word."
@@ -4146,46 +4126,8 @@ export function TtmlCreator({
                                     onDragStart={(event) =>
                                       dragWords(event, at)
                                     }
-                                    onDragOver={(event) => {
-                                      if (drag?.kind === "word")
-                                        over(
-                                          event,
-                                          `unit:${lineIndex}:${unitIndex}:${firstHalf(event, false) ? "before" : "after"}`,
-                                        );
-                                      else if (
-                                        drag?.kind === "space" &&
-                                        unit.joined &&
-                                        drag.at.line === lineIndex
-                                      )
-                                        over(
-                                          event,
-                                          `unit:${lineIndex}:${unitIndex}:space`,
-                                        );
-                                    }}
-                                    onDrop={(event) => {
-                                      if (drag?.kind === "word") {
-                                        const word = wordBounds(
-                                          line.units,
-                                          unitIndex,
-                                        );
-                                        land(
-                                          event,
-                                          moveDragged(drag, {
-                                            line: lineIndex,
-                                            unit: firstHalf(event, false)
-                                              ? word.start
-                                              : word.end,
-                                          }),
-                                        );
-                                      } else if (
-                                        drag?.kind === "space" &&
-                                        unit.joined
-                                      )
-                                        land(
-                                          event,
-                                          moveSpace(lines, drag.at, at),
-                                        );
-                                    }}
+                                    onDragOver={handlers?.onDragOver}
+                                    onDrop={handlers?.onDrop}
                                     onClick={(event) => {
                                       focusWithoutScroll(event.currentTarget);
                                       if (clickWord(event, at)) return;
@@ -4348,35 +4290,19 @@ export function TtmlCreator({
                               {timePill(unit.end, true)}
                             </div>
                           );
+                        const handlers = wordTarget?.(at, "unit");
                         return (
                           <button
                             key={unitIndex}
-                            className={`ttml-unit${unit.joined ? " joined" : ""}${timed(unit) ? " timed" : unit.start !== undefined ? " started" : ""}${selected ? " selected" : ""}${live ? " live" : ""}${inGroup(at) ? " chosen" : ""}${drag?.kind === "word" && ((drag.at.line === lineIndex && drag.at.unit === unitIndex) || (drag.group && inGroup(at))) ? " dragging" : ""}${dropClass(`unit:${lineIndex}:${unitIndex}`)}`}
+                            className={`ttml-unit${unit.joined ? " joined" : ""}${timed(unit) ? " timed" : unit.start !== undefined ? " started" : ""}${selected ? " selected" : ""}${live ? " live" : ""}${inGroup(at) ? " chosen" : ""}${wordDragClass(at)}`}
                             style={color}
                             aria-label={unit.text}
                             aria-current={selected || undefined}
-                            title={`Double-click to edit${replayOnDoubleClick ? ", or to replay while playing" : ""}, right-click for word options, ${IS_MAC ? "Cmd+E" : "F2"} to edit, drag to move`}
+                            title={wordTitle}
                             draggable={!textLocked}
                             onDragStart={(event) => dragWords(event, at)}
-                            onDragOver={(event) =>
-                              drag?.kind === "word" &&
-                              over(
-                                event,
-                                `unit:${lineIndex}:${unitIndex}:${firstHalf(event, false) ? "before" : "after"}`,
-                              )
-                            }
-                            onDrop={(event) => {
-                              if (drag?.kind !== "word") return;
-                              land(
-                                event,
-                                moveDragged(drag, {
-                                  line: lineIndex,
-                                  unit: firstHalf(event, false)
-                                    ? unitIndex
-                                    : unitIndex + 1,
-                                }),
-                              );
-                            }}
+                            onDragOver={handlers?.onDragOver}
+                            onDrop={handlers?.onDrop}
                             onClick={(event) => {
                               focusWithoutScroll(event.currentTarget);
                               if (lineIndex !== cursor.line)
