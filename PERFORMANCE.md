@@ -130,6 +130,8 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | a3a5f19b | Separate terms storage from release UI | 2,611,178 | 1,336.30 |
 | 419bccd0 | Share just the catalogue for companion requests | 2,611,514 | 1,336.55 |
 | 062e1f4b | Separate file downloads from recording exports | 2,611,304 | 1,336.12 |
+| 1b17bb93 | Reuse unchanged creator lines during edits | 2,611,462 | 1,336.18 |
+| 97f9cdc2 | Track moved line openings and avoid spread limits | 2,611,508 | 1,336.16 |
 
 ## Clean builds at 6761838c
 
@@ -322,6 +324,12 @@ The archived branch built the same module SHA-256 as the working checkout. The a
 - **Listeners.** Matched 48 registration and removal actions from 24 individual listeners. Saved 1,556 module bytes with no speed claim. Combining grouped cleanups saved another 2,423 bytes but added closures and increased Node EventTarget setup and teardown from 3.05 to 3.38 ms for 450 cycles of 70 listeners. Replaying groups with separate add and remove functions took 3.40 ms. Kept the individual helper only.
 - **Companion.** The standalone Beat Saber module went from 126,157 bytes at d918ba15 to 105,406 without release UI, 81,402 with just the catalogue, and 79,611 without the unused audio export worker. Node gzip dropped from 55,360 to 29,796 bytes. The main plugin grew 126 bytes and Vite gzip rose 0.79 kB across these three changes. In Vite builds, 54 terms storage observations matched, including denied access, and the standalone entry points matched for 16,863 synthetic timed lines from 128 mock Spotify responses plus four unaccepted decisions.
 - **Host and downloads.** Both SpotiKit and Spicetify paths matched across 2,184 catalogue results and 1,032 simulated requests including album pagination, native fallback, duplicate URIs, invalid IDs and cache hits. Spreading catalogue methods into the full host increased median creation time from 5.83 to 13.97 ms per 2,500 instances. Listing methods explicitly restored the original order and took 6.07 vs 6.09 ms across 25 alternating trials. Compared filenames, blob sizes and types, document choice and revocation delays for 900 simulated downloads. Failed clicks now also schedule URL cleanup.
+
+## Editing across multiple lines
+
+- **Word placement.** Compared Vite builds with 992a52ef in Node. Matched all 20,800 generated operations on frozen inputs, covering 1,459,888 resulting units, punctuation, case, sections, empty lines, repeated selections and invalid gaps. Selecting 150,000 units on one line caused RangeError in both move and split. Both now preserve the original timing sequence and produce a line of 150,000 units.
+- **Selection size.** Medians of 15 alternating trials with five edits each on a 500-line, 7,000-unit draft. For 4,645 words and 3,652 gaps, moving words fell from 47.04 to 3.48 ms, breaking onto a fresh line from 46.60 to 3.38 ms, removing gaps from 7.47 to 1.05 ms and deleting the combined selection from 9.95 to 2.95 ms. With two selected words, moving fell from 1.27 to 0.64 ms and breaking from 1.00 to 0.58 ms. Breaking kept 499 line references instead of zero. Moving a single whole word stayed at 0.048 ms. Excludes rendering and undo history.
+- **Clean build.** Verified a matching SHA-256 after a fresh install at 97f9cdc2. The event build remained 34,493 bytes. Node gzip including notices was 1,345,032 bytes vs 1,622,209 on archived master. In 21 alternating samples, median Node SourceTextModule construction fell from 42.11 to 29.80 ms.
 
 ## Follow-up measurements
 

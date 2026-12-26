@@ -26,7 +26,7 @@ Start with the symptom. Follow the named functions when line numbers move. See t
 
 [CreatorSurface and CreatorSession](src/creator/surface.tsx) connect Spotify and local audio to [the editor environment](src/creator/environment.ts). [TtmlCreator](src/creator/ttml-creator.tsx) handles interactions and UI. [The model](src/creator/ttml-creator-model.ts) transforms lyrics and timing data.
 
-[Creator text](src/creator/creator-text.ts) handles spacing and timing boundaries. [Genius tokens](src/creator/genius-tokens.ts) reads styles and words. [Word alignment](src/creator/word-alignment.ts) pairs those words with draft positions. [Genius review](src/creator/genius-review.ts) counts existing backgrounds, singers and sections before listing changes.
+[Creator text](src/creator/creator-text.ts) handles spacing and timing boundaries. [Word placement](src/creator/word-placement.ts) handles moves, joins, line breaks and capitalization. Selection edits match units by identity. [Genius tokens](src/creator/genius-tokens.ts) reads styles and words. [Word alignment](src/creator/word-alignment.ts) pairs those words with draft positions. [Genius review](src/creator/genius-review.ts) counts existing backgrounds, singers and sections before listing changes.
 
 | Task | Follow these symbols and files |
 | --- | --- |
