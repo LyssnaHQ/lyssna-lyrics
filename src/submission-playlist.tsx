@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { orders, playlistTracks, submissionHistory, type Contribution } from "./contribution-order";
 import { ListMusic, RefreshCw } from "lucide-react";
 import { logDiagnostic } from "./diagnostics";
 import { Dropdown } from "./dropdown";
@@ -23,10 +24,6 @@ const descriptions: Record<Kind, string> = {
   combined: "Your credited edits and other people's syncs you approved.",
 };
 
-const orders = {
-  newest: "Newest approved", oldest: "Oldest approved", share: "Largest contribution",
-  title: "Song title", artist: "Artist", plays: "Most Lyssna plays",
-};
 const submissionOrders = { ...orders, newest: "Newest first", oldest: "Oldest first" };
 const schedules = [
   ["upload", "On Upload"], ["6", "Every 6 hours"], ["12", "Every 12 hours"],
@@ -37,10 +34,6 @@ type Preferences = {
   approvedTracks?: Record<string, { id: string; submittedAt: string }>;
   order: keyof typeof orders; includeMinor: boolean; uri?: string; managed?: string[]; cover?: string;
   reviewScheduleActive?: boolean; schedule: typeof schedules[number][0]; lastRun?: number; managedName?: string | null;
-};
-type Contribution = {
-  song_id: string; spotify_id?: string; title: string; artists: string[];
-  share: number; original: boolean; plays: number; approved_at?: string;
 };
 type Row = { uri: string; uid: string };
 type LibraryItem = {
@@ -157,7 +150,8 @@ async function mergeSubmittedSongs(account: string, prefs: Preferences, guard: (
   const rows: ReviewSubmission[] = await response.json();
   if (!Array.isArray(rows) || rows.some(row => !row.id || !row.song_id || row.submitter_id !== account))
     throw new Error("Invalid submission history. Playlist unchanged.");
-  const history = new Map(rows.map(row => [row.id, row]));
+  const history = new Map<string, ReviewSubmission>();
+  for (const row of rows) history.set(row.id, row);
   // Older servers cap the account list at 200 or ignore offset. Never let a
   // repeated page replace newer choices or keep the sync running forever.
   for (let offset = 200; rows.length === 200 && offset < 100_000; offset += 200) {
@@ -186,33 +180,38 @@ async function mergeSubmittedSongs(account: string, prefs: Preferences, guard: (
     }
     if (row && ["rejected", "withdrawn", "replaced", "cancelled"].includes(row.status)) excludedTracks.add(uri);
   }
-  const existing = new Map(songs.map(song => [song.song_id, song]));
+  const existing = new Map<string, Contribution>();
+  for (const song of songs) existing.set(song.song_id, song);
   // Contributions identify the song, whose default Spotify link may be a
   // different release. Retain approved choices past the 200-row window.
   const approved = new Map(Object.entries(prefs.approvedTracks ?? {}));
-  const newest = [...history.values()].filter(row => !row.instrumental)
-    .sort((a, b) => Date.parse(b.submitted_at) - Date.parse(a.submitted_at));
-  for (const row of newest) {
+  const newest = submissionHistory(history.values());
+  for (const { row, time } of newest) {
     if (row.status !== "approved") continue;
-    const id = submittedTrack(account, row) ?? spotifyId(row.proposed_links);
     const previous = approved.get(row.song_id);
-    if (id && (!previous || Date.parse(previous.submittedAt) <= Date.parse(row.submitted_at)))
-      approved.set(row.song_id, { id, submittedAt: row.submitted_at });
+    // Older choices cannot replace the saved release. Preserve the original
+    // last-wins behavior on ties and ignore invalid dates when comparing.
+    if (previous && !(Date.parse(previous.submittedAt) <= time)) continue;
+    const id = submittedTrack(account, row) ?? spotifyId(row.proposed_links);
+    if (id) approved.set(row.song_id, { id, submittedAt: row.submitted_at });
   }
   prefs.approvedTracks = Object.fromEntries(approved);
   for (const song of songs) song.spotify_id = approved.get(song.song_id)?.id ?? song.spotify_id;
   const pending = new Map<string, Contribution>();
   const pendingLinks = new Map<string, string>();
-  for (const row of newest) {
+  for (const { row } of newest) {
     if (row.status !== "pending" && row.status !== "changes_requested") continue;
     const id = row.song_id;
     const linked = existing.get(id);
+    const excludeMinor = linked && !prefs.includeMinor && linked.share < minimumShare("submissions");
+    // Only minor contributions need every past link for cleanup.
+    if (!excludeMinor && pendingLinks.has(id)) continue;
     const proposed = submittedTrack(account, row) ?? spotifyId(row.proposed_links);
     if (proposed && !pendingLinks.has(id)) pendingLinks.set(id, proposed);
     if (linked) {
       linked.spotify_id = pendingLinks.get(id) ?? linked.spotify_id;
       // Earlier builds could add a pending edit under a different proposed track.
-      if (proposed && !prefs.includeMinor && linked.share < minimumShare("submissions"))
+      if (proposed && excludeMinor)
         excludedTracks.add("spotify:track:" + proposed);
       continue;
     }
@@ -268,17 +267,6 @@ function sharedRead<T>(pending: Map<string, Promise<T>>, account: string, load: 
 
 async function contributions(account: string, prefs: Preferences, kind: Kind, guard: () => void) {
   const approved = kind === "reviewed" ? [] : await sharedRead(contributionReads, account, () => loadContributions(account, guard));
-  const compare = (a: Contribution, b: Contribution) => {
-    switch (prefs.order) {
-      case "artist": return a.artists.join(", ").localeCompare(b.artists.join(", "));
-      case "title": return 0;
-      case "share": return b.share - a.share;
-      case "plays": return b.plays - a.plays;
-      default:
-        if (!a.approved_at || !b.approved_at) return Number(!a.approved_at) - Number(!b.approved_at);
-        return (Date.parse(a.approved_at) - Date.parse(b.approved_at)) * (prefs.order === "oldest" ? 1 : -1);
-    }
-  };
   const eligible: Contribution[] = [];
   const minor = (song: Contribution) => song.share < minimumShare(kind);
   const excludedTracks = new Set<string>();
@@ -306,10 +294,7 @@ async function contributions(account: string, prefs: Preferences, kind: Kind, gu
   }
   const filter = eligible.some(song => song.spotify_id && minor(song)) ? "Includes minor contributions" : "";
   for (const review of reviews.values()) eligible.push(review);
-  eligible.sort((a, b) => compare(a, b) || a.title.localeCompare(b.title) || a.song_id.localeCompare(b.song_id));
-  const linked = eligible.filter(song => /^[a-zA-Z0-9]{22}$/.test(song.spotify_id ?? ""));
-  const tracks = [...new Set(linked.map(song => `spotify:track:${song.spotify_id}`))];
-  return { tracks, filter, missing: eligible.length - linked.length, excluded, excludedTracks };
+  return { ...playlistTracks(eligible, prefs.order), filter, excluded, excludedTracks };
 }
 
 async function playlistRows(api: PlaylistPlatform["PlaylistAPI"], uri: string) {
