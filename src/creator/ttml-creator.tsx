@@ -1,3 +1,5 @@
+import { renderUnits, rowLayout, useRowTiming } from "./creator-rows";
+import { ESTIMATED_ROW_HEIGHT, useRowWindow } from "./use-row-window";
 import { fileName, toTtml, untimedFormatTtml } from "./ttml-export";
 import { applyRomanized, romanizeRequest, readingsFrom } from "./ttml-readings";
 import { readTranslation } from "../lyssna/translated-lyrics";
@@ -91,7 +93,6 @@ import { SuggestionInput } from "../suggestion-input";
 import {
   type CreatorLine,
   lineDirection,
-  wordDirection,
   type Cursor,
   type MetaEntry,
   type SongMeta,
@@ -146,8 +147,6 @@ import {
   moveWords,
   deletePicked,
   nextCursor,
-  romanParts,
-  romanPieces,
   sameReadings,
   splitReadings,
   timingCursor,
@@ -319,7 +318,6 @@ const WORD_ROMAN_KEY = "lyssna.ttml-word-roman";
 const SHOW_FIX_SPLITS_KEY = "lyssna.ttml-show-fix-ing-splits";
 type Tab = "write" | "sync" | "preview";
 const HISTORY_LIMIT = 200;
-const WINDOWED_DRAFT_LINES = 24;
 const WAVEFORM_BUCKETS = 2400;
 const shortcutFields = "input, textarea, select, [role='combobox'], [contenteditable]:not([contenteditable='false'])";
 const editShortcutOverlays = ".lyrics-settings-backdrop, .ttml-recording-popover, .review-panel, .review-resize-handle";
@@ -330,28 +328,6 @@ function selectedLineIndexes(lines: CreatorLine[], picked: ReadonlySet<number>, 
   return indexes.length ? indexes : lines[active] ? [active] : [];
 }
 
-const ESTIMATED_ROW_HEIGHT = 72;
-
-// Flex lays separate syllables out in the line's direction. Give a split
-// word its own direction when its script differs from its surroundings.
-function renderUnits(line: CreatorLine, render: (unit: CreatorLine["units"][number], index: number) => ReactNode) {
-  const direction = lineDirection(line);
-  const nodes: ReactNode[] = [];
-  for (let start = 0; start < line.units.length;) {
-    const { end } = wordBounds(line.units, start);
-    const pieces = line.units.slice(start, end);
-    const dir = pieces.length > 1 ? wordDirection(pieces.map(piece => piece.text).join("")) : direction;
-    if (dir === direction) {
-      for (let i = start; i < end; i++) nodes.push(render(line.units[i], i));
-    } else {
-      nodes.push(<span key={start} className="ttml-split-run" dir={dir}>
-        {pieces.map((piece, i) => render(piece, start + i))}
-      </span>);
-    }
-    start = end;
-  }
-  return nodes;
-}
 const VOICE_CLASS = ["", " sung-second", " sung-third"];
 const WORD_VOICE_CLASS = [" sung-first", " sung-second", " sung-third"];
 const voiceColorStyle = (rgb?: string) => rgb ? { "--ttml-voice-rgb": rgb } as CSSProperties : undefined;
@@ -422,26 +398,6 @@ function sameDraftLines(left: CreatorLine[], right: CreatorLine[]) {
   return left === right || (left.length === right.length &&
     left.every((line, index) => line === right[index] ||
       serializedLine(line) === serializedLine(right[index])));
-}
-
-function readRowTiming(line: CreatorLine) {
-  const times = new Set<number>();
-  if (line.lineTiming && !line.units.every(timed)) {
-    times.add(line.lineTiming.start);
-    if (line.lineTiming.end !== undefined) times.add(line.lineTiming.end);
-  }
-  const readings = line.units.map(unit => {
-    if (unit.start !== undefined) times.add(unit.start);
-    if (unit.end !== undefined) times.add(unit.end);
-    const parts = unit.roman ? romanParts(unit) : [];
-    const timings = parts.length > 1 ? romanPieces(unit) : [];
-    for (const { start, end } of timings) {
-      times.add(start);
-      times.add(end);
-    }
-    return { parts, timings };
-  });
-  return { span: lineSpan(line), readings, times };
 }
 
 const TimePill = memo(function TimePill({ ms, end }: { ms?: number; end?: boolean }) {
@@ -746,25 +702,7 @@ export function TtmlCreator({
   }, [automationPaused, beginTask, audioBeatApplied, autoDetectBpm, beatEdited, findTempos, here, host, recordedTempoStep, savedBeat,
     tempoAudioSource, trackDuration, trackId, trackUri]);
   const heard = state.settings.lyric_offset_ms;
-  const timingByLine = useRef(new WeakMap<CreatorLine, ReturnType<typeof readRowTiming>>());
-  // Only timing boundaries change editor rows. The playhead, elapsed time,
-  // and inline preview use the full clock.
-  const rowTiming = useMemo(() => {
-    const times = new Set<number>();
-    const spans: ReturnType<typeof lineSpan>[] = [];
-    const readings: ReturnType<typeof readRowTiming>["readings"][] = [];
-    for (const line of lines) {
-      let row = timingByLine.current.get(line);
-      if (!row) {
-        row = readRowTiming(line);
-        timingByLine.current.set(line, row);
-      }
-      spans.push(row.span);
-      readings.push(row.readings);
-      for (const time of row.times) times.add(time);
-    }
-    return { spans, readings, boundaries: [...times].sort((left, right) => left - right) };
-  }, [lines]);
+  const rowTiming = useRowTiming(lines);
   const sectionSingers = useMemo(() => {
     let voices: string[] = [];
     return lines.map((line, index) => {
@@ -3082,53 +3020,8 @@ export function TtmlCreator({
     window,
   ]);
 
-  const list = useRef<HTMLDivElement>(null);
-  const [lineList, setLineList] = useState<HTMLDivElement | null>(null);
-  const attachLineList = useCallback((element: HTMLDivElement | null) => {
-    list.current = element;
-    setLineList(element);
-  }, []);
-  const windowRows = editable && lines.length >= WINDOWED_DRAFT_LINES && typeof IntersectionObserver !== "undefined";
-  const [nearRows, setNearRows] = useState<ReadonlySet<number>>(new Set());
-  const rowHeights = useRef(new Map<number, number>());
-  useEffect(() => {
-    rowHeights.current.clear();
-    setNearRows(new Set());
-  }, [track?.uri, windowRows]);
-  useEffect(() => {
-    if (!windowRows || !lineList) return;
-    const near = new Set<number>();
-    const observer = new window.IntersectionObserver((entries) => {
-      if (!lineList.isConnected) return;
-      let changed = false;
-      for (const { target, boundingClientRect, isIntersecting } of entries) {
-        if (target.parentElement !== lineList) continue;
-        const row = target as HTMLElement;
-        const index = Number(row.dataset.line);
-        if (row.classList.contains("ttml-card") && boundingClientRect.height > 0) {
-          rowHeights.current.set(index, boundingClientRect.height);
-        }
-        if (isIntersecting === near.has(index)) continue;
-        changed = true;
-        if (isIntersecting) near.add(index);
-        else near.delete(index);
-      }
-      if (changed) setNearRows(new Set(near));
-    }, { root: lineList, rootMargin: "240px 0px" });
-    // Cards and placeholders swap DOM nodes as they enter and leave the viewport.
-    const changes = new window.MutationObserver(records => {
-      for (const { addedNodes, removedNodes } of records) {
-        for (const node of removedNodes) if (node instanceof window.Element) observer.unobserve(node);
-        for (const node of addedNodes) {
-          if (node instanceof window.Element && node.hasAttribute("data-line")) observer.observe(node);
-        }
-      }
-    });
-    setNearRows(new Set());
-    lineList.querySelectorAll(":scope > [data-line]").forEach(row => observer.observe(row));
-    changes.observe(lineList, { childList: true });
-    return () => { changes.disconnect(); observer.disconnect(); };
-  }, [windowRows, lines.length, track?.uri, lineList, window]);
+  const { list, attachLineList, windowRows, nearRows, rowHeights } =
+    useRowWindow(window, editable, track?.uri, lines.length);
   const glide = useRef(0);
   const reduceMotion = !!state.settings.reduce_motion;
   const centre = useCallback(
@@ -4549,7 +4442,7 @@ export function TtmlCreator({
               const wordColor = (singer?: string) => voiceColorStyle(wordRgb(lineIndex, singer));
               const hasSplitReadings = !textLocked && !syncRoman && readings.some(({ parts }) => parts.length > 1);
               const previewReadings = displayedReadings?.[lineIndex];
-              const direction = lineDirection(line);
+              const { direction } = rowLayout(line);
               const adder = (
                 <input
                   dir="auto" className="ttml-chip-add"
