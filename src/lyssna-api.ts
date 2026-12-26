@@ -34,7 +34,9 @@ function route(path: string, method: string) {
 
 const methodFor = ({ method, body }: { method?: string; body?: object }) => method ?? (body ? "POST" : "GET");
 
-export const lyssnaRetryAt = (path: string, method = "GET") => waits.get(route(path, method))?.until ?? 0;
+export function lyssnaRetryAt(path: string, method = "GET") {
+  return waits.size ? waits.get(route(path, method))?.until ?? 0 : 0;
+}
 const installRetryAt = () => Math.max(lyssnaRetryAt("/v1/installs/challenge", "POST"), lyssnaRetryAt("/v1/installs", "POST"));
 
 function retryIn(ms: number) {
@@ -126,12 +128,11 @@ async function send(path: string, { body, method, etag, installation, accessToke
   if (!signal?.aborted && url.pathname !== "/v1/capitals/en") {
     observeCapitals(response.headers.get("Lyssna-Capitals") ?? "", requestCapitals);
   }
-  const source = url.searchParams.get("source");
   // Lyssna's apps get no Retry-After on a busy motion artwork lookup, but it is still worth asking again later.
   const limited = response.status === 429 ||
     (response.status === 503 && (response.headers.has("Retry-After") || url.pathname === "/v1/motion-artwork"));
-  const key = route(url.pathname, requestMethod);
-  if (!wrapped && url.pathname !== presencePath && limited && source !== "apple_music") {
+  if (limited && !wrapped && url.pathname !== presencePath && url.searchParams.get("source") !== "apple_music") {
+    const key = route(url.pathname, requestMethod);
     const endpoint = limitEndpoint(url.pathname);
     if (response.status === 429 && (url.pathname.startsWith("/v1/lyrics/") || (url.pathname === "/v1/submissions" && body))) {
       const problem = await response.clone().json().catch(() => null) as { error?: string; message?: string } | null;
@@ -158,7 +159,8 @@ async function send(path: string, { body, method, etag, installation, accessToke
       endpoint, method: requestMethod, status: response.status, retryAfterMs: wait,
       cooldownExtended: extended, cooldownMs: until - now,
     });
-  } else if (response.ok || response.status === 304 || response.status === 404) {
+  } else if (waits.size && (response.ok || response.status === 304 || response.status === 404)) {
+    const key = route(url.pathname, requestMethod);
     if (Date.now() >= (waits.get(key)?.until ?? 0)) waits.delete(key);
   }
   if (response.status === 401 || response.status === 403) {
