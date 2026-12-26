@@ -180,20 +180,67 @@ export function useEnhancedPerformance() {
   return useSyncExternalStore(subscribeSettings, lyssnaPerformanceEnabled);
 }
 
-export function getCachedPlaylistFolders(): PlaylistFolderEntry[] {
-  const saved = parse(storage.get(folderKey));
-  if (!Array.isArray(saved)) return [];
-  return saved.filter((folder) => typeof folder?.id === "string" && typeof folder.label === "string" && typeof folder.path === "string")
-    .map((folder) => ({
-      id: folder.id, label: folder.label, path: folder.path,
-      playlists: Array.isArray(folder.playlists) ? folder.playlists.flatMap((item: unknown) => {
-        if (typeof item === "string") return [{ name: item, uri: null }];
-        if (item && typeof item === "object" && "name" in item && typeof item.name === "string") {
-          return [{ name: item.name, uri: "uri" in item && typeof item.uri === "string" ? item.uri : null }];
-        }
-        return [];
-      }) : [],
-    }));
+type FolderSnapshot = {
+  value: string | null;
+  folders: PlaylistFolderEntry[];
+  byId: Map<string, PlaylistFolderEntry>;
+};
+
+// A menu can trigger many mutations. Share its parsed library until the
+// storage value changes and let GC reclaim it between menu openings.
+let cachedFolders: WeakRef<FolderSnapshot> | undefined;
+
+function readFolderPlaylists(items: unknown) {
+  const playlists: PlaylistFolderPlaylistEntry[] = [];
+  if (!Array.isArray(items)) return playlists;
+  for (const item of items) {
+    if (typeof item === "string") playlists.push({ name: item, uri: null });
+    else if (typeof item?.name === "string") {
+      playlists.push({ name: item.name, uri: typeof item.uri === "string" ? item.uri : null });
+    }
+  }
+  return playlists;
+}
+
+function folderSnapshot(): FolderSnapshot {
+  const value = storage.get(folderKey);
+  const cached = cachedFolders?.deref();
+  if (cached && cached.value === value) return cached;
+
+  const folders: PlaylistFolderEntry[] = [];
+  const byId = new Map<string, PlaylistFolderEntry>();
+  const saved = parse(value);
+  if (Array.isArray(saved)) {
+    for (const folder of saved) {
+      if (typeof folder?.id !== "string" || typeof folder.label !== "string" || typeof folder.path !== "string") continue;
+      const entry = {
+        id: folder.id, label: folder.label, path: folder.path,
+        playlists: readFolderPlaylists(folder.playlists),
+      };
+      folders.push(entry);
+      byId.set(entry.id, entry);
+    }
+  }
+  const snapshot = { value, folders, byId };
+  cachedFolders = new WeakRef(snapshot);
+  return snapshot;
+}
+
+export function getCachedPlaylistFolders() {
+  return folderSnapshot().folders;
+}
+
+export function getSelectedPlaylistFolders() {
+  const { overridePlaylistFolderBehavior, playlistOverrideFolderIds } = getSettings();
+  const selected: PlaylistFolderEntry[] = [];
+  if (overridePlaylistFolderBehavior && playlistOverrideFolderIds.length) {
+    const { byId } = folderSnapshot();
+    for (const id of playlistOverrideFolderIds) {
+      const folder = byId.get(id);
+      if (folder) selected.push(folder);
+    }
+  }
+  return selected;
 }
 
 export function setCachedPlaylistFolders(folders: PlaylistFolderEntry[]) {

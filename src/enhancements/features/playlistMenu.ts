@@ -1,8 +1,7 @@
 import {
   SETTINGS_CHANGED_EVENT,
-  getCachedPlaylistFolders,
+  getSelectedPlaylistFolders,
   getSettings,
-  type PlaylistFolderEntry,
 } from "../config";
 import { menuSelectors, getEncoreSubmenuTrigger, isElementVisible } from "../dom";
 import { observeMenus } from "../observeMenus";
@@ -51,28 +50,6 @@ async function preloadCovers(signal: AbortSignal) {
     await Promise.all(Array.from({ length: Math.min(4, covers.size) }, worker));
     if (signal.aborted || (delay && [...covers].every(([uri, source]) => readyPlaylistCover(uri, source)))) return;
   }
-}
-
-function getSelectedFolders() {
-  const settings = getSettings();
-  if (!settings.overridePlaylistFolderBehavior) {
-    return [];
-  }
-
-  const selectedIds = Array.isArray(settings.playlistOverrideFolderIds)
-    ? settings.playlistOverrideFolderIds
-    : [];
-  if (selectedIds.length === 0) {
-    return [];
-  }
-
-  const foldersById = new Map(
-    getCachedPlaylistFolders().map((folder) => [folder.id, folder] as const)
-  );
-
-  return selectedIds
-    .map((id) => foldersById.get(id) ?? null)
-    .filter((folder): folder is PlaylistFolderEntry => folder !== null);
 }
 
 function isAddToPlaylistRootMenu(menu: HTMLElement) {
@@ -133,7 +110,6 @@ function syncNativePlaylistCoverArt(rootMenus: HTMLElement[]) {
 }
 
 function applyPlaylistMenuCleanup() {
-  const folders = getSelectedFolders();
   const menus = Array.from(
     document.querySelectorAll<HTMLElement>(".main-contextMenu-menu, [role='menu']")
   );
@@ -146,7 +122,8 @@ function applyPlaylistMenuCleanup() {
   }
   syncNativePlaylistCoverArt(playlistMenus);
 
-  if (folders.length === 0 || rootMenus.length === 0) {
+  const folders = rootMenus.length ? getSelectedPlaylistFolders() : [];
+  if (!folders.length) {
     if (hasAppliedCleanup || customMenuStates.size > 0) {
       resetPlaylistMenuCleanup();
     }
