@@ -58,29 +58,22 @@ function getFallbackPlaylistEntries(folder: PlaylistFolderEntry) {
     }));
 }
 
-function getEligiblePlaylistNameSet(folder: PlaylistFolderEntry) {
-  return new Set(
-    folder.playlists
-      .filter((playlist) => !isBlockedPlaylistName(playlist.name))
-      .map((playlist) => normalizePlaylistMatchText(playlist.name))
-  );
-}
-
-function getEligiblePlaylistUriByName(folder: PlaylistFolderEntry) {
-  const urisByName = new Map<string, string>();
-
-  for (const playlist of folder.playlists) {
-    if (!playlist.uri || isBlockedPlaylistName(playlist.name)) {
-      continue;
-    }
-
-    const key = normalizePlaylistMatchText(playlist.name);
-    if (!urisByName.has(key)) {
-      urisByName.set(key, playlist.uri);
-    }
+function matchNativePlaylists(folder: PlaylistFolderEntry, rows: NativePlaylistEntry[]) {
+  if (!rows.length) return [];
+  // A null value still marks an eligible name. Keep its first nonempty URI.
+  const eligible = new Map<string, string | null>();
+  for (const { name, uri } of folder.playlists) {
+    if (isBlockedPlaylistName(name)) continue;
+    const key = normalizePlaylistMatchText(name);
+    if (!eligible.get(key)) eligible.set(key, uri || null);
   }
 
-  return urisByName;
+  const matches: NativePlaylistEntry[] = [];
+  for (const row of rows) {
+    const uri = eligible.get(normalizePlaylistMatchText(row.actionLabel));
+    if (uri !== undefined) matches.push({ ...row, playlistUri: row.playlistUri ?? uri });
+  }
+  return matches;
 }
 
 function buildMenuNodes(state: CustomMenuState) {
@@ -460,24 +453,8 @@ async function loadNativePlaylistsForState(state: CustomMenuState) {
         continue;
       }
 
-      nativePlaylistsByFolder.set(
-        source.sourceKey,
-        (await extractDirectAddablePlaylistEntries(popup.popupMenu))
-          .filter((playlist) =>
-            getEligiblePlaylistNameSet(source.folder).has(
-              normalizePlaylistMatchText(playlist.actionLabel)
-            )
-          )
-          .map((playlist) => ({
-            ...playlist,
-            playlistUri:
-              playlist.playlistUri ??
-              getEligiblePlaylistUriByName(source.folder).get(
-                normalizePlaylistMatchText(playlist.actionLabel)
-              ) ??
-              null,
-          }))
-      );
+      const rows = await extractDirectAddablePlaylistEntries(popup.popupMenu);
+      nativePlaylistsByFolder.set(source.sourceKey, matchNativePlaylists(source.folder, rows));
     }
 
     if (customMenuStates.get(state.rootMenu) !== state) {
