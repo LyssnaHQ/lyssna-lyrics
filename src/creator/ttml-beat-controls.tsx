@@ -1,3 +1,4 @@
+import { spectrumToolClass } from "./spectrum-tools";
 import { Dropdown } from "../dropdown";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AudioLines, Timer, X } from "lucide-react";
@@ -146,7 +147,7 @@ export function BeatControls({ uri, duration, beat, onBeat, onPreview, playing, 
   </div>;
 
   return <div className="ttml-spectrum-settings">
-    <button ref={trigger} type="button" className={`ttml-spectrum-tool lyssna-editor-audio-picker${open ? " on" : ""}`}
+    <button ref={trigger} type="button" className={spectrumToolClass(open)}
       aria-expanded={open} aria-label="Tempo and beat grid" title={shownBpm ?? "Tempo and beat grid"}
       onClick={() => { if (open) close(); else setOpen(true); }}><Timer size={15} aria-hidden="true" /> <span>{shownBpm ?? "Tempo"}</span></button>
     {controls}

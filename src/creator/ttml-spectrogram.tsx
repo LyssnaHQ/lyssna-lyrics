@@ -6,7 +6,8 @@ import { creatorPreferenceChanged } from "./preference-event";
 import { Dropdown } from "../dropdown";
 import { diagnosticLoggingEnabled, logCreatorTiming } from "../diagnostics";
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ArrowRightToLine, Crosshair, Eye, EyeOff, MicVocal, Music2, SlidersHorizontal, Plus, Settings2, Trash2, ZoomIn, ZoomOut } from "lucide-react";
+import { Plus, Trash2 } from "lucide-react";
+import { createSpectrumTools } from "./spectrum-tools";
 import { IS_MAC, useCreatorEnvironment, useCreatorTick, type CreatorScrub } from "./environment";
 import { useEnhancedPerformance } from "../enhancements/config";
 import type { LanguageMode } from "../lyssna/language-mode";
@@ -249,6 +250,8 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
   const settingsButton = useRef<HTMLButtonElement>(null);
   const colorsPanel = useRef<HTMLDivElement>(null);
   const colorsId = useId();
+  const tools = useMemo(createSpectrumTools, []);
+  const canShowVoice = !!localAudio || liveSpectrum.hasRecorded || liveSpectrum.status === "live";
   useAnchoredPopover(window, settings, settingsButton, colorsPanel);
   const [drag, setDrag] = useState<Drag | null>(null);
   const dragMoved = useRef(false);
@@ -971,74 +974,50 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
         </div>
       </section>
       <CreatorAudioFooter showShortcut={showShortcut} uri={canCapture && duration > 0 ? uri : undefined} canLoadAudio={canCapture} transport={transport}>
-          {showShortcut("zoomOut") && <button type="button" className="ttml-spectrum-tool lyssna-editor-audio-picker"
-            disabled={zoom <= MIN_ZOOM} aria-label="Zoom out of the spectrogram" title="Zoom out"
-            onClick={() => zoomViewport(1 / 1.25)}>
-            <ZoomOut size={15} aria-hidden="true" /> <span>Zoom out</span>
-          </button>}
-          {showShortcut("zoomIn") && <button type="button" className="ttml-spectrum-tool lyssna-editor-audio-picker"
-            disabled={zoom >= MAX_ZOOM} aria-label="Zoom in on the spectrogram" title="Zoom in"
-            onClick={() => zoomViewport(1.25)}>
-            <ZoomIn size={15} aria-hidden="true" /> <span>Zoom in</span>
-          </button>}
-          {showShortcut("everyLine") && <button
-            type="button"
-            className={`ttml-spectrum-tool lyssna-editor-audio-picker${everyLine ? " on" : ""}`}
-            aria-pressed={everyLine}
-            aria-label="Show every line"
-            title={everyLine ? "Showing every line" : "Showing the chosen lines"}
-            onClick={() => setEveryLine(!everyLine)}
-          >
-            {everyLine ? <Eye size={15} aria-hidden="true" /> : <EyeOff size={15} aria-hidden="true" />} <span>Show every line</span>
-          </button>}
-          {showShortcut("follow") && <button
-            type="button"
-            className={`ttml-spectrum-tool lyssna-editor-audio-picker${follow ? " on" : ""}`}
-            aria-pressed={follow}
-            aria-label="Follow playback"
-            title="Keep the playhead in view while playing"
-            onClick={() => setFollow(!follow)}
-          >
-            <ArrowRightToLine size={15} aria-hidden="true" /> <span>Follow playback</span>
-          </button>}
-          {showShortcut("center") && <button type="button" className={`ttml-spectrum-tool lyssna-editor-audio-picker${centered ? " on" : ""}`}
-            disabled={!canCapture} aria-pressed={centered} aria-label="Center playhead"
-            title="Keep the playhead in the center. Scroll to seek." onClick={() => setPinned(!pinned)}>
-            <Crosshair size={15} aria-hidden="true" /> <span>Center playhead</span>
-          </button>}
-          {showShortcut("voice") && <button type="button" className={`ttml-spectrum-tool lyssna-editor-audio-picker${voice ? " on" : ""}`}
-            disabled={!localAudio && !liveSpectrum.hasRecorded && liveSpectrum.status !== "live"} aria-pressed={voice} aria-label="Voice view"
-            title={localAudio || liveSpectrum.hasRecorded || liveSpectrum.status === "live" ? "Bring out vocal frequencies" : "Load or record audio to use Voice view"}
-            onClick={() => setVoice(!preferVoice)}><MicVocal size={15} aria-hidden="true" /> <span>Voice view</span></button>}
-          {showShortcut("logPitch") && <button type="button" className="ttml-spectrum-tool lyssna-editor-audio-picker"
-            disabled={pitch} aria-pressed={!pitch && pitchScale === "log"} aria-label="Log pitch"
-            title={pitch ? "Load or record audio to change the pitch scale" : "Space octaves evenly on the frequency axis"}
-            onClick={() => setPitchScale(pitchScale === "log" ? "linear" : "log")}>
-            <Music2 size={15} aria-hidden="true" /> <span>Log pitch</span>
-          </button>}
-          {showShortcut("logVolume") && <button type="button" className="ttml-spectrum-tool lyssna-editor-audio-picker"
-            disabled={pitch} aria-pressed={!pitch && volumeScale === "log"} aria-label="Log volume"
-            title={pitch ? "Load or record audio to change the volume scale" : "Show intensity on a decibel scale"}
-            onClick={() => setVolumeScale(volumeScale === "log" ? "linear" : "log")}>
-            <SlidersHorizontal size={15} aria-hidden="true" /> <span>Log volume</span>
-          </button>}
+          {showShortcut("zoomOut") && tools.zoomOut({
+            disabled: zoom <= MIN_ZOOM, title: "Zoom out", onClick: () => zoomViewport(1 / 1.25),
+          })}
+          {showShortcut("zoomIn") && tools.zoomIn({
+            disabled: zoom >= MAX_ZOOM, title: "Zoom in", onClick: () => zoomViewport(1.25),
+          })}
+          {showShortcut("everyLine") && (everyLine ? tools.allLines : tools.chosenLines)({
+            "aria-pressed": everyLine,
+            title: everyLine ? "Showing every line" : "Showing the chosen lines",
+            onClick: () => setEveryLine(!everyLine),
+          }, everyLine)}
+          {showShortcut("follow") && tools.follow({
+            "aria-pressed": follow, title: "Keep the playhead in view while playing",
+            onClick: () => setFollow(!follow),
+          }, follow)}
+          {showShortcut("center") && tools.center({
+            disabled: !canCapture, "aria-pressed": centered,
+            title: "Keep the playhead in the center. Scroll to seek.",
+            onClick: () => setPinned(!pinned),
+          }, centered)}
+          {showShortcut("voice") && tools.voice({
+            disabled: !canShowVoice, "aria-pressed": voice,
+            title: canShowVoice ? "Bring out vocal frequencies" : "Load or record audio to use Voice view",
+            onClick: () => setVoice(!preferVoice),
+          }, voice)}
+          {showShortcut("logPitch") && tools.logPitch({
+            disabled: pitch, "aria-pressed": !pitch && pitchScale === "log",
+            title: pitch ? "Load or record audio to change the pitch scale" : "Space octaves evenly on the frequency axis",
+            onClick: () => setPitchScale(pitchScale === "log" ? "linear" : "log"),
+          })}
+          {showShortcut("logVolume") && tools.logVolume({
+            disabled: pitch, "aria-pressed": !pitch && volumeScale === "log",
+            title: pitch ? "Load or record audio to change the volume scale" : "Show intensity on a decibel scale",
+            onClick: () => setVolumeScale(volumeScale === "log" ? "linear" : "log"),
+          })}
           {showShortcut("beat") && <BeatControls uri={uri} duration={duration} beat={beat} onBeat={onBeat} onPreview={setBeatPreview}
             playing={playing} here={canCapture} hasAudio={localAudio || liveSpectrum.hasRecorded} sharing={liveSpectrum.status !== "idle"}
             snap={snap} onSnap={timingAssistance.mode === "off" ? setManualSnap : undefined}
             divide={divide} onDivide={onDivide} ticking={ticking} onTick={setTicking} />}
           {showShortcut("colors") && <div className="ttml-spectrum-settings">
-            <button
-              ref={settingsButton}
-              type="button"
-              className={`ttml-spectrum-tool lyssna-editor-audio-picker${settings ? " on" : ""}`}
-              aria-expanded={settings}
-              aria-controls={settings ? colorsId : undefined}
-              aria-label="Spectrogram colors"
-              title="Spectrogram colors"
-              onClick={() => setSettings(!settings)}
-            >
-              <Settings2 size={15} aria-hidden="true" /> <span>Colors</span>
-            </button>
+            {tools.colors({
+              ref: settingsButton, "aria-expanded": settings, "aria-controls": settings ? colorsId : undefined,
+              title: "Spectrogram colors", onClick: () => setSettings(!settings),
+            }, settings)}
             {settings && (
               <div
                 id={colorsId}
