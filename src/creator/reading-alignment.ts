@@ -1,26 +1,25 @@
 // Find the lowest edit distance from a reading to any substring of a
 // candidate. Myers' bit-vector algorithm updates 32 rows per operation.
 // The first row stays zero, so any prefix of the candidate can be skipped.
-function readingDistance(pattern: string[]) {
+function readingDistance(pattern: number[]) {
   const blocks = Math.ceil(pattern.length / 32);
   const finalBit = 1 << ((pattern.length - 1) & 31);
-  const masks = new Map<string, Int32Array>();
+  const masks: Int32Array[] = [];
   for (let i = 0; i < pattern.length; i++) {
-    let bits = masks.get(pattern[i]);
-    if (!bits) masks.set(pattern[i], bits = new Int32Array(blocks));
+    const bits = masks[pattern[i]] ??= new Int32Array(blocks);
     bits[i >>> 5] |= 1 << (i & 31);
   }
   const positive = new Int32Array(blocks);
   const negative = new Int32Array(blocks);
 
-  function distance(letters: string[], trace?: Int32Array) {
+  function distance(letters: number[], trace?: Int32Array) {
     positive.fill(-1);
     negative.fill(0);
     let score = pattern.length;
     let lowest = score;
     let end = 0;
     for (let column = 0; column < letters.length; column++) {
-      const matches = masks.get(letters[column]);
+      const matches = masks[letters[column]];
       let carry = 0;
       for (let block = 0; block < blocks; block++) {
         const up = positive[block];
@@ -59,7 +58,7 @@ function readingDistance(pattern: string[]) {
 
   // Keep only two direction bits per cell, and only for the winner.
   // Walk diagonally before up before left to preserve tied boundaries.
-  function positions(letters: string[]) {
+  function positions(letters: number[]) {
     const trace = new Int32Array(letters.length * blocks * 2);
     let column = distance(letters, trace);
     const at = new Array<number>(pattern.length + 1);
@@ -84,7 +83,7 @@ function readingDistance(pattern: string[]) {
 
 // Keep the first candidate on ties. Reconstruct word boundaries once,
 // using the original diagonal-first choice for equally good alignments.
-export function closestReading<T extends { letters: string[] }>(ours: string[], candidates: T[]) {
+export function closestReading<T extends { letters: number[] }>(ours: number[], candidates: T[]) {
   let best: T | undefined;
   let limit = Math.floor(ours.length * 0.3) + 1;
   const { distance, positions } = readingDistance(ours);

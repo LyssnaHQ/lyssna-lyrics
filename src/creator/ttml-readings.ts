@@ -28,18 +28,20 @@ export function romanizeRequest(lines: CreatorLine[], suppliedReadings = false):
   };
 }
 
-/** The letters of a text, with where each sits in it. */
-function lettersOf(text: string) {
-  const chars = Array.from(text);
-  const letters: string[] = [];
-  const at: number[] = [];
-  chars.forEach((char, index) => {
+// Intern each lowercase letter once per import. A Unicode letter can
+// lowercase to multiple code points, so keep the full string as its key.
+function appendLetters(text: string, alphabet: Map<string, number>, letters: number[], at?: number[]) {
+  let index = 0;
+  for (const char of text) {
     if (/[\p{L}\p{N}]/u.test(char)) {
-      letters.push(char.toLowerCase());
-      at.push(index);
+      const key = char.toLowerCase();
+      let id = alphabet.get(key);
+      if (id === undefined) alphabet.set(key, id = alphabet.size);
+      letters.push(id);
+      at?.push(index);
     }
-  });
-  return { chars, letters, at };
+    index++;
+  }
 }
 
 /**
@@ -57,20 +59,26 @@ export function readingsFrom(
     .split(/\r?\n/)
     .map((line) => line.trim())
     .filter((line) => line && !isSectionLine(line));
+  const alphabet = new Map<string, number>();
   const candidates = [
     ...lines,
     ...lines.slice(1).map((line, index) => `${lines[index]} ${line}`),
-  ].map(lettersOf);
+  ].map(text => {
+    const letters: number[] = [];
+    const at: number[] = [];
+    appendLetters(text, alphabet, letters, at);
+    return { chars: Array.from(text), letters, at };
+  });
   const out = romanized.lines.map((line, lineIndex) => {
     const asked = request.lines[lineIndex]?.words;
     const read = (index: number) =>
       line.words[index].text.trim() !== asked?.[index]?.text.trim();
     if (asked?.length !== line.words.length || !line.words.some((_, index) => read(index)))
       return line;
-    const ours: string[] = [];
+    const ours: number[] = [];
     const starts = line.words.map((word) => {
       const start = ours.length;
-      ours.push(...lettersOf(word.text).letters);
+      appendLetters(word.text, alphabet, ours);
       return start;
     });
     if (ours.length < 2) return line;
