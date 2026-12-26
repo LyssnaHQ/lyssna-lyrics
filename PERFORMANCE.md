@@ -390,6 +390,10 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 305ba06f | Reuse recorded spectrum columns | 2,526,971 | 1,335.05 |
 | d7932633 | Defer live analyser buffers and reuse capture requests | 2,527,042 | 1,335.13 |
 | 67970c0c | Find the footer label boundary with fewer layout reads | 2,527,294 | 1,335.31 |
+| 6709dcb0 | Share recording transactions and object stores | 2,527,061 | 1,335.43 |
+| 5b02fbe4 | Write completed recording metadata once | 2,527,068 | 1,335.44 |
+| f6934e55 | Isolate recording reads and skip incompatible Opus tiles | 2,527,180 | 1,335.59 |
+| 9d196081 | Assemble recorded clips in one pass | 2,527,333 | 1,335.64 |
 
 ## Clean builds at 6761838c
 
@@ -1046,6 +1050,13 @@ Local minified Vite and Node comparisons used simulated events and in-memory res
 - **Live meter.** Keep the analyser connected and defer 102,408 bytes of float buffers until the first requested frame. Verified with 500 idle ticks and a simulated request. Matched 40,320 reads and 4,445 sampled frames in 5,760 ticks against 305ba06f across six sample rates with and without a worklet. Clock reads fell from 75,567 to 46,971. With fixed mock clocks, 150,000 fresh reads took 14.57 vs 2.26 ms. Expiry uses the request time, removing the second clock sample. Keep the track ID interface for seasonal effects.
 - **Layout.** Matched icon visibility and wrapping against d7932633 over 135,000 simulated footer layouts with varying widths, scales, controls and transport positions. Width reads fell from 2,200,854 to 961,156, and reads after writes from 598,833 to 289,576. This assumes compact buttons are narrower and the transport grid columns fit independently. Counts are proxies for layout work. Check timing and actual widths in Spotify.
 - A clean install at 67970c0c reproduced the plugin and built the 66,061-byte companion and 34,627-byte seasonal asset. Over 21 alternating pairs, Node module parse medians were 55.79 ms for archived master and 38.43 ms here. Full gzip was 1,622,209 vs 1,343,229 bytes. These meter and layout changes cost 409 raw bytes together.
+
+## Recording transactions and clip selection
+
+- **Writes.** Shared synchronous transaction setup across six paths. Compared 2,400 simulated operations with 29c578b0 including deletion, old-format cleanup, gap checks, size indexing and packet saves. All 33,501 logged operations and results matched, and object store lookups fell from 19,915 to 12,026. Compared a further 4,800 operations with 6709dcb0. Skipping the preliminary metadata write on a successful seal reduced puts from 10,101 to 9,893 with matching final contents, responses and requests other than metadata writes.
+- **Reads.** Moved tile access out of captured replay so the analysis worker can use the recording store directly. Across 4,200 simulated databases with mixed generations, missing metadata and varying sample rates, matched tiles, bounds, playback layouts and timing against 5b02fbe4. Bulk requests fell from 16,800 to 14,373 and records returned from 16,202 to 14,107. Keep checking compressed tiles when they can determine the format or contribute audio.
+- **Clips.** Matched 22,000 selections including 104,290 parts against f6934e55. The database provides a single tile per second after format resolution. Use that index directly and check for gaps before allocating audio. Vite and Node medians over 15 alternating pairs for 37,500 four-second selections went from 2.79 to 1.78 ms, 834 three-minute selections from 13.06 to 1.70 ms and 250 ten-minute selections from 37.70 to 1.88 ms. Shuffled format groups took 38.40 vs 1.90 ms at ten minutes. No IndexedDB, codec or playback timings. The four changes together added 39 raw and 142 full gzip bytes.
+- **Rejected variants.** Expanding JSX factories to 34 more layouts saved 2,376 raw bytes but added 232 Node gzip bytes. Draft serialization variants matched 3,500 JSON edits and six malformed cases. Keeping per-line JSON instead of reslicing retained 963,968 vs 494,600 heap bytes with 120 undo snapshots. Reusing rows for unchanged timing arrays retained 977,872 vs 495,976 bytes on text-only edits. Replacing those strings with offsets brought it to 497,320 bytes and 28 text changes to 1.07 vs 2.66 ms but slowed 35 timing edits from 3.66 to 4.79 ms and 24 Unicode loads from 6.79 to 8.51 ms. Kept existing autosave.
 
 ## Follow-up measurements
 
