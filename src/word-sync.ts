@@ -1,8 +1,7 @@
 import { ConvertLineLyricsToExperimentalWordSync, ConvertStaticLyricsToExperimentalWordSync, ExtractBracketBackgroundVocals, RepairAppleMusicWordSync, type AudioAnalysisData } from "./experimental-word-sync";
 import type { Line, Lyrics, Word } from "./lyssna/types";
-import { correctIng, correctedSplit, cutAt, fitSplitToTiming, learnedKey, readLearnedSplits, recutSplit, refineBeats, suggestSplit } from "./creator/ttml-syllables";
-import { syllableGuide } from "./creator/syllable-guide";
-import { joinedWords, wordGroups } from "./lyssna/word-groups";
+import { joinedWords } from "./lyssna/word-groups";
+import { splitPlaybackWords } from "./playback-splits";
 
 type Syllable = { Text: string; StartTime: number; EndTime: number; IsPartOfWord: boolean; TransliteratedText?: string; estimated?: boolean; sung_by?: Word["sung_by"] };
 type Vocal = { StartTime: number; EndTime: number; Syllables: Syllable[]; TranslatedText?: string; original?: Line };
@@ -32,81 +31,6 @@ function wordTimedInput(lyrics: Lyrics) {
     else groups.push({ Type: "Vocal", Lead: vocal, OppositeAligned: line.opposite });
   }
   return groups;
-}
-
-// Reuse suggestions across repeated choruses, but fit each occurrence to its own timing.
-function splitPlaybackWords(lyrics: Lyrics): Lyrics {
-  const minimum = syllableGuide().min_split_ms;
-  const learned = readLearnedSplits();
-  const cache = new Map<string, number[]>();
-  function divide(word: Word, parts: string[]): Word[] {
-    const { start_ms: start, end_ms: end } = word;
-    const text = word.text.trim();
-    const offset = word.text.indexOf(text);
-    parts[0] = word.text.slice(0, offset) + parts[0];
-    parts[parts.length - 1] += word.text.slice(offset + text.length);
-    const boundary = (i: number) => start + Math.round((end - start) * i / parts.length);
-    return parts.map((part, i) => ({
-      ...word, text: part, start_ms: boundary(i), end_ms: boundary(i + 1),
-    }));
-  }
-  function split(group: Word[]): Word[] {
-    const word = group[0];
-    const start = word.start_ms, end = group.at(-1)!.end_ms;
-    if (!(end - start >= minimum) || group.some((part, i) => part.romanization || part.sung_by !== word.sung_by ||
-      part.end_ms < part.start_ms || (i > 0 && part.start_ms !== group[i - 1].end_ms))) return group;
-    const raw = group.length === 1 ? word.text : group.map(part => part.text).join("");
-    const text = raw.trim();
-    if (!/[a-z]/i.test(text)) return group;
-    let cuts = cache.get(text);
-    if (!cuts) {
-      cuts = suggestSplit(text, learned);
-      cache.set(text, cuts);
-    }
-    if (group.length > 1) {
-      const current = group.map(part => part.text.trim());
-      if (current.some(part => !part)) return group;
-      const corrected = correctedSplit(current, learned);
-      if (corrected?.length === 1) return [{ ...word, text: raw, end_ms: end }];
-
-      const beats = refineBeats(current, cuts, group.map(part => ({ start: part.start_ms, end: part.end_ms })));
-      if (beats) return group.flatMap((part, i) => divide(part, beats[i]));
-
-      // Fit new cuts inside each beat without overwriting custom splits.
-      if (!Array.isArray(learned[learnedKey(text)])) {
-        const refined = group.flatMap(part => split([part]));
-        if (refined.length > group.length) return refined;
-      }
-
-      if (!/^[\p{P}\p{S}]*[a-z]+(?:['’][a-z]+)*[\p{P}\p{S}]*$/iu.test(text)) return group;
-      const replace = (part: Word, value: string) => part.text.replace(/\S+/u, () => value);
-      if (!corrected) {
-        const prev = group.at(-2)!, last = group.at(-1)!;
-        const fix = correctIng({ text: prev.text.trim(), start: prev.start_ms, end: prev.end_ms },
-          { text: last.text.trim(), start: last.start_ms });
-        if (fix) return [...group.slice(0, -2),
-          { ...prev, text: replace(prev, fix.stem), end_ms: prev.end_ms - fix.shift },
-          { ...last, text: replace(last, fix.consonant + last.text.trim()), start_ms: last.start_ms - fix.shift }];
-      }
-      const parts = corrected ?? recutSplit(current, cuts);
-      if (parts === current || parts.length !== group.length) return group;
-      return group.map((part, i) => ({ ...part, text: replace(part, parts[i]) }));
-    }
-    if (!cuts.length) return group;
-    const parts = cutAt(text, fitSplitToTiming(text, cuts, { start, end }));
-    if (parts.length < 2) return group;
-    return divide(word, parts);
-  }
-  let changed = false;
-  const lines = lyrics.lines.map(line => {
-    if (!line.words.length || line.romanization_words?.length) return line;
-    const groups = wordGroups(line.words);
-    const result = groups.map(split);
-    if (result.every((group, i) => group === groups[i])) return line;
-    changed = true;
-    return { ...line, words: result.flat() };
-  });
-  return changed ? { ...lyrics, lines, syllable_splits: !lyrics.estimated_words } : lyrics;
 }
 
 function normalizedOutput(result: TimingResult) {

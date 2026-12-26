@@ -123,8 +123,7 @@ function speechCorrection(text: string, word: string, start: number, parts: stri
 
 /** Keep existing beats except for single-sound ad-libs. A missing rule
  * permits the editor's legacy -ing fix. */
-export function correctedSplit(parts: string[], learned: LearnedSplits): string[] | undefined {
-  const text = parts.join("");
+export function correctedSplit(parts: string[], learned: LearnedSplits, text = parts.join("")): string[] | undefined {
   const { word, start, end } = core(text);
   const saved = learned[normalizedKey(word)];
   if (!Array.isArray(saved) && syllableGuide().single_sound.test(word)) return [text];
