@@ -43,7 +43,7 @@ Start with the symptom. Follow the named functions when line numbers move. See t
 
 ## Submit, refresh and review
 
-For the review field, start at [review-field.tsx](src/creator/review-field.tsx). [Spelling](src/creator/spelling.ts) uses the optional English dictionary. [Emoji suggestions](src/creator/emoji-shortcodes.tsx) use the bundled shortcode table.
+For the review field, start at [review-field.tsx](src/creator/review-field.tsx). [Spelling](src/creator/spelling.ts) uses the optional English dictionary. [Emoji suggestions](src/creator/emoji-shortcodes.tsx) use the bundled shortcode table. [prefix-table.ts](src/prefix-table.ts) expands the emoji and spelling groups built by [compress-text.mjs](scripts/compress-text.mjs).
 
 1. The editor shows [format review](src/creator/format-review.tsx), [credit preview](src/creator/credit-preview.tsx) and [sync differences](src/creator/sync-diff.tsx). Direct upload goes through [Load TTML](src/lyssna/load-ttml.tsx). Both use the terms text from [first-upload-notice.tsx](src/first-upload-notice.tsx).
 2. [submitLyssnaTtml](src/lyssna-submission.ts) sends the upload. Check the status and revision before expecting a refresh.
@@ -55,7 +55,7 @@ For the review field, start at [review-field.tsx](src/creator/review-field.tsx).
 
 | Task | Entry points |
 | --- | --- |
-| Diagnose estimated words or bracketed vocals | [word-sync.ts](src/word-sync.ts) converts lyric data for [the legacy timing engine](src/experimental-word-sync.ts) and restores the plugin format. [word-segmentation.ts](src/word-segmentation.ts) chooses the segmentation locale and splits the text. [word-filter.ts](src/lyssna/word-filter.ts) applies text effects afterward. |
+| Diagnose estimated words or bracketed vocals | [word-sync.ts](src/word-sync.ts) converts lyric data for [the legacy timing engine](src/experimental-word-sync.ts) and restores the plugin format. [word-segmentation.ts](src/word-segmentation.ts) chooses the segmentation locale and splits the text. [word-filter.ts](src/lyssna/word-filter.ts) applies text effects afterward. [gibberish.ts](src/lyssna/gibberish.ts) joins words and distributes spellings over timed syllables. [phonetic-spelling.ts](src/lyssna/phonetic-spelling.ts) handles dictionary misses. |
 | Export saved recordings | [StoredDataSettings](src/creator/stored-data-settings.tsx) starts [stored-export.ts](src/creator/stored-export.ts). Check [recording-export.ts](src/creator/recording-export.ts) for encoding, [recording-metadata.ts](src/creator/recording-metadata.ts) for tags and [export-recovery.ts](src/creator/export-recovery.ts) for interrupted jobs. |
 | Change playlist recording progress | `startPlaylistRecordings` in [playlist-recordings.ts](src/creator/playlist-recordings.ts) is gated by `playlist_recording_progress` in [plugin.tsx](src/plugin.tsx). Recorded sorting also touches [randomPlaylistSort.ts](src/enhancements/features/randomPlaylistSort.ts). |
 | Change Spotify menus | [startEnhancements](src/enhancements/index.ts) starts the controllers. Follow [playlistMenu.ts](src/enhancements/features/playlistMenu.ts) into [nativeMenu.ts](src/enhancements/features/playlistMenu/nativeMenu.ts) or [customMenu.ts](src/enhancements/features/playlistMenu/customMenu.ts). |
