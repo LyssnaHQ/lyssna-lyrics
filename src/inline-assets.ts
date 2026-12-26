@@ -16,9 +16,16 @@ export function decodeBase64(base64: string) {
   return bytes;
 }
 
-export function decompress(bytes: BlobPart): Response {
-  const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
-  return new Response(stream);
+// Callers already own the complete compressed buffer. Feed it directly to
+// the stream without making a Blob copy or transferring the source buffer.
+export function decompress(bytes: BufferSource): Response {
+  const input = new ReadableStream<BufferSource>({
+    start(controller) {
+      controller.enqueue(bytes);
+      controller.close();
+    },
+  });
+  return new Response(input.pipeThrough(new DecompressionStream("gzip")));
 }
 
 /** Import a standalone module from the bundle or a verified optional asset. */
