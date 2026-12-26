@@ -15,44 +15,21 @@ function slugify(value: string) {
     .replace(/^-+|-+$/g, "");
 }
 
-function toFolderEntry(
-  label: string,
-  path: string,
-  playlists: PlaylistFolderPlaylistEntry[] = []
-): PlaylistFolderEntry {
-  return {
-    id: slugify(path || label),
-    label,
-    path: path || label,
-    playlists,
-  };
+function toFolderEntry(label: string, path: string): PlaylistFolderEntry {
+  return { id: slugify(path), label, path, playlists: [] };
 }
 
 function readString(value: unknown) {
   return typeof value === "string" ? collapseWhitespace(value) : "";
 }
 
-function looksLikeFolder(node: Record<string, unknown>) {
-  const type = readString(node.type);
-  const uri = readString(node.uri);
-  const hasChildren =
-    Array.isArray(node.items) ||
-    Array.isArray(node.children) ||
-    Array.isArray(node.rows) ||
-    Array.isArray(node.entries);
-
-  return type.includes("folder") || uri.includes(":folder:") || hasChildren;
-}
+const childKeys = ["items", "children", "rows", "entries"];
 
 function collectChildren(node: Record<string, unknown>) {
-  const keys = ["items", "children", "rows", "entries"];
-
-  for (const key of keys) {
+  for (const key of childKeys) {
     const value = node[key];
     if (Array.isArray(value)) return value as unknown[];
   }
-
-  return [];
 }
 
 function extractName(node: Record<string, unknown>) {
@@ -62,38 +39,6 @@ function extractName(node: Record<string, unknown>) {
     readString(node.label) ||
     readString(node.text)
   );
-}
-
-type PlaylistCandidate = {
-  name: string;
-  uri: string;
-};
-
-const PLAYLIST_METADATA_CONCURRENCY = 8;
-const playlistMetadataCache = new Map<string, Promise<PlaylistFolderPlaylistEntry | null>>();
-
-function collectDirectPlaylistCandidates(
-  node: Record<string, unknown>,
-  target: PlaylistCandidate[] = []
-) {
-  const children = collectChildren(node);
-
-  for (const child of children) {
-    if (!child || typeof child !== "object") continue;
-    const entry = child as Record<string, unknown>;
-    const type = readString(entry.type);
-    const uri = readString(entry.uri);
-    const name = extractName(entry);
-
-    if (
-      name &&
-      (type.includes("playlist") || uri.includes("spotify:playlist:") || uri.includes(":playlist:"))
-    ) {
-      target.push({ name, uri });
-    }
-  }
-
-  return target;
 }
 
 type MenuIndex = {
@@ -121,7 +66,8 @@ async function readMenuIndex(): Promise<MenuIndex> {
         covers.set(uri, source);
       }
     }
-    for (const child of collectChildren(node)) visit(child);
+    const children = collectChildren(node);
+    if (children) for (const child of children) visit(child);
   }
   visit(data);
   return { names, covers };
@@ -155,95 +101,72 @@ export async function playlistMenuEntries() {
   return (await getMenuIndex())?.covers;
 }
 
-async function filterAddablePlaylists(candidates: PlaylistCandidate[]) {
-  const playlistApi = Spicetify.Platform?.PlaylistAPI;
-  const results: Array<PlaylistFolderPlaylistEntry | null> = Array.from(
-    { length: candidates.length },
-    () => null
-  );
-  let nextIndex = 0;
+function collectFolders(root: object) {
+  const folders: PlaylistFolderEntry[] = [];
 
-  const resolveCandidate = async (candidate: PlaylistCandidate) => {
-    if (!candidate.uri || !playlistApi?.getMetadata) {
-      return { name: candidate.name, uri: candidate.uri || null };
+  function visit(value: unknown, path: string, parent?: PlaylistFolderEntry) {
+    if (!value || typeof value !== "object") return;
+    const node = value as Record<string, unknown>;
+    const name = extractName(node);
+    const type = readString(node.type);
+    const uri = readString(node.uri);
+    if (parent && name && (type.includes("playlist") || uri.includes(":playlist:"))) {
+      parent.playlists.push({ name, uri: uri || null });
     }
 
-    const cached = playlistMetadataCache.get(candidate.uri);
-    if (cached) {
-      return cached;
+    const children = collectChildren(node);
+    let folder: PlaylistFolderEntry | undefined;
+    if (name && name !== "<root>" && (children || type.includes("folder") || uri.includes(":folder:"))) {
+      path = path ? path + " / " + name : name;
+      folder = toFolderEntry(name, path);
+      folders.push(folder);
     }
-
-    const pending = (async () => {
-      try {
-        const metadata = await playlistApi.getMetadata?.(candidate.uri);
-        if (!metadata) {
-          return { name: candidate.name, uri: candidate.uri };
-        }
-
-        if (metadata.madeFor) {
-          return null;
-        }
-
-        if (metadata.canAdd === false || metadata.canEditItems === false) {
-          return null;
-        }
-
-        const formatType = readString(metadata.formatListData?.type);
-        if (formatType.includes("daylist")) {
-          return null;
-        }
-
-        return { name: candidate.name, uri: candidate.uri };
-      } catch {
-        return { name: candidate.name, uri: candidate.uri };
-      }
-    })();
-
-    playlistMetadataCache.set(candidate.uri, pending);
-    return pending;
-  };
-
-  const workers = Array.from(
-    { length: Math.min(PLAYLIST_METADATA_CONCURRENCY, candidates.length) },
-    async () => {
-      while (nextIndex < candidates.length) {
-        const currentIndex = nextIndex;
-        nextIndex += 1;
-        results[currentIndex] = await resolveCandidate(candidates[currentIndex]);
-      }
-    }
-  );
-
-  await Promise.all(workers);
-  return results.filter((playlist): playlist is PlaylistFolderPlaylistEntry => playlist !== null);
-}
-
-async function traverseFolderNodes(
-  node: unknown,
-  folders: Map<string, PlaylistFolderEntry>,
-  path: string[] = []
-) {
-  if (!node || typeof node !== "object") return;
-
-  const entry = node as Record<string, unknown>;
-  const name = extractName(entry);
-  const children = collectChildren(entry);
-  const isRealNamedFolder = Boolean(name) && name !== "<root>";
-  const nextPath = isRealNamedFolder ? [...path, name] : path;
-
-  if (isRealNamedFolder && looksLikeFolder(entry)) {
-    const folderPath = nextPath.join(" / ");
-    const directPlaylists = await filterAddablePlaylists(
-      collectDirectPlaylistCandidates(entry)
-    );
-    folders.set(
-      slugify(folderPath),
-      toFolderEntry(name, folderPath, directPlaylists)
-    );
+    if (children) for (const child of children) visit(child, path, folder);
   }
 
-  for (const child of children) {
-    await traverseFolderNodes(child, folders, nextPath);
+  visit(root, "");
+  return folders;
+}
+
+const PLAYLIST_METADATA_CONCURRENCY = 8;
+
+async function filterAddablePlaylists(folders: PlaylistFolderEntry[]) {
+  const api = Spicetify.Platform?.PlaylistAPI;
+  if (!api?.getMetadata) return;
+
+  // Keep the first name for each URI, even if a nested folder finishes first.
+  const entries = new Map<string, PlaylistFolderPlaylistEntry | null>();
+  for (const folder of folders) {
+    for (const playlist of folder.playlists) {
+      if (playlist.uri && !entries.has(playlist.uri)) entries.set(playlist.uri, playlist);
+    }
+  }
+
+  // One bounded queue for the whole library. Only update existing map values
+  // while workers share its key iterator.
+  const queue = entries.keys();
+  async function worker() {
+    for (const uri of queue) {
+      try {
+        const metadata = await api?.getMetadata?.(uri);
+        if (metadata && (metadata.madeFor || metadata.canAdd === false || metadata.canEditItems === false ||
+          readString(metadata.formatListData?.type).includes("daylist"))) {
+          entries.set(uri, null);
+        }
+      } catch {
+        // Keep the library entry if Spotify cannot provide metadata.
+      }
+    }
+  }
+
+  await Promise.all(Array.from({ length: Math.min(PLAYLIST_METADATA_CONCURRENCY, entries.size) }, worker));
+  for (const { playlists } of folders) {
+    let kept = 0;
+    for (const candidate of playlists) {
+      const entry = candidate.uri ? entries.get(candidate.uri) : candidate;
+      if (entry) playlists[kept++] = entry;
+    }
+    playlists.length = kept;
   }
 }
 
@@ -261,11 +184,15 @@ async function scanPlaylistFoldersFromApi(): Promise<PlaylistFolderEntry[] | nul
   for (const getData of candidateCalls) {
     try {
       const data = await getData();
-      if (!data || typeof data !== "object" || !collectChildren(data as Record<string, unknown>).length) continue;
+      if (!data || typeof data !== "object" || !collectChildren(data as Record<string, unknown>)?.length) continue;
 
-      const folders = new Map<string, PlaylistFolderEntry>();
-      await traverseFolderNodes(data, folders);
-      if (folders.size) return Array.from(folders.values());
+      const folders = collectFolders(data);
+      if (folders.length) {
+        await filterAddablePlaylists(folders);
+        const unique = new Map<string, PlaylistFolderEntry>();
+        for (const folder of folders) unique.set(folder.id, folder);
+        return Array.from(unique.values());
+      }
       receivedLibrary = true;
     } catch {
       continue;
@@ -351,7 +278,6 @@ function refreshFromLibrary() {
   if (folderScan) return folderScan;
   menuIndex = undefined;
   lastMenuIndex = undefined;
-  playlistMetadataCache.clear();
   folderScan = scanPlaylistFoldersFromApi().then(folders => {
     if (folders) setCachedPlaylistFolders(folders);
     return folders;
