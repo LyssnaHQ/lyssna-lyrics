@@ -13,12 +13,13 @@ export type OpusRecording = {
 export async function decodeRecordingOpus(recording: OpusRecording, frames: number) {
   const pcm = new Uint8Array(frames * channels * 3);
   let written = 0;
+  let plane: Float32Array<ArrayBuffer> | undefined;
   const decoder = new AudioDecoder({
     output(audio) {
       try {
         const count = Math.min(frames - written, audio.numberOfFrames);
         if (count <= 0) return;
-        const plane = new Float32Array(count);
+        if (!plane || plane.length < count) plane = new Float32Array(count);
         for (let channel = 0; channel < channels; channel++) {
           audio.copyTo(plane, { planeIndex: channel, frameCount: count, format: "f32-planar" });
           for (let frame = 0; frame < count; frame++) {
@@ -37,10 +38,12 @@ export async function decodeRecordingOpus(recording: OpusRecording, frames: numb
   try {
     decoder.configure({ codec: "opus", sampleRate: opusSampleRate, numberOfChannels: channels, description: recording.description });
     let offset = 0;
-    for (const [index, size] of recording.packetSizes.entries()) {
-      decoder.decode(new EncodedAudioChunk({ type: "key", timestamp: index * packetDuration, duration: packetDuration,
+    let timestamp = 0;
+    for (const size of recording.packetSizes) {
+      decoder.decode(new EncodedAudioChunk({ type: "key", timestamp, duration: packetDuration,
         data: recording.bytes.subarray(offset, offset + size) }));
       offset += size;
+      timestamp += packetDuration;
     }
     await decoder.flush();
     if (written !== frames) throw new Error("Couldn’t decode the full Opus recording segment.");
