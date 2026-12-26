@@ -362,6 +362,10 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 44f96d56 | Share broken image and input handlers | 2,527,045 | 1,333.70 |
 | 4e092e01 | Reuse adjacent spectrum bins and FFT inputs | 2,527,165 | 1,333.79 |
 | 7de5036b | Pad partial audio windows before FFT processing | 2,527,555 | 1,333.95 |
+| 0e8488bc | Reuse the navigation row during layout updates | 2,527,618 | 1,333.95 |
+| 1453ccbe | Look up the first topbar bell in one query | 2,527,607 | 1,333.98 |
+| be4db46c | Reuse the artist path and layout parts | 2,527,652 | 1,334.02 |
+| bb7047e0 | Stop sidebar searches early and read grid areas only on grids | 2,527,689 | 1,334.04 |
 
 ## Clean builds at 6761838c
 
@@ -961,6 +965,13 @@ Local minified Vite and Node comparisons used simulated events and in-memory res
 - **Timing.** After running the edge cases, median Node time for 300 columns across 15 alternating pairs at 48 kHz fell from 20.55 to 13.10 ms for 512-row mono, 19.51 to 13.17 ms for 160-row stereo and 22.60 to 13.06 ms for 512-row stereo voice. Padding alone against 4e092e01 made little difference before encountering a boundary. For 140 columns near the start, 6.24 to 5.81 ms for stereo and 6.35 to 5.39 ms for voice. Once past those edges, 300 stereo columns took 14.66 vs 12.34 ms. Padding allocates on demand up to 20 KiB per channel per regular analyser, 12 KiB for voice. Complete windows need no extra arrays. A separate mono loop missed stereo gains. Storing more precomputed weights gave inconsistent results.
 - **Visualiser trial.** A lazy 512 KiB table cut 650 saved noise frames from 1.81 to 0.87 ms. Smaller tables were sensitive to signal level. The per-frame saving was too small to keep the full table resident.
 - **Build.** Accepted 510 bytes for audio processing. A clean install reproduced the main file, with 1,342,009 bytes in Node gzip. Companion 66,061 bytes, seasonal build 34,627 compressed bytes. Median module construction across 21 pairs was 43.82 ms for archived master and 30.75 ms for 7de5036b. Timings exclude Spotify, playback hardware, audio decoding and UI rendering.
+
+## Spotify layout updates
+
+- **Topbar.** Matched 32,768 simulated layouts including missing rows, disabled controls and legacy placements. Navigation and control lookups fell from 81,920 to 67,072. Checked 14,000 badge scans. Across 17 alternating pairs of 42,000 scans, median time fell from 11.04 to 8.80 ms. Combining navigation and bell selectors matched 12,000 simulated trees with 501,918 nodes, including nested bars. Queries fell from 39,803 to 12,000.
+- **Artist card.** Matched photo requests, element updates and cleanup across 32,000 simulated changes. Reusing the active pathname still checks that all card parts are present and handles URL variants for the same artist. Over 17 pairs of 50,000 updates, the intact card took 9.15 vs 1.74 ms, missing biography 5.00 vs 3.77 ms and invalid path 2.55 vs 1.67 ms. Skipping the path reuse had little effect on intact cards at 8.94 vs 8.84 ms.
+- **Review sidebar.** Matched 4,800 scenarios with three placements each and 3,500 panel searches. Parent reads fell from 193,724 to 75,027, grid template reads from 39,193 to 10,882 and panel entries visited from 25,647 to 8,662. Across 15 pairs, 17,500 layout searches took 5.81 vs 3.73 ms and 21,000 panel searches took 7.12 vs 5.72 ms. These Vite and Node measurements use simulated DOM objects. They exclude selector engine work, actual layout and painting.
+- **Build.** Accepted 134 added bytes across this group. Clean bb7047e0 reproduced the plugin byte for byte and compiled both companions. With notices, archived master vs this build measured 1,622,209 vs 1,342,011 bytes gzip. Median module construction over 21 alternating pairs took 43.07 vs 30.62 ms.
 
 ## Follow-up measurements
 
