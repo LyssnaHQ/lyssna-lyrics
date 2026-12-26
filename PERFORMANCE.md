@@ -145,6 +145,13 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 140a9c36 | Store plain SVG paths as strings | 2,608,266 | 1,333.28 |
 | 7dadca80 | Share icon rendering and simplify class setup | 2,608,285 | 1,333.31 |
 | 04f01b33 | Index static assets after sorting at build time | 2,606,770 | 1,332.41 |
+| f8c53551 | Isolate creator timing input and section boundaries | 2,606,770 | 1,332.44 |
+| 01d010fd | Scan tap targets without collecting timestamps | 2,606,754 | 1,332.43 |
+| 608c17de | Copy single word edit arrays directly | 2,606,802 | 1,332.42 |
+| 4e88512d | Reuse the edit draft when advancing | 2,606,885 | 1,332.49 |
+| 1019631f | Iterate prediction inputs by index | 2,606,924 | 1,332.50 |
+| a6b863e0 | Reuse adjacent singer lists within one scan | 2,606,948 | 1,332.50 |
+| 68ffc976 | Skip ends behind the predicted start | 2,606,954 | 1,332.50 |
 
 ## Clean builds at 6761838c
 
@@ -366,6 +373,12 @@ The archived branch built the same module SHA-256 as the working checkout. The a
 - The build assigns stable numeric indices to imports. All 35 imported assets and 151 icon entries matched a production build of a398819b. Restoring the former lookup expressions and substituting a common marker for the one changed payload produced identical JavaScript. The other three compressed payloads matched byte for byte.
 - A fresh install and build reproduced the complete 2,606,770-byte file. The seasonal build also compiled, from 34,493 to 34,456 compressed bytes. Node JSON parsing took 0.485 and 0.443 ms per call respectively in the two plugin builds (37 alternating samples of 15 parses). This is an isolated decoder measurement.
 - Rejected a 512-term CSS dictionary. Its base64 payload saved 6,292 bytes before decoder code, but the median unpack time grew from 1.456 ms to 2.716 ms with pattern replacement and 2.472 ms with a manual scan. Keeping native JSON decoding also avoids a second expansion pass.
+
+## Creator timing taps
+
+- Compared 11 input and navigation operations on 4,700 frozen synthetic drafts with skipped lines, different voices, incomplete timing, out-of-order taps and reading splits. All 51,700 values and cursor reuse decisions matched 42d983d6. A 150,000-unit line that exceeded the previous argument limit kept the current cursor. An invalid clear request now returns the untouched draft.
+- On a 750-line draft with 12 units per line, 30,000 cursor lookups fell from 11.65 to 3.27 ms on the current line and 14.68 to 4.97 ms for earlier taps. For 3,000 individual edits, start fell from 13.86 to 0.79 ms, end from 14.32 to 0.97 ms and advance from 28.80 to 1.14 ms (4e88512d). Copying arrays directly helped most. Reusing the first copy for the second word brought advance down further from 2.71 ms at 608c17de.
+- For 200 predicted starts at varying positions, medians fell from 10.71 to 6.50 ms with repeated singer lists, 10.10 to 6.95 ms with different lists, 9.80 to 6.22 ms without lists and 19.66 to 14.45 ms with alternating unit singers (68ffc976). All timings are local Node medians over 21 alternating samples from minified Vite builds. They exclude UI rendering. The final tradeoff for this pass is 184 extra bytes.
 
 ## Follow-up measurements
 
