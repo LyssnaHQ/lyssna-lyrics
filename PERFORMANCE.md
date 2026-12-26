@@ -345,6 +345,8 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | d123a0ea | Isolate song metadata and streamline field collection | 2,526,576 | 1,332.63 |
 | b1d208c1 | Share menu placement and avoid duplicate scroll work | 2,525,893 | 1,332.46 |
 | e391afd1 | Reuse seasonal dates and keep local time dynamic | 2,525,919 | 1,332.45 |
+| 57ae6e69 | Cache submission history cutoffs and scope exclusions by account | 2,526,023 | 1,332.48 |
+| 02cf0c7b | Publish clipboard activity only when reviewer flags change | 2,526,270 | 1,332.55 |
 
 ## Clean builds at 6761838c
 
@@ -909,6 +911,12 @@ Local minified Vite and Node comparisons used simulated events and in-memory res
 - **Finale (d1ff4531).** Kept the random state local to the placement loop. Matched scales and coordinates on 1,800 scenes. Across 17 alternating pairs, 450 five-label layouts took 2.72 to 1.02 ms, 100 with 18 labels took 5.70 to 4.09 ms and 12 with 55 labels took 8.71 to 7.60 ms. Indexed iteration and separate axis comparisons did not consistently improve timings.
 - **Calendar (e391afd1).** Matched 14,400 simulated inputs across six time zones with invalid dates, preview states, daylight-saving transitions and calendar refreshes. Cache only the UTC limits for the lifetime of an immutable calendar event. Across 15 alternating pairs, 5,000 parses took 8.27 to 4.77 ms and 7,000 refresh calculations 7.42 to 4.97 ms. With hook stubs, 15,000 active calculations took 11.43 to 5.27 ms and 20,000 outside the season took 8.74 to 1.48 ms. The no-event case was flat at 1.38 ms. An earlier string-keyed cache cost another 43 bytes.
 - **Clean archive.** Reproduced the e391afd1 plugin byte for byte, 1,340,464 bytes with whole-file gzip. Companion measured 66,031 bytes and seasonal output 34,610 compressed bytes, up 149. Node module construction over 21 alternating pairs took 30.28 ms vs 42.90 on archived master.
+
+## Submission cutoffs and reviewer activity
+
+- **History.** Matched requests, timers and results for 260 simulated same-account sessions and 26,581 submission lookups. Included missing submissions, invalid dates, history replacement and detail pauses. A second account could miss its own submission after the first account excluded it. Switching accounts with a new history now found it. The cutoff cache relies on replacing each history map on refresh. Over 15 alternating minified build pairs, 220 passes over the same history with 200 known rows took 10.79 vs 0.35 ms. With 240 mixed public rows, 12.40 vs 3.14 ms. For 200 outside history, 10.82 vs 5.64 ms. With 128 fresh maps including copies, 6.94 vs 3.76, 7.84 vs 5.41 and 6.88 vs 6.83 ms.
+- **Activity.** Matched 6,000 visible states and 18,190 timeline requests over 300 simulated sessions with errors, changing revisions, removed rows, local participation, pauses and expiry. Sample the 15 minute cutoff once per scan. The panel fixes the account on mount and the queue has unique IDs. For 480 submissions with prior activity on every fifth row, initial map updates fell from 160 to 96 and unchanged refresh updates from 144 to zero. At zero activity, both fell from 160 to zero. With every row active, the first pass still needed 160 updates and the refresh fell from 80 to zero. Over 15 alternating pairs, eight fresh passes took 9.10 vs 2.04 ms at 20% activity, 8.98 vs 0.91 ms at zero and 9.01 vs 8.94 ms at 100%. For 520 warm scans, 6.50 vs 2.70, 6.58 vs 2.52 and 6.07 vs 2.69 ms respectively. Excludes network time, delays and React rendering.
+- **Clean archive.** A fresh install at 02cf0c7b matched the plugin byte for byte and produced a 66,031 byte companion and 34,610 byte seasonal archive. Whole-module gzip measured 1,340,659 bytes. Median Node module construction over 21 alternating pairs took 30.44 ms vs 43.10 for archived master.
 
 ## Follow-up measurements
 
