@@ -35,6 +35,12 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 674c8f9a | Cancel obsolete artwork requests | 2,800,882 | 1,428.73 |
 | 17e85152 | Write stereo blocks in the capture worklet | 2,801,257 | 1,428.91 |
 | b14de73a | Defer spectrum tables and skip unused bins | 2,801,345 | 1,429.06 |
+| 401b07c1 | Pair FFT samples and reuse rotations | 2,801,883 | 1,429.35 |
+| e8bb254b | Share PCM range conversion | 2,802,244 | 1,429.42 |
+| ff476f2a | Share identical license terms | 2,778,631 | 1,429.42 |
+| 39b098c2 | Pack script sources and resolve audio keys once | 2,768,760 | 1,428.83 |
+| 3ee5c793 | Split and compact GLSL sources | 2,767,867 | 1,428.60 |
+| ce5a6f7f | Reuse sorted timing boundaries between edits | 2,768,129 | 1,428.69 |
 
 ## Clean builds at 6761838c
 
@@ -71,6 +77,12 @@ The archived branch built the same module SHA-256 as the working checkout. The a
 - **Artwork changes.** In a simulated burst of 60 remote requests completed in reverse order, only the latest image reached upload, down from all 60. Repeated with delayed bitmap decoding, fallback image elements and video taking over. Replayed all 135 GPU frames with identical results.
 - **Audio capture.** A fractional end time initially closed a recording one block early. Comparing against the final sample in each block fixed the discrepancy. All 14,120 simulated messages matched over five sample rates with gaps, pauses, resumption and track changes. For 20,000 blocks of 128 frames at 48 kHz, median processing across eleven runs fell from 91.37 to 3.42 ms while buffering and 109.82 to 11.18 ms while recording. Timings exclude messaging costs.
 - **Spectrum.** Vite-built module evaluation fell from 1.09 to 0.002 ms median over 24 runs by deferring FFT tables to first use. For 300 columns at 48 kHz and 160 rows over nine runs, median mono time fell from 35.06 to 27.27 ms and stereo from 34.93 to 27.27 ms. Voice mode changed little. All 158,184 float values matched across six sample rates, four resolutions and both modes.
+- **FFT rotations.** Computing input pairs while applying the taper was faster than a separate pass. Grouping blocks by frequency reused each rotation and allowed skipping the middle of a stereo transform. Comparing to 17e85152, all 794,508 values matched at eleven sample rates and nine resolutions. For 300 columns the median over nine runs fell from 34.52 to 18.90 ms for mono, 34.98 to 19.15 ms for stereo and 22.78 to 15.54 ms for voice.
+- **PCM ranges.** Compared mono, stereo and peak outputs across 300 generated ranges at both supported depths. Over eleven runs of 64 seconds of 48 kHz 24-bit samples, medians fell from 22.01 to 10.38 ms for mixing, 23.30 to 8.91 ms for stereo copies and 20.06 to 7.87 ms for peaks. The loops exclude storage and codec time.
+- **Notices.** Each of 28 original sections retained its introduction and matching terms in order, allowing different line wrapping. Kept Lucide's combined notice separate. Shared terms saved 23,613 bytes before gzip and 342 bytes after gzip on the complete bundle. The executable payload was unchanged.
+- **Workers.** The first attempt increased Vite gzip by 1.19 kB by pulling the recording alias search into the worker. Resolving the URI once before dispatch saved 9,871 bytes and 0.59 kB gzip against ff476f2a. All six other script bodies, 169 earlier assets and 72 generated audio responses matched, with storage simulated. A clean build of 39b098c2 matched the working module hash. The event build stayed at 34,598 bytes.
+- **Shader files.** Packing GLSL in the common archive raised Vite gzip by 1.11 kB. Keeping each shader as its own file with whitespace removed at build saved 893 bytes and 0.23 kB gzip. All 135 GPU replay outputs matched.
+- **Editor clock.** Compared 86,553 boundaries in 180 drafts, including ties, partial timing and out-of-order edits. The median for 120 single-line edits in a 500-line draft over eleven runs fell from 24.26 to 5.02 ms in order and from 46.50 to 19.42 ms with overlapping vocals and readings.
 
 ## Follow-up measurements
 
