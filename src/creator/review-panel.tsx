@@ -5,7 +5,7 @@ import { ReviewSkeleton } from "../review-skeleton";
 import { ClipboardSection, JumpMenu } from "../clipboard-section";
 import { QueueRow, type PendingSubmission } from "../sync-queue";
 import { SyncFeedback } from "./sync-feedback";
-import { isReviewerNotification, type SyncFeedbackList } from "./submission-feedback";
+import { isReviewerNotification, newestFirst, type SyncFeedbackList } from "./submission-feedback";
 import { useClipboardActivity, useClipboardQueue } from "./clipboard-queue";
 import { assistHints } from "./assist";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEvent } from "react";
@@ -241,12 +241,14 @@ function ReviewList({ host, active, onPick, historyCache, queueItems, locks, act
   const failed = history ? historyCache.failed : undefined;
   const hidden = items?.filter(item => ignored.has(item.id)).length ?? 0;
   const historyItems = history ? historyCache.page?.items : undefined;
-  const visibleHistory = useMemo(() => historyItems?.filter(item => {
-    if (ignoreInstrumentals && item.instrumental) return false;
-    return !ignoreSelfApproved || !isSelfApprovedSubmission(item);
-  }).sort((a, b) => Math.max(reviewTime(b), activityTime(b, historyCache.activity)) -
-    Math.max(reviewTime(a), activityTime(a, historyCache.activity))),
-  [historyItems, ignoreInstrumentals, ignoreSelfApproved, historyCache.activity]);
+  const visibleHistory = useMemo(() => {
+    if (!historyItems) return;
+    const filtered = historyItems.filter(item => {
+      if (ignoreInstrumentals && item.instrumental) return false;
+      return !ignoreSelfApproved || !isSelfApprovedSubmission(item);
+    });
+    return newestFirst(filtered, item => Math.max(reviewTime(item), activityTime(item, historyCache.activity)));
+  }, [historyItems, ignoreInstrumentals, ignoreSelfApproved, historyCache.activity]);
   const visible = history ? visibleHistory : showIgnored ? items : items?.filter(item => !ignored.has(item.id));
   const historyFiltered = ignoreInstrumentals || ignoreSelfApproved;
   const historyOffset = history && !items ? 0 : nextOffset;
@@ -546,6 +548,7 @@ export function ReviewPanel({ host, editor, notifications, active, preview, noti
     listActive && !feedbackOpen && !!account && !actingAs, revision, entries[0]?.id);
   const { activity, remember } = useClipboardActivity(queue.reviews, account, enabled && reviewer);
   const ignored = useSyncExternalStore(ignoredReviews.subscribe, ignoredReviews.all);
+  const changes = useMemo(() => newestFirst(queue.changes, reviewTime), [queue.changes]);
   const sections = useMemo(() => {
     const followUps: ReviewSubmission[] = [];
     const priority: ReviewSubmission[] = [];
@@ -556,7 +559,6 @@ export function ReviewPanel({ host, editor, notifications, active, preview, noti
       if (!entry.read && entry.kind === "submission.reply" && entry.payload?.submission_id)
         replies.add(entry.payload.submission_id);
     }
-    const changes = [...queue.changes].sort((a, b) => reviewTime(b) - reviewTime(a));
     for (const item of queue.reviews) {
       if (!reviewer || item.submitter_id === account) continue;
       const lock = locks ? locks[item.id] : item.review_lock;
@@ -564,7 +566,7 @@ export function ReviewPanel({ host, editor, notifications, active, preview, noti
       if (started && !ignored.has(item.id)) followUps.push(item);
       else (item.priority ? priority : backlog).push(item);
     }
-    return { followUps, priority, backlog, changes, replies };
+    return { followUps, priority, backlog, replies };
   }, [queue, activity, account, entries, locks, ignored, reviewer]);
   const historyCache = useReviewHistory(reviewer ? account : undefined, notifications);
   const [notice, setNotice] = useState("");
@@ -695,10 +697,10 @@ export function ReviewPanel({ host, editor, notifications, active, preview, noti
       {reviewer ? <>
         {reviewSection("Priority", sections.priority)}
         {reviewSection("Backlog", sections.backlog)}
-        {!!sections.changes.length && <ClipboardSection title="Changes Requested" count={sections.changes.length} collapsed>
+        {!!changes.length && <ClipboardSection title="Changes Requested" count={changes.length} collapsed>
           <p className="review-empty">Each submitter has one priority slot. Requesting changes keeps that slot occupied.</p>
           <ReviewList host={host} active={listActive} historyCache={historyCache} onPick={pick}
-            queueItems={sections.changes} replies={sections.replies} />
+            queueItems={changes} replies={sections.replies} />
         </ClipboardSection>}
       </> : <ClipboardSection title="Public Queue" count={publicRows.length}>
         {() => <div className="whats-new-pane">

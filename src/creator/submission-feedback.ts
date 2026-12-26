@@ -55,7 +55,14 @@ const feedbackItem = (submission: ReviewSubmission, label: string): SyncFeedback
 });
 const hasDecisionFeedback = (submission: ReviewSubmission) =>
   submission.status === "approved" || submission.status === "changes_requested" || !!submission.decision_note?.trim();
-const newestFirst = (a: SyncFeedbackItem, b: SyncFeedbackItem) => Date.parse(b.date) - Date.parse(a.date);
+// Parse each timestamp once, even when new activity reorders a long history.
+export function newestFirst<T>(items: Iterable<T>, time: (item: T) => number) {
+  return Array.from(items, item => ({ item, at: time(item) }))
+    .sort((a, b) => b.at - a.at)
+    .map(row => row.item);
+}
+
+const byFeedbackDate = (items: Iterable<SyncFeedbackItem>) => newestFirst(items, item => Date.parse(item.date));
 
 function actingAdmin(actingAs: ActAs) {
   const account = cachedLyssnaProfile();
@@ -75,12 +82,11 @@ export async function listSyncFeedback(actingAs?: ActAs): Promise<SyncFeedbackLi
     }
     submissions = submissions.filter(submission => submission.submitter_id === actingAs.id);
   }
-  const visible = submissions.filter(submission => !isSelfApprovedSubmission(submission));
+  const visible = actingAs ? submissions.filter(submission => !isSelfApprovedSubmission(submission)) : submissions;
+  const items = visible.filter(actingAs ? hasDecisionFeedback : item => item.status !== "pending")
+    .map(item => feedbackItem(item, reviewDecisionLabel(item.status) ?? (actingAs ? "Reviewer note" : item.status)));
   return {
-    items: actingAs ? visible.filter(hasDecisionFeedback)
-      .map(submission => feedbackItem(submission, reviewDecisionLabel(submission.status) ?? "Reviewer note")).sort(newestFirst)
-      : submissions.filter(item => item.status !== "pending")
-        .map(item => feedbackItem(item, reviewDecisionLabel(item.status) ?? item.status)).sort(newestFirst),
+    items: byFeedbackDate(items),
     otherSubmissions: actingAs ? visible.filter(submission => !hasDecisionFeedback(submission)).map(submission =>
       feedbackItem(submission, reviewDecisionLabel(submission.status) ?? (submission.status === "pending" ? "Waiting for review" : "Submission"))) : undefined,
     owned: new Map(submissions.map(submission => [submission.id, submission])),
@@ -143,11 +149,12 @@ export function syncHistory(list: SyncFeedbackList, notifications: readonly Lyss
       Date.parse(priorSubmission?.submitted_at ?? previous.date) >= Date.parse(submission?.submitted_at ?? item.date)) continue;
     latest.set(key, item);
   }
-  const rows = [...latest.values()].sort(newestFirst);
-  return {
-    items: rows.filter(item => items.has(item.id)),
-    otherSubmissions: rows.filter(item => !items.has(item.id)),
-  };
+  const feedback: SyncFeedbackItem[] = [];
+  const otherSubmissions: SyncFeedbackItem[] = [];
+  for (const row of byFeedbackDate(latest.values())) {
+    (items.has(row.id) ? feedback : otherSubmissions).push(row);
+  }
+  return { items: feedback, otherSubmissions };
 }
 
 export async function readSyncFeedback(id: string, actingAs?: ActAs) {
