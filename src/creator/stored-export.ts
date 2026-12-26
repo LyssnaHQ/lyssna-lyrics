@@ -10,7 +10,7 @@ import { readStoredMotionArtwork } from "../motion-artwork-storage";
 import { couldBeComplete, type RecordingCoverage, type SavedRecording } from "./captured-replay";
 import { downloadStoredFile } from "../download";
 import { encodeRecording, recordingExportEnabled, type RecordingFormat } from "./recording-export";
-import { exportSavedAudio, readRecordingMetadata } from "./recording-metadata";
+import { exportSavedAudio, readRecordingMetadata, recordingTitle } from "./recording-metadata";
 import { within } from "./current-lyrics";
 import type { PlaylistSong, RecordedPlaylist } from "./playlist-library";
 import { resolveRecording } from "./recording-identity";
@@ -93,7 +93,7 @@ async function prepare(host: Host, item: Item, format: RecordingFormat | "cover"
     cover: track?.album?.images?.[0]?.url ?? item.track?.cover ?? "",
   }, undefined, track, onSong);
   signal?.throwIfAborted();
-  const name = ["TITLE", "ARTIST"].map(tag => metadata.tags.find(t => t.name === tag)?.value).filter(Boolean).join(" - ");
+  const name = recordingTitle(metadata);
   return { blob: await encodeRecording(audio.blob, format, metadata),
     name: clean(name || id) + (audio.full ? "" : " [partial]") + "." + format };
 }

@@ -1,5 +1,6 @@
 import type { Host, Track, TtmlTrack } from "../host";
 import { artistLabel, catalogueId, spotifySongUri } from "../spotify-song";
+import { copyrightTexts, largestCover } from "../spotify-album";
 import { within } from "./current-lyrics";
 import type { SavedRecording } from "./captured-replay";
 import { downloadRecording, type RecordingFormat } from "./recording-export";
@@ -9,10 +10,13 @@ type Tag = { name: string; value: string; id3?: string; riff?: string };
 type Cover = { blob: Blob; type: "image/jpeg" | "image/png" };
 export type RecordingMetadata = { tags: Tag[]; cover?: Cover };
 
+export function recordingTitle({ tags }: RecordingMetadata) {
+  return ["TITLE", "ARTIST"].map(tag => tags.find(entry => entry.name === tag)?.value).filter(Boolean).join(" - ");
+}
+
 export async function exportSavedAudio(host: Host, track: Track, recording: SavedRecording, format: RecordingFormat, writers?: string[]) {
   const metadata = await readRecordingMetadata(host, track, writers);
-  const title = [metadata.tags.find(({ name }) => name === "TITLE")?.value,
-    metadata.tags.find(({ name }) => name === "ARTIST")?.value].filter(Boolean).join(" - ");
+  const title = recordingTitle(metadata);
   const name = recording.full ? title : `${title} [${formatTime(recording.startMs)}–${formatTime(recording.endMs)}]`;
   await downloadRecording(recording.blob, name, format, metadata);
 }
@@ -56,7 +60,7 @@ export async function readRecordingMetadata(host: Host, track: Track, writers?: 
   add("TITLE", song?.name || track.title, "TIT2", "INAM");
   add("ARTIST", artistLabel(song?.artists, true) || track.artists, "TPE1", "IART");
   add("ALBUM", album?.name || song?.album?.name || track.album, "TALB", "IPRD");
-  add("ALBUMARTIST", (album?.artists ?? song?.album?.artists)?.map(({ name }) => name).filter(Boolean).join(", "), "TPE2");
+  add("ALBUMARTIST", artistLabel(album?.artists ?? song?.album?.artists, true), "TPE2");
   add("DATE", date, "TDRC", "ICRD");
   add("TRACKNUMBER", song?.track_number || undefined, "TRCK", "ITRK");
   add("DISCNUMBER", song?.disc_number || undefined, "TPOS");
@@ -64,8 +68,8 @@ export async function readRecordingMetadata(host: Host, track: Track, writers?: 
   add("GENRE", album?.genres?.join("; "), "TCON", "IGNR");
   add("SONGWRITER", writers?.join(", "));
   add("LABEL", album?.label, "TPUB");
-  add("COPYRIGHT", album?.copyrights?.filter(({ type }) => type === "C").map(({ text }) => text).join("; "), "TCOP", "ICOP");
-  add("PHONOGRAPHIC_COPYRIGHT", album?.copyrights?.filter(({ type }) => type === "P").map(({ text }) => text).join("; "));
+  add("COPYRIGHT", copyrightTexts(album, "C")?.join("; "), "TCOP", "ICOP");
+  add("PHONOGRAPHIC_COPYRIGHT", copyrightTexts(album, "P")?.join("; "));
   add("ALBUMTYPE", albumType);
   add("COMPILATION", albumType === "compilation" ? "1" : undefined, "TCMP");
   add("ISRC", song?.external_ids?.isrc || track.isrc, "TSRC");
@@ -75,10 +79,7 @@ export async function readRecordingMetadata(host: Host, track: Track, writers?: 
   add("SPOTIFY_TRACK_URL", spotifyUrl(song?.uri ?? spotifySongUri(track.id), "track"), "WOAS");
   add("SPOTIFY_ALBUM_URL", spotifyUrl(albumUri, "album"));
 
-  const images = [...(album?.images ?? []), ...(song?.album?.images ?? [])];
-  const size = (image: (typeof images)[number]) => image.width ?? image.height ?? 0;
-  images.sort((a, b) => size(b) - size(a));
-  const coverUrl = images.find(({ url }) => url)?.url;
+  const coverUrl = largestCover(album?.images, song?.album?.images);
   const cover = (coverUrl && await fetchCover(coverUrl)) ||
     (track.cover && track.cover !== coverUrl ? await fetchCover(track.cover) : undefined);
   return { tags, cover: cover || undefined };

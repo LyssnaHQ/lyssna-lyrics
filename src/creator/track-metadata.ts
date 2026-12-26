@@ -1,6 +1,7 @@
 import { artistLabel, catalogueAlbum, catalogueArtist } from "../spotify-song";
 import type { Host, Track as SpotifyTrack } from "../host";
 import { within } from "../remote-lyrics";
+import { copyrightTexts } from "../spotify-album";
 import { normalizeIsrc } from "../spotify-track-metadata";
 import type { MetaEntry, SongMeta } from "./ttml-creator-model";
 import type { Track } from "./types";
@@ -52,8 +53,8 @@ export async function readCreatorTrackMetadata(host: Host, track: Track): Promis
     ["label", [release.label]],
     ["upc", [release.external_ids?.upc ?? spotify.albumUpc]],
     ["ean", [release.external_ids?.ean]],
-    ["copyright", release.copyrights?.filter(({ type }) => type === "C").map(({ text }) => text) ?? []],
-    ["phonographicCopyright", release.copyrights?.filter(({ type }) => type === "P").map(({ text }) => text) ?? []],
+    ["copyright", copyrightTexts(release, "C") ?? []],
+    ["phonographicCopyright", copyrightTexts(release, "P") ?? []],
     ["explicit", [song?.explicit === undefined ? undefined : String(song.explicit)]],
   ]);
   const spotifyFields: MetaEntry[] = [];

@@ -5,6 +5,7 @@ import { checkLocalPlayback, getConnectDevicesApi, isLocalDevice, requireLocalPl
 import { hosts } from "./host-react";
 import { normalizeIsrc } from "./spotify-track-metadata";
 import { artistLabel, catalogueAlbum, catalogueArtist, catalogueId, cataloguePlaylist, catalogueTrack, isSongUri, localSongTags, spotifySongKey } from "./spotify-song";
+import { largestCover, type SpotifyImage } from "./spotify-album";
 import { attachSpotifyTooltip } from "./spotify-tooltip";
 import { catalogueArtists, createCatalogue, recordingCatalogue, type CatalogueArtists } from "./spotify-catalogue";
 
@@ -90,7 +91,6 @@ type CatalogueResult = {
   } };
 };
 export type CanvasInfo = { fileId?: string; type?: string; url?: string };
-type SpotifyImage = { url?: string; width?: number; height?: number };
 type SpotifyTrack = {
   uri?: string;
   uid?: string;
@@ -275,12 +275,7 @@ function albumArtwork(track: SpotifyTrack) {
   const metadata = track.metadata;
   const sized = metadata?.image_xlarge_url || metadata?.image_large_url;
   if (sized) return artwork(sized);
-  const images = [...(track.album?.images ?? []), ...(track.images ?? [])];
-  const size = (image: SpotifyImage) => image.width ?? image.height ??
-    (image.url?.includes("ab67616d0000b273") ? 640 : image.url?.includes("ab67616d00001e02") ? 300 : 0);
-  const largest = images.reduce<SpotifyImage | undefined>((best, image) =>
-    image.url && (!best || size(image) > size(best)) ? image : best, undefined);
-  return artwork(largest?.url || metadata?.image_url || "");
+  return artwork(largestCover(track.album?.images, track.images, true) || metadata?.image_url || "");
 }
 
 const repeatModes = ["off", "context", "track"] as const;
