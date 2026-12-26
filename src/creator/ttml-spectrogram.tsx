@@ -26,11 +26,11 @@ import { useBeatMetronome } from "./beat-metronome";
 import { BeatControls } from "./ttml-beat-controls";
 import { CreatorAudioFooter } from "./ttml-bar";
 import { readTimingView, saveTimingView } from "./ttml-timing-view";
-import { assistSpectrumTiming, type TimingSpectrumTile } from "./spectrum-timing";
+import { assistSpectrumTiming } from "./spectrum-timing";
 import type { TimingAssistance } from "./timing-assistance";
 import { useLiveSpectrum } from "./live-spectrum";
 import { useAnchoredPopover } from "../anchored-popover";
-import { LIVE_TILE_MS } from "./spectrum-storage";
+import { useSpectrumTiles } from "./spectrum-tiles";
 import { COLOR_STOPS_KEY, DEFAULT_STOPS, MAX_STOPS, PALETTES, PALETTE_KEY,
   paletteGradient, paletteStops, paletteTable, validColorStops, validPalette, type ColorStop, type Palette } from "./spectrum-palette";
 import {
@@ -44,37 +44,17 @@ import {
 
 export { rulerStep } from "./spectrum-guides";
 
-const AUDIO_TILE_MS = 1250;
 const FOLLOW_AFTER_MS = 5000;
-const DETAIL = [256, 512, 1024, 2048];
-const FALLBACK_DETAIL = DETAIL.toReversed();
-const ROWS = 384;
-const SPOTIFY_DETAIL = 512;
 const AUDIO_GAIN_EXPONENT = 4;
 const SNAP_PX = 7;
 const MIN_ZOOM = 50;
 const MAX_ZOOM = 10000;
-const TILE_CACHE_BYTES = 32 * 1024 * 1024;
 const NOTES = "C C# D D# E F F# G G# A A# B".split(" ");
 
 export function noteName(hz: number) {
   if (hz < 8) return "";
   const midi = Math.round(69 + 12 * Math.log2(hz / 440));
   return `${NOTES[((midi % 12) + 12) % 12]}${Math.floor(midi / 12) - 1}`;
-}
-
-const tiles = new Map<string, Uint16Array>();
-let tileBytes = 0;
-function keep(key: string, data: Uint16Array) {
-  tileBytes -= tiles.get(key)?.byteLength ?? 0;
-  tiles.delete(key);
-  tiles.set(key, data);
-  tileBytes += data.byteLength;
-  while (tileBytes > TILE_CACHE_BYTES) {
-    const oldest = tiles.keys().next().value!;
-    tileBytes -= tiles.get(oldest)!.byteLength;
-    tiles.delete(oldest);
-  }
 }
 
 function stored<T>(
@@ -203,12 +183,6 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
   const [volumeScale, setVolumeScale] = useStored<Scale>(volumeScaleKey, "log", validScale);
   const axis = useMemo(() => frequencyAxis(voice, pitchScale), [voice, pitchScale]);
   const spectrumKey = `${liveCapture ? "live" : pitch ? "spotify-pitch" : audioKey}${voice ? ":voice" : ""}`;
-  const rows = pitch ? pitchBands : ROWS;
-  const asked = useRef(new Map<string, AbortController>());
-  useEffect(() => {
-    const requests = asked.current;
-    return () => { for (const request of requests.values()) request.abort(); requests.clear(); };
-  }, [uri, spectrumKey]);
   const [height, setHeight] = useStored(
     "lyssna.ttml-spectrum-height",
     240,
@@ -283,8 +257,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
   const [drag, setDrag] = useState<Drag | null>(null);
   const dragMoved = useRef(false);
   const [preview, setPreview] = useState<{ base: CreatorLine[]; edited: CreatorLine[] } | null>(null);
-  const [, setLoaded] = useState(0);
-  const [failed, setFailed] = useState<string | null>(null);
+
   const spectrum = useRef<HTMLElement>(null);
   const area = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
@@ -455,69 +428,11 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
       updateViewport(zoom, x - width * 0.1);
   }, 0);
 
-  const tileMs = localAudio ? AUDIO_TILE_MS : LIVE_TILE_MS;
-  const tilePx = (tileMs / 1000) * zoom;
   const pixelRatio = window.devicePixelRatio * editorScale;
-  // FFT window length sets the actual time resolution. Cap the sampling
-  // density so extreme zoom does not recalculate near-identical columns.
-  const detail = pitch ? SPOTIFY_DETAIL : voice ? Math.min(512, DETAIL.find(columns => columns >= tilePx * pixelRatio) ?? 512)
-    : DETAIL.find(columns => columns >= tilePx * pixelRatio) ?? DETAIL.at(-1)!;
-  const failureKey = `${spectrumKey}|${uri}`;
-  const tileCount = Math.ceil(duration / tileMs);
-  const firstTile = Math.max(0, Math.floor(scroll / tilePx) - 1);
-  const lastTile = Math.min(
-    tileCount - 1,
-    Math.ceil((scroll + width) / tilePx) + 1,
-  );
-  const visible: TimingSpectrumTile[] = [];
-  for (let index = firstTile; width && index <= lastTile; index++) {
-    if (liveCapture) {
-      const captured = liveSpectrum.tiles.get(index);
-      if (captured) visible.push(captured);
-      continue;
-    }
-    const key = `${spectrumKey}|${uri}|${index}|${detail}`;
-    let data = tiles.get(key);
-    let columns = detail;
-    if (!data && !pitch)
-      for (const other of FALLBACK_DETAIL) {
-        const fallback = tiles.get(`${spectrumKey}|${uri}|${index}|${other}`);
-        if (fallback) {
-          data = fallback;
-          columns = other;
-          break;
-        }
-      }
-    if (data) visible.push({ index, data, columns, rows });
-  }
-  const loadLiveTiles = liveSpectrum.load;
-  useEffect(() => {
-    if (liveCapture && width) return loadLiveTiles(firstTile, lastTile);
-  }, [liveCapture, loadLiveTiles, firstTile, lastTile, width]);
-  useEffect(() => {
-    if (liveCapture || !width || failed === failureKey) return;
-    const needed = new Map<string, number>();
-    for (let index = firstTile; index <= lastTile; index++) needed.set(`${failureKey}|${index}|${detail}`, index);
-    for (const [key, request] of asked.current) {
-      if (needed.has(key)) continue;
-      request.abort();
-      asked.current.delete(key);
-    }
-    for (const [key, index] of needed) {
-      if (tiles.has(key) || asked.current.has(key)) continue;
-      const request = new AbortController();
-      asked.current.set(key, request);
-      spectrogram(uri, index * tileMs, (index + 1) * tileMs, detail, rows, request.signal, voice)
-        .then((data) => {
-          if (!request.signal.aborted && data.length === detail * rows) {
-            keep(key, data);
-            setLoaded((count) => count + 1);
-          }
-        })
-        .catch(() => { if (!request.signal.aborted) setFailed(failureKey); })
-        .finally(() => { if (asked.current.get(key) === request) asked.current.delete(key); });
-    }
-  }, [uri, firstTile, lastTile, detail, rows, width, failed, failureKey, spectrogram, liveCapture, tileMs, voice]);
+  const { visible, tileMs, tilePx, failed } = useSpectrumTiles({
+    uri, spectrumKey, spectrogram, pitch, voice, live: liveCapture ? liveSpectrum : undefined,
+    duration, scroll, width, pixelRatio, zoom,
+  });
 
   const paintTile = useMemo(() => createTilePainter(voice, pitch ? undefined : pitchScale),
     [voice, pitch, pitchScale]);
@@ -525,6 +440,21 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
   const colors = useMemo(() => displayPalette(table, gain, pitch ? "linear" : volumeScale),
     [table, gain, pitch, volumeScale]);
   const paletteRamp = useMemo(() => paletteGradient(paletteStops(palette, customStops, table)), [palette, customStops, table]);
+
+  const tileLayer = useMemo(() => visible.map(tile => {
+    const left = Math.round(tile.index * tilePx);
+    return <SpectrumTile
+      key={`${spectrumKey}:${tile.index}`}
+      data={tile.data}
+      columns={tile.columns}
+      rows={tile.rows}
+      left={left}
+      width={Math.round((tile.index + 1) * tilePx) - left}
+      colors={colors}
+      paint={paintTile}
+      revision={tile.revision}
+    />;
+  }), [visible, spectrumKey, tilePx, colors, paintTile]);
 
   function updateColorStop(index: number, patch: Partial<ColorStop>) {
     setCustomStops(customStops.map((stop, at) => at === index ? { ...stop, ...patch } : stop));
@@ -918,19 +848,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
                 transform: `translate3d(${-target.current.scroll}px, 0, 0)`,
               }}
             >
-              {visible.map((tile) => (
-                <SpectrumTile
-                  key={`${spectrumKey}:${tile.index}`}
-                  data={tile.data}
-                  columns={tile.columns}
-                  rows={tile.rows}
-                  left={Math.round(tile.index * tilePx)}
-                  width={Math.round((tile.index + 1) * tilePx) - Math.round(tile.index * tilePx)}
-                  colors={colors}
-                  paint={paintTile}
-                  revision={tile.revision}
-                />
-              ))}
+              {tileLayer}
               {visibleLines.map(({ line, lineIndex, span, chosen, rgb }) => (
                 <div
                   key={lineIndex}
@@ -963,7 +881,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
               <p className="ttml-spectrum-empty">
                 {liveCapture ? liveSpectrum.loading ? "Drawing the spectrogram..." : liveSpectrum.status === "live"
                   ? "Play Spotify to fill this part of the spectrogram." : "No saved audio analysis in this part of the song."
-                  : failed === failureKey
+                  : failed
                   ? pitch ? "Spotify pitch analysis is unavailable for this track. Open a local audio file for the spectrogram." : "Couldn’t draw the spectrogram."
                   : pitch ? "Loading Spotify pitch analysis…" : "Drawing the spectrogram…"}
               </p>
