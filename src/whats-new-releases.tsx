@@ -1,4 +1,4 @@
-import { focusFirstButton } from "./focus";
+import { showContextMenu } from "./anchored-popover";
 import { cancelEvent } from "./listen";
 import { newsDate } from "./news-date";
 import { cloneElement, Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactElement, type ReactNode, type RefObject } from "react";
@@ -67,10 +67,7 @@ function ReleaseFallbackMenu({ row, initial, label, actions }: {
   useLayoutEffect(() => {
     const element = menu.current;
     if (!element || !position) return;
-    if (!element.matches(":popover-open")) element.showPopover();
-    element.style.left = `${Math.max(8, Math.min(position.x, window.innerWidth - element.offsetWidth - 8))}px`;
-    element.style.top = `${Math.max(8, Math.min(position.y, window.innerHeight - element.offsetHeight - 8))}px`;
-    focusFirstButton(element);
+    showContextMenu(element, position, window);
   }, [position]);
   return cloneElement(row, {
     onContextMenu: event => {

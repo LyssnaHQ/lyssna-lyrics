@@ -2,7 +2,7 @@ import { focusWithoutScroll } from "./focus";
 import { cancelEvent } from "./listen";
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import { ArrowUpDown, Ban, CaseLower, CaseSensitive, CaseUpper, ChartNoAxesColumn, Check, ChevronDown, History, Replace, Rows2, Shuffle, SlidersHorizontal, Sparkles, Sun, Type } from "lucide-react";
-import { useAnchoredPopover } from "./anchored-popover";
+import { popoverClosed, useAnchoredPopover } from "./anchored-popover";
 import { FontControl } from "./font-settings";
 import type { Track } from "./host";
 import { lyricSources, setSongLyricSource, songLyricSource, sourceIds } from "./lyric-sources";
@@ -89,7 +89,7 @@ export function SongSourcePicker({ id, track, trigger, close, onApplied, onError
 
   return <div className="lyssna-quick-popover lyssna-quick-source-list" id={id} ref={panel} popover="auto"
     role="group" aria-label="Lyrics source for this song" onKeyDown={(event) => moveChoiceFocus(event, false)}
-    onToggle={(event) => { if (event.newState === "closed" && !panel.current?.matches(":popover-open")) close(); }}>
+    onToggle={(event) => { if (popoverClosed(event, panel.current)) close(); }}>
     {[undefined, ...sources].map(source => <button key={source ?? "default"} className="lyssna-quick-choice" type="button"
       aria-pressed={source === selected} onClick={() => {
         try { setSongLyricSource(track, source); }
@@ -117,7 +117,7 @@ function VerticalFontPicker({ settings, change, view }: {
       <ChevronDown size={16} aria-hidden="true" />
     </button>
     <div className="lyssna-quick-popover" id={id} ref={panel} popover="auto"
-      onToggle={(event) => { if (event.newState === "closed" && !panel.current?.matches(":popover-open")) setOpen(false); }}>
+      onToggle={(event) => { if (popoverClosed(event, panel.current)) setOpen(false); }}>
       <FontControl field="lyric_font" settings={settings} change={change} view={view} showErrors={false} />
     </div>
   </>;

@@ -1,4 +1,4 @@
-import { focusFirstButton, focusWithoutScroll } from "./focus";
+import { focusWithoutScroll } from "./focus";
 import { readLocalJson, writeLocalJson } from "./local-storage";
 import { cancelEvent, cancelImmediateEvent, listen, preventDefault, stopPropagation } from "./listen";
 import { createIcon } from "./icon";
@@ -35,7 +35,7 @@ import { usesMeasuredSpotifyVolume } from "./creator/spotify-volume-curve";
 import { activeHiddenBuildKey, forgetHiddenBuild, readSavedHiddenBuilds, rememberHiddenBuild } from "./hidden-builds";
 import { OverlayScrollbar } from "./overlay-scrollbar";
 import { SupportLinks } from "./support-links";
-import { useAnchoredPopover } from "./anchored-popover";
+import { showContextMenu, popoverClosed, useAnchoredPopover } from "./anchored-popover";
 import { FeedbackNotice, type Feedback, type ReportFeedback } from "./feedback-notice";
 import type { Host, Track } from "./host";
 
@@ -749,10 +749,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
       setBadgeMenu(undefined);
       return;
     }
-    if (!menu.matches(":popover-open")) menu.showPopover({ source: badgeMenu.trigger });
-    menu.style.left = `${Math.max(8, Math.min(badgeMenu.x, view.innerWidth - menu.offsetWidth - 8))}px`;
-    menu.style.top = `${Math.max(8, Math.min(badgeMenu.y, view.innerHeight - menu.offsetHeight - 8))}px`;
-    focusFirstButton(menu);
+    showContextMenu(menu, badgeMenu, view, badgeMenu.trigger);
   }, [badgeMenu, showBadgeMenu, view]);
 
   function closeBadgeMenu() {
@@ -824,7 +821,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
       {showBadgeMenu && <div ref={badgePopover} className="lyssna-quick-popover lyssna-quick-source-list" popover="auto"
         role="menu" aria-label={`${badgeMenu?.category} settings actions`}
         onToggle={(event) => {
-          if (event.newState === "closed" && !event.currentTarget.matches(":popover-open")) setBadgeMenu(undefined);
+          if (popoverClosed(event)) setBadgeMenu(undefined);
         }}
         onBlur={(event) => {
           if (!event.currentTarget.contains(event.relatedTarget)) setBadgeMenu(undefined);

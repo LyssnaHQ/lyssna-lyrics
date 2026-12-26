@@ -1,4 +1,5 @@
-import { focusFirstButton, focusWithoutScroll } from "../focus";
+import { showContextMenu, popoverClosed } from "../anchored-popover";
+import { focusWithoutScroll } from "../focus";
 import { cancelEvent, stopPropagation } from "../listen";
 import { useLayoutEffect, useRef, useState, type MouseEvent } from "react";
 import { ClipboardPaste, Copy, Scissors, SpellCheck } from "lucide-react";
@@ -79,10 +80,7 @@ export function useReviewField(host: Host, change: (value: string) => void, send
   useLayoutEffect(() => {
     const element = menu.current;
     if (!target || !element) return;
-    if (!element.matches(":popover-open")) element.showPopover({ source: target.field });
-    element.style.left = Math.max(8, Math.min(target.x, window.innerWidth - element.offsetWidth - 8)) + "px";
-    element.style.top = Math.max(8, Math.min(target.y, window.innerHeight - element.offsetHeight - 8)) + "px";
-    focusFirstButton(element);
+    showContextMenu(element, target, window, target.field);
   }, [target]);
 
   async function choose(action: "replace" | "cut" | "copy" | "paste", text = "") {
@@ -121,7 +119,7 @@ export function useReviewField(host: Host, change: (value: string) => void, send
       {emoji.menu}
       {target && <div ref={menu} className="review-options review-spelling" popover="auto" role="group"
         aria-label="English spelling suggestions" onToggle={event => {
-          if (event.newState === "closed" && !event.currentTarget.matches(":popover-open")) setTarget(undefined);
+          if (popoverClosed(event)) setTarget(undefined);
         }}
         onKeyDown={event => {
           if (event.key === "Escape") {

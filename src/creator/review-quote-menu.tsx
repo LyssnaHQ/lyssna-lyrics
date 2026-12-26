@@ -1,4 +1,4 @@
-import { focusFirstButton } from "../focus";
+import { showContextMenu, popoverClosed } from "../anchored-popover";
 import { stopPropagation } from "../listen";
 import { useLayoutEffect, useRef, type MouseEvent } from "react";
 import { ClipboardCopy, Copy, MessageSquare, MessageSquareText } from "lucide-react";
@@ -69,10 +69,7 @@ export function ReviewQuoteMenu({ target, view, close, onQuote, onCopy }: {
   useLayoutEffect(() => {
     const element = menu.current;
     if (!element) return;
-    if (!element.matches(":popover-open")) element.showPopover();
-    element.style.left = `${Math.max(8, Math.min(target.x, view.innerWidth - element.offsetWidth - 8))}px`;
-    element.style.top = `${Math.max(8, Math.min(target.y, view.innerHeight - element.offsetHeight - 8))}px`;
-    focusFirstButton(element);
+    showContextMenu(element, target, view);
   }, [target, view]);
   const copy = (quote: ReviewQuote) => onCopy(quote.text.trim());
   const actions = [
@@ -85,7 +82,7 @@ export function ReviewQuoteMenu({ target, view, close, onQuote, onCopy }: {
     <div ref={menu} className="lyssna-quick-popover lyssna-quick-source-list lyssna-review-quote-menu"
       popover="auto" role="group" aria-label="Lyric actions"
       onToggle={(event) => {
-        if (event.newState === "closed" && !menu.current?.matches(":popover-open")) close();
+        if (popoverClosed(event, menu.current)) close();
       }}
       onKeyDown={(event) => {
         if (event.key !== "Escape") return;

@@ -1,3 +1,4 @@
+import { popoverClosed } from "../anchored-popover";
 import { focusFirstButton, focusWithoutScroll } from "../focus";
 import { cancelEvent, preventDefault, stopPropagation } from "../listen";
 import { progress } from "./timing-progress";
@@ -330,7 +331,7 @@ function ReviewList({ host, active, onPick, historyCache, queueItems, locks, act
       {options && (
         <div ref={menu} className="review-options" popover="auto" role="group" aria-label="Submission options"
           onToggle={event => {
-            if (event.newState === "closed" && !event.currentTarget.matches(":popover-open")) setOptions(undefined);
+            if (popoverClosed(event)) setOptions(undefined);
           }}
           onKeyDown={event => {
             if (event.key !== "Escape") return;

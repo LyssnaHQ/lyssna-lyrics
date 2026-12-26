@@ -1,7 +1,7 @@
 import { cancelEvent, preventDefault } from "./listen";
 import { useId, useLayoutEffect, useRef, useState, type ComponentPropsWithoutRef, type ReactNode } from "react";
 import { Check, ChevronDown } from "lucide-react";
-import { useAnchoredPopover } from "./anchored-popover";
+import { popoverClosed, useAnchoredPopover } from "./anchored-popover";
 
 type SuggestionInputProps = Pick<ComponentPropsWithoutRef<"input">,
   "id" | "className" | "required" | "autoFocus" | "disabled" | "placeholder" | "maxLength" |
@@ -102,7 +102,7 @@ export function SuggestionInput({ view, label, value, selected = value, options,
       <ChevronDown size={16} aria-hidden="true" />
     </button>}
     <ul className="lyssna-suggestion-options" ref={list} id={id} popover={openOnFocus ? "manual" : "auto"} role="listbox" aria-label={`${label} suggestions`}
-      onToggle={event => { if (!openOnFocus && event.newState === "closed" && !list.current?.matches(":popover-open")) setOpen(false); }}>
+      onToggle={event => { if (!openOnFocus && popoverClosed(event, list.current)) setOpen(false); }}>
       {matches.map((option, index) => <li key={option} id={`${id}-${index}`} role="option" aria-selected={option === selected}
         data-active={index === active || undefined} onPointerDown={preventDefault} onClick={() => commit(option)}>
         <span>{option}</span>{option === selected && <Check size={14} aria-hidden="true" />}
