@@ -5,7 +5,7 @@ import {
   defaultMetadata, filled, formatTime, hasWordRoman, lineDirection, lineReading,
   lineSpan, lineTimingOnly, readingSpaced, RESERVED_META_KEYS, romanPieces,
   sectionFrom, songwriterNames, textOf,
-  type CreatorLine, type CreatorUnit, type MetaEntry, type SongMeta,
+  type CreatorLine, type MetaEntry, type SongMeta,
 } from "./ttml-creator-model";
 
 function directionAttribute(line: CreatorLine) {
@@ -23,10 +23,13 @@ const escape = (text: string) =>
 function spans(
   line: CreatorLine,
   roman = false,
-  voiceOf?: (unit: CreatorUnit) => string | undefined,
+  voice?: string,
+  voices?: string[],
 ): string {
   let result = "";
   let index = 0;
+  let previousEnd: number | undefined;
+  let endText = "";
   for (const unit of line.units) {
     const { start, end } = unit;
     if (start === undefined || end === undefined) continue;
@@ -34,8 +37,9 @@ function spans(
     if (spaced) result += " ";
     index++;
 
-    const voice = voiceOf?.(unit);
-    let attributes = voice ? ` lyssna:voice="${escape(voice)}"` : "";
+    const { sungBy } = unit;
+    let attributes = voice && sungBy && sungBy !== voice && voices?.includes(sungBy)
+      ? ` lyssna:voice="${escape(sungBy)}"` : "";
     let text = unit.text;
     if (roman) {
       // Readers match one span per word. Preserve finer timings in Lyssna attributes.
@@ -49,27 +53,25 @@ function spans(
         attributes += ` lyssna:pieces="${escape(parts.join("|"))}" lyssna:starts="${starts.join(" ")}"`;
       }
     }
-    result += `<span begin="${formatTime(start)}" end="${formatTime(Math.max(start, end))}"${attributes}>${escape(text)}</span>`;
+    const beginText = previousEnd === start ? endText : formatTime(start);
+    previousEnd = Math.max(start, end);
+    endText = formatTime(previousEnd);
+    result += `<span begin="${beginText}" end="${endText}"${attributes}>${escape(text)}</span>`;
   }
   return result;
 }
 
-function extras(line: CreatorLine): string {
-  const romanization = lineTimingOnly(line) ? lineReading(line) : !hasWordRoman(line) ? line.romanization : undefined;
-  return [
-    line.translation &&
-      `<span ttm:role="x-translation">${escape(line.translation)}</span>`,
-    romanization && `<span ttm:role="x-roman">${escape(romanization)}</span>`,
-  ]
-    .filter(Boolean)
-    .join("");
+function extras(line: CreatorLine, romanization?: string) {
+  const translation = line.translation ? `<span ttm:role="x-translation">${escape(line.translation)}</span>` : "";
+  return romanization ? translation + `<span ttm:role="x-roman">${escape(romanization)}</span>` : translation;
 }
 
 export function untimedFormatTtml(lines: CreatorLine[]) {
-  const body = lines.map(line => {
+  let body = "";
+  for (const line of lines) {
     const text = escape(textOf(line));
-    return `<p${directionAttribute(line)}>${line.background ? `<span ttm:role="x-bg">${text}</span>` : text}</p>`;
-  }).join("");
+    body += `<p${directionAttribute(line)}>${line.background ? `<span ttm:role="x-bg">${text}</span>` : text}</p>`;
+  }
   return `<tt xmlns="http://www.w3.org/ns/ttml" xmlns:ttm="http://www.w3.org/ns/ttml#metadata"${body.includes("tts:direction=") ? ' xmlns:tts="http://www.w3.org/ns/ttml#styling"' : ""}><body><div>${body}</div></body></tt>`;
 }
 
@@ -139,19 +141,23 @@ export function toTtml(
       return line.sungBy && voices.includes(line.sungBy) ? line.sungBy : voices[0];
     };
     const lineVoice = voiceForLine(first);
-    const lineText = (line: CreatorLine, voice: string | undefined) =>
-      lineTimingOnly(line) ? escape(textOf(line)) : spans(line, false, ({ sungBy }) =>
-        voice && sungBy && sungBy !== voice && voices.includes(sungBy) ? sungBy : undefined);
-    if (paragraph.lead && !lineTimingOnly(paragraph.lead) && hasWordRoman(paragraph.lead))
-      readings.push(
-        `<text for="L${index + 1}">${spans(paragraph.lead, true)}</text>`,
-      );
-    const lead = paragraph.lead ? lineText(paragraph.lead, lineVoice) + extras(paragraph.lead) : "";
+    let lead = "";
+    if (paragraph.lead) {
+      const line = paragraph.lead;
+      if (lineTimingOnly(line)) {
+        lead = escape(textOf(line)) + extras(line, lineReading(line));
+      } else {
+        const wordRoman = hasWordRoman(line);
+        if (wordRoman) readings.push(`<text for="L${index + 1}">${spans(line, true)}</text>`);
+        lead = spans(line, false, lineVoice, voices) + extras(line, wordRoman ? undefined : line.romanization);
+      }
+    }
     let backgrounds = "";
     for (const { line, start, end } of paragraph.backgrounds) {
       const voice = voiceForLine(line);
       const override = voice && voice !== lineVoice ? ` lyssna:voice="${escape(voice)}"` : "";
-      backgrounds += `<span ttm:role="x-bg"${directionAttribute(line)} begin="${formatTime(start)}" end="${formatTime(end)}"${override}>${lineText(line, voice)}</span>`;
+      const text = lineTimingOnly(line) ? escape(textOf(line)) : spans(line, false, voice, voices);
+      backgrounds += `<span ttm:role="x-bg"${directionAttribute(line)} begin="${formatTime(start)}" end="${formatTime(end)}"${override}>${text}</span>`;
     }
     const p = `<p${directionAttribute(first)} begin="${formatTime(begin)}" end="${formatTime(finish)}" ttm:agent="${agent}"${lineVoice ? ` lyssna:voice="${escape(lineVoice)}"` : ""} itunes:key="L${index + 1}">${lead}${backgrounds}</p>`;
     const last = sections.at(-1);
