@@ -1,4 +1,4 @@
-import { BlobSource, EncodedPacketSink, Input, MP4 } from "mediabunny";
+import { avcStream } from "./fragmented-avc";
 import { assetLoader } from "./optional-assets";
 
 const videoDecoder = assetLoader("@enaium/openh264-kmp@1.0.1-fixed.2.7.0/openh264_wasm.wasm",
@@ -87,8 +87,7 @@ function annexB(packet: Uint8Array, lengthSize: number, sets: Uint8Array[]) {
   return data;
 }
 
-async function* decode(decoder: Decoder, file: Blob) {
-  const input = new Input({ formats: [MP4], source: new BlobSource(file) });
+function* decode(decoder: Decoder, input: ReturnType<typeof avcStream>) {
   const context = decoder.ok_decoder_create();
   const outputSize = decoder.ok_alloc(4);
   let timestamp = 0;
@@ -110,14 +109,10 @@ async function* decode(decoder: Decoder, file: Blob) {
   }
 
   try {
-    const track = await input.getPrimaryVideoTrack();
-    const config = await track?.getDecoderConfig();
-    const bytes = config?.description;
-    if (!context || !outputSize || !track || !bytes) throw new Error("Can’t prepare the scene video.");
-    const { lengthSize, sets } = avcParameters(ArrayBuffer.isView(bytes)
-      ? new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength) : new Uint8Array(bytes));
-    for await (const packet of new EncodedPacketSink(track).packets()) {
-      const data = annexB(packet.data, lengthSize, packet.type === "key" ? sets : []);
+    if (!context || !outputSize) throw new Error("Could not prepare the scene video.");
+    const { lengthSize, sets } = avcParameters(input.description);
+    for (const packet of input.packets()) {
+      const data = annexB(packet.data, lengthSize, packet.key ? sets : []);
       const address = decoder.ok_alloc(data.length);
       if (!address) throw new Error("Can’t allocate a video sample.");
       new Uint8Array(decoder.memory.buffer, address, data.length).set(data);
@@ -135,19 +130,21 @@ async function* decode(decoder: Decoder, file: Blob) {
   } finally {
     decoder.ok_free(outputSize);
     decoder.ok_decoder_destroy(context);
-    input.dispose();
   }
 }
 
 let decoder: Promise<Decoder> | undefined;
-let frames: AsyncGenerator<VideoFrame> | undefined;
-globalThis.onmessage = async ({ data }: MessageEvent<Blob | null>) => {
+let frames: Generator<VideoFrame> | undefined;
+let scene: ReturnType<typeof avcStream> | undefined;
+globalThis.onmessage = async ({ data }: MessageEvent<ArrayBuffer[] | "replay" | null>) => {
   try {
     if (data) {
-      await frames?.return(undefined);
-      frames = decode(await (decoder ??= loadDecoder()), data);
+      frames?.return(undefined);
+      if (data !== "replay") scene = avcStream(data);
+      if (!scene) throw new Error("Missing video segments.");
+      frames = decode(await (decoder ??= loadDecoder()), scene);
     }
-    const result = await frames?.next();
+    const result = frames?.next();
     if (result?.value) {
       (globalThis as unknown as Worker).postMessage(result.value, [result.value]);
     } else globalThis.postMessage(null);

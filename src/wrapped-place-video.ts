@@ -10,7 +10,6 @@ export type SoftwareScene = {
 };
 
 export async function playSoftwareScene({ canvas, paused, onTime, onFailure, onEnd }: SoftwareScene, parts: ArrayBuffer[], signal: AbortSignal) {
-  const file = new Blob(parts, { type: "video/mp4" });
   const context = canvas.getContext("2d", { alpha: false });
   if (!context || !globalThis.VideoFrame) throw new Error("Software video is unavailable.");
   const worker = await createEmbeddedWorker(decoderSource, signal);
@@ -45,7 +44,7 @@ export async function playSoftwareScene({ canvas, paused, onTime, onFailure, onE
       if (signal.aborted) return;
       time = 0;
       lastTick = undefined;
-      worker.postMessage(file);
+      worker.postMessage("replay");
     }
 
     function tick(now: number) {
@@ -92,6 +91,8 @@ export async function playSoftwareScene({ canvas, paused, onTime, onFailure, onE
     worker.onmessageerror = fail;
     signal.addEventListener("abort", abort, { once: true });
     if (signal.aborted) abort();
-    else worker.postMessage(file);
+    // Native playback has already been ruled out. Hand the segment buffers
+    // to the worker once and keep them there for subsequent loops.
+    else worker.postMessage(parts, parts);
   });
 }
