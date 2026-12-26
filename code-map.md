@@ -6,6 +6,7 @@ Start with the symptom. Follow the named functions when line numbers move. See t
 
 | Symptom | Where to look |
 | --- | --- |
+| Companion lyrics | [beatsaber-lyrics.ts](src/beatsaber-lyrics.ts) checks [terms-decision.ts](src/terms-decision.ts) before standalone lookup. [host.ts](src/host.ts) supplies [the catalogue](src/spotify-catalogue.ts) without playback controls or menus. Keep diagnostics and file downloads independent of recording encoders. |
 | Wrong source or stale lyrics | Follow [useTrackLyrics](src/use-track-lyrics.ts) from [the page and popout](src/lyrics-view.tsx), [Now Playing](src/now-playing-card.tsx) or [Wrapped captions](src/track-lyrics.tsx). [lyric-sources.ts](src/lyric-sources.ts) selects sources in `readLyricsSelection`. [lyssna-provider.ts](src/lyssna-provider.ts) owns Lyssna lookups and cached revisions. |
 | Old lyrics after submit | Follow the refresh path below. Also check [ttml-working.ts](src/creator/ttml-working.ts) for a live draft covering the fetched lyrics. |
 | Wrong singer or background vocals | [local-lyrics.ts](src/local-lyrics.ts) parses TTML in `parseLocalTtml`. Check `fromLyrics` and `toLyrics` in [the editor model](src/creator/ttml-creator-model.ts) and `toTtml` in [the exporter](src/creator/ttml-export.ts). Preview and export have different paths. |

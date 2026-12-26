@@ -125,6 +125,11 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | c413b52b | Pack dictionaries and skip unmatched phonetic rules | 2,610,961 | 1,334.16 |
 | e4fe779c | Sort playlist scores with stable numeric positions | 2,611,587 | 1,334.62 |
 | aec72eaf | Reuse saved recording details, search text and ranking | 2,612,387 | 1,335.12 |
+| 0ac7dc38 | Precompute playlist dates and artist names | 2,612,734 | 1,335.44 |
+| d918ba15 | Share individual event registrations | 2,611,178 | 1,335.33 |
+| a3a5f19b | Separate terms storage from release UI | 2,611,178 | 1,336.30 |
+| 419bccd0 | Share just the catalogue for companion requests | 2,611,514 | 1,336.55 |
+| 062e1f4b | Separate file downloads from recording exports | 2,611,304 | 1,336.12 |
 
 ## Clean builds at 6761838c
 
@@ -310,6 +315,13 @@ The archived branch built the same module SHA-256 as the working checkout. The a
 - **Playlist sorts.** Vite builds compared with 84161f44 matched 25,000 Unicode IDs (including unpaired surrogates), 1,720,864 rows across 2,400 playlists and 28,800 order checks, including 11,833 changes. In 25 alternating trials totaling 20,000 tracks per sample, shuffle medians for playlists of 80, 1,000 and 10,000 tracks fell from 2.37 to 0.75, 3.44 to 0.84 and 4.39 to 1.54 ms. With supplied recording scores and one subsequent order check the same sizes fell from 1.10 to 0.35, 1.71 to 0.49 and 2.00 to 0.90 ms. Excludes requests and recording lookup. Grouping identical scores into buckets won for large low-cardinality inputs but lost on smaller playlists. Ranking numeric scores with their original positions works for both sorts.
 - **Saved items.** Compared with e4fe779c over 133,809 rows. Filtering, selection, metadata request batches and status matched for all seven sorts, local tracks, duplicate playlist tracks, unavailable metadata, missing dates, sizes and coverage. The shared numeric sorter also matched reference order over 535,153 rows and 2,500 movement checks with large, fractional and missing values, sparse arrays and ties. Invalid numbers retained the previous movement behavior.
 - **List costs.** Vite in Node with memo dependencies simulated, 17 alternating trials of 2,000 entries including the first render. Median time in ms fell from 0.46 to 0.28 on first load, 22.53 to 3.63 over 14 search prefixes, 5.38 to 1.96 for 12 sort changes and 1.90 to 0.64 for 24 page limits. For 20 metadata batches of 50, browsing fell from 9.63 to 1.54, searching from 29.65 to 5.89 and coverage sorting from 10.38 to 3.95. Cached search text and row details live for the life of their entries and playlist index. A comparison sort with the caches still took 8.56 ms for coverage. Excludes React rendering, map construction and I/O.
+
+## Playlist refresh and companion entry points
+
+- **Contributions.** Vite builds compared with 39451dcd matched 58,619 resulting tracks across 960 refreshes including all playlist types and orders, exclusions, ties, invalid dates and saved preferences. The number of submitted track lookups fell from 53,988 to 38,155. In 19 alternating trials with 2,000 song IDs, combined playlist medians for newest and artist order fell from 4.10 to 1.09 and 2.77 to 1.54 ms. Title and play count differed by less than 0.02 ms. With 6,000 submissions, newest fell from 19.92 to 4.16 ms. Network, storage and account reads were simulated.
+- **Listeners.** Matched 48 registration and removal actions from 24 individual listeners. Saved 1,556 module bytes with no speed claim. Combining grouped cleanups saved another 2,423 bytes but added closures and increased Node EventTarget setup and teardown from 3.05 to 3.38 ms for 450 cycles of 70 listeners. Replaying groups with separate add and remove functions took 3.40 ms. Kept the individual helper only.
+- **Companion.** The standalone Beat Saber module went from 126,157 bytes at d918ba15 to 105,406 without release UI, 81,402 with just the catalogue, and 79,611 without the unused audio export worker. Node gzip dropped from 55,360 to 29,796 bytes. The main plugin grew 126 bytes and Vite gzip rose 0.79 kB across these three changes. In Vite builds, 54 terms storage observations matched, including denied access, and the standalone entry points matched for 16,863 synthetic timed lines from 128 mock Spotify responses plus four unaccepted decisions.
+- **Host and downloads.** Both SpotiKit and Spicetify paths matched across 2,184 catalogue results and 1,032 simulated requests including album pagination, native fallback, duplicate URIs, invalid IDs and cache hits. Spreading catalogue methods into the full host increased median creation time from 5.83 to 13.97 ms per 2,500 instances. Listing methods explicitly restored the original order and took 6.07 vs 6.09 ms across 25 alternating trials. Compared filenames, blob sizes and types, document choice and revocation delays for 900 simulated downloads. Failed clicks now also schedule URL cleanup.
 
 ## Follow-up measurements
 
