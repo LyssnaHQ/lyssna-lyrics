@@ -5,7 +5,7 @@ import { listRecordedTracks, recordingPercent, savedAudioCleared, savedAudioUpda
 import { playbackIsLocal, requireLocalPlayback } from "../../spotify-connect";
 import { sortedPlaylistContext, spicetify, spotikit, type Host } from "../../host";
 import { getSetting, subscribeSettings } from "../config";
-import { useVisibleEncoreMenuOrder } from "../dom";
+import { changedTreeMatches, useVisibleEncoreMenuOrder } from "../dom";
 import { rowProps, rowSelector } from "../trackRows";
 
 type Sort = { field: string; order: string; lyssnaRandomSeed?: number; lyssnaRecorded?: "asc" | "desc"; lyssnaRecordingRevision?: number };
@@ -527,7 +527,7 @@ export function startRandomPlaylistSort(host: Host) {
     if (records.some(record => loadingPlaylist?.contains(record.target) || record.attributeName === "aria-expanded" ||
       record.type === "attributes" && watchingRows && record.target instanceof Element && record.target.closest("[role='row']") ||
       record.target instanceof Element && record.target.closest(watched) ||
-      [...record.addedNodes, ...record.removedNodes].some(node => node instanceof Element && (node.matches(watched) || node.querySelector(watched))))) schedule();
+      changedTreeMatches(record, watched))) schedule();
   });
   observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["aria-expanded", "aria-sort", "aria-rowindex", "href"] });
   host.watchControls(() => {

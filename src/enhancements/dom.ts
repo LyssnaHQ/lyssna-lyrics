@@ -1,3 +1,21 @@
+// Mutation records already contain two live lists. Check each directly
+// so document observers can stop at the first relevant subtree.
+function containsMatch(nodes: NodeList, selector: string, ignoreRoot?: string) {
+  for (let i = 0; i < nodes.length; i++) {
+    const node = nodes[i];
+    if (!(node instanceof Element) || (ignoreRoot && node.matches(ignoreRoot))) continue;
+    if (node.matches(selector) || (node.firstElementChild && node.querySelector(selector))) return true;
+  }
+  return false;
+}
+
+export function changedTreeMatches(record: MutationRecord, selector: string, ignoreRoot?: string) {
+  return record.type === "childList" && (
+    containsMatch(record.addedNodes, selector, ignoreRoot) ||
+    containsMatch(record.removedNodes, selector, ignoreRoot)
+  );
+}
+
 export function normalizeText(value: string | null | undefined) {
   return (value ?? "").replace(/\s+/g, " ").trim().toLowerCase();
 }

@@ -1,19 +1,14 @@
+import { changedTreeMatches } from "./dom";
+
 const MENU = "#context-menu, [role='menu']";
 const LYRICS = ".lyssna-lyrics-view, #LyssnaLyricsPage, #SpicyLyricsPage";
 const listeners = new Set<() => void>();
 let observer: MutationObserver | undefined;
 
-function containsMenu(nodes: NodeList) {
-  for (const node of nodes) {
-    if (node instanceof Element && (node.matches(MENU) || node.querySelector(MENU))) return true;
-  }
-  return false;
-}
-
 function affectsMenu(record: MutationRecord) {
   const target = record.target instanceof Element ? record.target : record.target.parentElement;
   if (target?.closest(LYRICS)) return false;
-  return !!target?.closest(MENU) || containsMenu(record.addedNodes) || containsMenu(record.removedNodes);
+  return !!target?.closest(MENU) || changedTreeMatches(record, MENU);
 }
 
 // Share the document scan across profile, playlist and share menus. Run

@@ -1,3 +1,4 @@
+import { changedTreeMatches } from "../dom";
 import { Spicetify, type PlaybarButton } from "../compat";
 import { SETTINGS_CHANGED_EVENT, getSettings } from "../config";
 
@@ -486,11 +487,7 @@ function observeSidebar() {
         );
       }
 
-      return [...mutation.addedNodes, ...mutation.removedNodes].some(
-        (node) =>
-          node instanceof Element &&
-          (node.matches(PANEL_SELECTOR) || Boolean(node.querySelector(PANEL_SELECTOR)))
-      );
+      return changedTreeMatches(mutation, PANEL_SELECTOR);
     });
 
     if (relevant) scheduleSync();
@@ -521,12 +518,7 @@ function startBodyObserver() {
       if (mutation.target instanceof Element && mutation.target.closest(`${PROXY_SELECTOR}, ${LYRICS_VIEW_SELECTOR}`)) {
         return false;
       }
-      return [...mutation.addedNodes, ...mutation.removedNodes].some(
-        (node) =>
-          node instanceof Element &&
-          !node.matches(PROXY_SELECTOR) &&
-          (node.matches(STRUCTURAL_SELECTOR) || Boolean(node.querySelector(STRUCTURAL_SELECTOR)))
-      );
+      return changedTreeMatches(mutation, STRUCTURAL_SELECTOR, PROXY_SELECTOR);
     });
 
     if (relevant) scheduleSync();

@@ -1,3 +1,4 @@
+import { changedTreeMatches } from "../dom";
 import { playbackIsLocal, requireLocalPlayback } from "../../spotify-connect";
 import { spicetify, spotikit, type Host, type Track } from "../../host";
 import { lyricsChanged } from "../../local-lyrics";
@@ -390,8 +391,7 @@ export function startLocalPlaylistPlayback(host: Host) {
       (record.target instanceof Element && record.target.closest(observed) && (record.type === "attributes" ||
         [...record.addedNodes, ...record.removedNodes].some(node =>
           !(node instanceof Element && node.matches(`${control}, [${librarySpeaker}]`))))) ||
-      [...record.addedNodes, ...record.removedNodes].some(node =>
-        node instanceof Element && (node.matches(observed) || node.querySelector(observed))),
+      changedTreeMatches(record, observed),
     )) schedule();
   });
   observer.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["aria-rowindex", "aria-disabled", "aria-sort", "data-uri"] });

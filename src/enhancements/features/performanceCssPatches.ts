@@ -1,3 +1,4 @@
+import { changedTreeMatches } from "../dom";
 // Adapted from 10k-Reaper's Performance Adviser. See THIRD_PARTY_NOTICES.md.
 import type { Host } from "../../host";
 
@@ -130,13 +131,11 @@ export function startRuntimeCssPatches(host: Host) {
   };
   const body = new MutationObserver(records => {
     if (!watchedSelector) return;
-    const touchesTarget = (node: Node) => node instanceof Element &&
-      (node.matches(watchedSelector) || !!node.querySelector(watchedSelector));
     const touched = records.some(record => record.type === "attributes"
       ? record.target instanceof Element &&
         (record.target.matches(watchedSelector) ||
           (hasPeekRules && record.attributeName === "data-testid" && !!record.target.querySelector(peekSelector)))
-      : [...record.addedNodes, ...record.removedNodes].some(touchesTarget));
+      : changedTreeMatches(record, watchedSelector));
     const removed = peeks.some(peek => !peek.isConnected || !peek.matches(peekSelector)) ||
       [...patches.values()].some(({ witness, target }) => witness && target &&
         (!witness.isConnected || !witness.matches(target)));
