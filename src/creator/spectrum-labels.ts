@@ -1,0 +1,75 @@
+import type { LanguageMode } from "../lyssna/language-mode";
+import type { creatorTimeline } from "./creator-timeline";
+import { textOf, timed, type CreatorLine } from "./ttml-creator-model";
+import type { vocalLanes } from "./vocal-lanes";
+
+interface LabelOptions {
+  timeline: ReturnType<typeof creatorTimeline>;
+  lanes: ReturnType<typeof vocalLanes>;
+  fromMs: number;
+  toMs: number;
+  cursorLine: number;
+  cursorUnit: number;
+  picked: ReadonlySet<number>;
+  everyLine: boolean;
+  wordRgb: (line: number, singer?: string) => string | undefined;
+  romanizationMode: LanguageMode;
+  displayedReadings?: string[][];
+}
+
+function lineReading(line: CreatorLine, readings?: string[]) {
+  if (line.romanization) return line.romanization;
+  if (!readings?.some(Boolean)) return;
+  return line.units.map((unit, index) =>
+    (index && !unit.joined ? " " : "") + (readings[index] || unit.text)).join("");
+}
+
+// Keep lane assignments for the entire song, but only make draggable
+// labels for words and line ranges intersecting the visible time window.
+export function spectrumLabels({
+  timeline, lanes, fromMs, toMs, cursorLine, cursorUnit, picked, everyLine,
+  wordRgb, romanizationMode, displayedReadings,
+}: LabelOptions) {
+  const visibleLines = [];
+  const segments = [];
+  const replace = romanizationMode === "replace";
+  for (const { line, lineIndex, span } of timeline.inWindow(fromMs, toMs)) {
+    const current = lineIndex === cursorLine;
+    const chosen = current || picked.has(lineIndex);
+    if (!everyLine && !chosen) continue;
+    const rgb = line.background ? undefined : wordRgb(lineIndex);
+    visibleLines.push({ line, lineIndex, span, chosen, rgb });
+    const readings = displayedReadings?.[lineIndex];
+    const layout = lanes[lineIndex];
+    if (!line.units.some(timed)) {
+      if (span.end <= span.start) continue;
+      const roman = lineReading(line, readings);
+      segments.push({
+        key: lineIndex + ":line", rgb, ...layout,
+        at: { line: lineIndex, unit: 0 },
+        text: replace && roman ? roman : textOf(line),
+        start: span.start, end: span.end,
+        roman: replace ? undefined : roman,
+        chosen, current, whole: true,
+      });
+      continue;
+    }
+    for (let index = 0; index < line.units.length; index++) {
+      const unit = line.units[index];
+      const { start, end } = unit;
+      if (start === undefined || end === undefined || end < fromMs || start > toMs) continue;
+      segments.push({
+        key: lineIndex + ":" + index,
+        rgb: !line.background && unit.sungBy ? wordRgb(lineIndex, unit.sungBy) : rgb,
+        ...layout,
+        lane: layout.unitLanes?.[index] ?? layout.lane,
+        at: { line: lineIndex, unit: index },
+        text: replace ? readings?.[index] || unit.text : unit.text,
+        start, end,
+        roman: romanizationMode === "off" ? unit.roman : romanizationMode === "inline" ? readings?.[index] : undefined,
+        chosen, current: current && index === cursorUnit, whole: false,
+      });
+    }
+  }
+  return { visibleLines, segments };
+}

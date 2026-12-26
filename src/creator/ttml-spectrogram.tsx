@@ -1,4 +1,5 @@
 import { creatorTimeline } from "./creator-timeline";
+import { spectrumLabels } from "./spectrum-labels";
 import { vocalLanes } from "./vocal-lanes";
 import { creatorPreferenceChanged } from "./preference-event";
 import { Dropdown } from "../dropdown";
@@ -32,7 +33,6 @@ import {
   moveEdge,
   moveLineTiming,
   panUnit,
-  timed,
 } from "./ttml-creator-model";
 
 const AUDIO_TILE_MS = 1250;
@@ -748,62 +748,12 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
   const rowCount = Math.floor(plotHeight / (hasReadings ? 40 : 26));
   const lanes = useMemo(() => vocalLanes(shownLines, rowCount), [shownLines, rowCount]);
   const shownTimeline = useMemo(() => preview ? creatorTimeline(preview) : timeline, [preview, timeline]);
-  const windowLines = useMemo(() => shownTimeline.inWindow(fromMs, toMs), [shownTimeline, fromMs, toMs]);
-  const visibleLines = windowLines.flatMap(({ line, lineIndex, span }) => {
-    const chosen = lineIndex === cursor.line || picked.has(lineIndex);
-    return everyLine || chosen
-      ? [{ line, lineIndex, span, chosen, rgb: line.background ? undefined : wordRgb(lineIndex) }]
-      : [];
-  });
-  const segments = visibleLines.flatMap(({ line, lineIndex, span, chosen, rgb }) => {
-    const readings = displayedReadings?.[lineIndex];
-    // Line-synced lyrics only time the line, so it shows as one block.
-    if (!line.units.some(timed)) {
-      const text = line.units.map((unit, index) => (index && !unit.joined ? " " : "") + unit.text).join("");
-      const roman = line.romanization || (readings?.some(Boolean) ? line.units.map((unit, index) =>
-        (index && !unit.joined ? " " : "") + (readings[index] || unit.text)).join("") : undefined);
-      return span.end > span.start
-        ? [
-            {
-              key: `${lineIndex}:line`,
-              rgb,
-              ...lanes[lineIndex],
-              at: { line: lineIndex, unit: 0 },
-              text: romanizationMode === "replace" ? roman || text : text,
-              start: span.start,
-              end: span.end,
-              roman: romanizationMode === "replace" ? undefined : roman,
-              chosen,
-              current: lineIndex === cursor.line,
-              whole: true,
-            },
-          ]
-        : [];
-    }
-    return line.units.flatMap((unit, unitIndex) =>
-      unit.start === undefined ||
-      unit.end === undefined ||
-      unit.end < fromMs ||
-      unit.start > toMs
-        ? []
-        : [
-            {
-              key: `${lineIndex}:${unitIndex}`,
-              rgb: !line.background && unit.sungBy ? wordRgb(lineIndex, unit.sungBy) : rgb,
-              ...lanes[lineIndex],
-              lane: lanes[lineIndex].unitLanes?.[unitIndex] ?? lanes[lineIndex].lane,
-              at: { line: lineIndex, unit: unitIndex },
-              text: romanizationMode === "replace" ? readings?.[unitIndex] || unit.text : unit.text,
-              start: unit.start,
-              end: unit.end,
-              roman: romanizationMode === "off" ? unit.roman : romanizationMode === "inline" ? readings?.[unitIndex] : undefined,
-              chosen,
-              current: lineIndex === cursor.line && unitIndex === cursor.unit,
-              whole: false,
-            },
-          ],
-    );
-  });
+  const { line: cursorLine, unit: cursorUnit } = cursor;
+  const { visibleLines, segments } = useMemo(() => spectrumLabels({
+    timeline: shownTimeline, fromMs, toMs, lanes, cursorLine, cursorUnit, picked,
+    everyLine, wordRgb, romanizationMode, displayedReadings,
+  }), [shownTimeline, fromMs, toMs, lanes, cursorLine, cursorUnit, picked,
+    everyLine, wordRgb, romanizationMode, displayedReadings]);
 
   const resize = (event: React.PointerEvent) => {
     event.preventDefault();
