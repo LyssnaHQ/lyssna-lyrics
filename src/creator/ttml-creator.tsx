@@ -9,7 +9,7 @@ import { createRowSlots } from "./row-slots";
 import { ESTIMATED_ROW_HEIGHT, useRowWindow } from "./use-row-window";
 import { fileName, toTtml, untimedFormatTtml } from "./ttml-export";
 import { applyRomanized, romanizeRequest, readingsFrom } from "./ttml-readings";
-import { readTranslation } from "../lyssna/translated-lyrics";
+import { lineText, missingTranslations, readTranslation } from "../lyssna/translation";
 import { creatorPreferenceChanged } from "./preference-event";
 import { assistHints, recordAssist, type DraftAssist, type AssistHints } from "./assist";
 import { CreditPreview } from "./credit-preview";
@@ -1618,9 +1618,8 @@ export function TtmlCreator({
     if (!track || translating || textMode || textLocked) return;
     const uri = track.uri;
     const before = lines;
-    const normalize = (line: CreatorLine) => textOf(line).trim().replace(/\s+/gu, " ");
-    const needs = (line: CreatorLine) => !line.translation?.trim() && /\p{L}/u.test(normalize(line));
-    if (!before.some(needs)) return notify("No missing translations.");
+    if (!before.some(line => !line.translation?.trim() && /\p{L}/u.test(textOf(line))))
+      return notify("No missing translations.");
     setTranslating(true);
     try {
       const match = hasLyssnaSession()
@@ -1628,15 +1627,17 @@ export function TtmlCreator({
         : undefined;
       if (current.current.uri !== uri || lockText.current) return;
       const aligned = match?.original && match.english ? fillGeniusTranslations(before, match.original, match.english) : before;
-      const missing = [...new Set(aligned.filter(needs).map(normalize).filter(text => text.length <= 500))];
+      const missing = missingTranslations(aligned, textOf);
       const translations = missing.length ? await readTranslation(missing, "en") : new Map<string, string>();
       if (current.current.uri !== uri || lockText.current) return;
       let genius = 0;
       let count = 0;
       const next = linesRef.current.map((line, index) => {
-        if (!needs(line) || !before[index] || normalize(line) !== normalize(before[index])) return line;
+        if (line.translation?.trim() || !before[index]) return line;
+        const text = lineText(textOf(line));
+        if (!/\p{L}/u.test(text) || (line !== before[index] && text !== lineText(textOf(before[index])))) return line;
         const fromGenius = aligned[index] !== before[index] && aligned[index].translation;
-        const translation = fromGenius || translations.get(normalize(line));
+        const translation = fromGenius || translations.get(text);
         if (!translation) return line;
         if (fromGenius) genius++;
         count++;
