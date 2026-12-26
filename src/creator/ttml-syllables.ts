@@ -358,8 +358,9 @@ export function learnFrom(text: string, offsets: number[]) {
 // on their letter, keeps small kana and ー with their mora, and leans
 // punctuation on its neighbour. Cursive scripts stay whole: split letters
 // would render in their isolated forms.
-const WORDLIKE =
-  /[\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Greek}\p{Script=Arabic}\p{Script=Syriac}\p{Script=Nko}\p{Script=Mongolian}\d]/u;
+const RUN_CHARS = String.raw`\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Greek}\p{Script=Arabic}\p{Script=Syriac}\p{Script=Nko}\p{Script=Mongolian}\d`;
+const WORDLIKE = new RegExp("[" + RUN_CHARS + "]", "u");
+const SINGLE_RUN = new RegExp("^[" + RUN_CHARS + String.raw`\p{M}.,!?;:'’"-]+$`, "u");
 const LETTER = /[\p{L}\p{N}]/u;
 const MORA_TAIL =
   /^[ぁぃぅぇぉっゃゅょゎゕゖァィゥェォッャュョヮヵヶㇰ-ㇿーｧ-ｯｰ]$/u;
@@ -368,7 +369,7 @@ const OPENING = /^[([{<「『（【《〈〔｢“‘«‹¿¡]$/u;
 export function symbolPieces(text: string): string[] {
   // These scripts stay in a single run. The listed punctuation can
   // only attach to that run, never start a second one.
-  if (/^[a-zA-Z0-9.,!?;:'’"-]+$/.test(text)) return [text];
+  if (SINGLE_RUN.test(text)) return [text];
   const pieces: string[] = [];
   let run = "";
   let carry = "";
