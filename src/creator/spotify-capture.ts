@@ -5,7 +5,7 @@ import { diagnosticLoggingEnabled, logDiagnostic } from "../diagnostics";
 import { readSettings, saveSettings } from "../settings";
 import { spotifySongUri } from "../spotify-song";
 import { spectrumBars, VISUALISER_BARS } from "../lyssna/visualiser-frame";
-import { createSpectrumAnalyser, spectrumLevel, SPECTRUM_WINDOW_SIZE } from "./spectrum-analysis.js";
+import { createSpectrumAnalyser, SPECTRUM_WINDOW_SIZE } from "./spectrum-analysis.js";
 import { cacheRecordingCode, createCapturedReplay, dropoutLimits, listRecordedTracks, recordedCoverage, savedAudioCleared, type RecordingGap, type RecordingPass, type ReplayPacket } from "./captured-replay";
 import { configureRecordingMatches, recordingAliases, recordingKey } from "./recording-identity";
 import { openingConfirmationMs, recordingOrigin } from "./recording-origin";
@@ -667,7 +667,6 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
       const inspectAudio = (samples: Float32Array) => {
         if (samples.some(sample => Math.abs(sample) > signalFloor)) silentFrom = undefined;
       };
-      const levels = new Uint16Array(LIVE_ROWS);
       setStatus("live");
       setMessage("");
       function musicTrack() {
@@ -936,20 +935,14 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
         previousClock = { ...playback, now };
         return { uri, duration, ms, audioMs };
       };
-      const encodeFrame = (amplitudes: Float32Array) => {
+      const updateVisualiser = (uri: string, amplitudes: Float32Array) => {
         if (!heard) {
           let peak = 0;
           for (let row = 0; row < LIVE_ROWS; row++) peak = Math.max(peak, amplitudes[row]);
-          if (peak <= signalFloor) return false;
+          if (peak <= signalFloor) return;
           heard = true;
         }
-        for (let row = 0; row < LIVE_ROWS; row++) {
-          levels[row] = spectrumLevel(amplitudes[row]);
-        }
-        return true;
-      };
-      const updateVisualiser = (uri: string) => {
-        spectrumBars(spectrum, levels, 1, 0, true);
+        spectrumBars(spectrum, amplitudes);
         spectrumTrack = uri;
         spectrumAt = view.performance.now();
       };
@@ -969,7 +962,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
           analyser.getFloatTimeDomainData(samples);
           inspectAudio(samples);
           analyse(samples, samples, samples.length / 2, amplitudes);
-          if (encodeFrame(amplitudes)) updateVisualiser(clock.uri);
+          updateVisualiser(clock.uri, amplitudes);
         }, visualiserInterval);
       };
       startVisualiser();
