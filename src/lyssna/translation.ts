@@ -24,9 +24,7 @@ export function missingTranslations<T extends { translation?: string }>(
   return [...missing];
 }
 
-async function translateBatch(lines: string[], language: string) {
-  const url = new URL(endpoint);
-  url.search = new URLSearchParams({ client: "gtx", sl: "auto", tl: language, dt: "t", q: lines.join("\n") }).toString();
+async function translateBatch(lines: string[], url: URL) {
   const response = await fetch(url, { credentials: "omit", referrerPolicy: "no-referrer", signal: AbortSignal.timeout(8_000) });
   if (response.status === 429 || response.status >= 500) retryAt = Date.now() + 60_000;
   if (!response.ok) throw new Error("Lyric translation unavailable");
@@ -41,29 +39,24 @@ async function translateBatch(lines: string[], language: string) {
 }
 
 async function translate(lines: string[], language: string) {
-  const batches: string[][] = [];
-  const param = new URLSearchParams();
-  let size = 0;
-  let batch: string[] | undefined;
-  for (const text of lines) {
-    param.set("q", text);
-    const length = param.toString().length;
-    if (!batch || size + length > 6_000) {
-      batch = [];
-      batches.push(batch);
-      size = 0;
-    }
-    batch.push(text);
-    size += length;
-  }
-
   const translated = new Map<string, string>();
-  for (const lines of batches) {
-    if (Date.now() < retryAt) break;
-    const result = await translateBatch(lines, language).catch(() => undefined);
+  const params = new URLSearchParams({ client: "gtx", sl: "auto", tl: language, dt: "t" });
+  for (const text of lines) params.append("q", text);
+  // Split between parameters only. Literal "&q=" inside a line is already escaped.
+  const encoded = params.toString().split("&q=");
+  const prefix = endpoint + "?" + encoded.shift() + "&q=";
+  for (let start = 0; start < lines.length && Date.now() >= retryAt;) {
+    // Keep the original per-line budget including "q=". Newlines encode as %0A.
+    let end = start + 1;
+    let size = encoded[start].length + 2;
+    while (end < lines.length && (size += encoded[end].length + 2) <= 6_000) end++;
+    const batch = lines.slice(start, end);
+    const url = new URL(prefix + encoded.slice(start, end).join("%0A"));
+    start = end;
+    const result = await translateBatch(batch, url).catch(() => undefined);
     if (!result) break;
-    if (result.length !== lines.length) continue;
-    lines.forEach((line, index) => {
+    if (result.length !== batch.length) continue;
+    batch.forEach((line, index) => {
       const reading = result[index];
       if (reading && reading.toLowerCase() !== line.toLowerCase()) translated.set(line, reading);
     });
