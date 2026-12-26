@@ -158,20 +158,24 @@ export function createBeatAnalyser(sampleRate: number) {
   let bassEnergy = 0;
   let midEnergy = 0;
   let trebleEnergy = 0;
-  let previousLevels: number[] | undefined;
+  let previousBass: number | undefined;
+  let previousMid = 0;
+  let previousTreble = 0;
   let previousFlux = 0;
   let earlierFlux = 0;
   let baseline = 0;
   let warmup = 3;
 
+  const level = (energy: number) => Math.log1p(80 * Math.sqrt(energy / blockFrames));
+
   function finishBlock() {
-    const scale = (energy: number) => Math.log1p(80 * Math.sqrt(energy / count));
-    const levels = [scale(bassEnergy), scale(midEnergy), scale(trebleEnergy)];
-    const flux = previousLevels
-      ? 3 * Math.max(0, levels[0] - previousLevels[0]) +
-        1.5 * Math.max(0, levels[1] - previousLevels[1]) +
-        Math.max(0, levels[2] - previousLevels[2])
-      : 0;
+    const bassLevel = level(bassEnergy);
+    const midLevel = level(midEnergy);
+    const trebleLevel = level(trebleEnergy);
+    const flux = previousBass === undefined ? 0 :
+      3 * Math.max(0, bassLevel - previousBass) +
+      1.5 * Math.max(0, midLevel - previousMid) +
+      Math.max(0, trebleLevel - previousTreble);
     if (warmup > 0) warmup--;
     else if (previousFlux > earlierFlux && previousFlux >= flux && previousFlux > Math.max(0.025, baseline * 1.6)) {
       const curvature = earlierFlux - 2 * previousFlux + flux;
@@ -184,7 +188,9 @@ export function createBeatAnalyser(sampleRate: number) {
     baseline += (flux - baseline) * 0.06;
     earlierFlux = previousFlux;
     previousFlux = flux;
-    previousLevels = levels;
+    previousBass = bassLevel;
+    previousMid = midLevel;
+    previousTreble = trebleLevel;
     count = bassEnergy = midEnergy = trebleEnergy = 0;
   }
 
@@ -196,19 +202,33 @@ export function createBeatAnalyser(sampleRate: number) {
     if (startFrame + from !== nextFrame) {
       nextFrame = startFrame + from;
       bass = mid = count = bassEnergy = midEnergy = trebleEnergy = 0;
-      previousLevels = undefined;
+      previousBass = undefined;
       previousFlux = earlierFlux = baseline = 0;
       warmup = 3;
     }
-    for (let index = from; index < end; index++) {
-      const sample = mono[index];
-      bass += (sample - bass) * bassRate;
-      mid += (sample - mid) * midRate;
-      bassEnergy += bass * bass;
-      midEnergy += (mid - bass) ** 2;
-      trebleEnergy += (sample - mid) ** 2;
-      nextFrame++;
-      if (++count === blockFrames) finishBlock();
+    // Work in 10 ms blocks. Only carry filter state across calls and block boundaries.
+    let index = from;
+    while (index < end) {
+      const begin = index;
+      const limit = Math.min(end, begin + blockFrames - count);
+      let low = bass, medium = mid;
+      let lowEnergy = bassEnergy, mediumEnergy = midEnergy, highEnergy = trebleEnergy;
+      for (; index < limit; index++) {
+        const sample = mono[index];
+        low += (sample - low) * bassRate;
+        medium += (sample - medium) * midRate;
+        lowEnergy += low * low;
+        mediumEnergy += (medium - low) ** 2;
+        highEnergy += (sample - medium) ** 2;
+      }
+      bass = low;
+      mid = medium;
+      bassEnergy = lowEnergy;
+      midEnergy = mediumEnergy;
+      trebleEnergy = highEnergy;
+      nextFrame += index - begin;
+      count += index - begin;
+      if (count === blockFrames) finishBlock();
     }
     framesRead += end - from;
   }
