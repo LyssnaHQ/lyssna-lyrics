@@ -176,24 +176,29 @@ export function timingCursor(
   at: Cursor,
   time: number,
 ): Cursor {
-  const known = (lines[at.line]?.units ?? []).flatMap((unit) =>
-    [unit.start, unit.end].filter((value) => value !== undefined),
-  );
-  if (!known.length || time >= Math.min(...known)) return at;
+  const current = lines[at.line];
+  if (!current) return at;
+  let earliest: number | undefined;
+  for (const { start, end } of current.units) {
+    if (start !== undefined) earliest = Math.min(earliest ?? Infinity, start);
+    if (end !== undefined) earliest = Math.min(earliest ?? Infinity, end);
+  }
+  if (earliest === undefined || time >= earliest) return at;
+
   for (let line = at.line - 1; line >= 0; line--) {
-    if (lines[line].background !== lines[at.line].background) continue;
+    if (lines[line].background !== current.background) continue;
     const units = lines[line].units;
-    let last = -1;
-    units.forEach((unit, index) => {
-      if (unit.start !== undefined && unit.start <= time) last = index;
-    });
-    if (last < 0) continue;
-    const end = units[last].end;
-    if (end === undefined || end > time) return { line, unit: last };
-    const next = units.findIndex(
-      (unit, index) => index > last && unit.start === undefined,
-    );
-    return next < 0 ? at : { line, unit: next };
+    // Taps may arrive out of order. Walk backwards to the last word
+    // already started, keeping the first untimed word after it.
+    let next = -1;
+    for (let index = units.length - 1; index >= 0; index--) {
+      const { start, end } = units[index];
+      if (start === undefined) next = index;
+      else if (start <= time) {
+        if (end === undefined || end > time) return { line, unit: index };
+        return next < 0 ? at : { line, unit: next };
+      }
+    }
   }
   return at;
 }
