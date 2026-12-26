@@ -2,6 +2,7 @@ import { catalogueTrack } from "../spotify-song";
 import { listen } from "../listen";
 import { upperBound } from "../timeline";
 import type { Host } from "../host";
+import type { RecordingCode } from "./recording-store";
 import { normalizeIsrc } from "../spotify-track-metadata";
 
 type Song = { uri: string; duration?: number; isrc?: string; title?: string };
@@ -21,7 +22,8 @@ let cacheTimer: ReturnType<typeof setTimeout> | undefined;
 let host: Host | undefined;
 let load: (() => Promise<Stored[]>) | undefined;
 let loaded: Promise<void> | undefined;
-let persist: ((key: string, code: string) => Promise<void>) | undefined;
+const lookupBatchSize = 50;
+let persist: ((changes: RecordingCode[]) => Promise<void>) | undefined;
 let singlesUntil = 0;
 
 // Keep the original storage URI. Workers get that URI from the main window,
@@ -67,7 +69,15 @@ function hasRecording(group: Set<string>) {
   return false;
 }
 
-function remember(uri: string, code: string) {
+// Keep metadata transactions bounded, even for large playlists.
+function saveCodes(changes: RecordingCode[]) {
+  for (let i = 0; i < changes.length; i += lookupBatchSize) {
+    const batch = changes.length <= lookupBatchSize ? changes : changes.slice(i, i + lookupBatchSize);
+    void persist?.(batch).catch(() => {});
+  }
+}
+
+function remember(uri: string, code: string, changes?: RecordingCode[]) {
   unindexed.delete(uri);
   const known = codes.get(uri);
   if (known === code) return;
@@ -81,7 +91,9 @@ function remember(uri: string, code: string) {
   const record = stored.get(uri);
   if (record && !record.isrc) {
     record.isrc = code;
-    void persist?.(uri, code).catch(() => {});
+    const change = { uri, isrc: code };
+    if (changes) changes.push(change);
+    else saveCodes([change]);
   }
   if (previous || (group.size > 1 && (record || hasRecording(group)))) {
     cacheAliases();
@@ -143,10 +155,12 @@ async function lookup(source: Host, uris: string[]) {
   if (uris.length > 1 && Date.now() >= singlesUntil) {
     const tracks = await source.lookupTracks(ids).catch(() => undefined);
     if (!tracks) singlesUntil = Date.now() + 60_000;
+    const changes: RecordingCode[] = [];
     tracks?.forEach((track, i) => {
       const code = normalizeIsrc(track?.external_ids?.isrc);
-      if (code && track?.uri === uris[i]) remember(uris[i], code);
+      if (code && track?.uri === uris[i]) remember(uris[i], code, changes);
     });
+    saveCodes(changes);
     if (tracks && uris.every(uri => codes.has(uri))) return;
   }
   for (let i = 0; i < uris.length; i += 4) {
@@ -162,7 +176,7 @@ async function identify(keys: string[], signal?: AbortSignal) {
   if (!host) return;
   const missing = [...new Set(keys)].filter(uri => catalogueTrack.test(uri) && !codes.has(uri));
   for (let start = 0; start < missing.length && !signal?.aborted;) {
-    const batch = missing.slice(start, start + (Date.now() < singlesUntil ? 4 : 50));
+    const batch = missing.slice(start, start + (Date.now() < singlesUntil ? 4 : lookupBatchSize));
     start += batch.length;
     const fresh: string[] = [];
     // Many tracks can share one pending request. Keep already resolved
@@ -271,10 +285,12 @@ function sortedDurations(items: { duration?: number }[]) {
 export async function matchRecordingRows(songs: Song[], signal?: AbortSignal) {
   await ready();
   if (signal?.aborted) return;
+  const changes: RecordingCode[] = [];
   for (const song of songs) {
     const code = normalizeIsrc(song.isrc);
-    if (code && catalogueTrack.test(song.uri)) remember(song.uri, code);
+    if (code && catalogueTrack.test(song.uri)) remember(song.uri, code, changes);
   }
+  saveCodes(changes);
   if (!stored.size) return;
   const rows = songs.filter(song => (unindexed.size > 0 || !codes.has(song.uri)) &&
     catalogueTrack.test(song.uri) && !stored.get(recordingKey(song.uri))?.coverage.sealed);

@@ -8,7 +8,7 @@ import { readSettings, saveSettings } from "../settings";
 import { spotifySongUri } from "../spotify-song";
 import { spectrumBars, VISUALISER_BARS } from "../lyssna/visualiser-frame";
 import { createSpectrumAnalyser, SPECTRUM_WINDOW_SIZE } from "./spectrum-analysis.js";
-import { cacheRecordingCode } from "./recording-store";
+import { cacheRecordingCodes } from "./recording-store";
 import { createCapturedReplay, listRecordedTracks, recordedCoverage, savedAudioCleared, type RecordingGap, type RecordingPass, type ReplayPacket } from "./captured-replay";
 import { configureRecordingMatches, recordingAliases, recordingKey } from "./recording-identity";
 import { openingConfirmationMs, recordingOrigin } from "./recording-origin";
@@ -83,7 +83,7 @@ type RecordingTrack = { uri: string; duration: number; complete?: boolean; hasAu
 type DeletedTrack = { uri: string; position: number; paused: boolean; restartRequestedUntil?: number };
 
 export function createSpotifyCapture(host: Host, view: Window & typeof globalThis = window) {
-  configureRecordingMatches(host, listRecordedTracks, cacheRecordingCode);
+  configureRecordingMatches(host, listRecordedTracks, cacheRecordingCodes);
   const desktop = view.location.hostname === "xpui.app.spotify.com";
   const sharePrompt = desktop ? "Choose the Spotify window and enable window audio." : "Choose this Spotify tab and enable tab audio.";
   const listeners = new Set<() => void>();

@@ -118,4 +118,5 @@ async function cacheMetadata<T extends { uri: string }, K extends "track" | "isr
 }
 
 export const cacheRecordedSongs = (songs: RecordedSongInfo[]) => cacheMetadata(songs, "track", song => song);
-export const cacheRecordingCode = (uri: string, isrc: string) => cacheMetadata([{ uri, isrc }], "isrc", item => item.isrc);
+export type RecordingCode = { uri: string; isrc: string };
+export const cacheRecordingCodes = (codes: RecordingCode[]) => cacheMetadata(codes, "isrc", item => item.isrc);
