@@ -1,5 +1,3 @@
-@import "./feedback-notice.css";
-
 :host {
   position: absolute;
   inset: 0;

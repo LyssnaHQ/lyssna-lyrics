@@ -1,6 +1,3 @@
-@import "../support-links.css";
-@import "./toggle.css";
-
 @scope (.lyssna-lyrics-view) {
 /* Settings rows and controls, shared by the Lyssna settings window. */
 .lyrics-settings {

@@ -64,14 +64,14 @@ export function compressText() {
       if (id.startsWith(sourceRoot) && id.endsWith(".paths.json"))
         return embed(id.slice(sourceRoot.length), JSON.parse(await readFile(id, "utf8")));
       const svg = id.startsWith(assetRoot) && code.startsWith('export default "data:image/svg+xml,');
-      // Vite already minified the CSS and resolved its URLs. Leave small
-      // sheets, embedded WOFF2 fonts and unresolved assets alone.
+      // Vite already minified the CSS and resolved its URLs. Leave
+      // embedded WOFF2 fonts and unresolved assets alone.
       const stylesheet = id.startsWith(sourceRoot) && id.endsWith(".css?inline");
       const shortcodes = id.endsWith("?raw&shortcodes");
       const gibberish = id.endsWith("?raw&gibberish");
       const script = id.startsWith(sourceRoot) && id.endsWith("?inline-script");
       if (!svg && !stylesheet && !shortcodes && !gibberish && !script) return;
-      if (stylesheet && (code.length < 1024 || code.includes("data:font/") || code.includes("__VITE_ASSET__"))) return;
+      if (stylesheet && (code.includes("data:font/") || code.includes("__VITE_ASSET__"))) return;
       const match = /^export default (".*");?$/s.exec(code.trim());
       if (!match && !stylesheet) throw new Error("Could not read asset " + id);
       if (!match) return;

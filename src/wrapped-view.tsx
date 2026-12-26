@@ -29,6 +29,7 @@ import { WrappedVideo } from "./wrapped-video";
 import { listeningPlacePanorama } from "./wrapped-place";
 import { preloadWrappedLyrics, prepareWrappedLyricCue, wrappedTrackDuration, type WrappedLyricCache } from "./wrapped-lyrics";
 import lyricsStyles from "./lyssna/lyrics.css?inline";
+import feedbackCss from "./feedback-notice.css?inline";
 import styles from "./wrapped-view.css?inline";
 
 const HOLD_MS = 220;
@@ -925,7 +926,7 @@ export function startWrapped(host: Host, renderCaptions: RenderCaptions, onOpen:
     element.className = "lyssna-wrapped-host";
     const shadow = element.attachShadow({ mode: "open" });
     const style = document.createElement("style");
-    style.textContent = `${lyricsStyles}\n${styles}`;
+    style.textContent = `${lyricsStyles}\n${feedbackCss}${styles}`;
     const mount = document.createElement("div");
     mount.className = "wrapped-mount";
     shadow.append(style, mount);

@@ -46,7 +46,7 @@ import { dismissDraft } from "./ttml-working";
 import type { CreatorState, PlayerRequest, Track } from "./types";
 import css from "./ttml-creator.css?inline";
 import submitCss from "./submit-check.css?inline";
-import meterCss from "./recording-meter.css?inline";
+import { meterStyles } from "../plugin-styles";
 import { useRecordingKey } from "./recording-meter";
 
 function CreatorPreviewLyrics({ lyrics, ...props }: ComponentProps<typeof LyricsDisplay>) {
@@ -1167,7 +1167,7 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
   };
 
   return <div className={`lyssna-creator-surface${settings.reduce_motion ? " reduce-motion" : ""}`} ref={setRoot}>
-    <style>{`${css}\n${submitCss}\n${meterCss}`}</style>
+    <style>{`${css}\n${submitCss}\n${meterStyles}`}</style>
     <input type="file" ref={picker} hidden accept="audio/*,.wav,.flac,.mp3,.m4a,.ogg,.opus" onChange={(event) => {
       const file = event.currentTarget.files?.[0];
       event.currentTarget.value = "";

@@ -1,5 +1,3 @@
-@import "./lyssna/toggle.css";
-
 .spotify-releases {
   container: news-panel / inline-size;
 }

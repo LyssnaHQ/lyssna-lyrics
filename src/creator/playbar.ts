@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { nativePlayPauseButton } from "../playbar-controls";
 import creatorCss from "./ttml-creator.css?inline";
-import meterCss from "./recording-meter.css?inline";
+import { meterStyles } from "../plugin-styles";
 import dropdownCss from "../dropdown.css?inline";
 
 export type CreatorPlaybarSlots = {
@@ -34,7 +34,7 @@ export function useCreatorPlaybar(view: Window & typeof globalThis, open: boolea
     dock.className = "lyssna-editor-dock";
     const shadow = dock.attachShadow({ mode: "open" });
     const style = document.createElement("style");
-    style.textContent = `${creatorCss}\n${meterCss}\n${dropdownCss}`;
+    style.textContent = `${creatorCss}\n${meterStyles}\n${dropdownCss}`;
     const wave = document.createElement("div");
     wave.className = "lyssna-editor-wave-slot";
     shadow.append(style, wave);
