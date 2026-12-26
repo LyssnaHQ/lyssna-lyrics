@@ -170,6 +170,9 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 8b08c68c | Reuse measured words between frames | 2,606,019 | 1,333.19 |
 | dec44b59 | Reuse gravity bodies during placement | 2,606,153 | 1,333.25 |
 | 6c547f47 | Wrap rows without intermediate index arrays | 2,606,195 | 1,333.26 |
+| a4463f32 | Reuse trail points and distances | 2,606,378 | 1,333.43 |
+| af6dd450 | Share spring coefficients across letters | 2,606,815 | 1,333.65 |
+| c932d127 | Share precise CSS and SVG number formatting | 2,606,800 | 1,333.71 |
 
 ## Clean builds at 6761838c
 
@@ -417,6 +420,13 @@ The archived branch built the same module SHA-256 as the working checkout. The a
 - For 18 words, 3,000 stationary frames fell from 17.19 to 1.13 ms and 1,000 moving frames from 9.19 to 7.76 ms. With 50 words the corresponding batches of 3,000 and 500 frames fell from 44.30 to 2.54 ms and 15.10 to 13.51 ms. For 600 frames with SVG links, 18 stationary words took 9.67 vs 6.27 ms. Moving links remained near 28 ms. Link animation still runs on every eligible frame.
 - Across 21,600 seeded placements, including dense stages, obstacles, artwork and rotated neighbors, final positions and motion matched 8b08c68c. Reusing a trial object helped. Reusing the word itself and replaying the best blocked position took less space. For 550 batches of 50 stationary words the median fell from 15.63 to 4.95 ms. For 500 batches of 18 moving words it fell from 4.93 to 3.40 ms. The dense case stayed around 68 ms.
 - Row wrapping matched 10,000 layouts against dec44b59. For 5,000 wraps the median fell from 3.54 to 1.87 ms. Timings use 13 alternating sample pairs after four warmups. The combined pass adds 180 bytes.
+
+## Animation math and SVG output
+
+- Reused each trail's six segment lengths and point buffers. A repeated 4,096-frame trace matched the original paths and knot states, including partial paths and jumps. At a4463f32, 3,500 complete paths fell from 13.81 to 10.73 ms and partial paths from 11.87 to 8.09 ms against bd25e12b. This retains small buffers for the life of each moving trail.
+- Shared underdamped spring coefficients per channel, with one entry per channel regardless of song length. All 150,528 generated state comparisons matched a4463f32. Over 160,000 syllable updates with varying frame intervals, 80 active syllables fell from 11.69 to 6.22 ms on default tuning, 14.61 to 7.16 ms on Bouncy and 13.62 to 10.44 ms with mixed settling. Two active syllables took 12.17 vs 10.01 ms. A single active syllable with constantly changing intervals took 12.47 vs 13.80 ms, an extra 8 ns per update. Idle cost stayed near 3.3 ms. Keeping the square root separately or moving cache checks to the caller did not help.
+- Compared 3,300,055 numeric strings at one to five decimal places with native toFixed, including adjacent floats around midpoints, both signs, zero, infinities and NaN. Large values and ambiguous midpoint products still use native formatting. For 60,000 coordinates, the median fell from 3.64 to 1.81 ms. The four-decimal scale batch fell from 3.60 to 2.18 ms. 3,500 complete paths fell from 10.35 to 6.65 ms vs af6dd450.
+- Replayed the 4,128 scene snapshots against 5a6e298e with all changes together. For 600 linked frames with 18 words, stationary scenes fell from 9.26 to 4.38 ms and moving ones from 28.63 to 17.26 ms. These are local minified Node benchmarks with 13 sample pairs for motion and 11 for formatting after warmup. A clean install reproduced the final 2,606,800 bytes and the seasonal build remained 34,456 bytes compressed.
 
 ## Follow-up measurements
 
