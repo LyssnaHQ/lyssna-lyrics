@@ -384,6 +384,9 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 96e4171e | Separate scroll geometry and reduce layout reads | 2,528,162 | 1,334.89 |
 | 7b525152 | Compare line starts directly and reuse writer credits | 2,528,341 | 1,334.98 |
 | 0d66dcce | Walk active lines once and index countdowns by row | 2,528,260 | 1,334.99 |
+| ba9ff757 | Reuse the annotation layer and frequency labels | 2,528,365 | 1,335.04 |
+| cb834dfa | Keep the last window of spectrogram word labels | 2,528,879 | 1,335.34 |
+| dddf9dd1 | Share browser constructors in the main bundle | 2,526,885 | 1,335.01 |
 
 ## Clean builds at 6761838c
 
@@ -1026,6 +1029,13 @@ Local minified Vite and Node comparisons used simulated events and in-memory res
 - **Line updates.** Timing comparisons and backing selections matched for 16,000 synthetic cases. With 120 lines, 4,000 rewording checks took 5.83 to 1.60 ms and changes on the first line took 5.74 to 0.09 ms. Existing line arrays and writer lists are treated as immutable.
 - **Rows.** The minified renderer with production React matched 93,611 row trees and reused 32,941 fragments on both builds. Across 2,200 updates with 600 lines, the median fell from 58.63 to 48.11 ms for solo vocals and 83.51 to 67.77 ms with singer colors, gaps and highlighting. At 140 lines, the same cases took 15.58 to 13.04 and 17.87 to 17.27 ms. These measurements exclude React reconciliation and paint.
 - **Build.** Clean 0d66dcce matched the local bundle and built both companions. The four changes cost 334 bytes including notices and 310 bytes with Node gzip. Module construction took 54.02 ms on archived master and 37.80 ms here across 21 alternating pairs.
+
+## Spectrogram scrolling and browser constructors
+
+- **Annotations.** Matched 6,600 generated layer and scale trees using production React and simulated memoization. Across 4,800 renders with new viewport inputs every fifth update, median construction took 13.65 to 4.20 ms. Every 90th took 11.92 to 0.50 ms and changing the viewport every time took 18.00 to 17.96 ms. This excludes React reconciliation and browser rendering.
+- **Scrolling.** Matched 197,664 segments, memo decisions and 100,151 additional line comparisons at viewport edges against ba9ff757. Caching only complete rows missed high zoom. Rescanning every unit slowed the wide view. Kept four time limits per visible row and reused 14,750 of 37,652 generated rows. Across 5,500 scrolls at 50, 200 and 2,000 pixels per second, solo label generation took 48.92 to 6.98, 12.31 to 5.03 and 2.62 to 0.87 ms. At the highest zoom, 4,521 updates kept the entire previous layer. Dense vocals took 184.08 to 56.91 ms. Rebuilding all inputs 4,200 times cost 31.97 to 33.19 ms at the widest zoom, 9.10 to 9.12 and 1.73 to 1.75 ms in the other solo cases.
+- **Bindings.** Normalizing 290 references to 15 constructors reproduced all 75,604 lines of the unminified build. Checked 22,500 simulated calls including shadowed constructors, argument spreads, errors, instance checks and explicit popout globals. Unqualified constructors are assumed stable after initialization. Explicit window references, optional IntersectionObserver and date lookups remain dynamic. Saved 1,994 bytes.
+- **Build.** A clean archive of dddf9dd1 matched the plugin and built both companions. Together the three changes saved 1,375 bytes and added 106 bytes with Node gzip. Module construction across 21 alternating pairs took 52.39 ms for archived master and 36.21 ms here.
 
 ## Follow-up measurements
 
