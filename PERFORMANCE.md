@@ -233,6 +233,12 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 35302719 | Only merge legacy gaps during clip selection | 2,579,927 | 1,331.95 |
 | 6b8e5850 | Share recording metadata storage | 2,579,793 | 1,332.04 |
 | 4dfada86 | Batch stored recording codes | 2,580,011 | 1,332.18 |
+| 5de63463 | Share local JSON reads and writes | 2,578,488 | 1,331.97 |
+| 5984ae8a | Share storage fallbacks and creator notifications | 2,576,486 | 1,331.58 |
+| 5da614fe | Clean animator values and select a single preset | 2,576,606 | 1,331.57 |
+| 630e2866 | Generate related slider definitions together | 2,575,697 | 1,331.57 |
+| c7328653 | Merge settings without an intermediate copy | 2,576,003 | 1,331.68 |
+| a205e554 | Read direct flags without full normalization | 2,576,089 | 1,331.66 |
 
 ## Clean builds at 6761838c
 
@@ -586,6 +592,13 @@ Local Node medians from minified Vite output, 13 alternating pairs after warmup.
 
 - **Replay.** The initial linear search matched 25,003 selections. For 12,710 selections among 100 segments, the median fell from 33.58 to 3.43 ms. Tried merging two ordered lists in the tile writer. Dropped it after 198 extra bytes and mixed timings, including 37.48 to 39.34 ms for 200 repair writes. Instead, bridge legacy gaps while selecting a clip and stop when candidates get farther away. Check completeness on the original timeline. Matched 10,000 timing results and 60,000 replay selections against 48bc6092 in minified Vite builds. Over 13 alternating trials of 2,400 fragmented 240-tile tracks, timings fell from 18.81 to 8.78 ms on legacy recordings and 8.93 to 8.71 ms on V4. Selections including layout took 28.74 vs 9.72 ms for legacy, 31.63 vs 11.99 ms for V4. Continuous recordings took 6.37 vs 6.40 ms and 6.20 vs 6.22 ms.
 - **Metadata.** Share missing-field writes across track labels and recording codes. Across 1,400 simulated store updates, records, 345,320 reads and 175,262 writes matched 35302719. Grouping calls to the batch API brought total transactions from 40,889 to 4,800. In a separate 1,850 comparisons against 6b8e5850 with up to four concurrent callers, matched request order, saved code order, key selection and indexed state. Persistence calls fell from 262,736 to 110,073 with at most 50 changes each. Over 17 alternating trials of ten 2,000-row playlists with supplied codes, medians fell from 10.67 to 7.71 ms. Fifteen 500-row bulk lookups took 6.58 vs 6.40 ms for complete responses, 9.57 vs 8.02 ms partial and 9.25 vs 9.13 ms falling back to singles. Node timings use a stub writer and omit IndexedDB and network latency. Batched changes share a transaction, including rollback on a failed write.
+
+## Storage and animator settings
+
+- **Local storage.** Preserve explicit JSON null, propagate mandatory errors and handle optional reads and writes separately. Compared minified Vite builds in Node against a324cdff. Matched 3,000 simulated JSON and settings sequences, including denied access. Over 13 trials of 75,000 missing keys, median time fell from 2.49 to 1.04 ms. Reading 1,800 populated 3,193-character records took 7.61 vs 7.63 ms. Another 1,600 sequences matched events, errors, preferences, saved private builds with dummy keys, terms and 4,800 draft writes, including 1,083 failures. The mock excludes real disk and browser storage costs.
+- **Tuning.** Matched 54,000 results against 5984ae8a, including imports of both code formats, invalid settings, duplicate IDs, order and serialized values. All 11 parameter definitions and defaults matched after grouping related sliders. For 2,500 loads, medians fell from 11.14 to 0.62 ms with three presets and 120.11 to 1.00 ms with 40. For 9,000 custom playback settings, 10.10 to 1.91 ms. Reading 300 full settings objects with 40 presets took 26.40 vs 14.23 ms. Nine pairs for loading, 13 for the other timings.
+- **Settings.** Compared 9,500 settings records per change including migrations, unknown fields, property order, denied access and malformed data. Removing legacy keys from the parsed source slowed 900 typical reads from 11.53 to 19.58 ms. Instead overlay defaults once, preserve unknown data properties and keep legacy fields separate. Over 13 pairs against 630e2866, 900 typical reads fell from 10.96 to 8.77 ms, large records from 23.74 to 20.25 ms and small partial records rose from 0.85 to 1.02 ms. Using the direct path for seven unmodified flags then brought 900 typical flag reads from 8.73 to 4.25 ms and missing records from 0.49 to 0.03 ms.
+- **Clean build at a205e554.** The archived branch built to the same SHA-256 after a clean install. The companion measured 78,697 bytes and events 34,456 bytes. With notices, archived master vs branch measured 3,883,072 vs 2,576,089 bytes, 1,622,209 vs 1,340,350 bytes using Node gzip and 44.04 vs 30.61 ms for median Node module parsing over 21 alternating pairs.
 
 ## Follow-up measurements
 
