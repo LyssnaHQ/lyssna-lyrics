@@ -270,6 +270,12 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 0a9bde82 | Separate standalone lookup settings from animation and UI | 2,545,277 | 1,330.54 |
 | e4bd49aa | Reuse source priority and leave settings labels out of the companion | 2,545,420 | 1,330.79 |
 | d7ee3fdc | Bound companion response collection at 2,000 nonblank lines | 2,545,539 | 1,330.85 |
+| 98fbba91 | Skip unchanged cloud preferences and avoid allocating a union of keys | 2,545,630 | 1,330.81 |
+| 8a3e5ff8 | Share exact Spotify ID and URI patterns | 2,545,038 | 1,330.80 |
+| 832143ab | Convert song offsets directly during sync and transfer | 2,545,148 | 1,330.79 |
+| 10b8054f | Prepare Creator sync fields on first use | 2,545,262 | 1,330.81 |
+| 2e8e7dd3 | Bound temporary UTF-8 buffers during byte checks | 2,545,409 | 1,330.97 |
+| 6012e0be | Check decoded backup keys after parsing ordinary files | 2,545,667 | 1,331.10 |
 
 ## Clean builds at 6761838c
 
@@ -691,6 +697,16 @@ Local Node medians from minified Vite output, 13 alternating pairs after warmup.
 
 - **Lookup order.** Compared with ac770a48 across all 13,700 ordered subsets of seven sources and 18,000 generated lists. Enabled sources, order and failure handling matched. Across 13 alternating Vite/Node pairs, median time for 60,000 priority keys fell from 18.18 to 12.58 ms for defaults, 18.47 to 13.23 reversed, 21.55 to 13.37 for older preferences and 19.50 to 11.69 for partial preferences. Reusing arrays directly changed malformed nested IDs, so keep serialized keys. Filtering in place increased size without a consistent gain. Simulated memoization with immutable settings matched 50,000 results across 16,234 changes. For 80,000 calls, unchanged inputs took 24.24 vs 0.93 ms and 4,096 rotating snapshots took 24.85 vs 19.18 ms. Excludes React scheduling. The standalone companion dropped from 71,772 to 71,043 bytes.
 - **Response limit.** With simulated Spotify and network responses, 1,650 requests matched e4bd49aa on 149,157 lines, including sparse input, invalid preferences, missing results, denied storage and terms. Over 31 alternating minified pairs, median ms for 3,000 requests with 50 lines went from 5.37 to 5.14, 900 with 250 from 4.21 to 3.80, 90 with 2,000 from 3.33 to 2.60, and 70 with 10,000 from 7.23 to 2.50. For 900 with 1,000 blank lines it went from 7.43 to 7.44 and for 2,000 empty responses from 1.87 to 2.00. Growing the result dynamically cost more at the cap. Skip leading blanks before allocating. Clean build reproduced d7ee3fdc, companion 71,167 bytes, events 34,521. Full gzip 1,339,060 vs archived master 1,622,209, median Node module parse 30.64 vs 43.21 ms over 21 pairs.
+
+## Cloud settings and backup imports
+
+- **Patches.** Matched d6f6df77 for 30,000 generated merge patches, including serialized order, and 8,000 retained maps including inherited setters. Preserve own properties for inherited keys. Across 15 alternating minified Vite/Node pairs, 1,300 unchanged comparisons with 110 basic settings plus Creator fields fell from 18.90 to 7.88 ms. Initial patch construction fell from 20.78 to 9.11 ms. With 2,000 offsets, 32 small edits fell from 9.25 to 3.91 ms. Building entry lists instead of writing the patch directly took 17.59 ms for initial construction.
+- **Spotify patterns.** Matched 125,000 generated comparisons including captures. For 300,000 ID checks the median across 25 pairs was 15.57 vs 15.16 ms. Kept for size and maintenance. Saved 592 plugin bytes and 74 companion bytes.
+- **Offsets.** Matched 8a3e5ff8 for 4,200 generated imports, exports, snapshots, cloud applications and storage writes, including invalid and local IDs, out-of-range numbers and missing fields. Storage and downloads simulated. Across 13 alternating pairs, applying 30 offsets 180 times took 8.09 vs 5.83 ms. With 2,000 offsets, 24 backup imports took 18.24 vs 14.37 ms, 24 cloud snapshots 18.61 vs 16.33 ms and 12 applications 22.49 vs 17.86 ms.
+- **Creator.** Repeated those cases and matched 2,500 snapshots with mixed stored values against 832143ab. Median time for 900 Creator reads fell from 7.23 to 0.40 ms empty, 7.26 to 0.45 with four settings and 11.55 to 2.68 with all 43. Full local reads with all 43 took 8.14 vs 3.57 ms for 470. Skipping path splits on missing values alone slowed fully populated reads in the first run. Prepare paths and storage keys once, deferred until needed.
+- **Byte limits.** Matched 80,330 UTF-8 size decisions against full encoding, including unpaired surrogates and multibyte boundaries. Fast bounds avoid encoding typical replies and songs. For ambiguous lengths use up to 64 KiB of output space, retaining 4 KiB for feedback. With 11 alternating pairs, 20,000 short checks fell from 5.96 to 0.12 ms and a 100 MiB ASCII string from 12.69 to 5.15 ms. Allocating a new buffer per long reply slowed 7,000 checks to 8.73 ms. With reuse these took 7.85 vs 0.64 ms.
+- **Backup parser.** Compared 5,024 imports including malformed and escaped keys, duplicates, lyrics and size boundaries. A recursive check alone changed accepted nesting depth, so fall back to the original reviver for deeply nested documents. Matched 72 more cases up to 10,000 levels including rejection errors. Compared with 10b8054f over 13 pairs, both changes together took 6.33 vs 2.23 ms for 600 small files, 10.04 vs 5.36 ms for six files with 4,000 offsets, 8.79 vs 2.78 ms for three with 1,800 lyrics and 8.66 vs 3.74 ms for one with 450 long lyrics. Excludes disk and database writes.
+- **Clean build.** Matched SHA-256 at 6012e0be, companion 71,093 bytes, events 34,521. Compared with archived master, full gzip measured 1,339,224 vs 1,622,209 bytes and Node module construction 38.96 vs 55.11 ms across 21 alternating pairs. This checkpoint added 128 raw bytes and 164 compressed bytes relative to d7ee3fdc.
 
 ## Follow-up measurements
 
