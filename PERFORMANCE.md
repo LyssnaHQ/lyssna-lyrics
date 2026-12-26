@@ -95,6 +95,10 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 75703314 | Assemble WAVs from private views | 2,612,536 | 1,339.00 |
 | a63fb486 | Reject impossible click repairs early | 2,612,837 | 1,339.20 |
 | 9da6a00c | Append new audio without overlap probes | 2,612,960 | 1,339.26 |
+| 77d03f32 | Skip unnecessary vocal lane indexing and sorts | 2,613,338 | 1,339.43 |
+| 26423669 | Reuse draft readings during drag previews | 2,613,405 | 1,339.47 |
+| c8456213 | Share common CSS between views | 2,612,257 | 1,338.66 |
+| 33ed84c0 | Align deflate blocks with asset groups | 2,610,065 | 1,335.93 |
 
 ## Clean builds at 6761838c
 
@@ -218,6 +222,12 @@ The archived branch built the same module SHA-256 as the working checkout. The a
 - **WAV assembly.** Matched 65,800,922 bytes and metadata for 96 cases against de6562a9 with complete and partial clips, nonzero offsets, gaps and mixed widths. Measured in Node with synthetic database results and simulated Opus output. Across 13 runs, median assembly of 120 seconds of 48 kHz stereo PCM including Blob construction fell from 13.82 to 6.79 ms. Median increase in array buffer bytes fell from 69,113,932 to 34,557,010. These figures exclude IndexedDB and codec costs.
 - **Legacy click repair.** Compared 6,370 chunks across seven sample rates with 75703314. Matched 206,606,680 bytes including 2,490 chunks containing repairs. Thirteen-run medians for 15 seconds at 48 kHz and 24 bits fell from 30.14 to 2.59 ms for two tones, 32.22 to 5.82 ms for noise and 2.50 to 1.82 ms for silence. Frequent synthetic steps took about 8 ms on both paths. Explicitly resetting the limits when neither channel changed removed a slight slowdown on silence.
 - **Sequential writes.** Compared 23,264 writes in 720 sessions with a63fb486 across six rates, including mixed offsets, repeated writes and conflict reports. Repeated the 480 single-tile cases. Thirteen-run medians for 60 seconds of 48 kHz PCM in reusable destination buffers fell from 14.79 to 6.77 ms in 128-frame blocks, 8.83 to 6.44 ms in 4,800-frame blocks and 8.48 to 6.33 ms for whole seconds.
+
+## Drag previews and embedded assets
+
+- **Vocal layout.** Compared 206,845 layouts with 98e0fd0f, including tied words, missing timings, repeated lines and reversed drafts. Eleven-run medians for 120 single-row edits in 500 lines of 12 words fell from 3.85 to 0.79 ms for solo leads, 7.41 to 5.15 ms with backing, 9.95 to 7.80 ms for dense lines, 17.20 to 16.81 ms shuffled and 31.40 to 27.94 ms for backing only. Filtering a second lead index slightly slowed shuffled edits.
+- **Reading visibility.** Compared 31,500 decisions in three romanization modes with 77d03f32, including a new draft during the drag. Simulated the memo dependencies with the bundled edit functions. Across 11 runs with readings off and no authored readings, 240 edits plus visibility checks fell from 7.49 to 0.10 ms for 500 lines and 26.07 to 0.27 ms for 2,000. This excludes React rendering.
+- **Assets.** Reassembling the shared CSS reproduced all 182 earlier entries. Compared 720 group orders before splitting gzip blocks by content. Keeping the same sliding window across blocks saved another 1,188 module bytes for grouped content and 1,004 for the reading table. Median group packing time over 21 runs was 10.66 ms versus 10.84 ms. Verified all 186 entries in Node, both worker sources, all 56,075 reading bytes and identical code outside the payloads against c8456213. An isolated install and build reproduced the entire 33ed84c0 module by SHA-256. The separate event build remained 34,493 bytes.
 
 ## Follow-up measurements
 
