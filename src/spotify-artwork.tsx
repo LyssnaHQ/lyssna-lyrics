@@ -1,3 +1,4 @@
+import { watchArtwork } from "./watch-artwork";
 import { listen } from "./listen";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { Music2 } from "lucide-react";
@@ -187,11 +188,13 @@ export function CanvasBackdrop({ video, cover, brightness, animate }: {
 
     // Sample the video already playing in the foreground at a small size.
     const draw = (now: number) => {
-      if (page.hidden || !video.videoWidth || !video.videoHeight || video.readyState < video.HAVE_CURRENT_DATA) return;
+      if (page.hidden || video.readyState < video.HAVE_CURRENT_DATA) return;
+      const { videoWidth, videoHeight } = video;
+      if (!videoWidth || !videoHeight) return;
       const { width, height } = canvas;
-      const scale = 1.3 * Math.max(width / video.videoWidth, height / video.videoHeight);
-      const drawnWidth = video.videoWidth * scale;
-      const drawnHeight = video.videoHeight * scale;
+      const scale = 1.3 * Math.max(width / videoWidth, height / videoHeight);
+      const drawnWidth = videoWidth * scale;
+      const drawnHeight = videoHeight * scale;
       if (!IS_MAC) context.filter = filter;
       const primed = canvas.hasAttribute("data-painted");
       // Keep the original 30 fps blend time as the sampling rate changes.
@@ -215,12 +218,13 @@ export function CanvasBackdrop({ video, cover, brightness, animate }: {
     };
     const schedule = () => {
       if (!animate || page.hidden || video.paused || video.ended) return;
-      callback = video.requestVideoFrameCallback((now) => {
-        callback = 0;
-        if (now - lastDraw >= 1000 / cappedFps(backdropFps) - 1) draw(now);
-        schedule();
-      });
+      callback = video.requestVideoFrameCallback(frame);
     };
+    function frame(now: number) {
+      callback = 0;
+      if (now - lastDraw >= 1000 / cappedFps(backdropFps) - 1) draw(now);
+      schedule();
+    }
     const refresh = () => {
       stop();
       draw(view.performance.now());
@@ -240,17 +244,12 @@ export function CanvasBackdrop({ video, cover, brightness, animate }: {
       delete canvas.dataset.painted;
     };
     const observer = new ResizeObserver(resize);
-    const videoEvents = ["loadeddata", "playing", "pause", "seeked"];
     observer.observe(canvas);
-    for (const event of videoEvents) video.addEventListener(event, refresh);
-    video.addEventListener("emptied", reset);
-    page.addEventListener("visibilitychange", refresh);
+    const unwatch = watchArtwork(video, refresh, "emptied", reset);
     return () => {
       reset();
       observer.disconnect();
-      for (const event of videoEvents) video.removeEventListener(event, refresh);
-      video.removeEventListener("emptied", reset);
-      page.removeEventListener("visibilitychange", refresh);
+      unwatch();
       canvas.width = canvas.height = 0;
     };
   }, [animate, light, video]);

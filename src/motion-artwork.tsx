@@ -1,3 +1,4 @@
+import { watchArtwork } from "./watch-artwork";
 import { spotifyHex } from "./spotify-id";
 import { deleteIfCurrent, setBounded } from "./bounded-cache";
 import { startScriptWorker } from "./inline-assets";
@@ -410,21 +411,23 @@ function MotionSurface({ decoder }: { decoder: RefObject<HTMLVideoElement | null
     if (!context) { setFailed(true); return; }
     const page = video.ownerDocument;
     const view = page.defaultView ?? window;
-    let cancelFrame: (() => void) | undefined;
+    let callback: number | undefined;
     let painted = false;
     let lastPaint = -Infinity;
     let displayWidth = 0, displayHeight = 0;
-    const pixels = (size: number) => 64 * Math.ceil(size * view.devicePixelRatio / 64);
     let videoFrames = typeof video.requestVideoFrameCallback === "function";
-    const events = ["loadeddata", "playing", "pause", "seeked"];
-    function draw(now: number) {
-      if (!video || !canvas || !context || page.hidden || video.readyState < video.HAVE_CURRENT_DATA ||
-          !video.videoWidth || !video.videoHeight || !displayWidth || !displayHeight) return;
+    const draw = (now: number) => {
+      if (page.hidden || video.readyState < video.HAVE_CURRENT_DATA || !displayWidth || !displayHeight) return;
+      const { videoWidth, videoHeight } = video;
+      if (!videoWidth || !videoHeight) return;
       // Keep the source aspect ratio for object-fit: cover. Round up in steps
       // so a panel resize doesn't allocate a new backing store every pixel.
-      const scale = Math.min(1, Math.max(pixels(displayWidth) / video.videoWidth, pixels(displayHeight) / video.videoHeight));
-      const width = Math.ceil(video.videoWidth * scale);
-      const height = Math.ceil(video.videoHeight * scale);
+      const dpr = view.devicePixelRatio;
+      const desiredWidth = 64 * Math.ceil(displayWidth * dpr / 64);
+      const desiredHeight = 64 * Math.ceil(displayHeight * dpr / 64);
+      const scale = Math.min(1, Math.max(desiredWidth / videoWidth, desiredHeight / videoHeight));
+      const width = Math.ceil(videoWidth * scale);
+      const height = Math.ceil(videoHeight * scale);
       if (canvas.width !== width) canvas.width = width;
       if (canvas.height !== height) canvas.height = height;
       try { context.drawImage(video, 0, 0, width, height); } catch { return; }
@@ -433,50 +436,46 @@ function MotionSurface({ decoder }: { decoder: RefObject<HTMLVideoElement | null
         painted = true;
         setReady(true);
       }
-    }
+    };
     function frame(now: number) {
-      cancelFrame = undefined;
+      callback = undefined;
       if (now - lastPaint >= 1000 / cappedFps(videoFrames ? 60 : 30) - 1) draw(now);
       schedule();
     }
-    function schedule() {
-      if (!video || cancelFrame || page.hidden || video.paused || video.ended || !displayWidth || !displayHeight) return;
-      if (videoFrames) {
-        const id = video.requestVideoFrameCallback(frame);
-        cancelFrame = () => video.cancelVideoFrameCallback(id);
-      } else {
-        const id = view.requestAnimationFrame(frame);
-        cancelFrame = () => view.cancelAnimationFrame(id);
-      }
-    }
+    const schedule = () => {
+      if (callback !== undefined || page.hidden || video.paused || video.ended || !displayWidth || !displayHeight) return;
+      callback = videoFrames ? video.requestVideoFrameCallback(frame) : view.requestAnimationFrame(frame);
+    };
+    const stop = () => {
+      if (callback === undefined) return;
+      if (videoFrames) video.cancelVideoFrameCallback(callback);
+      else view.cancelAnimationFrame(callback);
+      callback = undefined;
+    };
     function refresh() {
-      cancelFrame?.();
-      cancelFrame = undefined;
+      stop();
       draw(view.performance.now());
       schedule();
     }
-    function catchUp() {
-      if (!videoFrames || !video || video.paused || page.hidden || !displayWidth || !displayHeight ||
+    const catchUp = () => {
+      if (!videoFrames || video.paused || page.hidden || !displayWidth || !displayHeight ||
           view.performance.now() - lastPaint < 320) return;
       // Some webviews stop frame callbacks for a video used solely as a decoder.
+      stop(); // Cancel the video callback before switching schedulers.
       videoFrames = false;
       refresh();
-    }
+    };
     const sizes = new ResizeObserver(([entry]) => {
       displayWidth = entry.contentRect.width;
       displayHeight = entry.contentRect.height;
       refresh();
     });
     sizes.observe(canvas);
-    for (const event of events) video.addEventListener(event, refresh);
-    video.addEventListener("timeupdate", catchUp);
-    page.addEventListener("visibilitychange", refresh);
+    const unwatch = watchArtwork(video, refresh, "timeupdate", catchUp);
     return () => {
       sizes.disconnect();
-      cancelFrame?.();
-      for (const event of events) video.removeEventListener(event, refresh);
-      video.removeEventListener("timeupdate", catchUp);
-      page.removeEventListener("visibilitychange", refresh);
+      stop();
+      unwatch();
       canvas.width = canvas.height = 0;
     };
   }, [decoder, failed]);
