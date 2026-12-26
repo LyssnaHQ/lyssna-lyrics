@@ -366,6 +366,10 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 1453ccbe | Look up the first topbar bell in one query | 2,527,607 | 1,333.98 |
 | be4db46c | Reuse the artist path and layout parts | 2,527,652 | 1,334.02 |
 | bb7047e0 | Stop sidebar searches early and read grid areas only on grids | 2,527,689 | 1,334.04 |
+| b9fb8bf2 | Count high and low bytes to find the waveform reference | 2,527,997 | 1,334.15 |
+| d2711d6c | Bound worker queue scans and index waveform bins directly | 2,528,006 | 1,334.14 |
+| 1084eb9b | Rebuild only overlapping waveform buckets | 2,528,166 | 1,334.22 |
+| 36cba976 | Move waveform loading and gap filling into one hook | 2,528,331 | 1,334.32 |
 
 ## Clean builds at 6761838c
 
@@ -972,6 +976,13 @@ Local minified Vite and Node comparisons used simulated events and in-memory res
 - **Artist card.** Matched photo requests, element updates and cleanup across 32,000 simulated changes. Reusing the active pathname still checks that all card parts are present and handles URL variants for the same artist. Over 17 pairs of 50,000 updates, the intact card took 9.15 vs 1.74 ms, missing biography 5.00 vs 3.77 ms and invalid path 2.55 vs 1.67 ms. Skipping the path reuse had little effect on intact cards at 8.94 vs 8.84 ms.
 - **Review sidebar.** Matched 4,800 scenarios with three placements each and 3,500 panel searches. Parent reads fell from 193,724 to 75,027, grid template reads from 39,193 to 10,882 and panel entries visited from 25,647 to 8,662. Across 15 pairs, 17,500 layout searches took 5.81 vs 3.73 ms and 21,000 panel searches took 7.12 vs 5.72 ms. These Vite and Node measurements use simulated DOM objects. They exclude selector engine work, actual layout and painting.
 - **Build.** Accepted 134 added bytes across this group. Clean bb7047e0 reproduced the plugin byte for byte and compiled both companions. With notices, archived master vs this build measured 1,622,209 vs 1,342,011 bytes gzip. Median module construction over 21 alternating pairs took 43.07 vs 30.62 ms.
+
+## Recorded waveform updates
+
+- **Peak display.** Compared 3,400 inputs including silence, gaps and the full 16-bit range. All output bytes and inputs matched. Over 13 alternating Vite and Node pairs, median time for 90 dense 2,400-bucket conversions fell from 26.39 to 6.10 ms. For 180 very sparse conversions, 25.48 to 2.05 ms. Compacting and sorting just the audible values took 12.13 and 1.74 ms respectively in the earlier comparison. Kept byte counts for the better dense and mixed results.
+- **Recording.** Compared with 8903df11 over 11,520 simulated batches including out-of-order saves, clear events, read failures, missing tiles and durations up to 4,001 seconds. Matched 52,678 worker requests and 11,461 snapshots. With a recording present, retain a 4,800-byte scratch array across updates and reset the entire overlapping bucket range so peaks can also decrease. Over 13 pairs of single-second updates, 40 updates to 180 seconds took 16.62 vs 2.53 ms, 24 to 600 seconds 16.48 vs 1.57 ms, eight to 2,400 seconds 12.52 vs 0.59 ms. Ten initial 600-second loads took 7.45 vs 3.17 ms. Looking up only adjacent keys helped the longest updates slightly but slowed initial loads, so kept the interval filter. Excludes worker, database and codec costs.
+- **Fallback.** Matched loaded values and calls over 6,750 simulated renders with late or failed reads, changed tracks and imported audio. With immutable inputs, complete recordings or absent fallback data can pass through unchanged. Over 15 pairs, 900 complete merges took 10.47 vs 0.87 ms and mixed merges 15.89 vs 1.72 ms. Excludes rendering and React scheduling.
+- **Size.** Accepted 642 additional bytes. Clean 36cba976 reproduced the working bundle, with 1,342,227 bytes gzip including notices. Beat Saber and seasonal builds also compiled in the clean archive.
 
 ## Follow-up measurements
 
