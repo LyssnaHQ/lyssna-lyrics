@@ -66,13 +66,17 @@ function extras(line: CreatorLine, romanization?: string) {
   return romanization ? translation + `<span ttm:role="x-roman">${escape(romanization)}</span>` : translation;
 }
 
+function documentStart(body: string) {
+  return `<tt xmlns="http://www.w3.org/ns/ttml" xmlns:ttm="http://www.w3.org/ns/ttml#metadata"${body.includes("tts:direction=") ? ' xmlns:tts="http://www.w3.org/ns/ttml#styling"' : ""}`;
+}
+
 export function untimedFormatTtml(lines: CreatorLine[]) {
   let body = "";
   for (const line of lines) {
     const text = escape(textOf(line));
     body += `<p${directionAttribute(line)}>${line.background ? `<span ttm:role="x-bg">${text}</span>` : text}</p>`;
   }
-  return `<tt xmlns="http://www.w3.org/ns/ttml" xmlns:ttm="http://www.w3.org/ns/ttml#metadata"${body.includes("tts:direction=") ? ' xmlns:tts="http://www.w3.org/ns/ttml#styling"' : ""}><body><div>${body}</div></body></tt>`;
+  return `${documentStart(body)}><body><div>${body}</div></body></tt>`;
 }
 
 export function ttmlParagraphs(lines: CreatorLine[]) {
@@ -106,6 +110,20 @@ export function ttmlParagraphs(lines: CreatorLine[]) {
     section = undefined;
   }
   return { paragraphs, wordTimed };
+}
+
+function amllMetadata(entries: MetaEntry[], meta: SongMeta) {
+  let result = "";
+  function append(key: string, values: string[]) {
+    for (const value of filled(values)) result += `<amll:meta key="${escape(key)}" value="${escape(value)}"/>`;
+  }
+  for (const entry of entries) {
+    const key = entry.key.trim();
+    if (key && entry.key !== "songwriters" && !RESERVED_META_KEYS.includes(key)) append(key, entry.values);
+  }
+  if (meta.album) append("album", [meta.album]);
+  if (meta.spotifyId) append("spotifyId", [meta.spotifyId]);
+  return result;
 }
 
 /** Apple-style TTML with line timing or authored word spans. */
@@ -185,7 +203,8 @@ export function toTtml(
     : `<div begin="${formatTime(0)}" end="${formatTime(0)}"></div>`;
   const songwriters = songwriterNames(entries) ?? [];
   const palette = voicePalette(lines);
-  const colorEntries: string[] = [];
+  let metadata = '<ttm:agent type="person" xml:id="v1"></ttm:agent>';
+  if (opposite) metadata += '<ttm:agent type="other" xml:id="v2"></ttm:agent>';
   for (const { section } of sections) {
     if (!palette.size) break;
     if (!section?.singer) continue;
@@ -193,44 +212,25 @@ export function toTtml(
       const key = voiceKey(voice);
       const color = palette.get(key);
       if (!color) continue;
-      colorEntries.push(`<lyssna:voiceColor name="${escape(voice)}" color="${color}"/>`);
+      metadata += `<lyssna:voiceColor name="${escape(voice)}" color="${color}"/>`;
       palette.delete(key);
     }
   }
-  const metadata = [
-    ...(opposite ? ["v1", "v2"] : ["v1"])
-      .map(
-        (agent) =>
-          `<ttm:agent type="${agent === "v1" ? "person" : "other"}" xml:id="${agent}"></ttm:agent>`,
-      ),
-    ...colorEntries,
-    ...[
-      ...entries.filter((entry) => !RESERVED_META_KEYS.includes(entry.key.trim())),
-      { key: "album", values: meta.album ? [meta.album] : [] },
-      { key: "spotifyId", values: meta.spotifyId ? [meta.spotifyId] : [] },
-    ]
-      .filter((entry) => entry.key.trim() && entry.key !== "songwriters")
-      .flatMap((entry) =>
-        filled(entry.values).map(
-          (value) =>
-            `<amll:meta key="${escape(entry.key.trim())}" value="${escape(value)}"/>`,
-        ),
-      ),
-    songwriters.length || readings.length
-      ? `<iTunesMetadata xmlns="http://music.apple.com/lyric-ttml-internal">${
-          songwriters.length
-            ? `<songwriters>${songwriters.map((name) => `<songwriter>${escape(name)}</songwriter>`).join("")}</songwriters>`
-            : ""
-        }${
-          readings.length
-            ? `<transliterations><transliteration>${readings.join("")}</transliteration></transliterations>`
-            : ""
-        }</iTunesMetadata>`
-      : "",
-  ].join("");
+  metadata += amllMetadata(entries, meta);
+  if (songwriters.length || readings.length) {
+    metadata += '<iTunesMetadata xmlns="http://music.apple.com/lyric-ttml-internal">';
+    if (songwriters.length) {
+      metadata += "<songwriters>";
+      for (const name of songwriters) metadata += `<songwriter>${escape(name)}</songwriter>`;
+      metadata += "</songwriters>";
+    }
+    if (readings.length)
+      metadata += `<transliterations><transliteration>${readings.join("")}</transliteration></transliterations>`;
+    metadata += "</iTunesMetadata>";
+  }
   const duration = Math.max(end, meta.durationMs ?? 0);
   const timing = wordTimed ? "Word" : paragraphs.length ? "Line" : "None";
-  return `<tt xmlns="http://www.w3.org/ns/ttml" xmlns:ttm="http://www.w3.org/ns/ttml#metadata"${body.includes("tts:direction=") ? ' xmlns:tts="http://www.w3.org/ns/ttml#styling"' : ""} xmlns:amll="http://www.example.com/ns/amll" xmlns:itunes="http://music.apple.com/lyric-ttml-internal"${lines.some((line) => line.part && line.singer) || readings.some((reading) => reading.includes("lyssna:pieces")) || body.includes("lyssna:voice") ? ` xmlns:lyssna="${LYSSNA_NS}"` : ""} itunes:timing="${timing}"><head><metadata>${metadata}</metadata></head><body dur="${formatTime(duration)}">${body}</body></tt>`;
+  return `${documentStart(body)} xmlns:amll="http://www.example.com/ns/amll" xmlns:itunes="http://music.apple.com/lyric-ttml-internal"${lines.some((line) => line.part && line.singer) || readings.some((reading) => reading.includes("lyssna:pieces")) || body.includes("lyssna:voice") ? ` xmlns:lyssna="${LYSSNA_NS}"` : ""} itunes:timing="${timing}"><head><metadata>${metadata}</metadata></head><body dur="${formatTime(duration)}">${body}</body></tt>`;
 }
 
 export function fileName(meta: SongMeta): string {
