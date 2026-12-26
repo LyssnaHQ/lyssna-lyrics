@@ -44,15 +44,23 @@ await build({ build: { outDir: join(output, "bundle") } });
 
 const payload = join(output, "bundle", "plugin.mjs");
 const notices = readFileSync("THIRD_PARTY_NOTICES.md", "utf8");
-const licenses = ["lucide-react/LICENSE", "country-flag-icons/LICENSE", "@kawarp/core/LICENSE", "transliteration/LICENSE.txt",
-  "dictionary-en/license", "nspell/license",
-  "@enaium/openh264-kmp/LICENSE"]
-  .map((path) => readFileSync(join("node_modules", path), "utf8").trim());
-for (const path of ["vendor/compromise-speech/LICENSE", "src/fonts/Inter-OFL.txt", "src/fonts/Vazirmatn-OFL.txt",
-  "src/fonts/Metropolis-Unlicense.txt", "src/fonts/Adobe-Blank-OFL.txt"]) {
-  licenses.push(readFileSync(path, "utf8").trim());
-}
-licenses.push(readFileSync("crates/wrapped-audio/THIRD_PARTY_LICENSES.txt", "utf8").trim());
+// Optional assets are loaded by pinned URL and digest. Keep their notices
+// alongside the vendored sources so a build needn't install the assets.
+const licenses = [
+  "node_modules/lucide-react/LICENSE",
+  "node_modules/country-flag-icons/LICENSE",
+  "node_modules/@kawarp/core/LICENSE",
+  "node_modules/transliteration/LICENSE.txt",
+  "vendor/dictionary-en-4.0.0/LICENSE",
+  "node_modules/nspell/license",
+  "vendor/openh264-kmp-1.0.1-fixed.2.7.0/LICENSE",
+  "vendor/compromise-speech/LICENSE",
+  "src/fonts/Inter-OFL.txt",
+  "src/fonts/Vazirmatn-OFL.txt",
+  "src/fonts/Metropolis-Unlicense.txt",
+  "src/fonts/Adobe-Blank-OFL.txt",
+  "crates/wrapped-audio/THIRD_PARTY_LICENSES.txt",
+].map(path => readFileSync(path, "utf8").trim());
 // Use line comments so a third-party notice can contain a literal block-comment terminator.
 const header = [notices.trim(), ...licenses].join("\n\n").split(/\r?\n/).map((line) => `// ${line}`).join("\n");
 const bundle = `${header}\n${readFileSync(payload, "utf8")}`;
