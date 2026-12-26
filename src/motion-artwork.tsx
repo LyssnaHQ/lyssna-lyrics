@@ -1,3 +1,4 @@
+import { spotifyHex } from "./spotify-id";
 import { deleteIfCurrent, setBounded } from "./bounded-cache";
 import { startScriptWorker } from "./inline-assets";
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
@@ -10,7 +11,6 @@ import { fetchSpotifyMedia } from "./spotify-media";
 import { clearStoredMotionArtwork, deleteStoredMotionArtwork, readStoredMotionArtwork, saveMotionArtwork, type MotionArtworkTrack } from "./motion-artwork-storage";
 import workerSource from "./motion-artwork-worker.js?inline-script";
 
-const digits = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
 const upcs = new Map<string, Promise<string | null | undefined>>();
 const covers = new Map<string, { expires: number; value: Promise<string | undefined> }>();
 const maxInputBytes = 24 * 1024 * 1024;
@@ -159,10 +159,9 @@ function albumUpc(album: string) {
   const cached = upcs.get(album);
   if (cached) return cached;
   async function lookup() {
-    let id = 0n;
-    for (const character of album) id = id * 62n + BigInt(digits.indexOf(character));
-    if (id >= 1n << 128n) return null;
-    const response = await fetchSpotifyMedia(`/metadata/4/album/${id.toString(16).padStart(32, "0")}?market=from_token`,
+    const hex = spotifyHex(album);
+    if (!hex) return null;
+    const response = await fetchSpotifyMedia(`/metadata/4/album/${hex}?market=from_token`,
       AbortSignal.timeout(6_000));
     if (response.status === 404) return null;
     if (!response.ok) return;

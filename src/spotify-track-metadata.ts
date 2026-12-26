@@ -1,8 +1,8 @@
 import { deleteIfCurrent, setBounded } from "./bounded-cache";
 import type { TtmlTrack } from "./host";
+import { spotifyHex, spotifyId } from "./spotify-id";
 import { fetchSpotifyMedia } from "./spotify-media";
 
-const alphabet = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
 const decoder = new TextDecoder();
 type TrackMetadata = Partial<TtmlTrack> & { isrcs: string[] };
 const cache = new Map<string, Promise<TrackMetadata | undefined>>();
@@ -103,9 +103,7 @@ function fromProtobuf(bytes: Uint8Array): NativeTrack {
 
 function artistMetadata({ name, gid }: NonNullable<NativeTrack["artist"]>[number]) {
   if (!gid || !/^[a-f0-9]{32}$/i.test(gid)) return { name };
-  let id = "";
-  for (let value = BigInt("0x" + gid); value > 0n; value /= 62n) id = alphabet[Number(value % 62n)] + id;
-  return { name, uri: "spotify:artist:" + id.padStart(22, "0") };
+  return { name, uri: "spotify:artist:" + spotifyId(gid) };
 }
 
 function normalize(raw: NativeTrack, id: string): TrackMetadata {
@@ -141,8 +139,8 @@ export function spotifyTrackMetadata(id: string) {
   if (!/^[A-Za-z0-9]{22}$/.test(id)) return Promise.resolve(undefined);
   const cached = cache.get(id);
   if (cached) return cached;
-  const hex = [...id].reduce((value, digit) => value * 62n + BigInt(alphabet.indexOf(digit)), 0n).toString(16).padStart(32, "0");
-  if (hex.length !== 32) return Promise.resolve(undefined);
+  const hex = spotifyHex(id);
+  if (!hex) return Promise.resolve(undefined);
   const pending = fetchSpotifyMedia(`/metadata/4/track/${hex}?market=from_token`, AbortSignal.timeout(4_000))
     .then(async (response) => {
       if (!response.ok) return;
