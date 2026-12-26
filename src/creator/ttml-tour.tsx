@@ -10,7 +10,7 @@ import {
 } from "react";
 import { createPortal } from "../host-dom";
 import { Check, X } from "lucide-react";
-import { type KeyAction, type KeyMap, keyLabel } from "./ttml-keys";
+import { type KeyAction, type KeyMap, keyLabel } from "./key-actions";
 
 export const TOUR_KEY = "lyssna.ttml-tour-done";
 

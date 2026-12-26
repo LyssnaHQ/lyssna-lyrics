@@ -226,18 +226,8 @@ const FORMAT_NAMES: Record<ExportFormat | "ttml", string> = {
   lys: "Lyricify Syllable",
   eslrc: "ESLyric",
 };
-import {
-  type KeyAction,
-  type KeyMap,
-  CreatorRomanizationSelect,
-  CreatorSettingsDialog,
-  actionFor,
-  keyLabel,
-  fixSplitsLabel,
-  defaultPrimaryShare,
-  loadKeys,
-  saveKeys,
-} from "./ttml-keys";
+import { fixedAction, keyBindings, keyLabel, loadKeys, saveKeys, type KeyMap } from "./key-actions";
+import { CreatorRomanizationSelect, CreatorSettingsDialog, fixSplitsLabel, defaultPrimaryShare } from "./ttml-keys";
 import { automationKey, creatorAutomations, type Automation } from "./automations";
 import {
   type DraftVersion,
@@ -2193,8 +2183,9 @@ export function TtmlCreator({
   const shownSpeed = speedDraft ?? rate;
 
   const [keys, setKeys] = useState<KeyMap>(loadKeys);
-  const keysRef = useRef(keys);
-  keysRef.current = keys;
+  const bindings = useMemo(() => keyBindings(keys), [keys]);
+  const keysRef = useRef(bindings);
+  keysRef.current = bindings;
   const [editingSettings, setEditingSettings] = useState(false);
   const [predictAfterPause, setPredictAfterPause] = useState(() => tryReadLocal(PREDICT_AFTER_PAUSE_KEY) === "1");
   const [replayOnDoubleClick, setReplayOnDoubleClick] = useState(() => tryReadLocal(REPLAY_ON_DOUBLE_CLICK_KEY) !== "0");
@@ -2394,22 +2385,34 @@ export function TtmlCreator({
       const release = event.type === "keyup";
       const key = event.key.toLowerCase();
       const keyId = event.code && event.code !== "Unidentified" ? event.code : key;
-      const ctrl = IS_MAC ? event.metaKey : event.ctrlKey;
-      const binding = showSync && !ctrl ? actionFor(keysRef.current, key) : undefined;
-      const timingKey = binding === "start" || binding === "next" || binding === "end";
-      if (release && pressed.has(keyId)) {
+      if (release) {
         const handled = pressed.get(keyId);
-        pressed.delete(keyId);
-        if (handled) {
-          cancelImmediateEvent(event);
+        if (handled !== undefined) {
+          pressed.delete(keyId);
+          if (handled) cancelImmediateEvent(event);
+          return;
         }
-        return;
       }
+      const ctrl = IS_MAC ? event.metaKey : event.ctrlKey;
+      const arrow = event.key.startsWith("Arrow");
+      const binding = !ctrl && (showSync || arrow) ? keysRef.current.get(key) : undefined;
+      const timingKey = showSync && (binding === "start" || binding === "next" || binding === "end");
       if (!release && timingKey && !event.repeat) pressed.set(keyId, false);
       const deleteKey = event.key === "Delete" || event.code === "Delete";
       // Spotify can deliver Delete's release without its initial keydown.
       if (release ? !deleteKey && !timingKey : deleteKey) return;
-      if (event.isComposing) return;
+      if (event.isComposing || event.altKey) return;
+      // Save is also available in text fields. Other shortcuts take Cmd
+      // on macOS, where Ctrl is no modifier of ours.
+      const save = ctrl && key === "s";
+      if (!save && (IS_MAC ? event.ctrlKey : event.metaKey)) return;
+      const erase = deleteKey || event.key === "Backspace";
+      const editWord = ctrl && key === "e";
+      const edit = editWord || event.key === "F2";
+      const duplicate = ctrl && key === "d";
+      if (!save && !erase && !edit && !duplicate && !binding &&
+          !arrow && event.key !== "Enter" && event.key !== "Escape") return;
+
       const target = event.composedPath()[0];
       if (!(target instanceof window.Element) || (release && !root.contains(target))) {
         return;
@@ -2417,24 +2420,13 @@ export function TtmlCreator({
       if (target.closest(shortcutOverlays)) return;
       if (root.querySelector(".ttml-menu, .ttml-dialog")) return;
       if (event.key === "Escape" && root.querySelector(".ttml-meta-menu")) return;
-      if (target?.closest(".ttml-bar button, .ttml-spectrum button, .ttml-spectrum-footer button") && event.key === "Enter") return;
-      if (
-        (IS_MAC ? event.metaKey : event.ctrlKey) &&
-        !event.altKey &&
-        event.key.toLowerCase() === "s"
-      ) {
+      if (event.key === "Enter" && target.closest(".ttml-bar button, .ttml-spectrum button, .ttml-spectrum-footer button")) return;
+      if (save) {
         cancelEvent(event);
         saveNow.current();
         return;
       }
-      // Shortcuts take Cmd on macOS, where Ctrl is no modifier of ours.
-      if (
-        target.closest(shortcutTargets.fields) ||
-        event.altKey ||
-        (IS_MAC ? event.ctrlKey : event.metaKey)
-      ) {
-        return;
-      }
+      if (target.closest(shortcutTargets.fields)) return;
       if (release && timingKey) {
         // A swallowed keydown has no known timestamp. Using keyup would add the key hold time.
         logCreatorTiming?.(window, "timing-key-missed", { action: binding, inputAtMs: window.performance.timeOrigin + event.timeStamp });
@@ -2446,53 +2438,39 @@ export function TtmlCreator({
       }
       const lines = linesRef.current;
       const { cursor } = stateRef.current;
-      const erase = deleteKey || event.key === "Backspace";
       const words = groupRef.current,
         gaps = spacesRef.current;
       const pickedLines = pickedRef.current;
       let handled = true;
-      if (lockText.current && (deleteKey || (erase && (ctrl || pickedLines.size || writingRef.current)) ||
-          (ctrl && key === "e") || event.key === "F2")) {
+      if (lockText.current && (deleteKey || edit || (erase && (ctrl || pickedLines.size || writingRef.current)))) {
         cancelEvent(event);
         return;
       }
-      const deleteSelection = () => {
-        const next =
-          words.length || gaps.length
-            ? deletePicked(lines, words, gaps)
-            : editUnit(lines, cursor, "");
-        setLines(next);
-        setCursor(clampCursor(next, cursor));
-        setGroup([]);
-        setSpaces([]);
-      };
       if (!ctrl && erase && pickedLines.size) {
         const next = removeLines(lines, pickedLines);
         setLines(next);
         setCursor(clampCursor(next, cursor));
         setPicked(new Set());
-      } else if (
-        (ctrl && erase) ||
-        (!ctrl && deleteKey)
-      ) {
-        deleteSelection();
-      } else if (ctrl && key === "e") {
+      } else if (deleteKey || (erase && (ctrl || writingRef.current))) {
+        const next = words.length || gaps.length
+          ? deletePicked(lines, words, gaps)
+          : editUnit(lines, cursor, "");
+        setLines(next);
+        setCursor(clampCursor(next, cursor));
+        setGroup([]);
+        setSpaces([]);
+      } else if (editWord || (!ctrl && event.key === "F2")) {
         if (writingRef.current) setInline(cursor);
         else wordField.current?.focus();
-      } else if (ctrl && key === "d") {
+      } else if (duplicate) {
         const indexes = selectedLineIndexes(lines, pickedLines, cursor.line);
         const after = indexes.at(-1);
         if (after === undefined) handled = false;
         else insertCopiedLines(after, indexes.map(index => lines[index]), indexes[0] === cursor.line ? cursor.unit : 0, false);
       } else if (ctrl) handled = false;
-      else if (writingRef.current && erase) {
-        deleteSelection();
-      } else if (event.key === "F2") {
-        if (writingRef.current) setInline(cursor);
-        else wordField.current?.focus();
-      } else if (event.key === "Enter") {
+      else if (event.key === "Enter") {
         // Enter on a focused button presses it.
-        if (target?.closest("button, a")) handled = false;
+        if (target.closest("button, a")) handled = false;
         else if (!lockText.current && writingRef.current && lines[cursor.line]?.units[cursor.unit])
           setInline(cursor);
         else addBlankLine(cursor.line);
@@ -2504,18 +2482,11 @@ export function TtmlCreator({
         seek(read() - 3000);
       else if (event.key === "ArrowRight" && event.shiftKey)
         seek(read() + 3000);
-      else if (!showSync && !event.key.startsWith("Arrow")) handled = false;
+      else if (!showSync && !arrow) handled = false;
       else {
         const rtl = (event.key === "ArrowLeft" || event.key === "ArrowRight") &&
           lineDirection(lines[cursor.line]) === "rtl";
-        const arrows: Record<string, KeyAction> = {
-          ArrowLeft: rtl ? "following" : "previous",
-          ArrowRight: rtl ? "previous" : "following",
-          ArrowUp: "lineUp",
-          ArrowDown: "lineDown",
-          Backspace: "clear",
-        };
-        const action = arrows[event.key] ?? actionFor(keysRef.current, key);
+        const action = fixedAction(event.key, rtl) ?? binding;
         const byLine = showSync && lineSync;
         const stepCursor = (step: 1 | -1) => byLine ? adjacentLine(lines, cursor, step)
           : step === 1 ? nextCursor(lines, cursor) : previousCursor(lines, cursor);
