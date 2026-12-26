@@ -41,8 +41,6 @@ export default class Kawarp extends Surface {
     // Buffers
     positionBuffer;
     texCoordBuffer;
-    // Source texture (original image)
-    sourceTexture;
     // Small FBOs for blur (BLUR_SIZE x BLUR_SIZE)
     blurFBO1;
     blurFBO2;
@@ -70,8 +68,6 @@ export default class Kawarp extends Surface {
     // WebGL2 high-precision state (null/false on the default WebGL1 path)
     gl2;
     halfFloatRenderTargets = false;
-    // Texture the blur reads from: the image source or the latest video frame
-    activeSourceTexture;
     // Video source state
     video = null;
     // An in-flight image load is dropped only when a later loadVideo call has
@@ -101,7 +97,6 @@ export default class Kawarp extends Surface {
     videoMediaTime = 0;
     videoFrameShown = false;
     videoFramePending = false;
-    retainedVideoFrame = null;
     samplingPrograms = null;
     // Cached uniform locations
     uniforms;
@@ -171,9 +166,6 @@ export default class Kawarp extends Surface {
         this.positionBuffer = this.createBuffer(new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]));
         this.texCoordBuffer = this.createBuffer(new Float32Array([0, 0, 1, 0, 0, 1, 0, 1, 1, 0, 1, 1]));
         this.setupAttributes();
-        // Create source texture
-        this.sourceTexture = this.createTexture();
-        this.activeSourceTexture = this.sourceTexture;
         // Create small FBOs for blur operations (high precision to avoid banding)
         this.blurFBO1 = this.createFramebuffer(BLUR_SIZE, BLUR_SIZE, true);
         this.blurFBO2 = this.createFramebuffer(BLUR_SIZE, BLUR_SIZE, true);
@@ -215,29 +207,29 @@ export default class Kawarp extends Surface {
                 img.src = src;
             });
         }
-        if (this.disposed || this.shownVideoLoad > videoLoadsAtStart) {
-            if ("close" in bitmap)
-                bitmap.close();
-            return;
+        try {
+            if (this.disposed || this.shownVideoLoad > videoLoadsAtStart)
+                return;
+            const poster = !!this.video && this.videoLoadCount !== videoLoadsAtStart;
+            this.loadImageElement(bitmap, poster);
+        } finally {
+            if ("close" in bitmap) bitmap.close();
         }
-        const posterForVideo = !!this.video && this.videoLoadCount !== videoLoadsAtStart;
+    }
+    loadImageElement(source, poster = false) {
+        // The two album textures hold the complete crossfade. No later
+        // draw needs the full-size source once its fixed blur is submitted.
         const gl = this.gl;
-        gl.bindTexture(gl.TEXTURE_2D, this.sourceTexture);
-        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0);
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, bitmap);
-        if ("close" in bitmap &&
-            typeof bitmap.close === "function") {
-            bitmap.close();
+        gl.activeTexture(gl.TEXTURE0);
+        const texture = this.createTexture();
+        try {
+            gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0);
+            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
+            if (!poster) this.unloadVideo();
+            this.processNewImage(texture);
+        } finally {
+            gl.deleteTexture(texture);
         }
-        this.processNewImage(this.sourceTexture, posterForVideo);
-    }
-    loadImageElement(source) {
-        this.showImageElement(source, false);
-    }
-    showImageElement(source, posterForVideo) {
-        this.gl.bindTexture(this.gl.TEXTURE_2D, this.sourceTexture);
-        this.gl.texImage2D(this.gl.TEXTURE_2D, 0, this.gl.RGBA, this.gl.RGBA, this.gl.UNSIGNED_BYTE, source);
-        this.processNewImage(this.sourceTexture, posterForVideo);
     }
     /**
      * Use a playing video as the source. Each decoded frame is imported on the
@@ -423,17 +415,13 @@ export default class Kawarp extends Surface {
         const elapsedMs = Math.max(0, timestamp - this.videoSmoothedAt);
         this.videoSmoothedAt = timestamp;
         const response = settled ? 1 : 1 - Math.exp(-elapsedMs / smoothing);
-        this.activeSourceTexture = this.drawSmoothing(target, response);
-        this.releaseRetainedVideoFrame();
-        this.blurSourceInto(this.nextAlbumFBO);
+        this.blurSourceInto(this.drawSmoothing(target, response), this.nextAlbumFBO);
         if (settled)
             this.videoSmoothingTarget = null;
     }
     showVideoFrame(texture) {
         if (this.videoFrameShown) {
-            this.activeSourceTexture = texture;
-            this.releaseRetainedVideoFrame();
-            this.blurSourceInto(this.nextAlbumFBO);
+            this.blurSourceInto(texture, this.nextAlbumFBO);
         }
         else {
             this.videoFrameShown = true;
@@ -483,32 +471,13 @@ export default class Kawarp extends Surface {
         this.videoSourceHeight = videoHeight;
         this.videoTargetsStale = false;
     }
-    /**
-     * Free video render targets. The one the blur currently reads from is
-     * retained so re-blurring keeps working until another source replaces it.
-     */
     releaseVideoTargets() {
-        for (const target of [...this.videoStages, ...this.videoHistory]) {
-            if (target.texture === this.activeSourceTexture) {
-                this.releaseRetainedVideoFrame();
-                this.retainedVideoFrame = target;
-            }
-            else {
-                this.deleteFramebuffer(target);
-            }
-        }
+        for (const target of this.videoStages) this.deleteFramebuffer(target);
+        for (const target of this.videoHistory) this.deleteFramebuffer(target);
         this.videoStages = [];
         this.videoHistory = [];
         this.videoSmoothingTarget = null;
         this.videoTargetsStale = true;
-    }
-    releaseRetainedVideoFrame() {
-        if (!this.retainedVideoFrame ||
-            this.retainedVideoFrame.texture === this.activeSourceTexture) {
-            return;
-        }
-        this.deleteFramebuffer(this.retainedVideoFrame);
-        this.retainedVideoFrame = null;
     }
     getSamplingPrograms() {
         if (this.samplingPrograms)
@@ -566,13 +535,9 @@ export default class Kawarp extends Surface {
      * Process a new image: blur it and start transition
      * This is the key optimization - blur only runs here, not every frame!
      */
-    processNewImage(texture = this.sourceTexture, keepVideo = false) {
-        if (texture === this.sourceTexture && !keepVideo)
-            this.unloadVideo();
-        this.activeSourceTexture = texture;
-        this.releaseRetainedVideoFrame();
+    processNewImage(texture) {
         if (!this.hasImage) {
-            this.blurSourceInto(this.nextAlbumFBO);
+            this.blurSourceInto(texture, this.nextAlbumFBO);
             // The first transition swaps next into current before reading it.
             this.hasImage = true;
             this.isTransitioning = false;
@@ -581,18 +546,18 @@ export default class Kawarp extends Surface {
         const previousAlbumFBO = this.currentAlbumFBO;
         this.currentAlbumFBO = this.nextAlbumFBO;
         this.nextAlbumFBO = previousAlbumFBO;
-        this.blurSourceInto(this.nextAlbumFBO);
+        this.blurSourceInto(texture, this.nextAlbumFBO);
         this.isTransitioning = true;
         this.transitionStartTime = performance.now();
     }
     // Resample once to a square before applying the eight Kawase passes.
-    blurSourceInto(targetFBO) {
+    blurSourceInto(texture, targetFBO) {
         const gl = this.gl;
         gl.useProgram(this.copyProgram);
         gl.bindFramebuffer(gl.FRAMEBUFFER, this.blurFBO1.framebuffer);
         gl.viewport(0, 0, BLUR_SIZE, BLUR_SIZE);
         gl.activeTexture(gl.TEXTURE0);
-        gl.bindTexture(gl.TEXTURE_2D, this.activeSourceTexture);
+        gl.bindTexture(gl.TEXTURE_2D, texture);
         gl.drawArrays(gl.TRIANGLES, 0, 6);
 
         gl.useProgram(this.blurProgram);
@@ -654,8 +619,6 @@ export default class Kawarp extends Surface {
         this.isPlaying = false;
         this.unloadVideo();
         const gl = this.gl;
-        if (this.retainedVideoFrame)
-            this.deleteFramebuffer(this.retainedVideoFrame);
         if (this.samplingPrograms) {
             gl.deleteProgram(this.samplingPrograms.downsample);
             gl.deleteProgram(this.samplingPrograms.smoothing);
@@ -668,7 +631,6 @@ export default class Kawarp extends Surface {
         gl.deleteProgram(this.outputProgram);
         gl.deleteBuffer(this.positionBuffer);
         gl.deleteBuffer(this.texCoordBuffer);
-        gl.deleteTexture(this.sourceTexture);
         this.deleteFramebuffer(this.blurFBO1);
         this.deleteFramebuffer(this.blurFBO2);
         this.deleteFramebuffer(this.currentAlbumFBO);
