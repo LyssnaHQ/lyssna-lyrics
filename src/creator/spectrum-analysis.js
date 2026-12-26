@@ -101,15 +101,22 @@ function spectrumBand(window, sampleRate, rows, firstRow, endRow, frequency = sp
         const s = sine[i * stride];
         for (let a = i; a < size; a += width) {
           const b = a + half;
-          const re = c * real[b] - s * imaginary[b];
-          const im = s * real[b] + c * imaginary[b];
-          real[b] = real[a] - re;
-          imaginary[b] = imaginary[a] - im;
-          real[a] += re;
-          imaginary[a] += im;
+          // Read both inputs before writing either output to the same buffers.
+          const ar = real[a], ai = imaginary[a];
+          const br = real[b], bi = imaginary[b];
+          const re = c * br - s * bi;
+          const im = s * br + c * bi;
+          real[b] = ar - re;
+          imaginary[b] = ai - im;
+          real[a] = ar + re;
+          imaginary[a] = ai + im;
         }
       }
     }
+    // Narrow rows descend through the same pair of bins, then reuse the
+    // lower bin as the next upper one. Keep both powers in full precision.
+    let lastBin = -1;
+    let lower = 0, upper = 0;
     for (let row = firstRow; row < endRow; row++) {
       const low = edges[row - firstRow + 1];
       const high = edges[row - firstRow];
@@ -117,8 +124,12 @@ function spectrumBand(window, sampleRate, rows, firstRow, endRow, frequency = sp
       if (high - low < 1) {
         const center = (low + high) / 2;
         const bin = Math.floor(center);
-        const lower = powerAt(bin);
-        power = lower + (center - bin) * (powerAt(bin + 1) - lower);
+        if (bin !== lastBin) {
+          upper = bin + 1 === lastBin ? lower : powerAt(bin + 1);
+          lower = powerAt(bin);
+          lastBin = bin;
+        }
+        power = lower + (center - bin) * (upper - lower);
       } else {
         for (let bin = Math.ceil(low); bin <= high; bin++) power = Math.max(power, powerAt(bin));
       }
