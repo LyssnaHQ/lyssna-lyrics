@@ -1867,7 +1867,7 @@ export function romajiSyllables(reading: string): number[] {
 
 /** The pieces a reading is sung in. */
 export const romanParts = (unit: CreatorUnit) =>
-  (unit.roman ?? "")
+  !unit.roman ? [] : unit.roman
     .split("|")
     .map((part) => part.trim())
     .filter(Boolean);
@@ -1876,9 +1876,9 @@ export const romanParts = (unit: CreatorUnit) =>
  * A timed word's reading piece by piece, each with its own timing. Pieces
  * not yet tapped share the time around them evenly.
  */
-export function romanPieces(unit: CreatorUnit) {
+export function romanPieces(unit: CreatorUnit, parsed?: string[]) {
   if (unit.start === undefined || unit.end === undefined) return [];
-  const parts = romanParts(unit);
+  const parts = parsed ?? romanParts(unit);
   const texts = parts.length ? parts : [unit.text];
   const end = Math.max(unit.start, unit.end);
   const starts: number[] = [unit.start];

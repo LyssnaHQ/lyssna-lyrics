@@ -151,7 +151,6 @@ import {
   splitReadings,
   timingCursor,
   setUnitRoman,
-  hasWordRoman,
   parseText,
   restoreGeneratedBackgroundOrder,
   previousCursor,
@@ -3049,7 +3048,7 @@ export function TtmlCreator({
       timingScrollFromLine.current = undefined;
       const position = read();
       const at = cursorAt(lines, position, rowTiming.timeline);
-      const part = syncRoman ? rowTiming.readings[at.line]?.[at.unit]?.timings.findIndex(
+      const part = syncRoman ? rowTiming.rows[at.line]?.readings[at.unit]?.timings.findIndex(
         timing => position >= timing.start && position < timing.end) : undefined;
       setCursor(part !== undefined && part > 0 ? { ...at, part } : at);
       return;
@@ -3231,8 +3230,7 @@ export function TtmlCreator({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [touring]);
 
-  const hasReadings = useMemo(() => lines.some(hasWordRoman), [lines]);
-  const hasLineTiming = useMemo(() => lines.some(line => line.lineTiming), [lines]);
+  const { hasReadings, hasLineTiming } = rowTiming;
   const timingProgress = useMemo(() => progress(lines), [lines]);
   const issues = useMemo(() => problems(timingProgress, lineSync), [timingProgress, lineSync]);
   const { done, total, lineTimed, completeLines, totalLines } = timingProgress;
@@ -4415,11 +4413,11 @@ export function TtmlCreator({
                 );
               }
               const span = rowTiming.spans[lineIndex];
-              const readings = rowTiming.readings[lineIndex];
+              const { readings, hasSplitReadings: splitReadings } = rowTiming.rows[lineIndex];
               const voices = sectionSingers[lineIndex];
               const voice = voices.length ? Math.max(0, voices.indexOf(line.sungBy ?? "")) : -1;
               const wordColor = (singer?: string) => voiceColorStyle(wordRgb(lineIndex, singer));
-              const hasSplitReadings = !textLocked && !syncRoman && readings.some(({ parts }) => parts.length > 1);
+              const hasSplitReadings = !textLocked && !syncRoman && splitReadings;
               const previewReadings = displayedReadings?.[lineIndex];
               const { direction } = rowLayout(line);
               const adder = (

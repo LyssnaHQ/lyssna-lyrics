@@ -5,24 +5,33 @@ import {
   type CreatorLine, type CreatorUnit,
 } from "./ttml-creator-model";
 
+const noTimings: ReturnType<typeof romanPieces> = [];
+const noReading = { parts: [] as string[], timings: noTimings };
+
 function readRowTiming(line: CreatorLine) {
   const times = new Set<number>();
   if (line.lineTiming && !line.units.every(timed)) {
     times.add(line.lineTiming.start);
     if (line.lineTiming.end !== undefined) times.add(line.lineTiming.end);
   }
+  let hasReadings = false;
+  let hasSplitReadings = false;
   const readings = line.units.map(unit => {
     if (unit.start !== undefined) times.add(unit.start);
     if (unit.end !== undefined) times.add(unit.end);
-    const parts = unit.roman ? romanParts(unit) : [];
-    const timings = parts.length > 1 ? romanPieces(unit) : [];
+    if (!unit.roman) return noReading;
+    hasReadings = true;
+    const parts = romanParts(unit);
+    if (parts.length < 2) return { parts, timings: noTimings };
+    hasSplitReadings = true;
+    const timings = romanPieces(unit, parts);
     for (const { start, end } of timings) {
       times.add(start);
       times.add(end);
     }
     return { parts, timings };
   });
-  return { span: lineSpan(line), readings, times };
+  return { span: lineSpan(line), readings, times, hasReadings, hasSplitReadings };
 }
 
 const timingByLine = new WeakMap<CreatorLine, ReturnType<typeof readRowTiming>>();
@@ -33,7 +42,9 @@ export function useRowTiming(lines: CreatorLine[]) {
   return useMemo(() => {
     const times = new Set<number>();
     const spans: ReturnType<typeof lineSpan>[] = [];
-    const readings: ReturnType<typeof readRowTiming>["readings"][] = [];
+    const rows: ReturnType<typeof readRowTiming>[] = [];
+    let hasReadings = false;
+    let hasLineTiming = false;
     for (const line of lines) {
       let row = timingByLine.get(line);
       if (!row) {
@@ -41,10 +52,16 @@ export function useRowTiming(lines: CreatorLine[]) {
         timingByLine.set(line, row);
       }
       spans.push(row.span);
-      readings.push(row.readings);
+      rows.push(row);
+      hasReadings ||= row.hasReadings;
+      hasLineTiming ||= !!line.lineTiming;
       for (const time of row.times) times.add(time);
     }
-    return { spans, readings, timeline: creatorTimeline(lines, spans), boundaries: [...times].sort((left, right) => left - right) };
+    return {
+      spans, rows, hasReadings, hasLineTiming,
+      timeline: creatorTimeline(lines, spans),
+      boundaries: [...times].sort((left, right) => left - right),
+    };
   }, [lines]);
 }
 
