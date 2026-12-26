@@ -203,6 +203,9 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | e57b9d61 | Share Spotify URI validation | 2,605,626 | 1,334.22 |
 | 9df8577c | Separate playlist identity from playback checks | 2,605,830 | 1,334.26 |
 | fd81390c | Reuse the recording index for playlist lookups | 2,605,833 | 1,334.22 |
+| c4b0ce20 | Share standard function bindings in the main build | 2,585,707 | 1,333.56 |
+| 2104557e | Prepare spline segments and rest samples with each preset | 2,585,745 | 1,333.64 |
+| 6888e396 | Apply the letter wave only to reached slots | 2,585,817 | 1,333.68 |
 
 ## Clean builds at 6761838c
 
@@ -510,6 +513,13 @@ Local Node medians from minified Vite output, 13 alternating pairs after warmup.
 - **Aliases.** Repeated 135,000 lookups across 15,000 changes against 5dd2b95b with event and storage comparisons. Avoid visiting a large release group once per stored sibling. Tracking visited pairs slowed 15 flushes of 4,000 fully stored entries from 1.63 to 2.05 ms. Skipping that bookkeeping for pairs took 2.18 vs 1.94 ms in the final run, singletons 1.69 vs 0.99 ms and groups of 100 with 20 stored siblings 10.23 vs 1.09 ms. The recording warning only requests aliases inside an open popover with saved progress.
 - **Track identification.** Checked 10,000 URI inputs against c9301e30. For 80 passes over 5,000 URIs, boolean validation took 21.15 vs 16.77 ms for catalogue tracks and 17.04 vs 14.08 ms for mixed inputs. Matched 72,000 simulated row lookups against e57b9d61, including React alternates, conflicting tracks, missing data and link fallback. Playback still made 169 availability selector calls on 90 rows. Playlist labels made zero. Across 45,000 reads with mocked selectors, playback took 20.14 vs 5.57 ms, committed playlist rows 25.85 vs 9.46 ms and other playlist rows 23.10 vs 7.41 ms.
 - **Keyed reads.** Rechecked 8,000 ordered lists and maps plus 4,000 playlist coverage sets against 9df8577c. Exports, progress sorting and Auto Record can read the inventory map directly. Keep recent-first order for registration, storage and legacy verification. For ten passes over 4,000 records, keyed V4 reads fell from 9.78 to 4.37 ms, V1 from 7.07 to 1.72 ms and mixed from 12.05 to 6.91 ms. Including Auto Record set construction over 5,000 tracks with identity lookups, V4 took 12.54 vs 9.23 ms and mixed 14.94 vs 11.41 ms.
+
+## Main build and lyric animation
+
+- **Shared bindings.** Rolldown now imports selected standard functions once for the main plugin. This assumes those builtins remain stable after initialization. Clock and host APIs still use dynamic lookup. Main bundle size fell by 20,126 bytes. Node gzip on the payload fell from 1,329,396 to 1,328,998 bytes. Sharing just six Math functions saved 11,504 bytes but added 1,006 compressed bytes. Rejected a wider string transform with higher build and parse costs.
+- **Build checks.** Restoring the original names at 2,364 references in unminified output left one difference across 76,106 lines. A constant count of 15 is now calculated at runtime. Keeping that constant folded added 411 bytes. Motion and recording timeline output matched over 37,200 synthetic comparisons. Alternating medians in ms were 304.09 to 307.69 for nine build pairs and 29.85 to 29.80 for 31 Node parse pairs. A clean archive matched the local SHA-256. The events build stayed at 34,456 bytes. Against archived master, full Node gzip was 1,622,209 to 1,342,339 bytes and median module parse over 21 pairs was 43.23 to 30.30 ms at c4b0ce20.
+- **Splines.** Solve in place, prepare segment coefficients during tuning and reuse samples at 0 and 1. An initial equality check changed the sign of zero in an edge case. Using Object.is preserved all 142,300 numeric samples, including nonfinite values and extrapolation. All 46,800 synthetic motion outputs matched across presets and randomized custom settings. In 17 alternating minified Vite pairs, median ms were 4.17 to 2.26 for 2,700 preset builds, 9.29 to 9.11 for 500,000 direct samples, 6.70 to 6.20 for 32,000 letter waves, 3.22 to 1.96 for 45,000 countdowns and 6.88 to 5.87 for 160,000 words.
+- **Held words.** Keep the original floating-point slot boundaries and write resting goals separately. Skipping untouched slots in the wave avoids a second timing scan. Rejected a combined loop that slowed finished words. Matched 51,140 boundary and scratch reuse cases plus 46,800 motion outputs. In 23 alternating pairs of 60,000 calls, active waves of 4, 16 and 32 letters took 6.00 to 6.00, 14.32 to 12.42 and 24.79 to 20.57 ms. Mixed 32-letter playback took 17.91 to 14.37 ms and finished waves took 5.98 to 3.43 ms. These isolate calculation time, excluding Spotify rendering.
 
 ## Follow-up measurements
 
