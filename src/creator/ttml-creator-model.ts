@@ -1590,7 +1590,7 @@ export function splitAllWords(
         const parts = beats?.[i] ?? (unit.roman || keepWord ? [unit.text]
           : cutAt(unit.text, suggestSplit(unit.text, learned, unit)).filter(Boolean));
         if (parts.length > 1) {
-          units.push(...divided(unit, parts));
+          divided(unit, parts, units);
           lineChanged = true;
         } else if (parts.length && parts[0] !== unit.text) {
           units.push({ ...unit, text: parts[0] });

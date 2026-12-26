@@ -12,23 +12,30 @@ function replaceUnits(lines: CreatorLine[], index: number, start: number, end: n
 }
 
 // Plain strings are syllables. Parsed edits can mix syllables and separate words.
-export function divided(unit: CreatorUnit, parts: string[] | CreatorUnit[]): CreatorUnit[] {
+export function divided(
+  unit: CreatorUnit,
+  parts: string[] | CreatorUnit[],
+  output: CreatorUnit[] = [],
+): CreatorUnit[] {
   const { start, end } = unit;
-  const total = parts.length;
-  const boundary = (index: number) => {
-    if (index === 0) return start;
-    if (index === total) return end;
-    if (start !== undefined && end !== undefined)
-      return Math.round(start + ((end - start) * index) / total);
-  };
-  return parts.map((part, index) => {
-    const { text, joined } = typeof part === "string" ? { text: part, joined: true } : part;
-    return {
-      text, joined: index ? joined : unit.joined, sungBy: unit.sungBy,
-      ...(!index && unit.explicitSpace && { explicitSpace: true }),
-      start: boundary(index), end: boundary(index + 1),
+  let boundary = start;
+  for (let i = 0; i < parts.length; i++) {
+    const part = parts[i];
+    const next = i === parts.length - 1 ? end
+      : start === undefined || end === undefined ? undefined
+      : Math.round(start + ((end - start) * (i + 1)) / parts.length);
+    const piece: CreatorUnit = {
+      text: typeof part === "string" ? part : part.text,
+      joined: i === 0 ? unit.joined : typeof part === "string" || part.joined,
+      sungBy: unit.sungBy,
     };
-  });
+    if (!i && unit.explicitSpace) piece.explicitSpace = true;
+    piece.start = boundary;
+    piece.end = next;
+    output.push(piece);
+    boundary = next;
+  }
+  return output;
 }
 
 export function splitUnit(
@@ -55,7 +62,7 @@ export function splitMatching(
       if ((ignoreCase ? unit.text.toLowerCase() : unit.text) === target) {
         const parts = cut(unit).filter(Boolean);
         if (parts.length > 1) {
-          units.push(...divided(unit, parts));
+          divided(unit, parts, units);
           continue;
         }
       }
