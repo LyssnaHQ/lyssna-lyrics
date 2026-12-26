@@ -171,6 +171,37 @@ type StoredSettings = Partial<Settings> & {
   sync_other_plugin_preferences?: boolean;
 };
 
+// These stored fields guide migrations but are never live settings.
+const legacyFields: Record<Exclude<keyof StoredSettings, keyof Settings>, true> = {
+  auto_record_skip_complete: true,
+  lyrics_sections: true,
+  theme: true,
+  saved_audio_trim_db: true,
+  legacy_preferences_migrated: true,
+  desktop_animator_default_applied: true,
+  animated_covers_default_applied: true,
+  animated_covers: true,
+  lrcred_default_applied: true,
+  romanization_pin_default_applied: true,
+  lyrics_credit_lyssna: true,
+  lyrics_prefer_apple: true,
+  lyrics_prefer_apple_word_sync: true,
+  sync_other_plugin_preferences: true,
+};
+
+function mergeSettings(saved: StoredSettings) {
+  const settings = { ...defaults };
+  const target: Record<string, unknown> = settings;
+  for (const field of Object.keys(saved)) {
+    if (Object.hasOwn(defaults, field)) target[field] = saved[field as keyof Settings];
+    else if (!Object.hasOwn(legacyFields, field)) {
+      // Preserve future fields as own data properties, just like object spread.
+      Object.defineProperty(settings, field, Object.getOwnPropertyDescriptor(saved, field)!);
+    }
+  }
+  return settings;
+}
+
 function readRecord() {
   const saved = readLocalJson(key) as StoredSettings | null;
   return saved && typeof saved === "object" && !Array.isArray(saved) ? saved : {};
@@ -187,14 +218,8 @@ export function hasSavedSettings() {
 
 export function readSettings(): Settings {
   try {
-    const { legacy_preferences_migrated: _migrated, desktop_animator_default_applied: _animator,
-      animated_covers_default_applied, animated_covers: legacyAnimatedCovers, lrcred_default_applied,
-      romanization_pin_default_applied,
-      lyrics_credit_lyssna: _legacyCredit, lyrics_prefer_apple: _legacyApplePriority,
-      lyrics_prefer_apple_word_sync: legacyAppleSync, lyrics_sections: legacySections,
-      sync_other_plugin_preferences: _legacySync,
-      theme: _legacyTheme, saved_audio_trim_db: _legacyAudioTrim, auto_record_skip_complete: _legacySkipComplete, ...saved } = readRecord();
-    const settings = { ...defaults, ...saved };
+    const saved = readRecord();
+    const settings = mergeSettings(saved);
     // Snowfall used to control all seasonal effects.
     settings.lyrics_new_year_countdown = saved.lyrics_new_year_countdown ?? settings.lyrics_snowfall;
     settings.lyrics_new_year_fireworks = saved.lyrics_new_year_fireworks ?? settings.lyrics_snowfall;
@@ -205,18 +230,18 @@ export function readSettings(): Settings {
     }
     // Older builds persisted an empty toolbar by default. Respect later unpins.
     if (!Array.isArray(saved.pinned_lyric_effects) ||
-        (!romanization_pin_default_applied && !saved.pinned_lyric_effects.length)) {
+        (!saved.romanization_pin_default_applied && !saved.pinned_lyric_effects.length)) {
       settings.pinned_lyric_effects = defaults.pinned_lyric_effects;
     }
     settings.lyrics_section_display = normalizeSectionDisplay(saved.lyrics_section_display) ??
-      normalizeSectionDisplay(legacySections) ?? defaults.lyrics_section_display;
-    settings.lyrics_apple_sync_preference = normalizeAppleSyncPreference(saved.lyrics_apple_sync_preference, legacyAppleSync)
+      normalizeSectionDisplay(saved.lyrics_sections) ?? defaults.lyrics_section_display;
+    settings.lyrics_apple_sync_preference = normalizeAppleSyncPreference(saved.lyrics_apple_sync_preference, saved.lyrics_prefer_apple_word_sync)
       ?? defaults.lyrics_apple_sync_preference;
     // Older builds saved Off by default until they tracked a deliberate choice.
     settings.apple_animated_artwork = normalizeAppleAnimatedArtwork(saved.apple_animated_artwork,
-      animated_covers_default_applied ? legacyAnimatedCovers : undefined) ?? defaults.apple_animated_artwork;
+      saved.animated_covers_default_applied ? saved.animated_covers : undefined) ?? defaults.apple_animated_artwork;
     const disabled = Array.isArray(saved.lyrics_sources_disabled) ? saved.lyrics_sources_disabled : defaults.lyrics_sources_disabled;
-    if (!lrcred_default_applied && disabled.length === 3 && ["lrcred", "lrclib", "netease"].every(id => disabled.includes(id))) {
+    if (!saved.lrcred_default_applied && disabled.length === 3 && ["lrcred", "lrclib", "netease"].every(id => disabled.includes(id))) {
       settings.lyrics_sources_disabled = defaults.lyrics_sources_disabled;
     } else {
       settings.lyrics_sources_disabled = disabled.filter(id => id !== "netease");
