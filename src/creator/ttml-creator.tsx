@@ -11,6 +11,7 @@ import { cursorAt, singingUnit } from "./creator-timeline";
 import { createTimePills, renderUnits, rowLayout, useRowTiming } from "./creator-rows";
 import { PlaybackRows, type RowPlayback } from "./playback-rows";
 import { createRowSlots } from "./row-slots";
+import { useRowScroll } from "./use-row-scroll";
 import { ESTIMATED_ROW_HEIGHT, useRowWindow } from "./use-row-window";
 import { fileName, toTtml, untimedFormatTtml } from "./ttml-export";
 import { applyRomanized, romanizeRequest, readingsFrom } from "./ttml-readings";
@@ -266,7 +267,6 @@ const IGNORED_GENIUS = "lyssna.ttml-ignored-genius";
 const AUTO_SPLIT_KEY = "lyssna.ttml-auto-split-new-drafts";
 const SPECTROGRAM_KEY = "lyssna.ttml-spectrogram";
 const SYNC_ROMAN_KEY = "lyssna.ttml-sync-roman";
-const GLIDE_MS = 550;
 const OFFSET_KEY = "lyssna.ttml-offset";
 const CLASSIC_KEY = "lyssna.ttml-classic-tabs";
 const PREDICT_AFTER_PAUSE_KEY = "lyssna.ttml-predict-after-pause";
@@ -2624,43 +2624,11 @@ export function TtmlCreator({
   const { list, attachLineList, windowRows, nearRows, rowHeights } =
     useRowWindow(window, editable, track?.uri, lines.length);
   const rowSlot = useMemo(createRowSlots, [windowRows, trackUri]);
-  const glide = useRef(0);
-  const reduceMotion = !!state.settings.reduce_motion;
-  const centre = useCallback(
-    (index: number, instant = false, showWord = false) => {
-      const container = list.current;
-      const line = container?.querySelector<HTMLElement>(
-        `[data-line="${index}"]`,
-      );
-      if (!container || !line) return;
-      cancelAnimationFrame(glide.current);
-      const box = container.getBoundingClientRect();
-      const target = (showWord && line.querySelector<HTMLElement>(".ttml-unit[aria-current='true']")) || line;
-      const row = target.getBoundingClientRect();
-      const from = container.scrollTop;
-      const to = Math.max(
-        0,
-        Math.min(
-          container.scrollHeight - container.clientHeight,
-          from + (row.top - box.top - (box.height - row.height) / 2) / editorScale,
-        ),
-      );
-      if (instant || reduceMotion || Math.abs(to - from) < 1) {
-        container.scrollTop = to;
-        return;
-      }
-      const start = performance.now();
-      const step = (time: number) => {
-        const t = Math.min(1, (time - start) / GLIDE_MS);
-        const eased = 1 - Math.pow(1 - t, 3);
-        container.scrollTop = from + (to - from) * eased;
-        if (t < 1) glide.current = requestAnimationFrame(step);
-      };
-      glide.current = requestAnimationFrame(step);
-    },
-    [reduceMotion, editorScale],
-  );
-  useEffect(() => () => cancelAnimationFrame(glide.current), []);
+  const { centre, cancelGlide } = useRowScroll(list, editorScale, !!state.settings.reduce_motion);
+  const manualScroll = () => {
+    scrolledAt.current = Date.now();
+    cancelGlide();
+  };
   // A line picked with the mouse is already in view; scrolling it to the
   // middle would move the word away from the pointer.
   const clickedLine = useRef<number | undefined>(undefined);
@@ -2684,7 +2652,7 @@ export function TtmlCreator({
     // The selected line is now rendered, including in windowed drafts.
     previewReturn.current = undefined;
     clickedLine.current = cursor.line;
-    centre(cursor.line, true, true);
+    centre(cursor.line, true);
   }, [draftPreview, previewing, editable, here, lines, read, cursor, centre, rowTiming, syncRoman]);
   const centreCursor = useCallback(() => {
     const alreadyVisible = clickedLine.current === cursor.line;
@@ -2704,23 +2672,7 @@ export function TtmlCreator({
       const fromLine = timingScrollFromLine.current;
       if (fromLine === undefined || stateRef.current.cursor !== cursor) return;
       timingScrollFromLine.current = undefined;
-      const container = list.current;
-      if (!container) return;
-      const word = container.querySelector<HTMLElement>(`.ttml-line[data-line="${cursor.line}"] .ttml-unit[aria-current='true']`);
-      const active = focused();
-      if (word && active !== word && active?.matches(".ttml-unit") && container.contains(active)) {
-        focusWithoutScroll(word);
-      }
-      if (fromLine !== cursor.line) {
-        centre(cursor.line, true, true);
-        return;
-      }
-      if (!word) return;
-      const viewport = container.getBoundingClientRect();
-      const selection = word.getBoundingClientRect();
-      if (selection.top < viewport.top || selection.bottom > viewport.bottom) {
-        centre(cursor.line, true, true);
-      }
+      centre(cursor.line, true, fromLine);
     });
     return () => window.cancelAnimationFrame(frame);
   }, [lines, cursor, centre, window]);
@@ -3832,14 +3784,8 @@ export function TtmlCreator({
             }}
             onDragEnd={endDrag}
             onDragOverCapture={(event) => drag && scrollWhileDragging(event)}
-            onWheel={() => {
-              scrolledAt.current = Date.now();
-              cancelAnimationFrame(glide.current);
-            }}
-            onTouchMove={() => {
-              scrolledAt.current = Date.now();
-              cancelAnimationFrame(glide.current);
-            }}
+            onWheel={manualScroll}
+            onTouchMove={manualScroll}
           >
             <PlaybackRows timing={rowTiming} playing={isPlaying} offset={heard} tapOffset={offset}
               playback={playback} onCursor={centreCursor} onFollow={followPlayback}>
@@ -4380,7 +4326,7 @@ export function TtmlCreator({
           setCursor({ line, unit });
           clickedLine.current = undefined;
           scrolledAt.current = Date.now() + 7000;
-          window.requestAnimationFrame(() => centre(line, true, true));
+          window.requestAnimationFrame(() => centre(line, true));
         }} />}
       {reviewingGenius && reviewedChanges && <GeniusReview
         changes={{ ...reviewedChanges, differs: reviewedChanges.differs.filter(item => !ignoredGenius.includes(ignoreKey(item))) }}
