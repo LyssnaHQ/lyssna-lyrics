@@ -27,8 +27,9 @@ function core(text: string) {
 function boundariesFromParts(parts: string[]): number[] {
   const out: number[] = [];
   let at = 0;
-  for (const part of parts.slice(0, -1)) {
-    at += Array.from(part).length;
+  for (let i = 0; i + 1 < parts.length; i++) {
+    const part = parts[i];
+    at += /[\uD800-\uDBFF]/.test(part) ? Array.from(part).length : part.length;
     out.push(at);
   }
   return out;
@@ -39,34 +40,18 @@ function speechSplit(word: string): string[] {
   speech.syllables({ docs: [[term]] });
   const { syllables } = term;
   if (syllables.length <= 1) return [word];
-  let offset = 0;
-  const spans = syllables.map((syllable) => {
-    const match = word
-      .slice(offset)
-      .toLowerCase()
-      .indexOf(syllable.toLowerCase());
-    const begin = offset;
-    offset = offset + Math.max(0, match) + syllable.length;
-    return { begin, end: offset };
-  });
-  spans.forEach((span, index) => {
-    const next = spans[index + 1];
-    if (!next) {
-      span.end = word.length;
-      return;
-    }
-    span.end = next.begin;
-    // Keep an apostrophe with the syllable after it: "don|'t" not "don'|t".
-    if (/[’']/.test(word.charAt(span.end - 1))) {
-      span.end--;
-      next.begin--;
-    }
-  });
-  const parts = spans
-    .map(({ begin, end }) => word.slice(begin, end))
-    .filter(Boolean);
+  // The plugin returns consecutive slices of the original term. Move a
+  // boundary before a trailing apostrophe before merging contractions.
   const merged: string[] = [];
-  for (const part of parts) {
+  let start = 0;
+  let offset = 0;
+  for (const syllable of syllables) {
+    offset += syllable.length;
+    const move = offset < word.length && /[’']$/.test(syllable);
+    const end = move ? offset - 1 : offset;
+    const part = word.slice(start, end);
+    start = end;
+    if (!part) continue;
     if (/^[’'](?:s|re|ve|ll|d|m|t)$/i.test(part) && merged.length)
       merged[merged.length - 1] += part;
     else merged.push(part);
