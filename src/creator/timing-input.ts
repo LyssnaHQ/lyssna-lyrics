@@ -92,7 +92,16 @@ function startPiece(unit: CreatorUnit, part: number, time: number) {
 function predictiveStart(lines: CreatorLine[], at: Cursor, time: number) {
   const line = lines[at.line];
   const unit = line.units[at.unit];
-  const firstVoice = (entry?: CreatorLine) => entry?.singer ? voicesOf(entry.singer)[0] : undefined;
+  // Repeated sections often share the same singer list.
+  let singer: string | undefined;
+  let first: string | undefined;
+  const firstVoice = (entry?: CreatorLine) => {
+    if (entry?.singer !== singer) {
+      singer = entry?.singer;
+      first = singer ? voicesOf(singer)[0] : undefined;
+    }
+    return first;
+  };
   const voice = unit.sungBy ?? line.sungBy ?? firstVoice(lines[sectionStart(lines, at.line)]) ?? line.opposite;
   let start = Math.max(0, time - 50);
   let latestStart = -Infinity;
