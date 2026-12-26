@@ -9,6 +9,17 @@ const builtins = {
   JSON: "stringify parse",
 };
 
+// Inject replaces every reference, so list only methods used exclusively
+// as direct calls. The wrappers look up the receiver after evaluating the
+// arguments. Never list optional APIs or methods used as callback values.
+const hostCalls = {
+  window: "addEventListener removeEventListener dispatchEvent setTimeout clearTimeout setInterval clearInterval requestAnimationFrame cancelAnimationFrame",
+  document: "createElement querySelector querySelectorAll getElementById addEventListener removeEventListener",
+  Date: "now parse",
+  performance: "now",
+  URL: "createObjectURL revokeObjectURL",
+};
+
 const globals = [
   "Uint8Array", "Float32Array", "Float64Array", "Uint16Array", "Uint32Array",
   "Int32Array", "Int16Array", "ArrayBuffer", "DataView",
@@ -33,6 +44,15 @@ export function shareBuiltins() {
       return `${name}: ${alias}`;
     });
     bindings.push(`export const { ${members.join(", ")} } = ${owner};`);
+  }
+
+  for (const [owner, names] of Object.entries(hostCalls)) {
+    for (const name of names.split(" ")) {
+      const alias = `lyssnaHost_${owner}_${name}`;
+      const method = `${owner}.${name}`;
+      inject[method] = [id, alias];
+      bindings.push(`export function ${alias}(...args) { return globalThis.${method}(...args); }`);
+    }
   }
 
   return {
