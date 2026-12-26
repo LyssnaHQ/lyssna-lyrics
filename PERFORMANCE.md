@@ -28,6 +28,13 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 82436344 | Eliminate duplicate cover blur and final copies | 2,815,035 | 1,429.33 |
 | 8471af79 | Share shader state | 2,814,105 | 1,429.21 |
 | 6761838c | Release source textures after blur | 2,813,127 | 1,429.01 |
+| e11700f1 | Compile respelling chains and share prefix lookup | 2,800,326 | 1,428.40 |
+| c7f0614b | Process each timed word once | 2,800,247 | 1,428.40 |
+| b674de6f | Index syllable and gap selections by line | 2,800,364 | 1,428.42 |
+| 83b3ec19 | Reuse offscreen editor placeholders | 2,800,650 | 1,428.64 |
+| 674c8f9a | Cancel obsolete artwork requests | 2,800,882 | 1,428.73 |
+| 17e85152 | Write stereo blocks in the capture worklet | 2,801,257 | 1,428.91 |
+| b14de73a | Defer spectrum tables and skip unused bins | 2,801,345 | 1,429.06 |
 
 ## Clean builds at 6761838c
 
@@ -58,6 +65,12 @@ The archived branch built the same module SHA-256 as the working checkout. The a
 - **Drafts.** A 300-line, 3,600-unit draft took 1.71 ms to compress and 0.58 ms to unpack versus 4.35 ms and 1.24 ms. Direct string concatenation initially slowed compression. Bounded UTF-16 buffers and typed dictionary tables preserved the encoding for 806 samples. Another 400 code streams matched the old decoder, including errors. Reusing serialized content cut median save preparation from 0.34 ms to 0.18 ms. Mock storage matched on 72 writes under normal, compressed and exhausted quota conditions.
 - **English suggestions.** The 12 KiB letter index filters second edits once the search order is fixed. Construction with the simulated scheduler took 30.45 ms median versus 37.09 ms synchronous nspell, with 4.40 ms median longest batch. All 123,702 sets of flags, both compound patterns and 3,650 suggestion lists matched. One seeded comparison of 3,400 edited entries took 2.96 s versus 15.58 s. Another 250 random misses took 0.28 s versus 10.53 s. The first implementation without the index took 317 ms for 18 difficult misses. The final version took 26 ms median on that smaller group.
 - **Ambience.** Captured calls from both Vite-built renderers using generated inputs, simulated video callbacks, crossfades, resizing and seeks. Replayed the draws with GLSL syntax adapted for desktop OpenGL 3.3. All 135 RGBA outputs matched byte for byte across three configurations. For the WebGL2 configuration, shader compilations fell from 14 to 8, first-cover draws from 22 to 11, total draws from 474 to 433 and recorded WebGL calls from 5,039 to 2,841. After a 1024-square cover upload, retained texture requests fell by 4,194,304 bytes. Driver memory, GPU time, actual browser uploads and Spotify playback remain unmeasured.
+- **Respelling.** Compiled 2,113 ordered entries to 2,001 final words. A flat dictionary reduced module size but added 2.57 kB gzip. Sharing lazy prefix groups with emoji reduced both sizes. All entries, 12,532 emoji prefixes and 2,400 generated lines matched. Across eleven runs of 800 lines, median processing fell from 7.24 to 5.11 ms for words, 7.10 to 4.87 ms for lines and 14.30 to 6.65 ms for syllables.
+- **Creator selections.** All 500 generated ranges matched. Preparing those ranges took 4.84 ms versus 6.21 ms. Over nine runs, 14,400 membership checks on 3,384 selections including index construction took 0.58 ms versus 18.75 ms median.
+- **Offscreen rows.** Production React element creation for 500 passes over 300 placeholders took 2.45 ms versus 16.23 ms median over thirteen runs. Compared keys, children and heights across 3,000 slots, including 174 drag targets. No DOM layout or reconciliation time is included.
+- **Artwork changes.** In a simulated burst of 60 remote requests completed in reverse order, only the latest image reached upload, down from all 60. Repeated with delayed bitmap decoding, fallback image elements and video taking over. Replayed all 135 GPU frames with identical results.
+- **Audio capture.** A fractional end time initially closed a recording one block early. Comparing against the final sample in each block fixed the discrepancy. All 14,120 simulated messages matched over five sample rates with gaps, pauses, resumption and track changes. For 20,000 blocks of 128 frames at 48 kHz, median processing across eleven runs fell from 91.37 to 3.42 ms while buffering and 109.82 to 11.18 ms while recording. Timings exclude messaging costs.
+- **Spectrum.** Vite-built module evaluation fell from 1.09 to 0.002 ms median over 24 runs by deferring FFT tables to first use. For 300 columns at 48 kHz and 160 rows over nine runs, median mono time fell from 35.06 to 27.27 ms and stereo from 34.93 to 27.27 ms. Voice mode changed little. All 158,184 float values matched across six sample rates, four resolutions and both modes.
 
 ## Follow-up measurements
 
