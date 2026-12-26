@@ -9,6 +9,7 @@ import { createCardRenderer, type CardStyle } from "./wrapped-card";
 import { WrappedDeck } from "./wrapped-deck";
 import { WrappedPlaceScene, WrappedPlaceTracks } from "./wrapped-place";
 import { wrappedPlaylistCover } from "./wrapped-spotify";
+import { upperBound } from "./timeline";
 import { downloadStoredFile } from "./download";
 
 export const LEAD_MS = 420;
@@ -807,6 +808,26 @@ function SummaryCard({
 
 const minuteMilestones = [500, 2_000, 10_000, 50_000, 100_000];
 
+function countTimeline(from: number, value: number, showMilestones: boolean) {
+  const targets = showMilestones
+    ? minuteMilestones.filter(minutes => minutes > from && minutes < value) : [];
+  targets.push(value);
+  const countMs = showMilestones ? 720 : 1400;
+  const stepMs = countMs + (showMilestones ? 500 : 0);
+  const duration = stepMs * (targets.length - 1) + countMs;
+  const round = showMilestones ? Math.floor : Math.round;
+
+  function at(time: number) {
+    const step = Math.min(Math.floor(time / stepMs), targets.length - 1);
+    const fraction = Math.min((time - step * stepMs) / countMs, 1);
+    const startValue = targets[step - 1] ?? from;
+    const ease = showMilestones ? fraction ** 2 * (3 - 2 * fraction) : 1 - (1 - fraction) ** 3;
+    return round(startValue + (targets[step] - startValue) * ease);
+  }
+
+  return { duration, at };
+}
+
 function CountUp({
   value,
   from = 0,
@@ -826,38 +847,31 @@ function CountUp({
   finished?: boolean;
   onComplete?: () => void;
 }) {
-  const [elapsed, setElapsed] = useState(0);
   const showMilestones = tiers.length > 0;
-  const targets = useMemo(() => [
-    ...(showMilestones ? minuteMilestones.filter(minutes => minutes > from && minutes < value) : []),
-    value,
-  ], [from, showMilestones, value]);
-  const countMs = showMilestones ? 720 : 1400;
-  const holdMs = showMilestones ? 500 : 0;
-  const stepMs = countMs + holdMs;
-  const duration = stepMs * (targets.length - 1) + countMs;
+  const { duration, at } = useMemo(() => countTimeline(from, value, showMilestones), [from, value, showMilestones]);
+  const [count, setCount] = useState(() => at(0));
   useEffect(() => {
     if (reduceMotion || finished) return;
     let frame = 0;
     let start = 0;
+    let previous: number | undefined;
     const tick = (now: number) => {
       start ||= now + delay;
       const elapsed = Math.min(Math.max(now - start, 0), duration);
-      setElapsed(elapsed);
+      // Keep the original frame clock through pauses and rounded repeats.
+      const next = at(elapsed);
+      if (!Object.is(previous, next)) {
+        previous = next;
+        setCount(next);
+      }
       if (elapsed < duration) frame = requestAnimationFrame(tick);
       else onComplete?.();
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [value, from, delay, reduceMotion, duration, finished, onComplete]);
-  const time = reduceMotion || finished ? duration : elapsed;
-  const step = Math.min(Math.floor(time / stepMs), targets.length - 1);
-  const fraction = Math.min((time - step * stepMs) / countMs, 1);
-  const startValue = targets[step - 1] ?? from;
-  const ease = showMilestones ? fraction ** 2 * (3 - 2 * fraction) : 1 - (1 - fraction) ** 3;
-  const round = showMilestones ? Math.floor : Math.round;
-  const shown = round(startValue + (targets[step] - startValue) * ease);
-  const tierIndex = Math.min(tiers.length - 1, minuteMilestones.filter(minutes => minutes <= shown).length);
+  }, [at, delay, reduceMotion, duration, finished, onComplete]);
+  const shown = reduceMotion || finished ? at(duration) : count;
+  const tierIndex = showMilestones ? Math.min(tiers.length - 1, upperBound(minuteMilestones, shown)) : -1;
   const tier = tiers[tierIndex];
   const colour = tier?.colour ?? palette[tierIndex % palette.length] ?? "var(--wrapped-accent)";
   return <strong className="wrapped-count" style={tiers.length ? { "--tier-colour": colour } as CSSProperties : undefined}>
