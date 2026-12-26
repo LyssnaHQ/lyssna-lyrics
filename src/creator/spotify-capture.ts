@@ -7,8 +7,9 @@ import type { Host } from "../host";
 import { diagnosticLoggingEnabled, logDiagnostic } from "../diagnostics";
 import { readSettingFlag, readSettings, saveSettings } from "../settings";
 import { spotifySongUri } from "../spotify-song";
-import { spectrumBars, VISUALISER_BARS } from "../lyssna/visualiser-frame";
-import { createSpectrumAnalyser, SPECTRUM_WINDOW_SIZE } from "./spectrum-analysis.js";
+import { VISUALISER_BARS } from "../lyssna/visualiser-frame";
+import { createLiveSampler, signalFloor } from "./live-visualiser";
+import { SPECTRUM_WINDOW_SIZE } from "./spectrum-analysis.js";
 import { cacheRecordingCodes } from "./recording-store";
 import { createCapturedReplay, listRecordedTracks, recordedCoverage, savedAudioCleared, type RecordingGap, type RecordingPass, type ReplayPacket } from "./captured-replay";
 import { configureRecordingMatches, recordingAliases, recordingKey } from "./recording-identity";
@@ -20,7 +21,6 @@ import { trackCapture } from "./capture-sessions";
 import { recordingRoute, recoverRecordingOutput, watchOutputGuard } from "./recording-output";
 import { confirmRecordingVolume, recordingVolume } from "./recording-volume";
 import processorSource from "./live-spectrum-processor.js?inline-script";
-import { LIVE_ROWS } from "./spectrum-storage";
 
 type DisplayOptions = DisplayMediaStreamOptions & {
   preferCurrentTab: boolean;
@@ -38,7 +38,6 @@ type ReplayWindow = {
   clockStart?: number; initialSpreadMs?: number; initialOriginFrame?: number;
   pending: ReplayBatch[]; leading: ReplayPacket[]; heard: boolean;
 };
-const signalFloor = 10 ** (-120 / 20);
 const silentPlaybackLimitMs = 8000;
 const retryMessage = "Checking missing audio. Playback may jump back to retry.";
 const retryFailedMessage = "Some audio is still missing. Use Skip to missing to try again.";
@@ -112,6 +111,8 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
   let spectrumTrack = "";
   let spectrumAt = 0;
   let spectrumRequestedAt = -Infinity;
+  let requestedTrack: string | undefined;
+  let requestedUri: string;
 
   function publish(next: CaptureState) {
     state = next;
@@ -586,7 +587,6 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
       let reportedStall = false;
       let waitingSince: number | undefined;
       let suspendedSince = 0;
-      let heard = false;
       let silentFrom: number | undefined;
       const inspectAudio = (samples: Float32Array) => {
         if (silentFrom === undefined) return;
@@ -867,34 +867,23 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
         previousClock = { ...playback, now };
         return { uri, duration, ms, audioMs };
       };
-      const updateVisualiser = (uri: string, amplitudes: Float32Array) => {
-        if (!heard) {
-          let peak = 0;
-          for (let row = 0; row < LIVE_ROWS; row++) peak = Math.max(peak, amplitudes[row]);
-          if (peak <= signalFloor) return;
-          heard = true;
-        }
-        spectrumBars(spectrum, amplitudes);
-        spectrumTrack = uri;
-        spectrumAt = view.performance.now();
-      };
       // Keep FFTs off the real-time capture thread. A busy UI may skip a
       // visual frame without delaying the audio that goes to storage.
       const startVisualiser = () => {
         const analyser = audioContext.createAnalyser();
         analyser.fftSize = SPECTRUM_WINDOW_SIZE;
         source.connect(analyser);
-        const samples = new Float32Array(SPECTRUM_WINDOW_SIZE);
-        const amplitudes = new Float32Array(LIVE_ROWS);
-        const analyse = createSpectrumAnalyser(audioContext.sampleRate, LIVE_ROWS);
+        let sample: ReturnType<typeof createLiveSampler> | undefined;
         visualiserTimer = view.setInterval(() => {
           const clock = captureClock();
           if (!clock || clock.audioMs < captureFrom || audio.muted) return;
           if (worklet && view.performance.now() - spectrumRequestedAt > 250) return;
-          analyser.getFloatTimeDomainData(samples);
-          inspectAudio(samples);
-          analyse(samples, samples, samples.length / 2, amplitudes);
-          updateVisualiser(clock.uri, amplitudes);
+          // Connect immediately for the analyser's sample history. Allocate
+          // FFT tables and buffers only when the first frame needs them.
+          sample ??= createLiveSampler(analyser, inspectAudio);
+          if (!sample(spectrum)) return;
+          spectrumTrack = clock.uri;
+          spectrumAt = view.performance.now();
         }, visualiserInterval);
       };
       startVisualiser();
@@ -1106,7 +1095,12 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
     state: () => state,
     spectrum(trackId: string) {
       spectrumRequestedAt = view.performance.now();
-      if (spectrumAt && spectrumTrack === spotifySongUri(trackId) && view.performance.now() - spectrumAt < 180) return spectrum;
+      if (!spectrumAt || spectrumRequestedAt - spectrumAt >= 180) return;
+      if (trackId !== requestedTrack) {
+        requestedUri = spotifySongUri(trackId);
+        requestedTrack = trackId;
+      }
+      if (spectrumTrack === requestedUri) return spectrum;
     },
     subscribe: listeners.subscribe,
     sharePrompt,
