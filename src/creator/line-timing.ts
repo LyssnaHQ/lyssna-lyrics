@@ -4,11 +4,15 @@ import type { CreatorLine, CreatorUnit } from "./ttml-creator-model";
 export function romanParts(unit: CreatorUnit) {
   const reading = unit.roman;
   if (!reading) return [];
-  if (!reading.includes("|")) {
-    const part = reading.trim();
-    return part ? [part] : [];
+  const parts: string[] = [];
+  let start = 0;
+  for (;;) {
+    const end = reading.indexOf("|", start);
+    const text = reading.slice(start, end < 0 ? reading.length : end).trim();
+    if (text) parts.push(text);
+    if (end < 0) return parts;
+    start = end + 1;
   }
-  return reading.split("|").map(part => part.trim()).filter(Boolean);
 }
 
 /**
@@ -20,29 +24,27 @@ export function romanPieces(unit: CreatorUnit, parsed?: string[]) {
   const parts = parsed ?? romanParts(unit);
   const end = Math.max(unit.start, unit.end);
   if (parts.length <= 1) return [{ text: parts[0] ?? unit.text, start: unit.start, end }];
-  const starts: number[] = [unit.start];
-  for (let index = 1; index < parts.length; index++) {
-    const given = unit.romanStarts?.[index - 1];
-    starts.push(
-      typeof given === "number" && given > starts[index - 1] && given < end
-        ? given
-        : NaN,
-    );
+  // Starts are valid only as a strictly increasing prefix. The first
+  // missing or invalid tap leaves the whole remaining run to interpolate.
+  const pieces: { text: string; start: number; end: number }[] = [];
+  let start = unit.start;
+  let index = 0;
+  while (index + 1 < parts.length) {
+    const next = unit.romanStarts?.[index];
+    if (typeof next !== "number" || !(next > start && next < end)) break;
+    pieces.push({ text: parts[index++], start, end: next });
+    start = next;
   }
-  for (let index = 1; index < starts.length; index++) {
-    if (!Number.isNaN(starts[index])) continue;
-    let known = index;
-    while (known < starts.length && Number.isNaN(starts[known])) known++;
-    const to = known < starts.length ? starts[known] : end;
-    const step = (to - starts[index - 1]) / (known - index + 1);
-    for (let at = index; at < known; at++)
-      starts[at] = starts[index - 1] + step * (at - index + 1);
+  const anchor = start;
+  const first = index;
+  const step = (end - anchor) / (parts.length - first);
+  while (index + 1 < parts.length) {
+    const next = anchor + step * (index - first + 1);
+    pieces.push({ text: parts[index++], start, end: next });
+    start = next;
   }
-  return parts.map((text, index) => ({
-    text,
-    start: starts[index],
-    end: index + 1 < starts.length ? starts[index + 1] : end,
-  }));
+  pieces.push({ text: parts[index], start, end });
+  return pieces;
 }
 
 export const timed = (unit: CreatorUnit) =>
