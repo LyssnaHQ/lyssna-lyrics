@@ -350,6 +350,13 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 22b87913 | Paint playback seek bars between React updates | 2,526,993 | 1,332.95 |
 | 86d6aaeb | Read track IDs and URIs without assembling metadata | 2,526,916 | 1,332.94 |
 | f4f98d61 | Extract playback track formatting and gather artist links once | 2,527,050 | 1,333.02 |
+| 9d3284c6 | Skip unused API cooldown and query parsing | 2,527,104 | 1,333.02 |
+| fa611963 | Inspect each API rejection once | 2,526,922 | 1,333.04 |
+| f721456a | Share exported ranges for adjacent format issues | 2,527,208 | 1,333.16 |
+| 1ee07bbd | Index dispute notes and count issues while grouping | 2,527,267 | 1,333.23 |
+| 18298be0 | Compute paragraph bounds while grouping | 2,527,276 | 1,333.23 |
+| b296ecec | Reuse contiguous timestamps and lead reading checks | 2,527,277 | 1,333.30 |
+| d7201665 | Stream TTML metadata | 2,527,158 | 1,333.34 |
 
 ## Clean builds at 6761838c
 
@@ -928,6 +935,13 @@ Local minified Vite and Node comparisons used simulated events and in-memory res
 - **Track identity.** Compared 60,000 SpotiKit and Spicetify combinations including local files, invalid URIs, episodes and conflicting queue state. Matched IDs, URIs and simulated take metadata. Capture reads metadata only when a take starts and verifies the URI still matches. In 15 pairs of 25,000 single-artist lookups, IDs took 29.81 vs 1.51 ms and URIs 32.27 vs 2.55 ms. Three artists took 36.60 vs 2.81 and 37.06 vs 2.57 ms. The malformed local escape workload took 87.61 vs 2.35 and 89.07 vs 2.32 ms. Non-song IDs took 2.20 vs 2.17 ms.
 - **Track display.** Moved track formatting and cover resolution to playback-track.ts, keeping type exports in host.ts. Matched 60,000 more simulated states including serialized field order and 40,000 generated artwork URLs. Over 15 pairs of 20,000 projections with zero, one and three artists the medians fell from 21.05 to 5.54, 25.34 to 6.42 and 29.89 to 7.64 ms. Local tracks with valid escapes took 38.23 vs 17.02 ms. Results depend on the object shapes encountered before timing. Adding the local flag after constructing the result changed its property order. Kept it next to the ID.
 - **Clean archive.** A fresh install of f4f98d61 reproduced the main bundle byte for byte. Companion 66,031 bytes, seasonal archive 34,610. Full Node gzip measured 1,341,124 bytes. Median Node module construction took 30.61 ms vs 42.95 for archived master over 21 pairs.
+
+## Requests and TTML Creator
+
+- **API.** Against 268a6264 the minified request code matched traces, waits and retries on 12,800 simulated responses. URL constructions fell from 64,000 to 59,472, query reads from 12,800 to 1,516 and response clones from 7,871 to 6,905. Across 15 alternating pairs with no network latency, 2,500 successful GETs took 13.75 vs 6.36 ms. Matched results and original body state for 850 simulated errors using Node Response, with 2,550 vs 850 clones for three inspections. Median for 48 errors with 64 KiB bodies and three inspections fell from 13.31 to 5.79 ms. A JSON null error on a 403 now falls back to an HTTP error instead of throwing during destructuring.
+- **Format review.** Compared 8,003 generated issues including edits, stale text, omitted units, splits, backing vocals and batch fixes. For 100 word-timed reports with 96 rows and one issue per row, target resolution took 6.07 vs 2.50 ms. For 25 reports with six issues per row, 8.19 vs 1.62 ms. Dropped an extra candidate sorting rewrite that added 50 bytes for marginal gains. Checked dispute filtering, counts, notes and manual batches on 250 more reports. For 60 runs with 400 issues and 100 disputes, grouping and note lookup took 6.48 vs 0.74 ms excluding React rendering.
+- **Export.** Timed and untimed XML matched 1ee07bbd on 32,541 generated rows. For 25 exports with 96 rows, word timings took 7.16 vs 5.46 ms, background vocals 6.28 vs 5.19 ms, line timing 2.41 vs 1.96 ms and readings 10.12 vs 8.66 ms. Streaming metadata took 8.95 vs 7.31 ms for 500 three-row exports with 25 entries against b296ecec. Format and XML timings are medians of 13 alternating pairs in Node.
+- **Build.** A clean install reproduced the main file, with a 66,061-byte companion and 34,610-byte compressed seasonal build. Across 21 pairs, median Node module construction took 42.94 ms for archived master and 30.55 ms for d7201665. Full gzip size was 1,341,452 bytes. Spotify UI, real network latency and server responses remain unmeasured.
 
 ## Follow-up measurements
 
