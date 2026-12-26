@@ -34,7 +34,7 @@ export function useQueueLocks(enabled: boolean, onClosed: (id: string) => void) 
       }
       const change = data as LockEvent;
       setLocks(current => {
-        if (!current) return current;
+        if (!current || (!change.lock && !Object.hasOwn(current, change.submission_id))) return current;
         const next = { ...current };
         if (change.lock) next[change.submission_id] = change.lock;
         else delete next[change.submission_id];

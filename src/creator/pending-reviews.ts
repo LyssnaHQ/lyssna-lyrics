@@ -26,10 +26,16 @@ export function clearPendingReviews() {
   request = undefined;
 }
 
+// The page merge below keeps one entry per ID, including across status changes.
+export function withoutReview(rows: ReviewSubmission[], id: string) {
+  const index = rows.findIndex(row => row.id === id);
+  return index < 0 ? rows : rows.toSpliced(index, 1);
+}
+
 export function removePendingReview(account: string, id: string) {
   if (request?.account === account) request = undefined;
   if (snapshot?.account !== account) return;
-  snapshot = { account, rows: snapshot.rows.filter(row => row.id !== id), fetched: 0 };
+  snapshot = { ...snapshot, rows: withoutReview(snapshot.rows, id), fetched: 0 };
   notify();
 }
 

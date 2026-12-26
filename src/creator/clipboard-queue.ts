@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { lyssnaAccountRequest } from "../lyssna-account";
 import type { PendingSubmission } from "../sync-queue";
 import { isReviewerActivity, reviewTimeline, type ReviewSubmission } from "./review-api";
-import { readOpenReviews, removePendingReview } from "./pending-reviews";
+import { readOpenReviews, removePendingReview, withoutReview } from "./pending-reviews";
 import { useQueueLocks } from "./review-lock";
 import { syncFeedbackChanged } from "./submission-feedback";
 
@@ -133,8 +133,12 @@ export function useClipboardQueue(account: string, reviewer: boolean, active: bo
   }, [invalidate]);
   const removePending = (id: string) => {
     removePendingReview(account, id);
-    setQueue(previous => ({ ...previous, reviews: previous.reviews.filter(item => item.id !== id),
-      changes: previous.changes.filter(item => item.id !== id) }));
+    setQueue(previous => {
+      const reviews = withoutReview(previous.reviews, id);
+      if (reviews !== previous.reviews) return { ...previous, reviews };
+      const changes = withoutReview(previous.changes, id);
+      return changes === previous.changes ? previous : { ...previous, changes };
+    });
   };
   const locks = useQueueLocks(enabled && reviewer, id => {
     removePending(id);
