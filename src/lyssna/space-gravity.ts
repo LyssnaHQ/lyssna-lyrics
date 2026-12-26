@@ -13,362 +13,11 @@
 
 import { isEmphasis, type AnimatedWord } from "./lyric-motion";
 import type { Word } from "./types";
+import { GRAVITY, hash, random, type Body, type Field, type Rect } from "./gravity-body";
+import { constrainBody, constraints, playArea } from "./gravity-constraints";
 
-export interface Rect {
-  left: number;
-  top: number;
-  right: number;
-  bottom: number;
-}
-export interface Bounds {
-  width: number;
-  height: number;
-}
-/** Where words may float: the stage, the play area inside it, the artwork
- * they shrink beside, other blockers, and the credits footer below. */
-export interface Field {
-  bounds: Bounds;
-  area?: Rect;
-  /** Where lines are laid out before their words float: the lyrics column,
-   * even when words may roam the whole page over Canvas. */
-  layout?: Rect;
-  cover?: Rect;
-  blockers?: Rect[];
-  footer?: Rect;
-}
-export interface Body {
-  seed: number;
-  /** Line start and position across shown words, for seeded bounces. */
-  lineStart: number;
-  order: number;
-  x: number;
-  y: number;
-  vx: number;
-  vy: number;
-  angle: number;
-  spin: number;
-  bounces: number;
-  speed: number;
-  width: number;
-  height: number;
-  baseRadius: number;
-  radius: number;
-  scale: number;
-  naturalX: number;
-  naturalY: number;
-}
-type Axis = "x" | "y";
-type Exit = "left" | "right" | "top" | "bottom";
-
-export const GRAVITY = {
-  edgePadding: 18,
-  obstacleClearance: 12,
-  wordOverhang: 0.3,
-  maxSpeed: 16,
-  wpmThreshold: 60,
-  wpmMax: 180,
-  maxWpmMultiplier: 1.75,
-  highSpeedDrag: 0.6,
-  windowSmoothing: 0.18,
-  windowImpulse: 1.1,
-  restitution: 0.82,
-  maxRestitution: 2.4,
-  separationGap: 10,
-  separationAcceleration: 5,
-  upwardAcceleration: 0.4,
-  spinDamping: 0.18,
-  minVisibleWords: 12,
-  maxVisibleWords: 120,
-  areaPerWord: 33_334,
-  /** Gap between stacked lines, as a share of the stage height. */
-  lineGap: 0.01,
-  presenceFadeMs: 180,
-  spawnAttempts: 48,
-  spawnClearance: 4,
-  maxStep: 0.05,
-};
-
-/** FNV-1a string hash, for stable per-word randomness. */
-export function hash(value: string) {
-  let result = 2166136261;
-  for (let index = 0; index < value.length; index += 1) {
-    result ^= value.charCodeAt(index);
-    result = Math.imul(result, 16777619);
-  }
-  return result >>> 0;
-}
-
-/** Deterministic random number in [0, 1) from a seed. */
-export function random(seed: number) {
-  let value = seed + 0x6d2b79f5;
-  value = Math.imul(value ^ (value >>> 15), value | 1);
-  value ^= value + Math.imul(value ^ (value >>> 7), value | 61);
-  return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
-}
-
-/** Faster lines drift faster: 1x up to 60 wpm, 1.75x from 180 wpm. */
-export function speedMultiplier(wordStartsMs: number[]) {
-  const starts = [...new Set(wordStartsMs)].sort((a, b) => a - b);
-  if (starts.length < 2) return 1;
-  const duration = starts.at(-1)! - starts[0];
-  const wpm = duration > 0 ? ((starts.length - 1) * 60_000) / duration : 0;
-  if (wpm <= GRAVITY.wpmThreshold) return 1;
-  const progress = Math.min(
-    1,
-    (wpm - GRAVITY.wpmThreshold) / (GRAVITY.wpmMax - GRAVITY.wpmThreshold),
-  );
-  return 1 + progress * (GRAVITY.maxWpmMultiplier - 1);
-}
-
-export function createBody(
-  seed: number,
-  speed: number,
-  lineStart = 0,
-  order = 0,
-): Body {
-  const velocity = (4.4 + random(seed + 3) * 5.6) * speed;
-  const direction = random(seed + 4) * Math.PI * 2;
-  return {
-    seed,
-    lineStart,
-    order,
-    x: 0,
-    y: 0,
-    vx: Math.cos(direction) * velocity,
-    vy: Math.sin(direction) * velocity,
-    angle: 0,
-    spin: (random(seed + 2) * 2 - 1) * 19,
-    bounces: 0,
-    speed,
-    width: 48,
-    height: 48,
-    baseRadius: 24,
-    radius: 24,
-    scale: 1,
-    naturalX: 0,
-    naturalY: 0,
-  };
-}
-
-/** Collision circle for a word box, with room for glyph overhang. */
-export function measure(body: Body, width: number, height: number) {
-  body.width = width;
-  body.height = height;
-  body.baseRadius = Math.max(
-    14,
-    Math.hypot(width, height) / 2 + height * GRAVITY.wordOverhang,
-  );
-  body.radius = body.baseRadius * body.scale;
-}
-
-function bounce(body: Body, axis: Axis, direction: 1 | -1, hit: Set<Axis>) {
-  const velocity = axis === "x" ? body.vx : body.vy;
-  const set = (value: number) => {
-    if (axis === "x") body.vx = value;
-    else body.vy = value;
-  };
-  if (!Number.isFinite(velocity)) return set(0);
-  if (velocity * direction >= 0) return;
-  // Hitting opposite walls in one solve would amplify forever; stop instead.
-  if (hit.has(axis)) return set(0);
-  hit.add(axis);
-  // Most bounces keep their speed; rare ones launch hard.
-  const strength =
-    GRAVITY.restitution +
-    random(hash(`${body.lineStart}:${body.order}:${body.bounces++}`)) ** 2 *
-      (GRAVITY.maxRestitution - GRAVITY.restitution);
-  set(
-    direction *
-      Math.min(
-        GRAVITY.maxSpeed * GRAVITY.maxRestitution * body.speed,
-        Math.abs(velocity) * strength,
-      ),
-  );
-}
-
-const playArea = (field: Field): Rect =>
-  field.area ?? {
-    left: 0,
-    top: 0,
-    right: field.bounds.width,
-    bottom: field.bounds.height,
-  };
-
-function limits(body: Body, field: Field, padding: number): Rect {
-  const area = playArea(field);
-  const padX = Math.min(
-    padding,
-    Math.max(0, (area.right - area.left) / 2 - body.radius),
-  );
-  const padY = Math.min(
-    padding,
-    Math.max(0, (area.bottom - area.top) / 2 - body.radius),
-  );
-  return {
-    left: area.left + padX + body.radius,
-    right: area.right - padX - body.radius,
-    top: area.top + padY + body.radius,
-    bottom: area.bottom - padY - body.radius,
-  };
-}
-
-function clampToArea(
-  body: Body,
-  field: Field,
-  hit: Set<Axis>,
-  padding = GRAVITY.edgePadding,
-) {
-  const limit = limits(body, field, padding);
-  let changed = false;
-  if (body.x < limit.left) {
-    body.x = limit.left;
-    bounce(body, "x", 1, hit);
-    changed = true;
-  } else if (body.x > limit.right) {
-    body.x = limit.right;
-    bounce(body, "x", -1, hit);
-    changed = true;
-  }
-  if (body.y < limit.top) {
-    body.y = limit.top;
-    bounce(body, "y", 1, hit);
-    changed = true;
-  } else if (body.y > limit.bottom) {
-    body.y = limit.bottom;
-    bounce(body, "y", -1, hit);
-    changed = true;
-  }
-  return changed;
-}
-
-export function intersects(body: Body, rect: Rect | undefined) {
-  if (!rect) return false;
-  const nearestX = Math.min(rect.right, Math.max(rect.left, body.x)),
-    nearestY = Math.min(rect.bottom, Math.max(rect.top, body.y));
-  return Math.hypot(body.x - nearestX, body.y - nearestY) < body.radius;
-}
-
-const ALL_EXITS: Exit[] = ["left", "right", "top", "bottom"];
-
-/** Pushes a body out through the nearest allowed side of an obstacle. */
-function pushOut(
-  body: Body,
-  rect: Rect | undefined,
-  field: Field,
-  exits: Exit[],
-  hit: Set<Axis>,
-  padding = GRAVITY.edgePadding,
-) {
-  if (!rect || !intersects(body, rect)) return false;
-  const limit = limits(body, field, padding);
-  const candidates = [
-    { side: "left" as const, x: rect.left - body.radius, y: body.y },
-    { side: "right" as const, x: rect.right + body.radius, y: body.y },
-    { side: "top" as const, x: body.x, y: rect.top - body.radius },
-    { side: "bottom" as const, x: body.x, y: rect.bottom + body.radius },
-  ].filter(
-    (exit) =>
-      exits.includes(exit.side) &&
-      exit.x >= limit.left &&
-      exit.x <= limit.right &&
-      exit.y >= limit.top &&
-      exit.y <= limit.bottom,
-  );
-  if (!candidates.length) return false;
-  const exit = candidates.reduce((best, next) =>
-    Math.hypot(next.x - body.x, next.y - body.y) <
-    Math.hypot(best.x - body.x, best.y - body.y)
-      ? next
-      : best,
-  );
-  body.x = exit.x;
-  body.y = exit.y;
-  if (exit.side === "left") bounce(body, "x", -1, hit);
-  else if (exit.side === "right") bounce(body, "x", 1, hit);
-  else if (exit.side === "top") bounce(body, "y", -1, hit);
-  else bounce(body, "y", 1, hit);
-  return true;
-}
-
-function setScale(body: Body, scale: number) {
-  body.scale = scale;
-  body.radius = body.baseRadius * scale;
-}
-
-/** Shrinks words to fit the largest free strip beside the artwork. */
-function fitAroundCover(body: Body, field: Field) {
-  const area = playArea(field),
-    width = area.right - area.left,
-    height = area.bottom - area.top,
-    cover = field.cover;
-  if (
-    !cover ||
-    cover.right <= area.left ||
-    cover.left >= area.right ||
-    cover.bottom <= area.top ||
-    cover.top >= area.bottom
-  ) {
-    setScale(
-      body,
-      Math.min(
-        1,
-        width / (2 * body.baseRadius),
-        height / (2 * body.baseRadius),
-      ),
-    );
-    return;
-  }
-  const spans = [
-    Math.max(0, Math.min(area.right, cover.left) - area.left),
-    Math.max(0, area.right - Math.max(area.left, cover.right)),
-    Math.max(0, Math.min(area.bottom, cover.top) - area.top),
-    Math.max(0, area.bottom - Math.max(area.top, cover.bottom)),
-  ];
-  const room = Math.max(
-    Math.min(spans[0] / 2, height / 2),
-    Math.min(spans[1] / 2, height / 2),
-    Math.min(spans[2] / 2, width / 2),
-    Math.min(spans[3] / 2, width / 2),
-  );
-  setScale(body, Math.min(1, room / body.baseRadius));
-}
-
-const expand = (rect: Rect | undefined, amount: number) =>
-  rect && {
-    left: rect.left - amount,
-    top: rect.top - amount,
-    right: rect.right + amount,
-    bottom: rect.bottom + amount,
-  };
-
-/** Keeps a body inside the play area, beside the artwork and blockers and
- * above the footer. Tight layouts drop the margins before giving up. */
-export function constrain(body: Body, field: Field) {
-  fitAroundCover(body, field);
-  const blockers = field.blockers ?? [];
-  const padded = [field.cover, ...blockers].map((rect) =>
-    expand(rect, GRAVITY.obstacleClearance),
-  );
-  const hit = new Set<Axis>();
-  const solve = (rects: (Rect | undefined)[], padding: number) => {
-    let changed = clampToArea(body, field, hit, padding);
-    for (const rect of rects)
-      changed = pushOut(body, rect, field, ALL_EXITS, hit, padding) || changed;
-    return (
-      pushOut(body, field.footer, field, ["left", "right", "top"], hit) ||
-      changed
-    );
-  };
-  for (let pass = 0; pass < 4; pass += 1)
-    if (!solve(padded, GRAVITY.edgePadding)) return;
-  const hard = [field.cover, ...blockers];
-  if (!hard.some((rect) => intersects(body, rect))) {
-    clampToArea(body, field, hit);
-    return;
-  }
-  for (let pass = 0; pass < 4; pass += 1) if (!solve(hard, 0)) break;
-  clampToArea(body, field, hit, 0);
-}
+export * from "./gravity-body";
+export { constrain, intersects } from "./gravity-constraints";
 
 /** Restores a body whose motion became NaN or infinite. */
 function recover(body: Body) {
@@ -426,6 +75,7 @@ export function step(
   window: WindowMotion = { vx: 0, vy: 0 },
   exiting: Body[] = [],
 ) {
+  const bounds = constraints(field);
   for (const body of bodies) recover(body);
   let remaining = Math.min(0.1, Math.max(0, dt));
   while (remaining > 0) {
@@ -484,7 +134,7 @@ export function step(
       body.spin *= Math.exp(-GRAVITY.spinDamping * delta);
       body.angle =
         ((((body.angle + body.spin * delta + 180) % 360) + 360) % 360) - 180;
-      constrain(body, field);
+      constrainBody(body, bounds);
     }
   }
 }
@@ -542,6 +192,7 @@ export function adjustRotation(body: Body, before: number, limit: number, speed:
 /** Resolve contact along the shallowest axis of the rotated text boxes.
  * Reject distant pairs before computing rotations. */
 export function bounceWordsApart(bodies: Body[], field: Field) {
+  const bounds = constraints(field);
   const normal = { x: 0, y: 0 };
   for (let i = 1; i < bodies.length; i++) {
     const a = bodies[i];
@@ -566,8 +217,8 @@ export function bounceWordsApart(bodies: Body[], field: Field) {
         b.vx -= impulse * x;
         b.vy -= impulse * y;
       }
-      constrain(a, field);
-      constrain(b, field);
+      constrainBody(a, bounds);
+      constrainBody(b, bounds);
     }
   }
 }
@@ -584,6 +235,7 @@ export function spawn(
   // Beside artwork, words start in the lyrics column; they may drift
   // around the artwork later but never appear there.
   if (field.cover && field.layout) field = { ...field, area: field.layout };
+  const bounds = constraints(field);
   const startX = body.naturalX + (rand() * 2 - 1) * body.width * 1.35,
     startY = body.naturalY + (rand() * 2 - 1) * body.height * 1.35;
   const phase = rand() * Math.PI * 2,
@@ -601,7 +253,7 @@ export function spawn(
       y: startY + Math.sin(angle) * distance,
       angle: 0,
     };
-    constrain(candidate, field);
+    constrainBody(candidate, bounds);
     const overlap = occupied.reduce(
       (sum, other) => sum + spawnOverlap(candidate, other) ** 2,
       0,
@@ -617,6 +269,7 @@ export function spawn(
 
 /** Reduced motion: shown lines sit centred and still, one row each. */
 export function staticLayout(lines: Body[][], field: Field) {
+  const bounds = constraints(field);
   const { width, height } = field.bounds;
   const heights = lines.map((line) =>
     Math.max(...line.map((body) => body.height)),
@@ -634,7 +287,7 @@ export function staticLayout(lines: Body[][], field: Field) {
       body.x = x + body.width / 2;
       body.y = y + heights[index] / 2;
       body.angle = 0;
-      constrain(body, field);
+      constrainBody(body, bounds);
       x += body.width + 6;
     }
     y += heights[index] + 12;
