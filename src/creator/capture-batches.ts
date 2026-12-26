@@ -11,6 +11,25 @@ function silent(samples: Float32Array) {
   return true;
 }
 
+// Each merge adds only zeros. Keep spare capacity on the new view so
+// long rests don't copy their entire prefix every 100 ms. A trimmed
+// view no longer has this entry and cannot expose old samples.
+const silenceBuffers = new WeakMap<Float32Array, { buffer: Float32Array; zeros: number }>();
+
+function appendSilence(samples: Float32Array, count: number) {
+  const length = samples.length + count;
+  const previous = silenceBuffers.get(samples);
+  let buffer = previous?.buffer;
+  if (!buffer || buffer.length < length) {
+    const capacity = buffer ? buffer.length + Math.ceil(buffer.length / 3) : 0;
+    buffer = new Float32Array(Math.max(length, capacity));
+    buffer.set(samples);
+  }
+  const joined = buffer.length === length ? buffer : buffer.subarray(0, length);
+  silenceBuffers.set(joined, { buffer, zeros: count + (previous?.zeros ?? 0) });
+  return joined;
+}
+
 // A shared stream can deliver exact stereo zeros without a timestamp gap.
 // Ignore only abrupt, short dropouts. Keep fades, rests and the song edges.
 // A stalled stream can span several 100 ms worklet batches.
@@ -26,9 +45,7 @@ export function queueCaptureBatch(
       silent(previous.samples)) {
     const before = pending.at(-2);
     if (!before || before.suspect || before.firstFrame + before.samples.length / 2 !== previous.firstFrame) break;
-    const joined = new Float32Array(before.samples.length + previous.samples.length);
-    joined.set(before.samples);
-    before.samples = joined;
+    before.samples = appendSilence(before.samples, previous.samples.length);
     pending.pop();
     previous = before;
   }
@@ -48,6 +65,10 @@ export function queueCaptureBatch(
   let detected = false;
   let i = 0;
   if (prior) {
+    // Those samples started as zero-filled storage. Resume the backward
+    // scan immediately before them, up to the original dropout limit.
+    const zeros = silenceBuffers.get(prior)?.zeros;
+    if (zeros) i = -Math.min(limit + 2, zeros);
     while (i > -prior.length && i >= -limit &&
       prior[prior.length + i - 2] === 0 && prior[prior.length + i - 1] === 0) i -= 2;
   }
