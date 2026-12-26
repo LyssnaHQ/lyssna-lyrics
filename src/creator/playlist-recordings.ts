@@ -45,10 +45,16 @@ export async function readRecordedPlaylist(id: string, signal: AbortSignal): Pro
 }
 
 export function playlistFiles<T extends { key: string }>(playlist: RecordedPlaylist, saved: Map<string, T>) {
-  return [...new Set(playlist.tracks.map(t => t.uri))].flatMap(uri => {
+  const files: T[] = [];
+  if (!saved.size) return files;
+  const seen = new Set<string>();
+  for (const { uri } of playlist.tracks) {
+    if (seen.has(uri)) continue;
+    seen.add(uri);
     const item = saved.get(recordingKey(uri));
-    return item ? [{ ...item, key: uri }] : [];
-  });
+    if (item) files.push({ ...item, key: uri });
+  }
+  return files;
 }
 
 export function startPlaylistRecordings(host: Host) {
