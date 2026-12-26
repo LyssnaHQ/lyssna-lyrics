@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { Host, Track } from "./host";
+import type { LyricHost, Track } from "./host";
 import { lyssnaRequest } from "./lyssna-api";
 import { lyricsChanged } from "./local-lyrics";
 import { localSongTags, spotifySongKey } from "./spotify-song";
@@ -74,7 +74,7 @@ export function confirmLocalTrackIsrc(track: Track, duration: number, code: stri
   saveLocalTrackMatch(track, details.key, isrc);
 }
 
-export async function matchLocalTrackIsrc(track: Track, duration: number, value: string, host: Host) {
+export async function matchLocalTrackIsrc(track: Track, duration: number, value: string, host: LyricHost) {
   const details = metadata(track, duration);
   if (!track.local || !details) throw new Error("The local file needs a title, artist, and duration to verify a match.");
   const input = value.trim();
@@ -106,7 +106,7 @@ export async function matchLocalTrackIsrc(track: Track, duration: number, value:
   saveLocalTrackMatch(track, details.key, match);
 }
 
-async function albumTrackIsrc(uri: string, details: NonNullable<ReturnType<typeof metadata>>, host: Host) {
+async function albumTrackIsrc(uri: string, details: NonNullable<ReturnType<typeof metadata>>, host: LyricHost) {
   const albumTracks = await host.albumTracks(uri);
   const ids = [...new Set(albumTracks.filter(item =>
     details.fits(item.name, item.artists.map(({ name }) => name), item.duration_ms))
@@ -129,7 +129,7 @@ export function confirmedLocalTrackIsrc(track: Track, duration: number) {
   } catch { /* Search when a saved match cannot be read. */ }
 }
 
-export function localTrackIsrc(track: Track, duration: number, host: Host) {
+export function localTrackIsrc(track: Track, duration: number, host: LyricHost) {
   const confirmed = confirmedLocalTrackIsrc(track, duration);
   if (confirmed) return Promise.resolve(confirmed);
   const details = metadata(track, duration);
@@ -201,7 +201,7 @@ export function localTrackIsrc(track: Track, duration: number, host: Host) {
   return entry.result;
 }
 
-export function useLocalTrackIsrc(track: Track | null, duration: number, host: Host, enabled: boolean) {
+export function useLocalTrackIsrc(track: Track | null, duration: number, host: LyricHost, enabled: boolean) {
   const [result, setResult] = useState<{ track: Track; isrc: string }>();
   useEffect(() => {
     if (!enabled || !track?.local || normalizeIsrc(track.isrc)) return;

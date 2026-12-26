@@ -1,4 +1,4 @@
-import type { Host, Track } from "./host";
+import type { Host, LyricHost, Track } from "./host";
 import { diagnosticLoggingEnabled, logDiagnostic } from "./diagnostics";
 import { clearTemporaryLyrics, hasActiveLyricImport, readLocalLyrics, lyricsChanged } from "./local-lyrics";
 import type { Lyrics } from "./lyssna/types";
@@ -190,7 +190,7 @@ export async function readLyrics(track: Track, duration: number, sources: LyricS
   return (await readLyricsSelection(track, duration, sources, host, options)).lyrics;
 }
 
-export async function readLyricsSelection(track: Track, duration: number, sources: LyricSource[], host: Host, {
+export async function readLyricsSelection(track: Track, duration: number, sources: LyricSource[], host: LyricHost, {
   preferred, onUnavailable, previousLyrics, appleSyncPreference, forCaptions, timedOnly = forCaptions, forCreator, allowLrcRedAi = false,
   displayUncurated, onProvisionalLyrics, onGimmicks, isCurrent = () => true, creditsOnly,
 }: ReadOptions & { displayUncurated?: boolean; onProvisionalLyrics?: (lyrics: Lyrics, submitted?: boolean) => void;

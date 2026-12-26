@@ -1,5 +1,5 @@
 import { listen } from "./listen";
-import { getHost, type Host, type Track } from "./host";
+import { getLyricHost, type LyricHost, type Track } from "./host";
 import { enabledSources, readLyricsSelection, songLyricSource } from "./lyric-sources";
 import { hasTermsDecision } from "./terms-decision";
 import { readSettings } from "./settings";
@@ -15,9 +15,9 @@ type Request = Recording & {
 };
 
 const requestEvent = "lyssna-lyrics:beatsaber-request";
-let companionHost: Host | undefined;
+let companionHost: LyricHost | undefined;
 
-async function lookup(host: Host, request: Recording) {
+async function lookup(host: LyricHost, request: Recording) {
   const id = /^spotify:track:([A-Za-z0-9]{22})$/.exec(request.uri ?? "")?.[1];
   const isrc = normalizeIsrc(request.isrc);
   if (!id && !isrc) return;
@@ -50,10 +50,10 @@ async function lookup(host: Host, request: Recording) {
 }
 
 export function readBeatSaberLyrics(recording: Recording) {
-  return hasTermsDecision("accepted") ? lookup(companionHost ??= getHost(), recording) : Promise.resolve(undefined);
+  return hasTermsDecision("accepted") ? lookup(companionHost ??= getLyricHost(), recording) : Promise.resolve(undefined);
 }
 
-export function startBeatSaberLyrics(host: Host) {
+export function startBeatSaberLyrics(host: LyricHost) {
   const respond = (event: Event) => {
     const request = (event as CustomEvent<Request>).detail;
     if (typeof request?.respond !== "function") return;

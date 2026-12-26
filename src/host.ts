@@ -1,10 +1,10 @@
 import type { ComponentType, ReactElement, ReactNode } from "react";
 import { checkLocalPlayback, getConnectDevicesApi, isLocalDevice, requireLocalPlayback } from "./spotify-connect";
 import { hosts } from "./host-react";
-import { normalizeIsrc, spotifyTrackMetadata } from "./spotify-track-metadata";
+import { normalizeIsrc } from "./spotify-track-metadata";
 import { localSongTags, spotifySongKey } from "./spotify-song";
 import { attachSpotifyTooltip } from "./spotify-tooltip";
-import { retryAfterMs } from "./retry-after";
+import { createCatalogue } from "./spotify-catalogue";
 
 type Removal = () => void;
 type RepeatMode = "off" | "context" | "track";
@@ -40,7 +40,7 @@ type SpotifyHistory = {
 export type AudioSegment = { start: number; duration: number; pitches: number[]; loudness_max: number; loudness_max_time?: number; loudness_start?: number; loudness_end?: number };
 type AudioAnalysis = { segments?: AudioSegment[]; beats?: { start: number; duration: number }[]; track?: { duration?: number; tempo?: number } };
 type ImageSource = { url?: string; width?: number; maxWidth?: number };
-type SpotifyHttp = { get(url: string): Promise<unknown> };
+export type SpotifyHttp = { get(url: string): Promise<unknown> };
 type SpotifyLibrary = {
   contains(...uris: string[]): Promise<boolean[]>;
   add(options: { uris: string[] }): Promise<unknown>;
@@ -254,12 +254,6 @@ export type TtmlTrack = {
   external_ids?: { isrc?: string };
 };
 
-function isTtmlTrack(value: unknown): value is TtmlTrack {
-  const track = value as Partial<TtmlTrack> | null;
-  return !!track && typeof track.uri === "string" && /^spotify:track:[A-Za-z0-9]{22}$/.test(track.uri) &&
-    typeof track.name === "string" && Array.isArray(track.artists);
-}
-
 export function cataloguePath(uri?: string) {
   const match = /^(?:spotify:)(album|artist|episode|track):([A-Za-z0-9]{22})$/.exec(uri ?? "");
   return match ? `/${match[1]}/${match[2]}` : undefined;
@@ -374,10 +368,7 @@ function npvArtistVariables(artistUri: string, trackId: string) {
   };
 }
 
-const webTracks = new Map<string, { expires: number; result: Promise<TtmlTrack | undefined> }>();
-let trackRetryAt = 0;
-
-export function getHost() {
+function hostServices() {
   const kit = spotikit();
   const spice = spicetify();
   const dom = (kit?.ReactDOM ?? spice?.ReactDOM) as {
@@ -386,10 +377,35 @@ export function getHost() {
     unmountComponentAtNode?: (container: HTMLElement) => void;
   } | undefined;
   if ((!kit && !spice) || !dom) throw new Error("Spotify host is unavailable");
+  const spotifyWeb = kit?.Http ?? spice?.CosmosAsync;
+  function graph() {
+    const spiceGraph = spice?.GraphQL;
+    const kitGraph = kit?.GraphQL;
+    return {
+      definitions: kitGraph?.definitions ?? spiceGraph?.Definitions,
+      request: kitGraph?.request?.bind(kitGraph) ?? spiceGraph?.Request?.bind(spiceGraph),
+    };
+  }
+  return { kit, spice, dom, spotifyWeb, graph };
+}
+
+export type SpotifyGraph = ReturnType<typeof hostServices>["graph"];
+
+// The companion only reads tracks and lyrics. Keep playback, menus and
+// layout services out of its standalone entry point.
+export function getLyricHost() {
+  const { spotifyWeb, graph } = hostServices();
+  return createCatalogue(spotifyWeb, graph);
+}
+
+export type LyricHost = ReturnType<typeof getLyricHost>;
+
+export function getHost() {
+  const { kit, spice, dom, spotifyWeb, graph } = hostServices();
+  const { searchTracks, albumTracks, lookupTrack, lookupTracks, lookupIsrc, spotifyLyrics } = createCatalogue(spotifyWeb, graph);
   const history = () => (kit?.Platform.History ?? spice?.Platform?.History) as SpotifyHistory | undefined;
   const layoutStorage = (kit?.Platform.LocalStorageAPI ?? spice?.Platform?.LocalStorageAPI) as SpotifyLayoutStorage | undefined;
   const customApps = new Set(["marketplace", "lyrics-plus", ...customAppRoutes(spice?.Config), ...customAppRoutes(kit?.Config)]);
-  const spotifyWeb = kit?.Http ?? spice?.CosmosAsync;
   const nativeWindow = (kit?.Platform.NativeAPI ?? spice?.Platform?.NativeAPI) as NativeWindowAPI | undefined;
   const writeVolume = async (level: number, expectedLock?: number, valid?: () => boolean) => {
     if (await checkLocalPlayback() && lockedVolume === expectedLock && (!valid || valid())) {
@@ -412,44 +428,6 @@ export function getHost() {
   const canvases = new Map<string, Promise<CanvasInfo | null | undefined>>();
   const analyses = new Map<string, Promise<AudioAnalysis | null>>();
   const currentTrack = () => kit?.Player.state?.item ?? kit?.Player.track ?? spice?.Player.data?.item;
-  async function requestTracks(path: string) {
-    if (!spotifyWeb || Date.now() < trackRetryAt) return;
-    // The host can reject with an HTTP error or resolve with Spotify's error body.
-    type Failure = { status?: number; headers?: Headers & Record<string, string> };
-    const result = await spotifyWeb.get("https://api.spotify.com/v1/tracks" + path).catch(error => error) as
-      (Failure & { error?: Failure; response?: Failure; message?: string; tracks?: unknown[] }) | undefined;
-    const status = Number(result?.error?.status ?? result?.status ?? result?.response?.status);
-    if (status === 429 || /\b429\b|too many requests/i.test(result?.message ?? String(result))) {
-      const headers = result?.headers ?? result?.response?.headers;
-      const retry = headers?.get?.("Retry-After") ?? headers?.["retry-after"] ?? headers?.["Retry-After"];
-      const wait = retryAfterMs(String(retry ?? "")) ?? 0;
-      trackRetryAt = Math.max(trackRetryAt, Date.now() + Math.max(60_000, wait));
-      return;
-    }
-    if (isTtmlTrack(result) || Array.isArray(result?.tracks)) return result;
-    // Some host versions discard the HTTP status entirely.
-    if (!status) trackRetryAt = Math.max(trackRetryAt, Date.now() + 15_000);
-  }
-  async function lookupWebTrack(id: string) {
-    if (!/^[A-Za-z0-9]{22}$/.test(id)) return;
-    const cached = webTracks.get(id);
-    if (cached && cached.expires > Date.now()) return cached.result;
-    if (Date.now() < trackRetryAt) return;
-    const entry = { expires: Infinity, result: requestTracks("/" + id).then(track => {
-      const valid = isTtmlTrack(track);
-      entry.expires = Date.now() + (valid ? 30 : 5) * 60_000;
-      return valid ? track : undefined;
-    }) };
-    webTracks.set(id, entry);
-    if (webTracks.size > 128) webTracks.delete(webTracks.keys().next().value!);
-    return entry.result;
-  }
-  async function lookupTrack(id: string) {
-    const track = await lookupWebTrack(id);
-    if (track) return track;
-    const native = await spotifyTrackMetadata(id);
-    return isTtmlTrack(native) ? native : undefined;
-  }
   async function lookupAlbum(uri?: string) {
     const id = /^spotify:album:([A-Za-z0-9]{22})$/.exec(uri ?? "")?.[1];
     if (!spotifyWeb || !id) return;
@@ -494,14 +472,6 @@ export function getHost() {
     if (item.provider === "context" && !isDJContext(context) && /^spotify:(?:album|playlist):[A-Za-z0-9]{22}$/.test(context.uri)) {
       return { source: { uri: context.uri }, track };
     }
-  }
-  function graph() {
-    const spiceGraph = spice?.GraphQL;
-    const kitGraph = kit?.GraphQL;
-    return {
-      definitions: kitGraph?.definitions ?? spiceGraph?.Definitions,
-      request: kitGraph?.request?.bind(kitGraph) ?? spiceGraph?.Request?.bind(spiceGraph),
-    };
   }
   function trackCanvas(trackId: string) {
     if (trackId.startsWith("spotify:local:")) return null;
@@ -704,13 +674,7 @@ export function getHost() {
       if (!uris.length) throw new Error("This release has no available tracks.");
       await queuePlayer.addToQueue?.(uris.map(uri => ({ uri })));
     } : undefined,
-    async searchTracks(query: string, limit = 6) {
-      if (!spotifyWeb) throw new Error("Spotify search is unavailable.");
-      const params = new URLSearchParams({ q: query, type: "track", limit: String(limit) });
-      const result = await spotifyWeb.get(`https://api.spotify.com/v1/search?${params}`) as { tracks?: { items?: unknown[] } };
-      if (!Array.isArray(result?.tracks?.items)) throw new Error("Spotify search is unavailable.");
-      return [...new Map(result.tracks.items.filter(isTtmlTrack).map((track) => [track.uri, track])).values()];
-    },
+    searchTracks,
     async lookupPlaylistCover(uri: string) {
       const id = /^spotify:playlist:([A-Za-z0-9]{22})$/.exec(uri)?.[1];
       if (!id || !spotifyWeb) return;
@@ -736,32 +700,9 @@ export function getHost() {
         return [{ uri: track.uri, name: track.name, artists, album: { images } }];
       });
     },
-    async albumTracks(uri: string) {
-      const { definitions, request } = graph();
-      const definition = definitions?.queryAlbumTracks;
-      if (!definition || !request) throw new Error("Spotify album lookup is unavailable.");
-      const tracks: TtmlTrack[] = [];
-      const limit = 50;
-      for (let offset = 0; offset < 250; offset += limit) {
-        const result = await request(definition, { uri, offset, limit, locale: "" });
-        const page = result.data?.albumUnion?.tracksV2;
-        if (!Array.isArray(page?.items)) throw new Error("Spotify couldn’t read the tracks on this album.");
-        for (const { track } of page.items) {
-          if (!track?.uri || !track.name || !/^spotify:track:[A-Za-z0-9]{22}$/.test(track.uri)) continue;
-          const artists = track.artists?.items?.flatMap(({ profile }) => profile?.name ? [{ name: profile.name }] : []) ?? [];
-          tracks.push({ uri: track.uri, name: track.name, artists, duration_ms: track.duration?.totalMilliseconds });
-        }
-        if (page.items.length < limit || (page.totalCount !== undefined && offset + limit >= page.totalCount)) return tracks;
-      }
-      throw new Error("This album has too many tracks to match at once. Enter a track link instead.");
-    },
+    albumTracks,
     lookupTrack,
-    async lookupTracks(ids: string[]) {
-      if (!spotifyWeb || !ids.length || ids.length > 50 || ids.some(id => !/^[A-Za-z0-9]{22}$/.test(id))) return;
-      const result = await requestTracks("?ids=" + ids.join(",")) as { tracks?: unknown[] } | undefined;
-      if (Array.isArray(result?.tracks) && result.tracks.length === ids.length)
-        return result.tracks.map(track => isTtmlTrack(track) ? track : undefined);
-    },
+    lookupTracks,
     async lookupSongwriters(id: string, role?: "lyricist") {
       if (!/^[A-Za-z0-9]{22}$/.test(id)) return;
       let cached = trackCredits.get(id);
@@ -784,10 +725,7 @@ export function getHost() {
         name?.trim() && roles.test(creditRole ?? "") ? [name.trim()] : []);
       return [...new Set(writers)];
     },
-    async lookupIsrc(id: string, known?: string) {
-      return normalizeIsrc(known) ?? (await spotifyTrackMetadata(id))?.external_ids?.isrc
-        ?? normalizeIsrc((await lookupWebTrack(id))?.external_ids?.isrc);
-    },
+    lookupIsrc,
     lookupAlbum,
     async lookupAlbumPreview(uri: string) {
       const { definitions, request } = graph();
@@ -810,10 +748,7 @@ export function getHost() {
           cover: album.images?.findLast(({ url }) => url)?.url, track };
       }
     },
-    spotifyLyrics(id: string) {
-      if (!spotifyWeb || !/^[A-Za-z0-9]{22}$/.test(id)) return;
-      return spotifyWeb.get(`https://spclient.wg.spotify.com/color-lyrics/v2/track/${id}?format=json&vocalRemoval=false&market=from_token`);
-    },
+    spotifyLyrics,
     position() {
       const state = playerState();
       if (state?.isPaused ?? state?.is_paused) {
