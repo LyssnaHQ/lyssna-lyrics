@@ -339,6 +339,11 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | c1c31dcc | Count notifications while applying read receipts | 2,526,460 | 1,332.49 |
 | 0453552b | Defer queue sorting until the clipboard opens | 2,526,535 | 1,332.53 |
 | be9896e0 | Preserve unchanged queue and lock state on close | 2,526,671 | 1,332.61 |
+| 5a5c7878 | Encode translation batches once per request | 2,526,690 | 1,332.61 |
+| 0c29544c | Share Spotify artist parsing and collect unique writers | 2,526,646 | 1,332.62 |
+| 8f729a4f | Share album covers and export metadata | 2,526,414 | 1,332.59 |
+| d123a0ea | Isolate song metadata and streamline field collection | 2,526,576 | 1,332.63 |
+| b1d208c1 | Share menu placement and avoid duplicate scroll work | 2,525,893 | 1,332.46 |
 
 ## Clean builds at 6761838c
 
@@ -884,6 +889,15 @@ Local minified Vite and Node comparisons used simulated events and in-memory res
 - **Pending reviews.** Matched counts, titles, priority and date ordering, overlapping pages and invalidation in 360 simulated sessions with 164,604 inputs. Toolbar render calls fell from 3,240 to 1,440. Across 13 alternating pairs, 80 uncached refreshes of 200 rows took 15.83 to 0.31 ms for counts alone and 15.84 to 3.25 ms including sorting on open. For 16 batches of 1,000 these took 18.38 to 0.25 and 17.95 to 3.62 ms. Over 15 pairs, 8,000 counts of 200 rows took 11.73 to 6.21 ms.
 - **Close events.** Matched queue contents and lock state on 4,000 inputs. Preserved the queue on 2,011 misses and lock state on 2,079 additional events. The refresh and close notifications still run. Across 15 alternating pairs with 200 rows, 8,000 removals took 6.01 to 1.74 ms and misses 4.86 to 1.65 ms. With 20 locks, 12,000 missing releases took 0.59 to 0.22 ms. Present releases were slightly slower at 3.61 to 3.69 ms.
 - **Clean archive.** At be9896e0 a fresh install produced an identical main module, a 66,053 byte companion and 34,461 byte compressed seasonal module. Whole-file gzip measured 1,340,751 bytes against 1,622,209 for archived master. Median Node module construction over 21 alternating pairs took 30.31 vs 43.42 ms.
+
+## Translation requests, Spotify metadata and menus
+
+- **Encoding.** Compared 1,075 local request sequences including all UTF-16 code units, escaped separators, malformed inputs, failures and batch boundaries. One form encoder per request beat re-encoding each assembled batch. Over 15 alternating pairs, generating URLs 170 times for 250 lines took 13.20 to 9.76 ms for ASCII punctuation, 17.97 to 12.67 ms for Japanese and 19.23 to 13.45 ms for mixed scripts. Splitting at every ampersand and replacing separators per batch took 14.59 ms for mixed input. No network requests.
+- **Spotify catalogue.** Matched 6,000 simulated search, album and songwriter outputs. Over 17 alternating pairs, 6,000 sets of six suggestions took 5.71 to 3.77 ms and 3,200 credit lists of 50 entries took 6.83 to 4.48 ms.
+- **Album metadata.** Matched 36,000 playback cover, export field and file title outputs. Retained the distinct size rules for playback and exports. Across 15 alternating pairs, 30,000 mixed playback selections took 2.57 to 2.13 ms. 18,000 export selections including album artists and copyrights took 6.93 to 3.61 ms. The first version slowed empty exports from 0.52 to 0.65 ms. Skipping absent images and credits brought this to 0.39 ms.
+- **Creator metadata.** Matched 22,800 field, writer and merge outputs with duplicates and cleared fields. Across 15 alternating pairs, collecting 3,500 sets of Spotify fields took 9.50 to 3.40 ms, 8,500 merges 2.82 to 2.06 ms and 22,000 songwriter lists 7.41 to 3.26 ms. Kept the separate single-value path after wrapping scalars in arrays cost 0.37 ms on 5,000 empty tracks. Extracted the metadata rules into `creator/song-metadata.ts` with the existing exports available from the editor model.
+- **Menus.** Matched 22,000 simulated context menu openings and 5,500 anchor scenarios with zoom, clipping, delayed close events and focus. In a model with document and shadow root scrolls, placement callbacks on scroll fell from 33,268 to 27,636, offset width reads from 92,967 to 55,136 and dataset assignments from 64,121 to 9,989. Browser layout and event delivery still need host validation.
+- **Clean archive.** Reproduced the b1d208c1 module byte for byte. Whole-file gzip was 1,340,476 bytes. Node module construction took 30.70 ms vs 43.07 ms for archived master over 21 alternating pairs. Companion and seasonal builds remained 66,053 and 34,461 bytes respectively.
 
 ## Follow-up measurements
 
