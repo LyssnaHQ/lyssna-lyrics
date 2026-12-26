@@ -209,7 +209,7 @@ export interface ScrollSpring {
  * so scrolling glides between lines instead of snapping. */
 export function stepScroll(spring: ScrollSpring, seconds: number): number {
   if (lyricEngine) {
-    [spring.position, spring.velocity] = lyricEngine.stepScroll(spring.position, spring.velocity, spring.target, seconds);
+    lyricEngine.stepScroll(spring, seconds);
     return spring.position;
   }
   const frequency = 7,

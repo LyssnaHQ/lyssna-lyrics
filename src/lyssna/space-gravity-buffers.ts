@@ -2,7 +2,7 @@ import type { Body, Field, Rect } from "./space-gravity";
 
 // The desktop engine uses this exact f64 sequence for every body.
 // Direct property access keeps the frame loop independent of string lookups.
-export const VALUES = 18;
+const VALUES = 18;
 
 export function pack(bodies: Body[], buffer?: Float64Array) {
   const length = bodies.length * VALUES;

@@ -12,7 +12,6 @@
  */
 
 import { isEmphasis, type AnimatedWord } from "./lyric-motion";
-import { buffersFor, pack, unpack, VALUES } from "./space-gravity-buffers";
 import { lyricEngine } from "./lyric-engine";
 import type { Word } from "./types";
 
@@ -428,15 +427,7 @@ export function step(
   window: WindowMotion = { vx: 0, vy: 0 },
   exiting: Body[] = [],
 ) {
-  if (lyricEngine) {
-    const buffers = buffersFor(field);
-    buffers.active = pack(bodies, buffers.active);
-    buffers.exiting = pack(exiting, buffers.exiting);
-    const values = lyricEngine.stepBodies(buffers.active, dt, buffers.geometry, window.vx, window.vy, buffers.exiting);
-    unpack(bodies, values);
-    unpack(exiting, values, bodies.length * VALUES);
-    return;
-  }
+  if (lyricEngine) return lyricEngine.stepBodies(bodies, dt, field, window.vx, window.vy, exiting);
   for (const body of bodies) recover(body);
   let remaining = Math.min(0.1, Math.max(0, dt));
   while (remaining > 0) {
@@ -596,10 +587,7 @@ export function spawn(
   // Beside artwork, words start in the lyrics column; they may drift
   // around the artwork later but never appear there.
   if (field.cover && field.layout) field = { ...field, area: field.layout };
-  if (lyricEngine) {
-    unpack([body], lyricEngine.spawnBody(pack([body]), pack(occupied), buffersFor(field).geometry, reduced, rand(), rand(), rand()));
-    return;
-  }
+  if (lyricEngine) return lyricEngine.spawnBody(body, occupied, field, reduced, rand(), rand(), rand());
   const startX = body.naturalX + (rand() * 2 - 1) * body.width * 1.35,
     startY = body.naturalY + (rand() * 2 - 1) * body.height * 1.35;
   const phase = rand() * Math.PI * 2,
@@ -633,11 +621,7 @@ export function spawn(
 
 /** Reduced motion: shown lines sit centred and still, one row each. */
 export function staticLayout(lines: Body[][], field: Field) {
-  if (lyricEngine) {
-    const bodies = lines.flat();
-    unpack(bodies, lyricEngine.staticLayout(pack(bodies), Uint32Array.from(lines, line => line.length), buffersFor(field).geometry));
-    return;
-  }
+  if (lyricEngine) return lyricEngine.staticLayout(lines, field);
   const { width, height } = field.bounds;
   const heights = lines.map((line) =>
     Math.max(...line.map((body) => body.height)),
