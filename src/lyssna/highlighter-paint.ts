@@ -164,9 +164,124 @@ function movingOutline(sections: InkSection[], left: number, top: number, tall: 
   return { x, y, width, height, tip, clip: `path("${open}${upper}${turn}${lower}${close}")` };
 }
 
-// Keep the last CSS inputs on the generated band. Reading them back from
-// CSSOM would compare against normalized gradients and mask positions.
-const bandPaint = new WeakMap<HTMLElement, { mask: string; size: string; place: string; shade: string }>();
+// The ink layer owns both spans. Compare against our inputs because
+// reading CSSOM back would normalize transforms and gradients.
+class InkLayer {
+  #transform?: string;
+  #width?: number;
+  #height?: number;
+  readonly element: HTMLElement;
+
+  constructor(row: HTMLElement, className: string) {
+    this.element = row.appendChild(document.createElement("span"));
+    this.element.className = className;
+  }
+
+  position(transform: string, width: number, height: number) {
+    const { style } = this.element;
+    if (this.#transform !== transform) style.transform = this.#transform = transform;
+    if (this.#width !== width) style.width = (this.#width = width) + "px";
+    if (this.#height !== height) style.height = (this.#height = height) + "px";
+  }
+}
+
+interface InkRow {
+  tip: InkLayer;
+  band: InkLayer;
+  lifted?: boolean;
+  clip?: string;
+  shade?: string;
+  mask?: string;
+  opacity?: number;
+  stroke?: ReturnType<typeof prepareStroke>;
+}
+
+const rows = new WeakMap<Element, InkRow>();
+
+function appendRow(ink: HTMLElement): InkRow {
+  const row = ink.appendChild(document.createElement("span"));
+  const tip = new InkLayer(row, "highlighter-tip");
+  const band = new InkLayer(row, "highlighter-stroke");
+  const layers = { tip, band };
+  rows.set(row, layers);
+  return layers;
+}
+
+// Layout and seed determine the stroke's position, tilt and texture.
+function prepareStroke(lane: Lane, seed: number, index: number, em: number, style: CSSStyleDeclaration) {
+  const width = lane.right - lane.left, height = lane.bottom - lane.top;
+  const left = lane.left - INK_LEAD_EM * em, top = lane.top + height * 0.09;
+  const full = width + INK_LEAD_EM * em + INK_TAIL_EM * em, tall = height * 0.84;
+  const tilt = laneTilt(seed + index);
+  const angle = Number(tilt) * Math.PI / 180;
+  // The pen can reach the first section from a different starting point
+  // every frame. Interior boundaries stay fixed until the next layout.
+  const sections = lane.stretches.map((stretch, i, stretches): InkSection => {
+    const previous = stretches[i - 1], next = stretches[i + 1];
+    return {
+      from: previous ? (previous.right + stretch.left) / 2 - left : 0,
+      to: next ? (stretch.right + next.left) / 2 - left : full,
+      motion: null,
+    };
+  });
+  const transform = `translate(${left}px, ${top}px) rotate(${tilt}deg) skewX(${INK_SKEW}deg)`;
+  style.maskSize = style.webkitMaskSize = `100% 100%, ${fixed(2.8 * em, 1)}px 100%`;
+  style.maskPosition = style.webkitMaskPosition = `0 0, ${fixed((wobble(seed - index) + 0.5) * 2.8 * em, 1)}px 0`;
+  return { lane, sections, reveal: -1, origin: left, seed, width, left, top, full, tall, transform, angle };
+}
+
+function positionStroke(row: InkRow, geometry: ReturnType<typeof prepareStroke>, layout: Layout, path: number) {
+  const { tip, band } = row;
+  const { em } = layout;
+  const lead = INK_LEAD_EM * em, tail = INK_TAIL_EM * em;
+  const { lane, sections, width, left, top, full, tall, transform, angle } = geometry;
+  const reveal = Math.max(0, Math.min(width, path - lane.start));
+  // The ink's edge sits exactly on the letter being sung. Its margins
+  // grow in over the first and last half em, so a row starts from
+  // nothing and ends without a hop.
+  const ramp = 0.5 * em;
+  const opening = lead * Math.min(1, reveal / ramp),
+    closing = tail * Math.max(0, Math.min(1, (reveal - width + ramp) / ramp));
+  const end = lead + reveal + closing;
+  const start = lead - opening;
+  let changed = geometry.reveal !== reveal;
+  let moving = false;
+  const visible: InkSection[] = [];
+  for (let slot = 0; slot < sections.length; slot++) {
+    const section = sections[slot];
+    if (!slot) section.from = start;
+    if (section.from >= end + 0.32 * em) break;
+    if (section.to <= section.from) continue;
+    const motion = stretchMotion(layout, lane.stretches[slot]);
+    if (section.motion !== motion) {
+      section.motion = motion;
+      changed = true;
+    }
+    if (motion) moving = true;
+    visible.push(section);
+  }
+  // Shading keeps soaking in when the pen stops. Only redraw its
+  // geometry when the tip or a visible syllable moves.
+  if (!changed) return;
+  const outline = moving
+    ? movingOutline(visible, left, top, tall, full, end, angle, em)
+    : undefined;
+  geometry.reveal = reveal;
+  geometry.origin = left + (outline?.x ?? 0);
+  band.position(outline ? `${transform} translate(${outline.x}px, ${outline.y}px)` : transform,
+    outline?.width ?? full, outline?.height ?? tall);
+  const clip = outline?.clip
+    ?? `inset(0 ${fixed(Math.max(0, full - end), 1)}px 0 ${fixed(start, 1)}px round ${fixed(0.14 * em, 1)}px)`;
+  if (row.clip !== clip) band.element.style.clipPath = row.clip = clip;
+  // The tip rides just past the ink's edge, so a finished word ends with
+  // the tip after its last letter rather than on it.
+  const tipHeight = outline ? outline.tip.bottom - outline.tip.top : tall;
+  const nibWidth = 0.42 * em * (tipHeight / tall);
+  const along = (outline?.tip.x ?? end) - nibWidth * (0.12 / 0.42);
+  tip.position(`${transform} translate(${along}px, ${outline?.tip.top ?? 0}px)`, nibWidth, tipHeight);
+  const opacity = Math.min(1, (opening + reveal) / nibWidth);
+  if (row.opacity !== opacity) tip.element.style.setProperty("--tip-opacity", String(row.opacity = opacity));
+}
 
 /** Shows the ink revealed up to `path`, bending the band under moving words. */
 export function paint(
@@ -177,97 +292,26 @@ export function paint(
   time: number,
   seed: number,
 ) {
-  const { em } = layout;
-  const lead = INK_LEAD_EM * em,
-    tail = INK_TAIL_EM * em,
-    nib = 0.42 * em;
-  const { lanes } = layout;
+  const { lanes, em } = layout;
   let shown = 0;
   while (shown < lanes.length && path > lanes[shown].start + 0.5) shown++;
   while (ink.children.length > shown) ink.lastChild!.remove();
   for (let index = 0; index < shown; index++) {
     const lane = lanes[index];
-    const row =
-      (ink.children[index] as HTMLElement | undefined) ??
-      ink.appendChild(document.createElement("span"));
-    const tip =
-      (row.firstElementChild as HTMLElement | null) ??
-      row.appendChild(document.createElement("span"));
-    if (!tip.className) tip.className = "highlighter-tip";
-    const band = (row.children[1] as HTMLElement | undefined) ?? row.appendChild(document.createElement("span"));
-    if (!band.className) band.className = "highlighter-stroke";
-    const width = lane.right - lane.left,
-      height = lane.bottom - lane.top;
-    const reveal = Math.max(0, Math.min(width, path - lane.start));
-    const left = lane.left - lead,
-      full = width + lead + tail,
-      top = lane.top + height * 0.09,
-      tall = height * 0.84;
-    // The ink's edge sits exactly on the letter being sung. Its margins
-    // grow in over the first and last half em, so a row starts from
-    // nothing and ends without a hop.
-    const ramp = 0.5 * em;
-    const opening = lead * Math.min(1, reveal / ramp),
-      closing = tail * Math.max(0, Math.min(1, (reveal - width + ramp) / ramp));
-    const end = lead + reveal + closing;
-    // A hand drifts a little across a row.
-    const tilt = laneTilt(seed + index),
-      angle = Number(tilt) * Math.PI / 180;
-    const stroke = `translate(${left}px, ${top}px) rotate(${tilt}deg) skewX(${INK_SKEW}deg)`;
-    const start = lead - opening;
-    const sections: InkSection[] = [];
-    let moving = false;
-    for (let slot = 0; slot < lane.stretches.length; slot++) {
-      const stretch = lane.stretches[slot];
-      const previous = lane.stretches[slot - 1], next = lane.stretches[slot + 1];
-      const from = previous ? (previous.right + stretch.left) / 2 - left : start;
-      if (from >= end + 0.32 * em) break;
-      const to = next ? (stretch.right + next.left) / 2 - left : full;
-      if (to <= from) continue;
-      const motion = stretchMotion(layout, stretch);
-      if (motion) moving = true;
-      sections.push({ from, to, motion });
+    const row = rows.get(ink.children[index]) ?? appendRow(ink);
+    const { tip, band } = row;
+    if (row.stroke?.lane !== lane || row.stroke.seed !== seed) {
+      row.stroke = prepareStroke(lane, seed, index, em, band.element.style);
     }
-    const outline = moving
-      ? movingOutline(sections, left, top, tall, full, end, angle, em)
-      : undefined;
-    const origin = left + (outline?.x ?? 0);
+    positionStroke(row, row.stroke, layout, path);
+    const { style } = band.element;
+    const { origin } = row.stroke;
     const shade = laneShade(lane, origin, pieces, em, time);
     const mask = laneMask(lane, origin, pieces, em, time);
-    const size = `100% 100%, ${fixed(2.8 * em, 1)}px 100%`;
-    const place = `0 0, ${fixed((wobble(seed - index) + 0.5) * 2.8 * em, 1)}px 0`;
-    band.style.transform = outline ? `${stroke} translate(${outline.x}px, ${outline.y}px)` : stroke;
-    band.style.width = `${outline?.width ?? full}px`;
-    band.style.height = `${outline?.height ?? tall}px`;
-    band.style.clipPath = outline?.clip
-      ?? `inset(0 ${fixed(Math.max(0, full - end), 1)}px 0 ${fixed(start, 1)}px round ${fixed(0.14 * em, 1)}px)`;
-    const previous = bandPaint.get(band);
-    if (previous?.shade !== shade) band.style.setProperty("--shade", shade);
-    if (previous?.mask !== mask) band.style.maskImage = band.style.webkitMaskImage = mask;
-    if (previous?.size !== size) band.style.maskSize = band.style.webkitMaskSize = size;
-    if (previous?.place !== place) band.style.maskPosition = band.style.webkitMaskPosition = place;
-    if (previous) {
-      previous.shade = shade;
-      previous.mask = mask;
-      previous.size = size;
-      previous.place = place;
-    } else {
-      bandPaint.set(band, { mask, size, place, shade });
-    }
-    // The tip rides just past the ink's edge, so a finished word ends with
-    // the tip after its last letter rather than on it.
-    const tipHeight = outline ? outline.tip.bottom - outline.tip.top : tall;
-    const nibWidth = nib * (tipHeight / tall);
-    const along = (outline?.tip.x ?? end) - nibWidth * (0.12 / 0.42);
-    tip.style.transform = `${stroke} translate(${along}px, ${outline?.tip.top ?? 0}px)`;
-    tip.style.width = `${nibWidth}px`;
-    tip.style.height = `${tipHeight}px`;
-    tip.style.setProperty(
-      "--tip-opacity",
-      `${Math.min(1, (opening + reveal) / nibWidth)}`,
-    );
-    // Only the row being drawn keeps its tip; a finished row's fades out
-    // as the pen moves on, rather than vanishing.
-    tip.classList.toggle("lifted", index !== shown - 1);
+    if (row.shade !== shade) style.setProperty("--shade", row.shade = shade);
+    if (row.mask !== mask) style.maskImage = style.webkitMaskImage = row.mask = mask;
+    // Fade out the tip as the pen moves to the next row.
+    const lifted = index !== shown - 1;
+    if (row.lifted !== lifted) tip.element.classList.toggle("lifted", row.lifted = lifted);
   }
 }
