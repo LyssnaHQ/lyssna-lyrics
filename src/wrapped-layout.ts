@@ -1,3 +1,4 @@
+import { exceedsWordLimit, wrappedLineWords } from "./wrapped-data";
 import type { WrappedArtistCard, WrappedLine, WrappedPackArt, WrappedPicture, WrappedSong, WrappedStory } from "./wrapped-data";
 
 export function lineKind(size: number) {
@@ -333,7 +334,7 @@ function storyRanked(story: WrappedStory, playlists: boolean) {
       const line = lines[i];
       if (
         !item.sub &&
-        (line.text === song?.artists || line.text.split(/\s+/).length <= 6)
+        (line.text === song?.artists || !exceedsWordLimit(line.text, 6))
       )
         item.sub = line.text;
       else item.note = item.note ? `${item.note} ${line.text}` : line.text;
@@ -344,8 +345,7 @@ function storyRanked(story: WrappedStory, playlists: boolean) {
   return { items: rankEntries(items), rest: lines.slice(0, starts[0]) };
 }
 
-const titleCase = (text: string) =>
-  text.split(/\s+/).every((word) => !/^\p{Ll}/u.test(word));
+const titleCase = (text: string) => !/(?:^|\s)\p{Ll}/u.test(text);
 
 /** The year's summary: a card per "Your ..." heading, each a set of labelled
  * values, the way Spotify lays out its shareable summary. */
@@ -456,7 +456,7 @@ function storyPicks(story: WrappedStory) {
   const picks: WrappedPick[] = [];
   for (let at = 0; at < count; at++) {
     const { text, size } = story.lines[at + 1];
-    if (size !== first.size || text.split(/\s+/).length > 4) return null;
+    if (size !== first.size || exceedsWordLimit(text, 4)) return null;
     picks.push({ label: text, songs: story.songs.slice(at * share, (at + 1) * share) });
   }
   return { heading, picks };
@@ -469,7 +469,7 @@ function storyFacts(lines: WrappedLine[]) {
   const count = lines.length - start;
   if (!start || count < 4 || count % 2) return null;
   for (let at = start; at < lines.length; at++) {
-    if (isHeading(lines[at]) || lines[at].text.split(/\s+/).length > 3) return null;
+    if (isHeading(lines[at]) || exceedsWordLimit(lines[at].text, 3)) return null;
   }
   const facts: WrappedPair[] = [];
   for (let at = start; at < lines.length; at += 2)
@@ -554,7 +554,7 @@ function finish(story: WrappedStory, layout: typeof emptyLayout) {
   const audio = story.audio;
   // Lines without a size are mostly the answer a card builds up to.
   const sized = layout.lines.map((line) =>
-    line.size === 0 && line.text.split(/\s+/).length <= 4
+    line.size === 0 && !exceedsWordLimit(line.text, 4)
       ? { ...line, size: 4 }
       : line,
   );
@@ -577,7 +577,7 @@ function finish(story: WrappedStory, layout: typeof emptyLayout) {
       before &&
       isHeading(before) &&
       [7, 10].includes(line.size) &&
-      line.text.split(/\s+/).length <= 5
+      !exceedsWordLimit(line.text, 5)
     ) {
       lines.push({ ...line, byline: true });
       continue;
@@ -632,8 +632,7 @@ function baseLayout(story: WrappedStory): Partial<typeof emptyLayout> {
     const by = text.indexOf(" by ");
     return by < 0 || !named.has(text.slice(0, by));
   });
-  let words = 0;
-  const dense = lines.length > 9 || lines.some(line => (words += line.text.split(/\s+/).length) > 55);
+  const dense = lines.length > 9 || wrappedLineWords(lines, 55) > 55;
   return {
     lines,
     pictures: pictures.slice(0, 6),

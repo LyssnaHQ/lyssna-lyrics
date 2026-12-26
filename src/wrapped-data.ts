@@ -295,7 +295,7 @@ function listeningMinutesTiers(story: WrappedStory): WrappedStory {
   while (end < story.lines.length) {
     const line = story.lines[end];
     if (line.boxed !== header.boxed || line.size !== header.size ||
-        /\p{N}/u.test(line.text) || line.text.split(/\s+/).length > 5) break;
+        /\p{N}/u.test(line.text) || exceedsWordLimit(line.text, 5)) break;
     end++;
   }
   if (end - label < 3) return story;
@@ -364,8 +364,32 @@ export function wrappedHero(story: WrappedStory) {
   return { value: fact.value, label: words.charAt(0).toUpperCase() + words.slice(1) };
 }
 
+// Match split(/\s+/).length, including empty edge tokens. Stop as soon
+// as the caller's display threshold is exceeded.
+function wrappedWords(text: string, limit: number) {
+  const gaps = /\s+/g;
+  let words = 1;
+  while (words <= limit && gaps.test(text)) words++;
+  return words;
+}
+
+export function exceedsWordLimit(text: string, limit: number) {
+  return wrappedWords(text, limit) > limit;
+}
+
+export function wrappedLineWords(lines: WrappedLine[], limit: number) {
+  let words = 0;
+  for (const line of lines) {
+    words += wrappedWords(line.text, limit - words);
+    if (words > limit) break;
+  }
+  return words;
+}
+
 export function storyDuration(story: WrappedStory) {
-  const words = [...story.lines, ...(story.quiz?.reveal ?? [])].reduce((count, line) => count + line.text.split(/\s+/).length, 0);
+  // 58 words already reach the 13-second cap.
+  let words = wrappedLineWords(story.lines, 57);
+  if (story.quiz?.reveal && words <= 57) words += wrappedLineWords(story.quiz.reveal, 57 - words);
   return Math.min(13_000, Math.max(5200, 3800 + words * 160));
 }
 
