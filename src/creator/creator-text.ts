@@ -1,5 +1,5 @@
 import type { CreatorLine, CreatorUnit } from "./ttml-creator-model";
-import { bareSongPart, normalizeSongPart, songSection, type SongSection } from "./song-parts";
+import { bareSongPart, normalizeSongPart, sectionLabel, songSection, type SongSection } from "./song-parts";
 import { repeatedPieces, symbolPieces } from "./ttml-syllables";
 
 /** "eigh-" runs straight on into the next word, with no space. */
@@ -14,6 +14,12 @@ export function textOf(line: CreatorLine) {
   }
   return text;
 }
+
+export const textBody = (line: CreatorLine) => line.units
+  .map((unit, index) => (index === 0 ? "" : unit.joined ? "|" : " ") + unit.text)
+  .join("");
+
+export const withoutSection = ({ part: _part, singer: _singer, ...line }: CreatorLine): CreatorLine => line;
 
 export function textUnits(body: string, editing: boolean) {
   const units: CreatorUnit[] = [];
@@ -108,4 +114,17 @@ export function parseDraft(text: string, bareSections = false, editing = false):
   }
   if (section) lines.push(emptySection(section));
   return lines;
+}
+
+export function toText(lines: CreatorLine[]): string {
+  return lines
+    .map((line) => {
+      const body = textBody(line);
+      const wrapped = line.background ? `(${body})` : body;
+      const text = line.opposite ? `${OPPOSITE_PREFIX} ${wrapped}` : wrapped;
+      const section = sectionFrom(line);
+      if (!section) return text;
+      return `[${sectionLabel(section)}]\n${text}`;
+    })
+    .join("\n");
 }
