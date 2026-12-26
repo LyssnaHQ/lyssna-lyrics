@@ -1,9 +1,11 @@
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
+import { compressStyles } from "./scripts/compress-styles.mjs";
 
 const source = (file: string) => fileURLToPath(new URL(file, import.meta.url));
 
 export default defineConfig({
+  plugins: [compressStyles()],
   resolve: {
     alias: [
       { find: /^react\/jsx-runtime$/, replacement: source("./src/host-jsx.ts") },
