@@ -216,6 +216,18 @@ export function hasSavedSettings() {
   return readLocal(key) !== null;
 }
 
+// Only flags that pass through readSettings without normalization belong here.
+type DirectFlag = "liquid_glass" | "reduce_motion" | "lyrics_hide_npv" | "fullscreen_f_shortcut" |
+  "fullscreen_remember_state" | "playlist_recording_progress" | "recording_retry_missing";
+
+export function readSettingFlag(flag: DirectFlag) {
+  try {
+    const saved = readRecord();
+    if (Object.hasOwn(saved, flag)) return saved[flag]!;
+  } catch { /* Use the same defaults as readSettings. */ }
+  return defaults[flag];
+}
+
 export function readSettings(): Settings {
   try {
     const saved = readRecord();

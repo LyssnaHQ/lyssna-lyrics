@@ -6,7 +6,7 @@ import { spotifySongUri } from "./spotify-song";
 import { setFrameCap } from "./lyssna/frame-cap";
 import type { Lyrics } from "./lyssna/types";
 import { setWindowActivity } from "./lyssna/window-activity";
-import { readSettings, saveSettings, settingsEvent, type Settings } from "./settings";
+import { readSettingFlag, readSettings, saveSettings, settingsEvent, type Settings } from "./settings";
 import { channelLabels, SettingsPanel, type BuildOptions } from "./settings-panel";
 import { applySettingsReset, takeSettingsReset } from "./settings-reset";
 import { copySpotifyFonts } from "./font-settings";
@@ -120,7 +120,7 @@ export default function start(options: BuildOptions) {
 function startWithConsent(host: Host, options: BuildOptions) {
   if (hasTermsDecision("accepted")) return startPlugin(host, options);
   let plugin: ReturnType<typeof startPlugin> | undefined;
-  const consent = startTermsConsent(host, readSettings().liquid_glass, () => {
+  const consent = startTermsConsent(host, readSettingFlag("liquid_glass"), () => {
     plugin = startPlugin(host, options);
   });
   return {
@@ -342,7 +342,7 @@ function startPlugin(host: Host, options: BuildOptions) {
         restoringRoute = false;
       }
     }
-    const fullscreenMode = readSettings().fullscreen_remember_state ? saved.fullscreenMode : undefined;
+    const fullscreenMode = readSettingFlag("fullscreen_remember_state") ? saved.fullscreenMode : undefined;
     restoredFullscreenRoute = fullscreenMode ? saved.route ?? route : undefined;
     if (saved.lyrics) void open(fullscreenMode);
     else rememberView(false);
@@ -373,7 +373,7 @@ function startPlugin(host: Host, options: BuildOptions) {
       detached?.dismiss();
       try {
         installStyles(view.document);
-        view.document.documentElement.toggleAttribute(popupGlassAttribute, !!readSettings().liquid_glass);
+        view.document.documentElement.toggleAttribute(popupGlassAttribute, !!readSettingFlag("liquid_glass"));
         copySpotifyFonts(view.document);
         const parent = view.document.createElement("div");
         parent.className = cinema ? "lyssna-lyrics-view lyssna-cinema-window immersive" : "lyssna-lyrics-view lyssna-popout-view";
@@ -688,7 +688,7 @@ function startPlugin(host: Host, options: BuildOptions) {
     mainContainer = shadowHost;
     syncNowPlaying();
     button?.setActive(true);
-    rememberView(true, readSettings().fullscreen_remember_state ? startFullscreen : undefined);
+    rememberView(true, readSettingFlag("fullscreen_remember_state") ? startFullscreen : undefined);
     let fullscreenRequest: FullscreenRequest | undefined;
     let settingsRequest: SettingsRequest | undefined;
     const closeView = () => dismiss();
@@ -773,7 +773,7 @@ function startPlugin(host: Host, options: BuildOptions) {
   );
   const openFullscreenShortcut = (event: KeyboardEvent) => {
     if (close || closeProfileSettings || switchingLyricsView || document.fullscreenElement ||
-      !isFullscreenShortcut(event) || !readSettings().fullscreen_f_shortcut ||
+      !isFullscreenShortcut(event) || !readSettingFlag("fullscreen_f_shortcut") ||
       document.querySelector(".lyssna-wrapped-host:not(.lyssna-wrapped-suspended)")) return;
     event.preventDefault();
     event.stopImmediatePropagation();
@@ -878,7 +878,7 @@ function startPlugin(host: Host, options: BuildOptions) {
       const container = document.createElement("div");
       container.className = "lyssna-lyrics-view lyssna-npv";
       // Keep Spotify's card hidden until Lyssna's first lookup has settled.
-      panel.classList.toggle("lyssna-npv-replace-lyrics", !!host.track() && !readSettings().lyrics_hide_npv);
+      panel.classList.toggle("lyssna-npv-replace-lyrics", !!host.track() && !readSettingFlag("lyrics_hide_npv"));
       placeNowPlayingPreview(panel, container);
       const root = host.mount(container);
       let mounted = true;

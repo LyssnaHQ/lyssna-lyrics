@@ -4,7 +4,7 @@ import { createContext, useCallback, useEffect, useId, useLayoutEffect, useRef, 
 import { Award, ExternalLink, Music2, Play, UserRound, X } from "lucide-react";
 import { getHost } from "./host";
 import { createPortal } from "./host-dom";
-import { readSettings } from "./settings";
+import { readSettingFlag } from "./settings";
 import { sheetSkeletonDocument } from "./song-sheet-skeleton";
 import { findUnisonSpotifyTrack, readUnisonProfile, readUnisonSubmissions, unisonProfileUrl, unisonSongUrl,
   type UnisonSubmission } from "./unison-profile";
@@ -217,7 +217,7 @@ function SongSheet({ url, onClose }: { url: string; onClose: () => void }) {
   const [page, setPage] = useState(url);
   const [status, setStatus] = useState<"loading" | "failed" | "ready">("loading");
   const [showSkeleton, setShowSkeleton] = useState(true);
-  const [reduceMotion] = useState(() => readSettings().reduce_motion);
+  const [reduceMotion] = useState(() => readSettingFlag("reduce_motion"));
   const target = new URL(address);
   const profile = !target.pathname.startsWith("/song/");
   const hasBack = !target.searchParams.has("opened");

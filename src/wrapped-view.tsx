@@ -13,7 +13,7 @@ import { lyricsChanged } from "./local-lyrics";
 import { MotionArtwork, useAlbumMotionArtwork } from "./motion-artwork";
 import { playbarSelectors } from "./playbar-controls";
 import { usePlayback } from "./playback";
-import { readSettings, settingsEvent } from "./settings";
+import { readSettingFlag, readSettings, settingsEvent } from "./settings";
 import { SongSheetScope } from "./song-sheet";
 import { requireLocalPlayback } from "./spotify-connect";
 import { spotifySongKey, spotifySongUri } from "./spotify-song";
@@ -828,7 +828,7 @@ export function startWrapped(host: Host, renderCaptions: RenderCaptions, onOpen:
   }
 
   function spinLogo() {
-    if (logoSpin?.playState === "running" || reducedMotion.matches || readSettings().reduce_motion) return;
+    if (logoSpin?.playState === "running" || reducedMotion.matches || readSettingFlag("reduce_motion")) return;
     logoSpin = logo?.animate({ transform: ["rotate(0turn)", "rotate(1turn)"] }, {
       duration: 620,
       easing: "cubic-bezier(.45, 0, .3, 1)",

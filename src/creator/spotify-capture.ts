@@ -4,7 +4,7 @@ import { dropoutLimits } from "./recording-alignment";
 import { checkLocalPlayback, localPlaybackMessage, playbackIsLocal, watchLocalPlayback } from "../spotify-connect";
 import type { Host } from "../host";
 import { diagnosticLoggingEnabled, logDiagnostic } from "../diagnostics";
-import { readSettings, saveSettings } from "../settings";
+import { readSettingFlag, readSettings, saveSettings } from "../settings";
 import { spotifySongUri } from "../spotify-song";
 import { spectrumBars, VISUALISER_BARS } from "../lyssna/visualiser-frame";
 import { createSpectrumAnalyser, SPECTRUM_WINDOW_SIZE } from "./spectrum-analysis.js";
@@ -87,7 +87,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
   const desktop = view.location.hostname === "xpui.app.spotify.com";
   const sharePrompt = desktop ? "Choose the Spotify window and enable window audio." : "Choose this Spotify tab and enable tab audio.";
   const listeners = new Set<() => void>();
-  let state: CaptureState = { status: "idle", message: "", skipComplete: false, retryMissing: readSettings().recording_retry_missing };
+  let state: CaptureState = { status: "idle", message: "", skipComplete: false, retryMissing: readSettingFlag("recording_retry_missing") };
   let session: { stop(message?: string): Promise<void> } | undefined;
   let stoppingSession: Promise<void> | undefined;
   let transportRevision = 0;

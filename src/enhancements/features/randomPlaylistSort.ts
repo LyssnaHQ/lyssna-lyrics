@@ -1,4 +1,4 @@
-import { readSettings, settingsEvent } from "../../settings";
+import { readSettingFlag, settingsEvent } from "../../settings";
 import { matchRecordingRows, recordingKey, watchRecordingMatches } from "../../creator/recording-identity";
 import { playlistContentsChanged } from "../../spotify-song";
 import { recordedTracksByKey, recordingPercent, savedAudioCleared, savedAudioUpdated, type RecordingCoverage, type RecordingUpdate } from "../../creator/captured-replay";
@@ -143,7 +143,7 @@ export function startRandomPlaylistSort(host: Host) {
   let lastPlayback: { context?: string; uid?: string; playing: boolean } | undefined;
 
   const enabled = () => getSetting("randomPlaylistSort");
-  let recordingEnabled = readSettings().playlist_recording_progress;
+  let recordingEnabled = readSettingFlag("playlist_recording_progress");
   const custom = (uri: string, query?: Query) => playlistUri.test(uri) &&
     ((recordingEnabled && !!query?.sort?.lyssnaRecorded) || (enabled() && Number.isSafeInteger(query?.sort?.lyssnaRandomSeed)));
   type Entry = { coverage: RecordingCoverage; duration?: number };
@@ -549,7 +549,7 @@ export function startRandomPlaylistSort(host: Host) {
     schedule();
   });
   window.addEventListener(settingsEvent, () => {
-    const next = readSettings().playlist_recording_progress;
+    const next = readSettingFlag("playlist_recording_progress");
     if (recordingEnabled === next) return;
     recordingEnabled = next;
     scores = undefined;
