@@ -9,7 +9,26 @@ const tags = new Set([
   "dialog", "code", "aside", "time", "b", "article", "details", "summary", "ol",
 ]);
 const prefix = "lyssnaTag_";
-const classProps = prefix + "classProps";
+// Only share common, ordered sets of literal props. Each helper creates
+// a fresh object, preserving property order and the original values.
+const props = new Map([
+  "className", "size", "size,aria-hidden", "className,role", "className,aria-hidden",
+  "className,aria-label", "className,role,aria-label", "key,label,help,keywords",
+  "x,y,width,height,rx", "value", "aria-hidden",
+].map((fields, i) => [fields, prefix + "props" + i]));
+
+function propsFactory([fields, name]) {
+  const keys = fields.split(",");
+  const args = [];
+  const entries = keys.map(key => {
+    if (key === "aria-hidden") return '"aria-hidden": "true"';
+    const arg = "v" + args.length;
+    args.push(arg);
+    return JSON.stringify(key) + ": " + arg;
+  });
+  return `export function ${name}(${args.join(", ")}) { return { ${entries.join(", ")} }; }`;
+}
+
 const moduleId = "virtual:lyssna-tags";
 
 export function shareElements() {
@@ -27,7 +46,7 @@ export function shareElements() {
       if (id !== "\0" + moduleId) return;
       return [
         'import { createElement } from "react";',
-        `export function ${classProps}(className) { return { className }; }`,
+        ...Array.from(props, propsFactory),
         ...Array.from(tags, tag =>
           `export const ${prefix}${tag} = /* @__PURE__ */ createElement.bind(undefined, "${tag}");`),
       ].join("\n");
@@ -41,22 +60,30 @@ export function shareElements() {
       new Visitor({
         CallExpression(node) {
           if (node.callee.name !== "hostElement" || !code.startsWith("hostElement(", node.start)) return;
-          const [tag, props] = node.arguments;
-          if (tag?.type !== "Literal" || !tags.has(tag.value) || code[tag.end] !== ",") return;
-          const name = prefix + tag.value;
-          bindings.add(name);
-          parts.push(code.slice(start, node.start), name, "(");
-          start = tag.end + 1;
+          const [tag, attributes] = node.arguments;
+          if (tag?.type === "Literal" && tags.has(tag.value) && code[tag.end] === ",") {
+            const name = prefix + tag.value;
+            bindings.add(name);
+            parts.push(code.slice(start, node.start), name, "(");
+            start = tag.end + 1;
+          } else if (tag?.type !== "Identifier") return;
 
-          // Factor out the most common props literal. React still receives
-          // a fresh object, including when the same class appears twice.
-          if (props?.type !== "ObjectExpression" || props.properties.length !== 1) return;
-          const [field] = props.properties;
-          if (field.computed || field.key?.name !== "className" || field.value.type !== "Literal") return;
-          bindings.add(classProps);
-          parts.push(code.slice(start, props.start), "/* @__PURE__ */ ", classProps, "(",
-            code.slice(field.value.start, field.value.end), ")");
-          start = props.end;
+          if (attributes?.type !== "ObjectExpression") return;
+          const keys = [], values = [];
+          for (const field of attributes.properties) {
+            if (field.type !== "Property" || field.computed || field.value.type !== "Literal") return;
+            const key = field.key.name ?? field.key.value;
+            if (typeof key !== "string" || key.includes(",")) return;
+            keys.push(key);
+            if (key === "aria-hidden") {
+              if (field.value.value !== "true") return;
+            } else values.push(code.slice(field.value.start, field.value.end));
+          }
+          const helper = props.get(keys.join(","));
+          if (!helper) return;
+          bindings.add(helper);
+          parts.push(code.slice(start, attributes.start), "/* @__PURE__ */ ", helper, "(", values.join(", "), ")");
+          start = attributes.end;
         },
       }).visit(this.parse(code));
       if (bindings.size === 0) return;
