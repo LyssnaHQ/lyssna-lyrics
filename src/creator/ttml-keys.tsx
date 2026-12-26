@@ -1,3 +1,4 @@
+import { readLocalJson, writeLocalJson } from "../local-storage";
 import { listen } from "../listen";
 import { creatorPreferenceChanged } from "./preference-event";
 import { Dropdown } from "../dropdown";
@@ -73,7 +74,7 @@ const KEYS_STORAGE = "lyssna.ttml-keys";
 
 export function loadKeys(): KeyMap {
   try {
-    const saved = JSON.parse(localStorage.getItem(KEYS_STORAGE) ?? "{}");
+    const saved = readLocalJson(KEYS_STORAGE, {});
     const keys = { ...DEFAULT_KEYS };
     for (const [action] of KEY_ACTIONS)
       if (
@@ -89,7 +90,7 @@ export function loadKeys(): KeyMap {
 }
 export function saveKeys(keys: KeyMap) {
   try {
-    localStorage.setItem(KEYS_STORAGE, JSON.stringify(keys));
+    writeLocalJson(KEYS_STORAGE, keys);
     creatorPreferenceChanged();
   } catch {
     // The bindings still apply until the creator closes.

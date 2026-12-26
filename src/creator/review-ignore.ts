@@ -1,3 +1,4 @@
+import { readLocalJson, writeLocalJson } from "../local-storage";
 export const ignoreReasons = [
   "Don't know the language",
   "Not interested",
@@ -12,7 +13,7 @@ const listeners = new Set<() => void>();
 
 function load() {
   try {
-    const saved = JSON.parse(localStorage.getItem(key) ?? "{}") as Record<string, IgnoreReason> | null;
+    const saved = readLocalJson(key, {}) as Record<string, IgnoreReason> | null;
     return new Map(Object.entries(saved ?? {}).filter(([, reason]) =>
       reason === "Ignored" || ignoreReasons.some(option => option === reason)));
   } catch {
@@ -24,7 +25,7 @@ let ignored = load();
 
 function save(next: Map<string, IgnoreReason>) {
   ignored = next;
-  try { localStorage.setItem(key, JSON.stringify(Object.fromEntries(ignored))); }
+  try { writeLocalJson(key, Object.fromEntries(ignored)); }
   catch { /* Keep the list for this session when storage is unavailable. */ }
   listeners.forEach(listener => listener());
 }

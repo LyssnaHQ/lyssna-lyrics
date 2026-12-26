@@ -1,3 +1,4 @@
+import { readLocalJson, writeLocalJson } from "./local-storage";
 import { cleanAnimatorValues, cleanSavedPresets, type AnimatorSettings } from "./lyssna/animator-tuning";
 import type { WordFilter } from "./lyssna/word-filter";
 
@@ -171,7 +172,7 @@ type StoredSettings = Partial<Settings> & {
 };
 
 function readRecord() {
-  const saved = JSON.parse(localStorage.getItem(key) ?? "null") as StoredSettings | null;
+  const saved = readLocalJson(key) as StoredSettings | null;
   return saved && typeof saved === "object" && !Array.isArray(saved) ? saved : {};
 }
 
@@ -265,7 +266,7 @@ export function restoreDesktopAnimatorDefault() {
 }
 
 export function saveSettings(settings: Settings, migrated = legacyPreferencesMigrated()) {
-  localStorage.setItem(key, JSON.stringify({
+  writeLocalJson(key, {
     ...settings, legacy_preferences_migrated: migrated, desktop_animator_default_applied: true,
     animated_covers_default_applied: true, lrcred_default_applied: true,
     romanization_pin_default_applied: true,
@@ -273,6 +274,6 @@ export function saveSettings(settings: Settings, migrated = legacyPreferencesMig
     lyrics_sections: settings.lyrics_section_display !== "off",
     animated_covers: settings.apple_animated_artwork !== "off",
     lyrics_prefer_apple_word_sync: settings.lyrics_apple_sync_preference === "apple",
-  }));
+  });
   window.dispatchEvent(new Event(settingsEvent));
 }

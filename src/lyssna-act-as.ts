@@ -1,3 +1,4 @@
+import { readLocalJson, writeLocalJson } from "./local-storage";
 /**
  * Admins can act as another Lyssna account, including a reserved account. The choice expires after four hours
  * or on sign-out. The API only honours it for admins.
@@ -14,7 +15,7 @@ let memoryOnly = false;
 export function readActAs(): ActAs | undefined {
   let stored: unknown = memory;
   try {
-    if (!memoryOnly) stored = JSON.parse(localStorage.getItem(key) ?? "null");
+    if (!memoryOnly) stored = readLocalJson(key);
   } catch { /* Memory only. */ }
   const item = stored as Partial<ActAs> | null | undefined;
   if (!item || typeof item.id !== "string" || typeof item.username !== "string" || typeof item.until !== "number") return;
@@ -28,7 +29,7 @@ export function readActAs(): ActAs | undefined {
 export function setActAs(user: { id: string; username: string }) {
   memory = { id: user.id, username: user.username, until: Date.now() + lifetime };
   try {
-    localStorage.setItem(key, JSON.stringify(memory));
+    writeLocalJson(key, memory);
     memoryOnly = false;
   } catch { memoryOnly = true; }
   window.dispatchEvent(new Event(actAsChanged));

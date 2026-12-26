@@ -1,3 +1,4 @@
+import { readLocalJson, writeLocalJson } from "./local-storage";
 import { useEffect, useState } from "react";
 import type { LyricHost, Track } from "./host";
 import { lyssnaRequest } from "./lyssna-api";
@@ -63,7 +64,7 @@ export async function suggestLocalTrack(track: Track, duration: number): Promise
 }
 
 function saveLocalTrackMatch(track: Track, key: string, isrc: string) {
-  localStorage.setItem(matchStorageKey(track.id), JSON.stringify({ key, isrc }));
+  writeLocalJson(matchStorageKey(track.id), { key, isrc });
   window.dispatchEvent(new CustomEvent(lyricsChanged, { detail: [track.id] }));
 }
 
@@ -124,7 +125,7 @@ export function confirmedLocalTrackIsrc(track: Track, duration: number) {
   const details = metadata(track, duration);
   if (!details) return;
   try {
-    const saved = JSON.parse(localStorage.getItem(matchStorageKey(track.id)) ?? "null") as { key?: string; isrc?: string } | null;
+    const saved = readLocalJson(matchStorageKey(track.id)) as { key?: string; isrc?: string } | null;
     if (saved?.key === details.key) return normalizeIsrc(saved.isrc);
   } catch { /* Search when a saved match cannot be read. */ }
 }

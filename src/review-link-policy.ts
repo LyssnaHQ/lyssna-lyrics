@@ -1,3 +1,4 @@
+import { readLocalJson, writeLocalJson } from "./local-storage";
 type LinkHost = { domain: string; blocked_paths: string[]; blocked_params: string[] };
 type LinkPolicy = { version: string; hosts: LinkHost[] };
 
@@ -13,7 +14,7 @@ function parsePolicy(value: unknown): LinkPolicy | undefined {
 }
 
 function storedPolicy() {
-  try { return parsePolicy(JSON.parse(localStorage.getItem(storageKey) ?? "null")); }
+  try { return parsePolicy(readLocalJson(storageKey)); }
   catch { return undefined; }
 }
 
@@ -40,7 +41,7 @@ function refresh() {
     if (!next || (version !== requestedVersion && next.version !== version)) return;
     policy = next;
     version = next.version;
-    try { localStorage.setItem(storageKey, JSON.stringify(next)); } catch { /* The in-memory copy is usable. */ }
+    try { writeLocalJson(storageKey, next); } catch { /* The in-memory copy is usable. */ }
     listeners.forEach(listener => listener());
   }).catch(() => {}).finally(() => {
     pending = undefined;

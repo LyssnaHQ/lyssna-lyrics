@@ -1,3 +1,4 @@
+import { readLocalJson } from "../local-storage";
 import { recordedTileBounds } from "./captured-replay";
 import { readRecordedSpectrumTile } from "./recorded-spectrum";
 import { LIVE_COLUMNS, LIVE_ROWS, LIVE_TILE_MS } from "./spectrum-storage";
@@ -38,7 +39,7 @@ export async function exportSpectrogram(uri: string) {
 function createExportPainter(context: CanvasRenderingContext2D, columns: number, columnsPerTile: number) {
   const { width, height: rows } = context.canvas;
   const saved = (key: string) => {
-    try { return JSON.parse(localStorage.getItem(key) ?? "null"); }
+    try { return readLocalJson(key); }
     catch { return null; }
   };
   const gain = saved("lyssna.ttml-spectrum-gain");

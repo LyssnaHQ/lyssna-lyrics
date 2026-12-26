@@ -1,3 +1,4 @@
+import { readLocalJson, writeLocalJson } from "./local-storage";
 import { useSyncExternalStore } from "react";
 import { applyPreferences, cloudDefaults, localPreferences, preparePatch, supportedPreferences } from "./cloud-preferences";
 import { cachedLyssnaProfile, lyssnaAccountRequest, lyssnaNeedsSyncAccess, lyssnaSessionIdentity, readLyssnaProfile, subscribeLyssnaAccount } from "./lyssna-account";
@@ -13,7 +14,7 @@ const refresh = "lyssna-lyrics:sync-now";
 type Pairing = { account: string; baseline?: SettingsRecord; rev?: number; retained?: SettingsRecord };
 function pairing(): Pairing | undefined {
   try {
-    const saved = JSON.parse(localStorage.getItem(storage) ?? "null");
+    const saved = readLocalJson(storage);
     if (typeof saved?.account === "string") return saved;
   } catch { /* A damaged pairing requires a new opt-in. */ }
 }
@@ -38,7 +39,7 @@ export function syncNow() {
 }
 export function setCloudSettings(account: string, enabled: boolean) {
   if (account !== cachedLyssnaProfile()?.id || readActAs()) return;
-  if (enabled) localStorage.setItem(storage, JSON.stringify({ account }));
+  if (enabled) writeLocalJson(storage, { account });
   else localStorage.removeItem(storage);
   syncNow();
 }
@@ -132,7 +133,7 @@ export function startCloudSettings() {
       const remote = baseline && saved.rev !== undefined ? undefined : await request(account);
       if (!active()) return;
       if (choice && remote?.rev === 0) {
-        localStorage.setItem(storage, JSON.stringify({ account, baseline: localPreferences(), rev: 0 }));
+        writeLocalJson(storage, { account, baseline: localPreferences(), rev: 0 });
         restart();
         return;
       }
@@ -169,7 +170,7 @@ export function startCloudSettings() {
       if (!upload && !remote && !force) {
         if (incoming === undefined || incoming === saved.rev) return;
         if (incoming === 0) {
-          localStorage.setItem(storage, JSON.stringify({ ...saved, rev: 0 }));
+          writeLocalJson(storage, { ...saved, rev: 0 });
           report("Cloud settings cleared. Local settings kept.");
           return;
         }
@@ -182,7 +183,7 @@ export function startCloudSettings() {
 
       // If a control changed in flight, keep the newer local state and send just its delta next.
       if (Object.keys(changes(snapshot, localPreferences())).length) {
-        localStorage.setItem(storage, JSON.stringify({ ...saved, baseline: snapshot }));
+        writeLocalJson(storage, { ...saved, baseline: snapshot });
         force = true;
         queued = true;
         return;
@@ -194,7 +195,7 @@ export function startCloudSettings() {
         if (retained) keepLocal(cloud.settings, retained);
         applyPreferences(cloud.settings);
       }
-      localStorage.setItem(storage, JSON.stringify({ account, baseline: localPreferences(), rev: cloud.rev, retained }));
+      writeLocalJson(storage, { account, baseline: localPreferences(), rev: cloud.rev, retained });
       report("Synced at " + new Date().toLocaleTimeString() + ".");
     } catch (error) {
       if (current === generation) {

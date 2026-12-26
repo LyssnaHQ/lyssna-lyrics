@@ -1,3 +1,4 @@
+import { readLocalJson, writeLocalJson } from "../local-storage";
 import type { reviewHistory } from "./review-api";
 
 export type ReviewHistorySnapshot = Awaited<ReturnType<typeof reviewHistory>> & {
@@ -14,7 +15,7 @@ function activityKey(account: string) {
 
 export function readReviewActivity(account?: string): Map<string, number> {
   if (account) try {
-    const saved = JSON.parse(localStorage.getItem(activityKey(account)) ?? "[]");
+    const saved = readLocalJson(activityKey(account), []);
     if (Array.isArray(saved)) return new Map(saved.filter((entry: unknown): entry is [string, number] =>
       Array.isArray(entry) && typeof entry[0] === "string" && Number.isFinite(entry[1])));
   } catch { /* Use the activity seen during this visit. */ }
@@ -24,7 +25,7 @@ export function readReviewActivity(account?: string): Map<string, number> {
 export function saveReviewActivity(account: string, activity: Map<string, number>) {
   try {
     const recent = [...activity].sort((a, b) => b[1] - a[1]).slice(0, 200);
-    localStorage.setItem(activityKey(account), JSON.stringify(recent));
+    writeLocalJson(activityKey(account), recent);
   } catch { /* Keep the current ordering in memory. */ }
 }
 

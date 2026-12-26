@@ -1,3 +1,4 @@
+import { readLocalJson, writeLocalJson } from "./local-storage";
 const key = "lyssna-lyrics.v1.view-session";
 const previousKey = "lyssna-lyrics.v1.active-view";
 
@@ -6,7 +7,7 @@ export type ViewSession = { route?: string; lyrics: boolean; fullscreenMode?: Fu
 
 export function readViewSession(): ViewSession | undefined {
   try {
-    const saved = JSON.parse(localStorage.getItem(key) ?? "null");
+    const saved = readLocalJson(key);
     if (typeof saved?.lyrics === "boolean") {
       const route = typeof saved.route === "string" && /^\/(?!\/)[^\\\x00-\x1f]*$/.test(saved.route)
         ? saved.route
@@ -25,7 +26,7 @@ export function readViewSession(): ViewSession | undefined {
 export function saveViewSession(session: ViewSession) {
   try {
     // Keep the flag readable by older builds, which restore either mode inside the window.
-    localStorage.setItem(key, JSON.stringify({ ...session, fullscreen: session.fullscreenMode ? true : undefined }));
+    writeLocalJson(key, { ...session, fullscreen: session.fullscreenMode ? true : undefined });
     sessionStorage.removeItem(previousKey);
   } catch (error) {
     console.warn("[Lyssna Lyrics] Could not save the current view", error);

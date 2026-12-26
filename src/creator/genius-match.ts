@@ -1,3 +1,4 @@
+import { writeLocalJson } from "../local-storage";
 import { readActAs } from "../lyssna-act-as";
 import { canReview } from "./review-api";
 import type { Track } from "./types";
@@ -74,7 +75,7 @@ export function geniusMatch(track: Track, isrc?: string) {
     catch { return; }
   }
   function save(match?: Match) {
-    if (match) localStorage.setItem(key, JSON.stringify(match));
+    if (match) writeLocalJson(key, match);
     else localStorage.removeItem(key);
   }
   function parseLink(input: string) {

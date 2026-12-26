@@ -1,3 +1,4 @@
+import { readLocalJson, writeLocalJson } from "./local-storage";
 import { shortcutBadge, shortcutGroups } from "./creator/creator-shortcuts";
 import { automationBadge, creatorAutomations } from "./creator/automations";
 
@@ -150,7 +151,7 @@ function update(next: BadgeState) {
   if (Number.isFinite(earliest)) {
     expiryTimer = window.setTimeout(() => { if (state) update(state); }, Math.min(badgeLifetime, earliest - now));
   }
-  try { localStorage.setItem(storageKey, JSON.stringify(state)); }
+  try { writeLocalJson(storageKey, state); }
   catch { /* Badges still work for the current session. */ }
   subscribers.forEach(listener => listener());
 }
@@ -161,7 +162,7 @@ export function initializeSettingsBadges(version: string | null | undefined) {
   let lastPublicBuild: string | null = null;
   try {
     lastPublicBuild = localStorage.getItem(lastPublicBuildKey);
-    const saved = JSON.parse(localStorage.getItem(storageKey) ?? "null") as BadgeState | null;
+    const saved = readLocalJson(storageKey) as BadgeState | null;
     if (saved?.version && saved.revisions && Array.isArray(saved.pending)) previous = saved;
   } catch { /* Missing or invalid history starts with the available build information. */ }
   const sameBuild = previous?.version === version ? previous : undefined;

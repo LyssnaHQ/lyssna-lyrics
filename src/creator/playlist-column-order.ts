@@ -1,3 +1,4 @@
+import { writeLocalJson } from "../local-storage";
 const orderKey = "lyssna:playlist-column-order";
 
 function savedOrder(): string[] {
@@ -109,7 +110,7 @@ export function playlistColumnOrder(grid: HTMLElement, header: HTMLElement) {
       const remaining = [...keys];
       preference = preference.map(key => keys.includes(key) ? remaining.shift()! : key);
       preference.push(...remaining);
-      localStorage.setItem(orderKey, JSON.stringify(preference));
+      writeLocalJson(orderKey, preference);
       layout();
     }, options);
     window.addEventListener("pointercancel", cancel, options);

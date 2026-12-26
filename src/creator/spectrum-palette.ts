@@ -1,3 +1,4 @@
+import { readLocalJson } from "../local-storage";
 export const LEVEL_SPAN = 4;
 
 export type ColorStop = { position: number; color: string };
@@ -109,8 +110,8 @@ export function paletteGradient(stops: ColorStop[]) {
 
 export function storedPaletteTable() {
   try {
-    const palette: unknown = JSON.parse(localStorage.getItem(PALETTE_KEY) ?? "null");
-    const stops: unknown = JSON.parse(localStorage.getItem(COLOR_STOPS_KEY) ?? "null");
+    const palette: unknown = readLocalJson(PALETTE_KEY);
+    const stops: unknown = readLocalJson(COLOR_STOPS_KEY);
     return paletteTable(validPalette(palette) ? palette : "icy", validColorStops(stops) ? stops : DEFAULT_STOPS);
   } catch {
     return paletteTable("icy");

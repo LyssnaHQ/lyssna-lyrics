@@ -1,3 +1,4 @@
+import { readLocalJson, writeLocalJson } from "./local-storage";
 import { listen } from "./listen";
 import { createIcon } from "./icon";
 import { previewSeason, useNewYear } from "./new-year";
@@ -83,7 +84,7 @@ const oldTabs: Record<string, Tab> = {
 
 function readPlace(remember: boolean): Place {
   try {
-    const place = remember && JSON.parse(localStorage.getItem(placeKey) ?? "null");
+    const place = remember && readLocalJson(placeKey);
     if (place && typeof place.tab === "string") {
       if (place.submenu === "seasonal" || place.tab === "Seasonal effects") {
         const scroll = place.submenu === "seasonal" ? place.submenuScroll : place.scroll;
@@ -110,7 +111,7 @@ function readPlace(remember: boolean): Place {
 }
 
 function writePlace(place: Place) {
-  try { localStorage.setItem(placeKey, JSON.stringify(place)); } catch { /* Navigation still works. */ }
+  try { writeLocalJson(placeKey, place); } catch { /* Navigation still works. */ }
 }
 
 const sourceSearch = Object.values(lyricSources).flatMap(({ name, help }) => [name, help]).join(" ");

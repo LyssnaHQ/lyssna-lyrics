@@ -1,3 +1,4 @@
+import { readLocalJson, writeLocalJson } from "./local-storage";
 type SavedHiddenBuild = { key: string; version?: string };
 
 // The launcher uses this key to pick the build to load on startup.
@@ -12,7 +13,7 @@ export function activeHiddenBuildKey() {
 
 export function readSavedHiddenBuilds(): SavedHiddenBuild[] {
   try {
-    const value: unknown = JSON.parse(localStorage.getItem(savedKey) ?? "[]");
+    const value: unknown = readLocalJson(savedKey, []);
     if (Array.isArray(value)) return value.filter((item): item is SavedHiddenBuild =>
       typeof item?.key === "string" && keyPattern.test(item.key) && (item.version === undefined || typeof item.version === "string"));
   } catch { /* Unavailable storage leaves the launcher in charge of the active build. */ }
@@ -26,12 +27,12 @@ export function rememberHiddenBuild(key: string, version?: string) {
   if (index < 0) builds.push({ key, version });
   else if (version && builds[index].version !== version) builds[index] = { key, version };
   else return builds;
-  localStorage.setItem(savedKey, JSON.stringify(builds));
+  writeLocalJson(savedKey, builds);
   return builds;
 }
 
 export function forgetHiddenBuild(key: string) {
   const builds = readSavedHiddenBuilds().filter(build => build.key !== key);
-  localStorage.setItem(savedKey, JSON.stringify(builds));
+  writeLocalJson(savedKey, builds);
   return builds;
 }

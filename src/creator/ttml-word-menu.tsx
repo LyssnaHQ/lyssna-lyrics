@@ -1,3 +1,4 @@
+import { readLocalJson, writeLocalJson } from "../local-storage";
 import { listen } from "../listen";
 import { creatorPreferenceChanged } from "./preference-event";
 import { dismissOnBackdrop } from "../backdrop";
@@ -126,7 +127,7 @@ function loadChoices<K extends string>(
 ): Record<K, boolean> {
   const next = { ...defaults };
   try {
-    const saved: unknown = JSON.parse(localStorage.getItem(key) ?? "{}");
+    const saved: unknown = readLocalJson(key, {});
     if (saved && typeof saved === "object")
       for (const name of Object.keys(defaults) as K[]) {
         const value = (saved as Record<string, unknown>)[name];
@@ -140,7 +141,7 @@ function loadChoices<K extends string>(
 
 function saveChoices(key: string, choices: Record<string, boolean>) {
   try {
-    localStorage.setItem(key, JSON.stringify(choices));
+    writeLocalJson(key, choices);
     creatorPreferenceChanged();
   } catch {
     // The choice still applies this time.

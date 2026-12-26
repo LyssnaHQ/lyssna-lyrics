@@ -1,3 +1,4 @@
+import { readLocalJson, writeLocalJson } from "./local-storage";
 import { clearActAs } from "./lyssna-act-as";
 import { logDiagnostic } from "./diagnostics";
 import { lyssnaRequest, lyssnaResponseError, lyssnaRetryAt, lyssnaStream, prepareLyssnaInstall } from "./lyssna-api";
@@ -54,7 +55,7 @@ function tokens(value: unknown): value is Tokens {
 
 function readLocalTokens() {
   try {
-    const stored: unknown = JSON.parse(localStorage.getItem(key) ?? "null");
+    const stored: unknown = readLocalJson(key);
     return tokens(stored) ? stored : undefined;
   } catch { return undefined; }
 }
@@ -62,7 +63,7 @@ function readLocalTokens() {
 function readTokens() {
   if (memoryOnly) return session;
   try {
-    const stored: unknown = JSON.parse(localStorage.getItem(key) ?? "null");
+    const stored: unknown = readLocalJson(key);
     return tokens(stored) ? stored : undefined;
   } catch { return session; }
 }
@@ -124,7 +125,7 @@ async function writeBackupTokens(next?: Tokens): Promise<void> {
 
 function persistLocalTokens(next?: Tokens) {
   try {
-    if (next) localStorage.setItem(key, JSON.stringify(next));
+    if (next) writeLocalJson(key, next);
     else localStorage.removeItem(key);
     memoryOnly = false;
     return true;

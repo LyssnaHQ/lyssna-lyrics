@@ -1,3 +1,4 @@
+import { writeLocalJson } from "./local-storage";
 export function cachedGuide<Guide extends { version: string }, Active extends { version: string; etag?: string }>(
   key: string, fallback: () => Active, compile: (guide: Guide, etag?: string) => Active,
 ) {
@@ -40,7 +41,7 @@ export function cachedGuide<Guide extends { version: string }, Active extends { 
       const etag = response.headers.get("ETag") ?? undefined;
       active = compile(guide, etag);
       listeners.forEach(listener => listener());
-      try { localStorage.setItem(key, JSON.stringify({ guide, etag })); } catch { /* Session only. */ }
+      try { writeLocalJson(key, { guide, etag }); } catch { /* Session only. */ }
     }).catch(() => {}).finally(() => {
       pending = false;
       retryAt = get().version && (!wanted || get().version === wanted) ? 0 : Date.now() + 60_000;

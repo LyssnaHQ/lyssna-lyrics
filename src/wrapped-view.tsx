@@ -1,3 +1,4 @@
+import { readLocalJson, writeLocalJson } from "./local-storage";
 import { motionPreference } from "./motion-preference";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import { ArrowRight, LoaderCircle, MicVocal, Music, Pause, Play, RotateCw, X } from "lucide-react";
@@ -128,7 +129,7 @@ function rememberedListeningAge(account: string | undefined, stories: WrappedSto
   const key = `lyssna-lyrics.wrapped-listening-age.${encodeURIComponent(account)}`;
   let answer: number | undefined;
   try {
-    const saved = JSON.parse(localStorage.getItem(key) ?? "null");
+    const saved = readLocalJson(key);
     if (saved?.recap === recap && Number.isInteger(saved.answer) && quiz.choices[saved.answer]) answer = saved.answer;
   } catch { /* Treat unavailable storage as an unanswered quiz. */ }
   return { key, recap, answer };
@@ -483,7 +484,7 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
     setChosenAnswer(answer);
     if (!rememberedAge) return;
     try {
-      localStorage.setItem(rememberedAge.key, JSON.stringify({ recap: rememberedAge.recap, answer }));
+      writeLocalJson(rememberedAge.key, { recap: rememberedAge.recap, answer });
     } catch { /* The result remains visible for this visit. */ }
   }
 

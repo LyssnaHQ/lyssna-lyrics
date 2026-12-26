@@ -1,3 +1,4 @@
+import { writeLocalJson } from "./local-storage";
 import { listen } from "./listen";
 import { useEffect, useState } from "react";
 import { orders, playlistTracks, submissionHistory, type Contribution } from "./contribution-order";
@@ -341,7 +342,7 @@ async function sync(host: Host, account: string, spotify: string, key: string, u
     prefs.uri = uri;
     delete prefs.managed;
     prefs.managedName = metadata.name === name ? name : null;
-    localStorage.setItem(key, JSON.stringify(prefs));
+    writeLocalJson(key, prefs);
   }
   const { tracks, filter, missing, excluded, excludedTracks } = await contributions(account, prefs, kind, guard);
   const details = (excluded ? ` Excluded ${excluded} below ${minimumShare(kind)}% credit.` : "") +
@@ -361,13 +362,13 @@ async function sync(host: Host, account: string, spotify: string, key: string, u
       throw new Error("A playlist with this name already exists. Link it instead.");
     guard();
     if (!platform?.RootlistAPI?.createPlaylist) throw new Error("Spotify playlist creation is unavailable.");
-    localStorage.setItem(key, JSON.stringify({ ...prefs, managed: tracks }));
+    writeLocalJson(key, { ...prefs, managed: tracks });
     uri = await platform.RootlistAPI.createPlaylist(name, { before: "start" });
   }
   if (!uri || !validPlaylist.test(uri)) throw new Error("Spotify couldn't create the playlist.");
   if (!prefs.uri) prefs.managedName = name;
   // Save before the first write so an interrupted refresh resumes on the same playlist.
-  localStorage.setItem(key, JSON.stringify({ ...prefs, uri, managed: [...managed] }));
+  writeLocalJson(key, { ...prefs, uri, managed: [...managed] });
   // Relinking loses local history. Reconcile known exclusions too, leaving unrelated tracks alone.
   if (kind === "submissions") for (const track of excludedTracks) managed.add(track);
   const rows = prefs.uri ? (await playlistRows(api, uri)).filter(row => managed.has(row.uri)) : [];
@@ -411,7 +412,7 @@ async function sync(host: Host, account: string, spotify: string, key: string, u
     // Spotify may have applied some batches even when the readback fails.
     if (add.length || remove.length) window.dispatchEvent(new CustomEvent(playlistContentsChanged, { detail: uri }));
   }
-  localStorage.setItem(key, JSON.stringify({ ...prefs, uri, managed: tracks }));
+  writeLocalJson(key, { ...prefs, uri, managed: tracks });
   // Check Spotify only during migration or after a Lyssna username change.
   // A custom name permanently opts the linked playlist out of renaming.
   if (prefs.managedName !== null && prefs.managedName !== name) {
@@ -421,7 +422,7 @@ async function sync(host: Host, account: string, spotify: string, key: string, u
     if (metadata?.name === previous) await api.updateDetails(uri, { name });
     if (metadata?.name) {
       prefs.managedName = metadata.name === previous || metadata.name === name ? name : null;
-      localStorage.setItem(key, JSON.stringify({ ...prefs, uri, managed: tracks }));
+      writeLocalJson(key, { ...prefs, uri, managed: tracks });
     }
   }
   const avatarUrl = cachedLyssnaProfile()?.avatarUrl;
@@ -439,7 +440,7 @@ async function sync(host: Host, account: string, spotify: string, key: string, u
       await api.updateDetails(uri, { imageUploadToken });
       if (missingAvatar)
         return { tone: "warning", message: "Tracks synced. Cover created without your profile picture. Refresh to retry." + details };
-      localStorage.setItem(key, JSON.stringify({ ...prefs, uri, managed: tracks, cover }));
+      writeLocalJson(key, { ...prefs, uri, managed: tracks, cover });
     } catch {
       return { tone: "warning", message: `${tracks.length} tracks synced. Cover update failed. Refresh to retry.` + details };
     }
@@ -454,7 +455,7 @@ function refreshPlaylist(host: Host, account: string, spotify: string, username:
   const job = (async () => {
     // Persist the start, including failed attempts, so a broken link cannot
     // trigger a tight retry loop. Uploads during the job remain newer.
-    localStorage.setItem(key, JSON.stringify({ ...read(key), reviewScheduleActive: withReviews(kind), lastRun: Date.now() }));
+    writeLocalJson(key, { ...read(key), reviewScheduleActive: withReviews(kind), lastRun: Date.now() });
     return sync(host, account, spotify, key, username, kind, link);
   })().catch((error): Feedback => ({
     tone: "error", message: error instanceof Error ? error.message : "Couldn't update the playlist. Try refreshing again.",
@@ -514,7 +515,7 @@ export function startSubmissionPlaylist(host: Host, notifications: LyssnaNotific
         const key = keyFor(kind);
         const prefs: Preferences = { ...read(key), uri, managedName: metadata.name === name ? name : null,
           lastRun: kind === "submissions" ? undefined : Date.now(), reviewScheduleActive: withReviews(kind) };
-        localStorage.setItem(key, JSON.stringify(prefs));
+        writeLocalJson(key, prefs);
         changes.dispatchEvent(new Event("linked"));
         changes.dispatchEvent(new Event("schedule"));
       }
@@ -554,7 +555,7 @@ function startSchedule(host: Host, notifications: LyssnaNotifications, kind: Kin
       const onUpload = kind === "submissions" && prefs.schedule === "upload";
       if (!prefs.lastRun && !onUpload) {
         prefs.lastRun = now - 1;
-        localStorage.setItem(key, JSON.stringify(prefs));
+        writeLocalJson(key, prefs);
       }
       const lastRun = prefs.lastRun ?? 0;
       let due: number;
@@ -690,7 +691,7 @@ function PlaylistControls({ host, account, spotify, username, setFeedback, kind 
     try {
       if (running.has(key)) return;
       if (!next.uri) localStorage.removeItem(key + ".upload");
-      localStorage.setItem(key, JSON.stringify(next));
+      writeLocalJson(key, next);
       setPrefs(next);
       setFeedback(undefined);
       setForget(false);

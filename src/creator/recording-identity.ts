@@ -1,3 +1,4 @@
+import { readLocalJson, writeLocalJson } from "../local-storage";
 import { catalogueTrack } from "../spotify-song";
 import { listen } from "../listen";
 import { upperBound } from "../timeline";
@@ -58,7 +59,7 @@ function cacheAliases() {
       for (const uri of group) if (!stored.has(uri)) aliases.push([uri, code]);
     }
     try {
-      if (aliases.length) localStorage.setItem(aliasCache, JSON.stringify(aliases.slice(-512)));
+      if (aliases.length) writeLocalJson(aliasCache, aliases.slice(-512));
       else localStorage.removeItem(aliasCache);
     } catch { /* Storage may be full. */ }
   }, 500);
@@ -139,7 +140,7 @@ async function ready() {
   await (loaded ??= load().then(items => {
     items.forEach(indexRecording);
     try {
-      const aliases = JSON.parse(localStorage.getItem(aliasCache) ?? "[]");
+      const aliases = readLocalJson(aliasCache, []);
       for (const [uri, code] of aliases) {
         if (catalogueTrack.test(uri) && typeof code === "string" && normalizeIsrc(code) === code &&
             releases.has(code) && !codes.has(uri)) remember(uri, code);

@@ -1,3 +1,4 @@
+import { readLocalJson, writeLocalJson } from "../local-storage";
 import { MAX_BPM, MIN_BPM, type Beat } from "./beat-tempo";
 
 type SpectrumView = { zoom: number; leftMs: number };
@@ -8,7 +9,7 @@ export const maximumBeatOffset = 3_600_000;
 
 function readEntries(): [string, TimingView][] {
   try {
-    const parsed: unknown = JSON.parse(localStorage.getItem(key) ?? "[]");
+    const parsed: unknown = readLocalJson(key, []);
     if (Array.isArray(parsed)) return parsed.filter((entry): entry is [string, TimingView] =>
       Array.isArray(entry) && typeof entry[0] === "string" && !!entry[1] && typeof entry[1] === "object");
   } catch { /* The editor can open without saved preferences. */ }
@@ -30,6 +31,6 @@ export function saveTimingView(uri: string, patch: Partial<TimingView>) {
   const entries = readEntries();
   const previous = entries.find(([id]) => id === uri)?.[1];
   const recent = entries.filter(([id]) => id !== uri).slice(0, 199);
-  try { localStorage.setItem(key, JSON.stringify([[uri, { ...previous, ...patch }], ...recent])); }
+  try { writeLocalJson(key, [[uri, { ...previous, ...patch }], ...recent]); }
   catch { /* The new value still applies in the open editor. */ }
 }

@@ -1,3 +1,4 @@
+import { readLocalJson, writeLocalJson } from "../local-storage";
 import { type creatorTimeline, previewTimeline } from "./creator-timeline";
 import { SpectrumWords } from "./spectrum-words";
 import { spectrumLabels } from "./spectrum-labels";
@@ -85,7 +86,7 @@ function stored<T>(
   valid: (value: unknown) => boolean,
 ) {
   try {
-    const value = JSON.parse(localStorage.getItem(key) ?? "null");
+    const value = readLocalJson(key);
     return valid(value) ? (value as T) : fallback;
   } catch {
     return fallback;
@@ -93,7 +94,7 @@ function stored<T>(
 }
 function store(key: string, value: unknown) {
   try {
-    localStorage.setItem(key, JSON.stringify(value));
+    writeLocalJson(key, value);
     creatorPreferenceChanged();
   } catch {
     // Settings still apply for this session.

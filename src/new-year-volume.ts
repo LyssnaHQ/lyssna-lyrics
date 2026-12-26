@@ -1,3 +1,4 @@
+import { readLocalJson, writeLocalJson } from "./local-storage";
 import type { Host } from "./host";
 import { playbackIsLocal } from "./spotify-connect";
 import { spotifyVolumeGain } from "./creator/spotify-volume-curve";
@@ -14,7 +15,7 @@ export function effectVolume(host: Host) {
 export function recoverNewYearVolume(host: Host) {
   if (active || !playbackIsLocal() || host.lockedVolume() !== undefined) return;
   try {
-    const saved = JSON.parse(localStorage.getItem(key) ?? "null");
+    const saved = readLocalJson(key);
     localStorage.removeItem(key);
     if (saved && saved.base > 0 && saved.base <= 1 && Math.abs(host.volume() - saved.level) < 0.002) {
       void host.setVolumeIf(saved.base, () => !active && Math.abs(host.volume() - saved.level) < 0.002);
@@ -60,7 +61,7 @@ export function lowerNewYearMusic(host: Host) {
         await host.setVolumeIf(next, () => {
           if (active !== session || id !== timer) return false;
           level = next;
-          try { localStorage.setItem(key, JSON.stringify({ base, level })); } catch { /* Optional recovery. */ }
+          try { writeLocalJson(key, { base, level }); } catch { /* Optional recovery. */ }
           return true;
         });
       } catch {

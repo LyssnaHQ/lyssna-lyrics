@@ -1,3 +1,4 @@
+import { readLocalJson, writeLocalJson } from "./local-storage";
 type GimmickState = { fits: boolean; starts: string; ends: string; countdown_to?: string };
 export type SongGimmicks = { winter?: GimmickState; new_year?: GimmickState };
 
@@ -35,14 +36,14 @@ let known: SongGimmicks | undefined;
 /** The last dates Lyssna gave, so a season starts on time without it. */
 export function knownCalendar() {
   if (known) return known;
-  try { known = parseSongGimmicks(JSON.parse(localStorage.getItem(calendarKey) ?? "null")); } catch { /* The next answer brings them. */ }
+  try { known = parseSongGimmicks(readLocalJson(calendarKey)); } catch { /* The next answer brings them. */ }
   return known;
 }
 
 export function rememberCalendar(calendar: SongGimmicks | undefined) {
   known = calendar;
   try {
-    if (calendar) localStorage.setItem(calendarKey, JSON.stringify(calendar));
+    if (calendar) writeLocalJson(calendarKey, calendar);
     else localStorage.removeItem(calendarKey);
   } catch { /* Session only. */ }
 }

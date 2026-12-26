@@ -1,3 +1,4 @@
+import { readLocalJson } from "../local-storage";
 import { graphemeSegments } from "../segmentation";
 // English syllable splitting reimplemented from spicylyrics/ttml-tool
 // (AGPL-3.0): its dictionary, a speech-based fallback, and remembered splits.
@@ -93,7 +94,7 @@ export const SPLITS_KEY = "lyssna.ttml-splits";
 
 export function readLearnedSplits(): LearnedSplits {
   try {
-    return JSON.parse(localStorage.getItem(SPLITS_KEY) ?? "{}") ?? {};
+    return readLocalJson(SPLITS_KEY, {}) ?? {};
   } catch {
     return {};
   }
