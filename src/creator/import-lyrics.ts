@@ -32,65 +32,76 @@ export function fromLyrics(lyrics: Lyrics, {
   let voices: string[] = [];
   const sourceLines = ttmlLinesInSourceOrder(lyrics.lines);
   const firstLine = sourceLines.findIndex((line) => line.text.trim());
-  return sourceLines
-    .flatMap((line, lineIndex): CreatorLine[] => {
-      if (line.section) voices = voicesOf(line.section_singer ?? "");
-      const voiceFor = (style?: Word["sung_by"]) =>
-        style && voices.length > 1 ? voices[voiceStyleIndex(style) ?? -1] : undefined;
-      const authored =
-        lyrics.synced &&
-        (lyrics.timing_kind !== "line" || lyrics.estimated_words) &&
-        line.words.length > 0 &&
-        line.words.every((word) => Number.isFinite(word.start_ms) && Number.isFinite(word.end_ms));
-      const lineTiming = !authored && lyrics.synced && !lyrics.estimated_lines && line.end_ms > line.start_ms
-        ? { start: line.start_ms, end: line.end_ms } : undefined;
-      const units: CreatorUnit[] = authored ? [] : lineTiming
-        ? line.text.trim().split(/\s+/u).filter(Boolean).map((text) => ({ text, joined: false }))
-        : untimedUnits(line.text);
-      if (authored) {
-        let gap = true;
-        for (const word of line.words) {
-          const text = word.text.trim();
-          if (!text) {
-            gap ||= /\s/u.test(word.text);
-            continue;
-          }
-          const sungBy = voiceFor(word.sung_by);
-          units.push({
-            text,
-            ...(sungBy && { sungBy }),
-            joined: !gap && !/^\s/u.test(word.text),
-            start: word.start_ms,
-            end: word.end_ms,
-            ...(word.romanization?.trim() && { roman: word.romanization.trim() }),
-          });
-          gap = /\s$/u.test(word.text);
+  const result: CreatorLine[] = [];
+  const voiceFor = (style?: Word["sung_by"]) =>
+    style && voices.length > 1 ? voices[voiceStyleIndex(style) ?? -1] : undefined;
+  for (let lineIndex = 0; lineIndex < sourceLines.length; lineIndex++) {
+    const line = sourceLines[lineIndex];
+    if (line.section) voices = voicesOf(line.section_singer ?? "");
+    const authored =
+      lyrics.synced &&
+      (lyrics.timing_kind !== "line" || lyrics.estimated_words) &&
+      line.words.length > 0 &&
+      line.words.every((word) => Number.isFinite(word.start_ms) && Number.isFinite(word.end_ms));
+    const lineTiming = !authored && lyrics.synced && !lyrics.estimated_lines && line.end_ms > line.start_ms
+      ? { start: line.start_ms, end: line.end_ms } : undefined;
+    const units: CreatorUnit[] = authored ? [] : lineTiming
+      ? line.text.trim().split(/\s+/u).filter(Boolean).map((text) => ({ text, joined: false }))
+      : untimedUnits(line.text);
+    if (authored) {
+      let gap = true;
+      for (const word of line.words) {
+        const text = word.text.trim();
+        if (!text) {
+          gap ||= /\s/u.test(word.text);
+          continue;
         }
+        const sungBy = voiceFor(word.sung_by);
+        const roman = word.romanization?.trim();
+        units.push({
+          text,
+          ...(sungBy && { sungBy }),
+          joined: !gap && !/^\s/u.test(word.text),
+          start: word.start_ms,
+          end: word.end_ms,
+          ...(roman && { roman }),
+        });
+        gap = /\s$/u.test(word.text);
       }
-      const pieces = authored ? piecesByUnit(units, line.romanization_words) : undefined;
+    }
+    if (!units.length) continue;
+    const pieces = authored ? piecesByUnit(units, line.romanization_words) : undefined;
+    let perWord = !!pieces;
+    if (pieces) {
+      for (let i = 0; i < units.length; i++) units[i] = withPieces(units[i], pieces[i]);
+    } else if (authored && units.length > 1 && line.romanization) {
       const readings = line.romanization.trim().split(/\s+/);
-      const perWord = !!pieces || (authored && units.length > 1 && readings.length === units.length);
-      const lead: CreatorLine = {
-        direction: line.direction,
-        units: pieces
-          ? units.map((unit, index) => withPieces(unit, pieces[index]))
-          : perWord
-            ? units.map((unit, index) => ({ ...unit, roman: unit.roman ?? readings[index] }))
-            : units,
-        background: line.background,
-        opposite: line.opposite,
-        ...(lineTiming && { lineTiming }),
-        ...(line.translation && { translation: line.translation }),
-        ...(line.romanization &&
-          !perWord && { romanization: line.romanization }),
-        ...(line.section && { part: line.section }),
-        ...(line.section && line.section_singer && { singer: line.section_singer }),
-        ...(line.section && line.voiceColors && { voiceColors: line.voiceColors }),
-        ...(voiceFor(line.sung_by) && { sungBy: voiceFor(line.sung_by) }),
-      };
-      return lineTiming || preserveSpans ? [lead] : splitBrackets(lead, lineIndex === firstLine).map(attachTrailingPunctuation);
-    })
-    .filter((line) => line.units.length > 0);
+      if (readings.length === units.length) {
+        perWord = true;
+        for (let i = 0; i < units.length; i++) units[i].roman ??= readings[i];
+      }
+    }
+    const sungBy = voiceFor(line.sung_by);
+    const lead: CreatorLine = {
+      direction: line.direction,
+      units,
+      background: line.background,
+      opposite: line.opposite,
+      ...(lineTiming && { lineTiming }),
+      ...(line.translation && { translation: line.translation }),
+      ...(line.romanization &&
+        !perWord && { romanization: line.romanization }),
+      ...(line.section && { part: line.section }),
+      ...(line.section && line.section_singer && { singer: line.section_singer }),
+      ...(line.section && line.voiceColors && { voiceColors: line.voiceColors }),
+      ...(sungBy && { sungBy }),
+    };
+    if (lineTiming || preserveSpans) result.push(lead);
+    else for (const split of splitBrackets(lead, lineIndex === firstLine)) {
+      if (split.units.length) result.push(attachTrailingPunctuation(split));
+    }
+  }
+  return result;
 }
 
 function appendToGroup<K, V>(groups: Map<K, V[]>, key: K, value: V) {
