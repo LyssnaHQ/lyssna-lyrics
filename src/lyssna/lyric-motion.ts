@@ -311,43 +311,54 @@ export function letterGoals(
 ): SyllableGoal[] {
   const slot = (end - start) / Math.max(1, count),
     word = sungState(start, end, time);
-  let active = -1,
-    at = 0;
-  for (let index = 0; word === "active" && index < count; index++) {
-    const letterStart = start + index * slot;
-    if (sungState(letterStart, letterStart + slot, time) === "active") {
-      active = index;
-      at = progressOf(letterStart, letterStart + slot, time);
-      break;
-    }
-  }
   const rest = word === "sung" ? 1 : 0;
   const scale = MOTION.letterScale(rest), lift = MOTION.letterLift(rest) * 2, glow = MOTION.glow(rest);
-  const peakScale = MOTION.letterScale(at), peakLift = MOTION.letterLift(at) * 2, peakGlow = MOTION.glow(at);
-  for (let index = 0; index < count; index++) {
-    const goal = goals[index] ??= { scale, lift, glow, gradient: 0 };
+  // Compare the actual slot boundaries. Division and rounding can choose
+  // a different letter at exactly the transition between two slots.
+  let reached = 0, active = -1, at = 0;
+  if (word === "active") {
+    while (reached < count) {
+      const letterStart = start + reached * slot;
+      const letterEnd = letterStart + slot;
+      const state = sungState(letterStart, letterEnd, time);
+      if (state === "unsung") break;
+      if (state === "active" && active < 0) {
+        active = reached;
+        at = progressOf(letterStart, letterEnd, time);
+      }
+      reached++;
+    }
+  }
+  if (active >= 0) {
+    const grow = MOTION.letterScale(at) - scale;
+    const rise = MOTION.letterLift(at) * 2 - lift;
+    const shine = MOTION.glow(at) - glow;
+    for (let index = 0; index < reached; index++) {
+      const goal = goals[index] ??= { scale, lift, glow, gradient: 0 };
+      const distance = Math.abs(index - active);
+      const falloff = letterFalloff[distance] ??= 1 / (1 + distance ** 2.8);
+      goal.scale = scale + grow * falloff;
+      goal.lift = lift + rise * falloff;
+      goal.glow = glow + shine * (1 / (1 + distance * 0.9));
+      goal.gradient = index < active ? 100 : -20;
+    }
+    goals[active].gradient = -20 + 120 * Math.sin((at * Math.PI) / 2);
+  }
+  const gradient = word === "sung" ? 100 : -20;
+  for (let index = active < 0 ? 0 : reached; index < count; index++) {
+    const goal = goals[index] ??= { scale, lift, glow, gradient };
     goal.scale = scale;
     goal.lift = lift;
     goal.glow = glow;
-    goal.gradient = word === "sung" ? 100 : -20;
-    if (word !== "active") continue;
-    const letterStart = start + index * slot;
-    const state = sungState(letterStart, letterStart + slot, time);
-    if (state === "unsung") continue;
-    if (active >= 0) {
-      const distance = Math.abs(index - active),
-        falloff = letterFalloff[distance] ??= 1 / (1 + distance ** 2.8),
-        glowFalloff = 1 / (1 + distance * 0.9);
-      goal.scale += (peakScale - scale) * falloff;
-      goal.lift += (peakLift - lift) * falloff;
-      goal.glow += (peakGlow - glow) * glowFalloff;
-    } else if (state === "sung") goal.glow = MOTION.glow(MOTION.sungLetterGlow);
-    goal.gradient =
-      state === "sung"
-        ? 100
-        : index === active
-          ? -20 + 120 * Math.sin((at * Math.PI) / 2)
-          : -20;
+    goal.gradient = gradient;
+  }
+  // Adjacent slots can leave a tiny gap at a rounding boundary.
+  if (active < 0 && reached) {
+    const between = MOTION.glow(MOTION.sungLetterGlow);
+    for (let index = 0; index < reached; index++) {
+      goals[index].glow = between;
+      goals[index].gradient = 100;
+    }
   }
   return goals;
 }
