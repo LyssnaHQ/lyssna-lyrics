@@ -17,7 +17,10 @@ const hostCalls = {
   document: "createElement querySelector querySelectorAll getElementById addEventListener removeEventListener",
   Date: "now parse",
   performance: "now",
-  URL: "createObjectURL revokeObjectURL",
+  URL: "createObjectURL revokeObjectURL parse",
+  AbortSignal: "timeout any",
+  sessionStorage: "getItem setItem removeItem",
+  crypto: "randomUUID",
 };
 
 const globals = [
