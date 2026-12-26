@@ -44,21 +44,37 @@ export function setCloudSettings(account: string, enabled: boolean) {
   syncNow();
 }
 
+// Imported maps may contain "__proto__" as an ordinary preference key.
+function setPreference(target: SettingsRecord, key: string, value: unknown) {
+  if (key in target) Object.defineProperty(target, key, { value, enumerable: true, configurable: true, writable: true });
+  else target[key] = value;
+}
+
 // JSON Merge Patch, including individual key bindings and song offsets.
 function changes(before: SettingsRecord, now: SettingsRecord, existing?: SettingsRecord): SettingsRecord {
-  const entries: [string, unknown][] = [];
-  for (const key of new Set([...Object.keys(before), ...Object.keys(now)])) {
-    const a = Object.hasOwn(before, key) ? before[key] : undefined;
-    const b = Object.hasOwn(now, key) ? now[key] : undefined;
+  const patch: SettingsRecord = {};
+
+  function compare(key: string, a: unknown, b: unknown) {
+    if (a === b) return;
     if (isRecord(b) || (isRecord(a) && b === undefined)) {
       const remote = existing?.[key];
       const nested = changes(isRecord(a) ? a : {}, isRecord(b) ? b : {}, isRecord(remote) ? remote : undefined);
-      if (Object.keys(nested).length) entries.push([key, nested]);
-    } else if ((!existing || !Object.hasOwn(existing, key)) && JSON.stringify(a) !== JSON.stringify(b)) {
-      entries.push([key, b ?? null]);
+      if (Object.keys(nested).length) setPreference(patch, key, nested);
+    } else if ((!existing || !Object.hasOwn(existing, key)) &&
+               (a === undefined || b === undefined || JSON.stringify(a) !== JSON.stringify(b))) {
+      setPreference(patch, key, b ?? null);
     }
   }
-  return Object.fromEntries(entries);
+
+  // Preserve baseline order, then append new keys. Song libraries can have
+  // thousands of unchanged offsets, so avoid building a union of both maps.
+  for (const key of Object.keys(before)) {
+    compare(key, before[key], Object.hasOwn(now, key) ? now[key] : undefined);
+  }
+  for (const key of Object.keys(now)) {
+    if (!Object.hasOwn(before, key)) compare(key, undefined, now[key]);
+  }
+  return patch;
 }
 
 // After deletion, a later edit recreates just one setting. Preserve the other local
@@ -66,7 +82,7 @@ function changes(before: SettingsRecord, now: SettingsRecord, existing?: Setting
 function keepLocal(cloud: SettingsRecord, retained: SettingsRecord) {
   for (const [key, value] of Object.entries(retained)) {
     if (!Object.hasOwn(cloud, key)) {
-      Object.defineProperty(cloud, key, { value, enumerable: true, configurable: true, writable: true });
+      setPreference(cloud, key, value);
       continue;
     }
     const remote = cloud[key];
