@@ -10,6 +10,7 @@ interface TrailPose {
   exit: { x: number; y: number };
   angle: number;
   band: number;
+  center?: string;
 }
 
 interface TrailLink {
@@ -19,8 +20,10 @@ interface TrailLink {
   finish: number;
   wordAt: number;
   reveal: number;
+  trim: number;
   size?: string;
   trail?: GravityLinkTrail;
+  still?: { a: TrailPose; b: TrailPose; reveal: number; joined: boolean };
   path?: SVGPathElement;
   geometry?: string;
   dash?: string;
@@ -57,6 +60,11 @@ function wordPose(body: Body, word: HTMLElement): TrailPose {
   };
 }
 
+// Adjacent passes meet at the same position under the word.
+function center(pose: TrailPose) {
+  return pose.center ??= coordinates(interpolatePoint(pose.entry, pose.exit, 0.5));
+}
+
 function timeLink(from: Entity, to: Entity, a: TrailPose, b: TrailPose): TrailLink {
   const distance = Math.hypot(b.entry.x - a.exit.x, b.entry.y - a.exit.y);
   const travel = Math.min(MAX_LINK_TRAVEL_MS, Math.max(135, 90 + distance * 1.1));
@@ -66,7 +74,7 @@ function timeLink(from: Entity, to: Entity, a: TrailPose, b: TrailPose): TrailLi
   const wordLength = Math.hypot(b.exit.x - b.entry.x, b.exit.y - b.entry.y);
   const curveLength = Math.max(1, distance * 1.2);
   return {
-    from, to, finish, reveal: 0,
+    from, to, finish, reveal: 0, trim: 0,
     begin: Math.max(depart, finish - travel),
     wordAt: Math.min(0.9, Math.max(0.45, curveLength / (curveLength + wordLength))),
   };
@@ -85,6 +93,31 @@ function trailCurve(link: TrailLink, a: TrailPose, b: TrailPose, fraction: numbe
   }
   const trail = link.trail ??= new GravityLinkTrail();
   return trail.draw(start, first, second, end, out, into, dt, fraction);
+}
+
+function samePose(a: TrailPose, b: TrailPose) {
+  return a.angle === b.angle && a.entry.x === b.entry.x && a.entry.y === b.entry.y &&
+    a.exit.x === b.exit.x && a.exit.y === b.exit.y;
+}
+
+function passGeometry(link: TrailLink, a: TrailPose, b: TrailPose, joined: boolean, dt?: number) {
+  const { reveal, wordAt, still } = link;
+  // Reduced motion has no spring state. The tail can retract without
+  // changing the path, even as the stroke width and dash offset change.
+  if (dt === undefined) {
+    if (still && link.geometry && still.reveal === reveal && still.joined === joined &&
+        samePose(a, still.a) && samePose(b, still.b)) return link.geometry;
+    link.still = { a, b, reveal, joined };
+  } else link.still = undefined;
+
+  let geometry = `M${center(a)}L${coordinates(a.exit)}`;
+  geometry += trailCurve(link, a, b, Math.min(1, reveal / wordAt), dt);
+  if (reveal >= wordAt) {
+    const tip = joined ? center(b)
+      : coordinates(interpolatePoint(b.entry, b.exit, (reveal - wordAt) / (1 - wordAt)));
+    geometry += "L" + tip;
+  }
+  return geometry;
 }
 
 const TRAIL_DELAY_MS = 2280;
@@ -160,7 +193,9 @@ export function drawLinks(
       const a = pose(from.key), b = pose(to.key);
       if (!a || !b) continue;
       const link = state.links.get(from.key) ?? timeLink(from, to, a, b);
-      if (time < link.begin || tailTrim(link, time) >= 1) continue;
+      if (time < link.begin) continue;
+      link.trim = tailTrim(link, time);
+      if (link.trim >= 1) continue;
       next.set(from.key, link);
       incoming.add(to.key);
     }
@@ -176,23 +211,14 @@ export function drawLinks(
     }
     for (let index = 0; index < run.length; index++) {
       const link = run[index];
-      const reveal = link.reveal;
       // Retract the oldest link as the tip approaches the eleventh word.
       const replacement = run[index + MAX_TRAIL_WORDS - 1];
       const countTrim = replacement ? Math.min(1, replacement.reveal / replacement.wordAt) : 0;
-      const trim = Math.max(tailTrim(link, time), countTrim);
+      const trim = Math.max(link.trim, countTrim);
       if (trim >= 1) continue;
       const a = pose(link.from.key)!;
       const b = pose(link.to.key)!;
-      const midpoint = interpolatePoint(a.entry, a.exit, 0.5);
-      let geometry = `M${coordinates(midpoint)}L${coordinates(a.exit)}`;
-      geometry += trailCurve(link, a, b, Math.min(1, reveal / link.wordAt), dt);
-      if (reveal >= link.wordAt) {
-        const throughWord = (reveal - link.wordAt) / (1 - link.wordAt);
-        const joinsNext = index + 1 < run.length;
-        const tip = interpolatePoint(b.entry, b.exit, joinsNext ? 0.5 : throughWord);
-        geometry += `L${coordinates(tip)}`;
-      }
+      const geometry = passGeometry(link, a, b, index + 1 < run.length, dt);
       // Keep this trail behind the timed pen. A link can retract or
       // disappear mid-word without changing the word's marker shape.
       paintPass(sheet, link, geometry, Math.min(a.band, b.band) * width, trim);
