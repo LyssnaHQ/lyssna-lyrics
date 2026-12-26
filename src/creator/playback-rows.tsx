@@ -62,14 +62,22 @@ export function PlaybackRows({ timing, playing, offset, tapOffset, playback, onC
 
   // Each editor render supplies a new callback with the latest event handlers.
   // Reuse idle rows only across clock ticks between those renders.
-  const idle = useMemo(() => new Array<ReactElement>(timing.rows.length), [children, timing]);
+  const idle = useMemo(() => new Array<ReactElement | null>(timing.rows.length), [children, timing]);
   const frame = { position, playingLine, liveWord };
-  return timing.rows.map((row, index) => {
-    const active = singing.has(index);
-    // Reading pieces can have their own bounds outside the line span.
-    const reading = row.hasSplitReadings && position >= row.times[0] && position < row.times[row.times.length - 1];
-    if (active || playingLine === index || liveWord?.line === index || reading)
-      return children(index, active, frame);
-    return idle[index] ??= children(index, false, frame);
-  });
+  const rows = idle.slice();
+  // Mark the rows that need a live render. Empty slots have no cached idle row.
+  for (const index of singing) rows[index] = null;
+  if (playingLine >= 0) rows[playingLine] = null;
+  if (liveWord && liveWord.line < rows.length) rows[liveWord.line] = null;
+  // Reading pieces can have their own bounds outside the line span.
+  for (const index of timing.splitRows) {
+    const { times } = timing.rows[index];
+    if (position >= times[0] && position < times[times.length - 1]) rows[index] = null;
+  }
+  for (let index = 0; index < rows.length; index++) {
+    if (rows[index]) continue;
+    if (rows[index] === null) rows[index] = children(index, singing.has(index), frame);
+    else rows[index] = idle[index] = children(index, false, frame);
+  }
+  return rows;
 }

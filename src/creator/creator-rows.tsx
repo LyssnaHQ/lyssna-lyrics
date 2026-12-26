@@ -81,6 +81,7 @@ export function useRowTiming(lines: CreatorLine[]) {
   return useMemo(() => {
     const spans: ReturnType<typeof lineSpan>[] = [];
     const rows: ReturnType<typeof readRowTiming>[] = [];
+    const splitRows: number[] = [];
     let hasReadings = false;
     let hasLineTiming = false;
     let hasJapanese = false;
@@ -92,6 +93,7 @@ export function useRowTiming(lines: CreatorLine[]) {
         timingByLine.set(line, row);
       }
       spans.push(row.span);
+      if (row.hasSplitReadings) splitRows.push(rows.length);
       rows.push(row);
       count += row.times.length;
       hasReadings ||= row.hasReadings;
@@ -99,7 +101,7 @@ export function useRowTiming(lines: CreatorLine[]) {
       hasLineTiming ||= !!line.lineTiming;
     }
     return {
-      spans, rows, hasReadings, hasLineTiming, hasJapanese,
+      spans, rows, splitRows, hasReadings, hasLineTiming, hasJapanese,
       timeline: creatorTimeline(lines, spans),
       boundaries: clockBoundaries(rows, count),
     };
