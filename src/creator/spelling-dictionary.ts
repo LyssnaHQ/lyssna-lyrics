@@ -53,7 +53,7 @@ export async function readDictionary(source: string, words: string) {
   const { rules, compounds, parts, ...settings } = parseRules(source);
   // Store flags together. An empty string is a valid inflection with no flags.
   const data = new Map<string, string>();
-  const { add: indexWord, allowed } = letterIndex();
+  const { add: indexWord, filter } = letterIndex();
   function expand(word: string, rule: Affix, flags: string, next: number) {
     for (const { match, strip, add } of rule.entries) {
       if (match && !match.test(word)) continue;
@@ -104,7 +104,7 @@ export async function readDictionary(source: string, words: string) {
     const choices = parts.get(c)!;
     return choices.length ? "(?:" + choices.join("|") + ")" : c;
   }).join(""), "i"));
-  return { ...settings, data, compoundRules, allowed };
+  return { ...settings, data, compoundRules, filter };
 }
 
 export type EnglishDictionary = Awaited<ReturnType<typeof readDictionary>>;

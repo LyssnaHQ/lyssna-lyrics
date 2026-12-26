@@ -24,5 +24,21 @@ export function letterIndex() {
     const d = word.charCodeAt(end + 1) & 31;
     return after[(a << 5) | b] & between[(b << 5) | c] & before[(c << 5) | d];
   }
-  return { add, allowed };
+  // Any missing triple must touch the edit. Swapping adjacent letters
+  // can reach one position farther than insertion or removal.
+  function range(word: string) {
+    let start = 0, end = word.length;
+    let pair = 0;
+    for (let i = 0; i < word.length + 2; i++) {
+      const c = word.charCodeAt(i) & 31;
+      if (!(after[pair] & (1 << c))) {
+        start = Math.max(start, i - 3);
+        end = Math.min(end, i);
+        if (start > end) break;
+      }
+      pair = ((pair & 31) << 5) | c;
+    }
+    return [start, end];
+  }
+  return { add, filter: { allowed, range } };
 }

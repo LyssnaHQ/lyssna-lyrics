@@ -71,10 +71,12 @@ function preferredEdits(dict: EnglishDictionary, word: string, visit: Visit) {
 }
 
 // Keep edit order stable. A second pass searches the first batch with a hit.
-function edits(word: string, letters: string, visit: Visit, allowed?: EnglishDictionary["allowed"]) {
+function edits(word: string, letters: string, visit: Visit, filter?: EnglishDictionary["filter"]) {
+  const [start, end] = filter ? filter.range(word) : [0, word.length];
+  if (start > end) return;
   const sentence = casing(word) === "sentence";
-  let upper = false;
-  for (let i = 0; i <= word.length; i++) {
+  let upper = start > 0 && word[start - 1] !== word[start - 1].toLowerCase();
+  for (let i = start; i <= end; i++) {
     const before = word.slice(0, i);
     const rest = word.slice(i);
     const after = word.slice(i + 1);
@@ -86,8 +88,8 @@ function edits(word: string, letters: string, visit: Visit, allowed?: EnglishDic
     }
     visit(before + after);
     if (after) visit(before + after[0] + c + after.slice(1));
-    const insert = allowed ? allowed(word, i, i) : -1;
-    const replace = allowed ? allowed(word, i, i + 1) : -1;
+    const insert = filter ? filter.allowed(word, i, i) : -1;
+    const replace = filter ? filter.allowed(word, i, i + 1) : -1;
     for (let j = 0; j < letters.length; j++) {
       const bit = 1 << (letters.charCodeAt(j) & 31);
       if (!((insert | replace) & bit)) continue;
@@ -116,7 +118,7 @@ function suggest(dict: EnglishDictionary, text: string) {
   const weights = new Map<string, number>();
   const choices: string[] = [];
   // Numeric compound forms have no index entry.
-  const allowed = /[0-9]/.test(word) ? undefined : dict.allowed;
+  const filter = /[0-9]/.test(word) ? undefined : dict.filter;
   let bonus = 10;
   let collect = true;
   function visit(candidate: string) {
@@ -142,7 +144,7 @@ function suggest(dict: EnglishDictionary, text: string) {
     // need misses in edit order. Prune the remaining case variants.
     const prune = choices.length || first.length >= capacity;
     if (prune) collect = false;
-    edits(variant, dict.letters, visit, prune ? allowed : undefined);
+    edits(variant, dict.letters, visit, prune ? filter : undefined);
   }
   search(word);
   if (word === word.toLowerCase() || style === null) search(word[0].toUpperCase() + word.slice(1).toLowerCase());
@@ -151,7 +153,7 @@ function suggest(dict: EnglishDictionary, text: string) {
   collect = false;
   for (let start = 0; !choices.length && start < first.length; start += batch) {
     const end = Math.min(start + batch, first.length);
-    for (let i = start; i < end; i++) edits(first[i], dict.letters, visit, allowed);
+    for (let i = start; i < end; i++) edits(first[i], dict.letters, visit, filter);
   }
 
   choices.sort((a, b) => weights.get(b)! - weights.get(a)!
