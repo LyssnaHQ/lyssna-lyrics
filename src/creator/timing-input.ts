@@ -93,8 +93,7 @@ function predictiveStart(lines: CreatorLine[], at: Cursor, time: number) {
   const line = lines[at.line];
   const unit = line.units[at.unit];
   const firstVoice = (entry?: CreatorLine) => entry?.singer ? voicesOf(entry.singer)[0] : undefined;
-  const section = sectionStart(lines, at.line);
-  const voice = unit.sungBy ?? line.sungBy ?? firstVoice(lines[section]) ?? line.opposite;
+  const voice = unit.sungBy ?? line.sungBy ?? firstVoice(lines[sectionStart(lines, at.line)]) ?? line.opposite;
   let start = Math.max(0, time - 50);
   let latestStart = -Infinity;
   let open = false;
@@ -107,7 +106,8 @@ function predictiveStart(lines: CreatorLine[], at: Cursor, time: number) {
     if (end !== undefined) start = Math.max(start, Math.min(time, end));
   };
   let sectionVoice: string | undefined;
-  for (const [lineIndex, each] of lines.entries()) {
+  for (let lineIndex = 0; lineIndex < lines.length; lineIndex++) {
+    const each = lines[lineIndex];
     if (each.part) sectionVoice = firstVoice(each);
     if (each.background !== line.background) continue;
     const lineVoice = each.sungBy ?? sectionVoice ?? each.opposite;
@@ -116,8 +116,10 @@ function predictiveStart(lines: CreatorLine[], at: Cursor, time: number) {
       if (lineVoice === voice) checkTiming(lineOnly.start, lineOnly.end);
       continue;
     }
-    for (const [index, other] of each.units.entries()) {
-      if ((lineIndex === at.line && index === at.unit) || (other.sungBy ?? lineVoice) !== voice) continue;
+    const skip = lineIndex === at.line ? at.unit : -1;
+    for (let index = 0; index < each.units.length; index++) {
+      const other = each.units[index];
+      if (index === skip || (other.sungBy ?? lineVoice) !== voice) continue;
       checkTiming(other.start, other.end);
     }
     if (start >= time) break;
