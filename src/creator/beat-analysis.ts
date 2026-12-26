@@ -20,19 +20,27 @@ export const emptyTempoAnalysis: TempoAnalysis = { candidates: [], audioMs: 0, o
 const wrap = (at: number, period: number) => at - Math.floor(at / period) * period;
 
 function tempoWindows(hits: WeightedHit[]) {
-  const groups = new Map<number, WeightedHit[]>();
-  for (const hit of hits) {
-    const index = Math.floor(hit.at / tempoWindowMs);
-    const group = groups.get(index);
-    if (group) group.push(hit);
-    else groups.set(index, [hit]);
+  // Onsets arrive in time order, including after the strength cutoff.
+  // Keep only windows with enough hits spread over at least four seconds.
+  const windows = [];
+  let first = 0;
+  while (first < hits.length) {
+    const start = hits[first].at;
+    const index = Math.floor(start / tempoWindowMs);
+    let end = first + 1;
+    while (end < hits.length && Math.floor(hits[end].at / tempoWindowMs) === index) end++;
+    if (end - first >= 6 && hits[end - 1].at - start >= 4_000) windows.push(hits.slice(first, end));
+    first = end;
   }
-  const steady = [...groups.values()].filter(group => group.length >= 6 && group.at(-1)!.at - group[0].at >= 4_000);
-  return (steady.length ? steady : [hits]).map(hits => ({
-    hits,
-    weight: hits.reduce((sum, hit) => sum + hit.weight, 0),
-    noise: hits.reduce((sum, hit) => sum + hit.weight ** 2, 0),
-  }));
+  if (!windows.length) windows.push(hits);
+  return windows.map(hits => {
+    let weight = 0, noise = 0;
+    for (const hit of hits) {
+      weight += hit.weight;
+      noise += hit.weight ** 2;
+    }
+    return { hits, weight, noise };
+  });
 }
 
 function findTempos(onsets: Onset[], hint?: TapFit): TempoCandidate[] {
