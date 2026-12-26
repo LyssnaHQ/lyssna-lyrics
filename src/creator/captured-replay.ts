@@ -15,7 +15,7 @@ import { repairRecordingClicks } from "./recording-declick";
 import { pcmWavHeader } from "./pcm-wav";
 import {
   combineTiles, couldBeComplete, coverage, indexTiles, mergeRanges, recordingEdgeToleranceMs,
-  nearestRecordingRange, recordingTimeline, unrecordedRanges, v4HeadMs, v4TailMs, type Range, type TileTiming,
+  nearestRecordingRange, recordingClip, recordingTimeline, unrecordedRanges, v4HeadMs, v4TailMs, type Range, type TileTiming,
 } from "./recording-timeline";
 import {
   hasVerifiedSeal, legacySampleRate, publicUri, recordingInventory, recordingSealVersion, recordingUri, recordingVersions,
@@ -526,16 +526,8 @@ export async function readRecordedClip(context: AudioContext, uri: string, fromM
   if (!tiles.length || !current()) return;
   const first = Math.round(fromMs * sampleRate / 1000);
   const end = Math.round(toMs * sampleRate / 1000);
-  if (end <= first) return;
-
-  const parts = [];
-  for (let index = Math.floor(first / sampleRate); index * sampleRate < end; index++) {
-    const tile = tiles.find(candidate => candidate.index === index);
-    const start = Math.max(0, first - index * sampleRate);
-    const stop = Math.min(sampleRate, end - index * sampleRate);
-    if (!tile || unrecordedRanges(tile.ranges, start, stop).length) return;
-    parts.push({ tile, start, stop });
-  }
+  const parts = recordingClip(tiles, first, end, sampleRate);
+  if (!parts) return;
 
   const buffer = context.createBuffer(channels, end - first, sampleRate);
   const left = buffer.getChannelData(0);
