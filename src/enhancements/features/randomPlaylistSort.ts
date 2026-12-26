@@ -15,6 +15,7 @@ import { orderKey } from "./playlist-order";
 
 type Sort = { field: string; order: string; lyssnaRandomSeed?: number; lyssnaRecorded?: "asc" | "desc"; lyssnaRecordingRevision?: number };
 type Query = { sort?: Sort; offset?: number; limit?: number; [key: string]: unknown };
+type SortedQuery = Query & { sort: Sort };
 type Track = PlaylistTrack & { duration?: number | { milliseconds?: number }; duration_ms?: number };
 type Rows = Record<string, unknown> & { totalLength: number };
 type PlaylistEntry = Track | null | undefined;
@@ -147,7 +148,7 @@ export function startRandomPlaylistSort(host: Host) {
 
   const enabled = () => getSetting("randomPlaylistSort");
   let recordingEnabled = readSettingFlag("playlist_recording_progress");
-  const custom = (uri: string, query?: Query) => playlistUri.test(uri) &&
+  const custom = (uri: string, query?: Query): query is SortedQuery => playlistUri.test(uri) &&
     ((recordingEnabled && !!query?.sort?.lyssnaRecorded) || (enabled() && Number.isSafeInteger(query?.sort?.lyssnaRandomSeed)));
   type Entry = { coverage: RecordingCoverage; duration?: number };
   let scores: Promise<Map<string, Entry>> | undefined;
@@ -239,10 +240,11 @@ export function startRandomPlaylistSort(host: Host) {
 
   async function sortedPage<K extends "items" | "data", P extends Rows & Record<K, PlaylistEntry[]>>(
     uri: string, query: Query | undefined, key: K, reader: (uri: string, query?: Query) => Promise<P>,
+    playback = false,
   ): Promise<P> {
     if (!custom(uri, query)) return reader(uri, query);
-    const direction = query!.sort!.lyssnaRecorded;
-    const seed = launchSeed ^ (query!.sort!.lyssnaRandomSeed ?? 0);
+    const direction = query.sort.lyssnaRecorded;
+    const seed = launchSeed ^ (query.sort.lyssnaRandomSeed ?? 0);
     const options = { ...nativeQuery(query), offset: 0, limit: -1 };
     const cacheKey = JSON.stringify([key, uri, direction, seed, options]);
     let entry = snapshots.get(cacheKey);
@@ -276,8 +278,10 @@ export function startRandomPlaylistSort(host: Host) {
       setBounded(snapshots, cacheKey, entry, 6);
     }
     const result = await entry.pending as P;
-    const offset = query?.offset ?? 0;
-    const limit = query?.limit ?? result.totalLength;
+    // Playback reads the full snapshot. Give Spotify its own page array.
+    if (playback) return result;
+    const offset = query.offset ?? 0;
+    const limit = query.limit ?? result.totalLength;
     const end = limit < 0 ? result.totalLength : offset + limit;
     return { ...result, [key]: result[key].slice(offset, end), offset, limit,
       ...(Object.hasOwn(result, "mayHaveMore") && { mayHaveMore: end < result.totalLength }) };
@@ -310,7 +314,7 @@ export function startRandomPlaylistSort(host: Host) {
     const query = source.playlistQueryOptions;
     if (!playbackIsLocal() || !custom(source.uri, query)) return play(source, origin, options);
     try {
-      const { items } = await sortedPage(source.uri, { ...query, offset: 0, limit: -1 }, "items", readContents);
+      const { items } = await sortedPage(source.uri, query, "items", readContents, true);
       const { queue, index } = sortedQueue(items, options?.skipTo);
       const { uri, uid } = queue[index];
       const playlist = playlistUri.exec(source.uri)![1];
