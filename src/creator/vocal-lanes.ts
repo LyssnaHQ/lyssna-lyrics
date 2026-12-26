@@ -7,8 +7,9 @@ type VocalLayout = { lane: number; kind: VocalKind; unitLanes?: number[]; rows: 
 type Range = { start: number; end: number };
 type Span = Range & { index: number };
 type VocalSpan = Span & { first: number };
-type Timing = Range & { first: number; words?: CreatorUnit[] };
+type Timing = Range & { first: number; last?: number; words?: CreatorUnit[] };
 const timings = new WeakMap<CreatorLine, Timing>();
+const soloLane: VocalLayout = Object.freeze({ lane: 0, kind: "main", rows: 1 });
 
 function positive(unit: CreatorUnit): unit is CreatorUnit & Range {
   return unit.start !== undefined && unit.end !== undefined && unit.end > unit.start;
@@ -19,8 +20,11 @@ function positive(unit: CreatorUnit): unit is CreatorUnit & Range {
 function timedWords(line: CreatorLine): Timing {
   let start = Infinity, end = -Infinity, first = Infinity;
   let words: CreatorUnit[] | undefined;
+  // A missing last start marks an out-of-order run that needs sorting.
+  let last: number | undefined = -Infinity;
   for (const unit of line.units) {
     if (!positive(unit)) continue;
+    if (last !== undefined) last = unit.start >= last ? unit.start : undefined;
     if (end < start) first = unit.start;
     else if (unit.start > end || unit.end < start) words = line.units;
     start = Math.min(start, unit.start);
@@ -29,11 +33,11 @@ function timedWords(line: CreatorLine): Timing {
   if (end < start) {
     const span = lineSpan(line);
     if (span && span.end > span.start) {
-      first = start = span.start;
+      last = first = start = span.start;
       end = span.end;
     }
   } else if (line.background) words = line.units;
-  const result = { start, end, first, words };
+  const result = { start, end, first, last, words };
   timings.set(line, result);
   return result;
 }
@@ -48,54 +52,63 @@ export function vocalLanes(
   lines: CreatorLine[],
   rowCount = Infinity,
 ): VocalLayout[] {
-  const times = lines.map(line => timings.get(line) ?? timedWords(line));
+  const times = new Array<Timing>(lines.length);
   let previousEnd = -Infinity;
-  // Stop at the first overlap or backing part. Ordered solo lines need no index.
+  let stack = false;
   for (let i = 0; i < lines.length; i++) {
-    const { start, end } = times[i];
-    if (end <= start) continue;
-    if (lines[i].background || start < previousEnd) return stackVocals(lines, times, rowCount);
-    previousEnd = end;
+    const line = lines[i];
+    const timing = timings.get(line) ?? timedWords(line);
+    times[i] = timing;
+    if (stack || timing.end <= timing.start) continue;
+    if (line.background || timing.start < previousEnd) stack = true;
+    previousEnd = timing.end;
   }
-  return times.map(() => ({ lane: 0, kind: "main", rows: 1 }));
+  if (stack) return stackVocals(lines, times, rowCount);
+  return new Array<VocalLayout>(lines.length).fill(soloLane);
 }
 
 function stackVocals(lines: CreatorLine[], times: Timing[], rowCount: number) {
   const lanes = new Array<VocalLayout>(lines.length);
 
   const spans: VocalSpan[] = [];
-  const leads: VocalSpan[] = [];
-  const backgrounds: VocalSpan[] = [];
   let ordered = true;
-  let leadsOrdered = true;
   for (let index = 0; index < lines.length; index++) {
     const { start, end, first } = times[index];
     if (end > start) {
       const span = { index, start, end, first };
       if (spans.length && start < spans[spans.length - 1].start) ordered = false;
       spans.push(span);
-      if (lines[index].background) backgrounds.push(span);
-      else {
-        if (leads.length && first < leads[leads.length - 1].first) leadsOrdered = false;
-        leads.push(span);
-      }
-    } else lanes[index] = { lane: 0, kind: "main", rows: 1 };
+    } else lanes[index] = soloLane;
   }
   if (!ordered) spans.sort((a, b) => a.start - b.start);
+  // Only lead vocals can displace another line. Index their overlapping
+  // ranges independently of the order in which leads are assigned lanes.
+  const byStart: VocalSpan[] = [];
+  const backgrounds: VocalSpan[] = [];
   const finishes: number[] = [];
   let latest = -Infinity;
-  for (const span of spans) finishes.push(latest = Math.max(latest, span.end));
-  if (!leadsOrdered) leads.sort((a, b) => a.first - b.first);
+  let leadsOrdered = true;
+  for (const span of spans) {
+    if (lines[span.index].background) backgrounds.push(span);
+    else {
+      if (span.first !== span.start) leadsOrdered = false;
+      byStart.push(span);
+      finishes.push(latest = Math.max(latest, span.end));
+    }
+  }
+  // An out-of-order line can begin after its earliest timed word.
+  // Preserve document order on ties when assigning leads.
+  const leads = leadsOrdered ? byStart : byStart.toSorted((a, b) => a.first - b.first || a.index - b.index);
 
   // Only a previously placed lead can occupy a lane. Stamp the array
   // with the current line index instead of allocating a set per query.
   const occupied: number[] = [];
   function markLeads({ index, start, end }: Span) {
     let highest = 0;
-    for (let i = upperBound(finishes, start); i < spans.length && spans[i].start < end; i++) {
-      const other = spans[i].index;
+    for (let i = upperBound(finishes, start); i < byStart.length && byStart[i].start < end; i++) {
+      const other = byStart[i].index;
       const row = lanes[other];
-      if (!row || row.kind === "background" || spans[i].end <= start || occupied[row.lane] === index) continue;
+      if (!row || byStart[i].end <= start || occupied[row.lane] === index) continue;
       if (clash(times[index], times[other])) {
         occupied[row.lane] = index;
         highest = Math.max(highest, row.lane);
@@ -112,46 +125,64 @@ function stackVocals(lines: CreatorLine[], times: Timing[], rowCount: number) {
     while (occupied[lane] === span.index) lane++;
     lanes[span.index] = { lane, kind: lane ? "overlap" : "main", rows: 1 };
   }
-  const backing: (Span & { line: number })[] = [];
-  let backingOrdered = true;
-  function addWord(line: number, index: number, start: number, end: number) {
-    if (backing.length && start < backing[backing.length - 1].start) backingOrdered = false;
-    backing.push({ line, index, start, end });
-  }
-  for (const span of backgrounds) {
-    const line = span.index;
-    lanes[line] = { lane: (leads.length ? markLeads(span) : 0) + 1, kind: "background", unitLanes: [], rows: 1 };
-    const words = times[line].words;
-    if (words) {
-      for (let index = 0; index < words.length; index++) {
-        const unit = words[index];
-        if (positive(unit)) addWord(line, index, unit.start, unit.end);
-      }
-    } else addWord(line, -1, span.start, span.end);
-  }
-  // Stable sort preserves document order on tied starts.
-  if (!backingOrdered) backing.sort((a, b) => a.start - b.start);
-  // Work across the entire song so scrolling past an older word's start
-  // doesn't move the newer word out from under the pointer.
-  const ends: number[] = [];
-  let top = 0;
-  for (const word of backing) {
-    const row = lanes[word.line];
-    // Starts are ordered. Only the highest occupied lane affects stacking,
-    // even when a short viewport forces reuse of a lower lane.
-    while (top && !(ends[top] > word.start)) top--;
-    let lane = Math.max(row.lane, top + 1);
-    if (lane >= rowCount) {
-      lane = row.lane;
-      while (ends[lane] > word.start) lane++;
+  if (backgrounds.length) {
+    for (const span of backgrounds) {
+      const line = span.index;
+      lanes[line] = { lane: (leads.length ? markLeads(span) : 0) + 1, kind: "background", unitLanes: [], rows: 1 };
     }
-    ends[lane] = word.end;
-    top = Math.max(lane, top);
-    if (word.index < 0) row.lane = lane;
-    else (row.unitLanes ??= [])[word.index] = lane;
+    stackBacking(backgrounds, times, lanes, rowCount);
   }
   compactPassages(spans, lanes);
   return lanes;
+}
+
+// Process backing words across the whole song so a scroll never moves
+// labels between lanes. Only collect and sort words when starts cross.
+function stackBacking(backgrounds: Span[], times: Timing[], lanes: VocalLayout[], rowCount: number) {
+  const ends: number[] = [];
+  let top = 0;
+  function place(line: number, index: number, start: number, end: number) {
+    const row = lanes[line];
+    while (top && !(ends[top] > start)) top--;
+    let lane = Math.max(row.lane, top + 1);
+    if (lane >= rowCount) {
+      lane = row.lane;
+      while (ends[lane] > start) lane++;
+    }
+    ends[lane] = end;
+    top = Math.max(lane, top);
+    if (index < 0) row.lane = lane;
+    else row.unitLanes![index] = lane;
+  }
+  const backing: (Span & { line: number })[] = [];
+  function collect(line: number, index: number, start: number, end: number) {
+    backing.push({ line, index, start, end });
+  }
+  for (let first = 0; first < backgrounds.length;) {
+    const timing = times[backgrounds[first].index];
+    let last = timing.last ?? timing.end;
+    let next = first + 1;
+    while (next < backgrounds.length && backgrounds[next].start <= last) {
+      const row = times[backgrounds[next++].index];
+      last = Math.max(last, row.last ?? row.end);
+    }
+    const add = next === first + 1 && timing.last !== undefined ? place : collect;
+    for (; first < next; first++) {
+      const { index: line, start, end } = backgrounds[first];
+      const words = times[line].words;
+      if (words) {
+        for (let index = 0; index < words.length; index++) {
+          const unit = words[index];
+          if (positive(unit)) add(line, index, unit.start, unit.end);
+        }
+      } else add(line, -1, start, end);
+    }
+    if (!backing.length) continue;
+    // Tied starts follow document order even if a later row began earlier.
+    backing.sort((a, b) => a.start - b.start || a.line - b.line);
+    for (const word of backing) place(word.line, word.index, word.start, word.end);
+    backing.length = 0;
+  }
 }
 
 function intersects(words: CreatorUnit[], range: Range) {
