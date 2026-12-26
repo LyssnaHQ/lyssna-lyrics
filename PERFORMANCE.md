@@ -190,6 +190,13 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 54ce39c4 | Scan ordered cuts across beat boundaries | 2,605,808 | 1,333.87 |
 | aadcb208 | Share word grouping outside animation code | 2,605,826 | 1,333.91 |
 | c87a6c79 | Reuse playback syllables across repetitions | 2,606,336 | 1,334.07 |
+| a1e8107d | Reuse live motion preferences per document | 2,606,055 | 1,334.05 |
+| 49292b2b | Share topbar anchors and stop at the first bell | 2,605,622 | 1,333.94 |
+| 93941371 | Reuse menu selectors and scan matching elements | 2,605,100 | 1,333.90 |
+| d1875556 | Stop sidebar and playlist searches early | 2,604,847 | 1,333.91 |
+| 52c58780 | Scan mutation lists without spreading them | 2,604,919 | 1,333.94 |
+| 2fdc8cf8 | Resolve each recording group once | 2,605,123 | 1,334.03 |
+| 19350fc0 | Collect recorded playlist files in one pass | 2,605,172 | 1,334.05 |
 
 ## Clean builds at 6761838c
 
@@ -479,6 +486,14 @@ Local minified Vite and Node medians after four warmups. Together these changes 
 - **Alignment.** Reuse the previous match position for ordered cuts, keeping full search for malformed or unordered input. Matched 110,000 comparisons against 4e207051, including ties and duplicate cuts. Over 13 sample pairs, 24,000 three-beat nearest searches fell from 4.61 to 1.46 ms and refinements from 15.06 to 11.18 ms. The exact match case took 1.80 vs 1.91 ms for 40,000 searches. A Set slowed 6,000 16-beat subset lookups from 2.48 to 5.27 ms. A moving index instead took 2.42 vs 1.65 ms. Subdividing 200 beats with 599 cuts 90 times fell from 63.56 to 3.10 ms.
 - **Grouping.** Moved whitespace checks and word grouping into word-groups.ts. Matched 15,000 inputs against 54ce39c4. Slicing groups slowed single words, so kept indexed appends. In 13 sample pairs over 16,000 rows with 24 units each, individual words fell from 5.93 to 5.58 ms and mixed whitespace from 10.49 to 9.40 ms.
 - **Playback.** Split out playback-splits.ts, build output only on changes, cache full cuts without surrounding whitespace for the current song and calculate timings per occurrence. Matched 11,000 generated lyric inputs against aadcb208, including unchanged line and word references. Across 15 sample pairs of eight passes on 3,000 units, repeated learned splits fell from 7.36 to 3.71 ms, dictionary splits from 7.28 to 3.55 ms, mixed lyrics from 6.17 to 5.02 ms, short beats from 0.60 to 0.39 ms and distinct words from 21.03 to 20.31 ms.
+
+## Spotify controls and recording aliases
+
+- **Motion.** Hold a live MediaQueryList per document in a WeakMap. Compared 4,909 simulated preference readings and events across three views with document replacements. All matched, with 4,521 vs 21 calls to matchMedia. The separate seasonal entry keeps its own listeners.
+- **Spotify controls.** Compared 24,000 topbar anchor and bell results against a1e8107d. Bell lookups fell from 20,171 to 10,786. The seven menu selectors matched 49292b2b. For 10,000 submenu choices, list reads fell from 60,119 to 25,312. For 27,500 sidebar and playbar choices against 93941371, list reads fell from 118,806 to 57,584 and queries from 72,627 to 67,085. Also compared 3,200 playlist artwork searches, replacing 6,647 JS href reads with a native selector on the validated ID. These are operation counts using DOM substitutes, not browser timings.
+- **Playlist observers.** Compared 4,000 mutation decisions against d1875556. Node reads fell from 8,885 to 4,496. Replaying 30,000 batches on arrays took 1.95 vs 1.46 ms for the local playback observer and 1.14 vs 0.92 ms for the recording column. Rechecked 30,000 playbar batches after sharing the node scan. Counts stayed identical.
+- **Recording identity.** Matched 135,000 lookups across 15,000 writes, reassignments and deletions against 52c58780, including event and storage snapshots. Keeping a Map of winners slowed 14,000 six-release updates from 2.45 to 4.28 ms. Keeping only the last group took 2.35 vs 2.45 ms, while 90,000 repeated lookups fell from 3.52 to 1.64 ms and 24,000 alias lists from 5.60 to 1.34 ms. For groups of 125, 400 lists fell from 27.97 to 0.35 ms. The largest update case took 10.17 vs 10.90 ms. A single release needed 3.12 vs 1.39 ms for 90,000 alias lists.
+- **Playlist export.** Compared 1,500 saved file lists against 2fdc8cf8. On 4,000 tracks with 120 unique URIs, 100 passes took 4.46 vs 1.81 ms. With 4,000 distinct recorded tracks, 20 passes fell from 10.68 to 8.91 ms. Empty libraries skip the scan. All timings in this section are local Node medians from minified Vite builds with 13 alternating pairs after warmup.
 
 ## Follow-up measurements
 
