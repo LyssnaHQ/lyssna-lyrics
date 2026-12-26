@@ -6,16 +6,19 @@ const initial = ["g", "gg", "n", "d", "dd", "r", "m", "b", "bb", "s", "ss", "", 
 const medial = ["a", "ae", "ya", "yae", "eo", "e", "yeo", "ye", "o", "wa", "wae", "oe", "yo", "u", "weo", "we", "wi", "yu", "eu", "yi", "i"];
 const final = ["", "g", "gg", "gs", "n", "nj", "nh", "d", "l", "lg", "lm", "lb", "ls", "lt", "lp", "lh", "m", "b", "bs", "s", "ss", "ng", "j", "c", "k", "t", "p", "h"];
 
-interface Table {
-  pages: Record<number, (string | null)[]>;
-  terms: string[];
-}
-
 /** Read the compact dictionary created by scripts/reading-table.mjs. */
 export function offlineReader(buffer: ArrayBuffer) {
   const bytes = new Uint8Array(buffer);
-  const end = bytes.indexOf(10);
-  const { pages, terms }: Table = JSON.parse(new TextDecoder().decode(bytes.subarray(0, end)));
+  const end = bytes.indexOf(2);
+  if (end < 0) throw new Error("Invalid reading table");
+  const [dictionary, ...rows] = new TextDecoder().decode(bytes.subarray(0, end)).split("\x01");
+  const terms = dictionary.split("\0");
+  // A song typically uses a handful of scripts. Split only those pages.
+  const pages: (string | string[])[] = [];
+  for (const row of rows) {
+    const start = row.indexOf("\0");
+    pages[Number(row.slice(0, start))] = row.slice(start + 1);
+  }
   const han = new Uint16Array(0xa000 - 0x4e00);
   let cursor = end + 1;
   for (let i = 0; i < han.length; i++) {
@@ -31,7 +34,10 @@ export function offlineReader(buffer: ArrayBuffer) {
       const offset = code - 0xac00;
       return initial[Math.floor(offset / 588)] + medial[Math.floor(offset / 28) % 21] + final[offset % 28];
     }
-    return pages[code >>> 8]?.[code & 255] ?? "";
+    const index = code >>> 8;
+    let page = pages[index];
+    if (typeof page === "string") page = pages[index] = page.split("\0");
+    return page?.[code & 255] ?? "";
   }
 
   return function transliterate(text: string) {

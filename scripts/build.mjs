@@ -51,7 +51,7 @@ const licenses = [
   "vendor/country-flag-icons-1.6.20/LICENSE",
   "vendor/emojibase-data-18.0.0/LICENSE",
   "node_modules/@kawarp/core/LICENSE",
-  "node_modules/transliteration/LICENSE.txt",
+  "vendor/transliteration-2.7.0/LICENSE",
   "vendor/dictionary-en-4.0.0/LICENSE",
   "node_modules/nspell/license",
   "vendor/openh264-kmp-1.0.1-fixed.2.7.0/LICENSE",

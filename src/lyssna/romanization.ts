@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import fallbackSource from "transliteration/package.json?reading-table";
+import fallbackSource from "../../vendor/transliteration-2.7.0/readings.json?reading-table";
 import { offlineReader } from "./offline-reader";
 import { inflate, startScriptWorker } from "../inline-assets";
 import asset from "./romanization-asset.json";

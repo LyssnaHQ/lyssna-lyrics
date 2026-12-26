@@ -1,17 +1,21 @@
-// The offline path uses only the default character mappings. Leave the
-// configuration, replacement and slug APIs on the build machine.
-export async function readingTable() {
-  const { transliterate } = await import("transliteration/dist/browser/bundle.esm.min.js");
-  const map = transliterate.setData();
+import { readFile } from "node:fs/promises";
+
+// Rows are keyed by their first Unicode code point, with 16 entries in
+// ascending order. Hangul is calculated directly by the offline reader.
+export async function readingTable(path) {
+  const rows = JSON.parse(await readFile(path, "utf8"));
   const pages = {};
   const han = Array(0xa000 - 0x4e00).fill("");
-  for (const [char, text] of Object.entries(map)) {
-    const code = char.codePointAt(0);
-    if (code > 0xffff || /[^\x00-\x7f]/.test(text))
-      throw new Error("Unexpected transliteration character mapping");
-    if (code < 128 || !text || (code >= 0xac00 && code <= 0xd7a3)) continue;
-    if (code >= 0x4e00 && code < 0xa000) han[code - 0x4e00] = text;
-    else (pages[code >> 8] ??= [])[code & 255] = text;
+  for (const [start, row] of Object.entries(rows)) {
+    const base = parseInt(start, 16);
+    if (!/^[0-9A-F]{3}0$/.test(start) || row.length !== 16) throw new Error("Invalid reading row");
+    for (const [index, text] of row.entries()) {
+      if (!text) continue;
+      if (/[^\x03-\x7f]/.test(text)) throw new Error("Invalid reading text");
+      const code = base + index;
+      if (code >= 0x4e00 && code < 0xa000) han[code - 0x4e00] = text;
+      else (pages[code >> 8] ??= [])[code & 255] = text;
+    }
   }
 
   // Many Han characters share a reading. The 240 most frequent readings
@@ -27,5 +31,9 @@ export async function readingTable() {
     if (id < 240) bytes.push(id);
     else bytes.push(240 + ((id - 240) >> 8), (id - 240) & 255);
   }
-  return Buffer.concat([Buffer.from(JSON.stringify({ pages, terms }) + "\n"), Buffer.from(bytes)]);
+  // Separate ASCII readings, pages and binary indices with distinct
+  // control bytes. Missing page entries are empty, including sparse gaps.
+  const header = [terms.join("\0")];
+  for (const [id, values] of Object.entries(pages)) header.push(id + "\0" + values.join("\0"));
+  return Buffer.concat([Buffer.from(header.join("\x01") + "\x02"), Buffer.from(bytes)]);
 }

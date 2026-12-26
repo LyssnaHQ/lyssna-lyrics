@@ -19,7 +19,6 @@
   },
   "dependencies": {
     "@kawarp/core": "1.4.0",
-    "nspell": "2.1.5",
-    "transliteration": "2.7.0"
+    "nspell": "2.1.5"
   }
 }

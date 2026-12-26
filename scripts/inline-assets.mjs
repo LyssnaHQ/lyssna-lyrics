@@ -42,7 +42,7 @@ export function inlineAssets() {
         return "export default " + JSON.stringify(JSON.stringify(data)) + ";";
       }
       if (query === "reading-table") {
-        const packed = packAsset(await readingTable());
+        const packed = packAsset(await readingTable(path));
         return `export default "${packed}";`;
       }
       if (query !== "gzip" && query !== "packed-worker") return;
