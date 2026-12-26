@@ -6,19 +6,19 @@ import { plainDraftWords, repeatedPieces, symbolPieces } from "./ttml-syllables"
 /** "eigh-" runs straight on into the next word, with no space. */
 export const runsOn = (text: string) => text.endsWith("-") && /[\p{L}\p{N}’']-$/u.test(text);
 
-export function textOf(line: CreatorLine) {
+function joinUnits(line: CreatorLine, markJoins: boolean) {
   let text = "";
   for (let i = 0; i < line.units.length; i++) {
     const unit = line.units[i];
     if (i && !unit.joined) text += " ";
+    else if (i && markJoins) text += "|";
     text += unit.text;
   }
   return text;
 }
 
-export const textBody = (line: CreatorLine) => line.units
-  .map((unit, index) => (index === 0 ? "" : unit.joined ? "|" : " ") + unit.text)
-  .join("");
+export const textOf = (line: CreatorLine) => joinUnits(line, false);
+export const textBody = (line: CreatorLine) => joinUnits(line, true);
 
 export const withoutSection = ({ part: _part, singer: _singer, ...line }: CreatorLine): CreatorLine => line;
 

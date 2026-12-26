@@ -732,14 +732,17 @@ export function TtmlCreator({
         !draft?.stored || draft.uri !== track.uri || draft.lines !== lines || linesRef.current !== lines) return;
     const restored = restoreGeneratedBackgroundOrder(lines, lyrics);
     if (restored === lines) return;
+    const before = toText(lines);
+    let after: string | undefined;
+    const restoreText = (value: string) => value === before ? (after ??= toText(restored)) : value;
     const seed = sectionSeed.current;
     if (seed?.lines === lines) {
       seed.lines = restored;
-      if (seed.text === toText(lines)) seed.text = toText(restored);
+      seed.text = restoreText(seed.text);
     }
     draft.lines = restored;
     replaceLines(restored);
-    setText(previous => previous === toText(lines) ? toText(restored) : previous);
+    setText(restoreText);
     setCursor(at => clampCursor(restored, { ...at, line: restored.indexOf(lines[at.line]) }));
   }, [automationPaused, draftPreview, here, lines, replaceLines, reviewing, sourceLyrics, state.lyrics_uri, textMode, track]);
   useEffect(() => {
@@ -3120,8 +3123,9 @@ export function TtmlCreator({
         return notify(`No lyrics found in ${file.name}.`, true);
       setAssist(undefined);
       const next = format === "ttml" || format === "xml" ? joinWords(parsed) : prepareNewDraft(parsed);
+      const importedText = toText(next);
       if (track && !activeReview && next.some(line => line.part && !line.singer)) {
-        sectionSeed.current = { uri: track.uri, lines: next, text: toText(next), automatic: false };
+        sectionSeed.current = { uri: track.uri, lines: next, text: importedText, automatic: false };
       }
       history.current.past = [...history.current.past.slice(-HISTORY_LIMIT), {
         lines: previous.lines, draft: { text: previous.text, metadata: previous.metadata, assist: previous.assist, appleOriginal: previous.appleOriginal },
@@ -3134,7 +3138,7 @@ export function TtmlCreator({
       editedFor.current = track?.uri;
       setAppleOriginal(undefined);
       replaceLines(next, "detect");
-      setText(toText(next));
+      setText(importedText);
       setTextMode(false);
       setCursor({ line: 0, unit: 0 });
       notify(
