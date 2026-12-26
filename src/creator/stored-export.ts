@@ -12,13 +12,9 @@ import { downloadStoredFile } from "../download";
 import { encodeRecording, recordingExportEnabled, type RecordingFormat } from "./recording-export";
 import { exportSavedAudio, readRecordingMetadata } from "./recording-metadata";
 import { within } from "./current-lyrics";
+import type { PlaylistSong, RecordedPlaylist } from "./playlist-library";
 import { resolveRecording } from "./recording-identity";
 
-export type PlaylistSong = {
-  uri: string; uid?: string; title: string; artists: string; album?: string; duration?: number; isrc?: string;
-  addedAt: string | number | null; addedBy?: string; position: number;
-};
-export type RecordedPlaylist = { uri: string; name: string; tracks: PlaylistSong[] };
 type Item = { key: string; savedAt?: number; duration?: number; coverage?: RecordingCoverage; track?: Partial<ExportTrack> };
 
 function clean(text: string) {

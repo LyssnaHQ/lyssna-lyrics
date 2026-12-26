@@ -1,61 +1,18 @@
 import { createElement } from "react";
 import { PlaylistExportMenu } from "./playlist-export-menu";
 import { playlistColumnOrder } from "./playlist-column-order";
-import { indexRecording, matchRecordingRows, recordingCode, recordingKey, watchRecordingMatches } from "./recording-identity";
+import { indexRecording, matchRecordingRows, recordingKey, watchRecordingMatches } from "./recording-identity";
 import { logDiagnostic } from "../diagnostics";
 import { someNode } from "../enhancements/dom";
 import { getSettings, SETTINGS_CHANGED_EVENT } from "../enhancements/config";
 import type { Host } from "../host";
 import { playlistContentsChanged, playlistId } from "../spotify-song";
-import { Spicetify } from "../enhancements/compat";
+import { playlistFiles, readRecordedPlaylist, shouldRetryMatches, type RecordedPlaylist } from "./playlist-library";
 import { rowSelector, spotifyTrackRow } from "../enhancements/trackRows";
 import { couldBeComplete, isRecordingComplete, listRecordedTracks, previousPercent, recordingLabel, recordingPercent, savedAudioCleared,
   savedAudioUpdated, type RecordingCoverage } from "./captured-replay";
-import { exportStored, type RecordedPlaylist } from "./stored-export";
+import { exportStored } from "./stored-export";
 import { recordingExportEnabled, type RecordingFormat } from "./recording-export";
-
-type Row = { uri?: string; uid?: string; name?: string; artists?: { name?: string }[]; album?: { name?: string };
-  isrc?: string; metadata?: { isrc?: string }; external_ids?: { isrc?: string }; externalIds?: { isrc?: string };
-  duration?: { milliseconds?: number } | number; duration_ms?: number; addedAt?: string | number; added_at?: string;
-  addedBy?: { uri?: string } | string; dateAdded?: number | string };
-export async function readRecordedPlaylist(id: string, signal: AbortSignal): Promise<RecordedPlaylist> {
-  const api = Spicetify.Platform?.PlaylistAPI;
-  if (!api?.getContents) throw new Error("Spotify playlists unavailable.");
-  const uri = "spotify:playlist:" + id;
-  const metadata = await api.getMetadata?.(uri).catch(() => undefined);
-  const tracks: RecordedPlaylist["tracks"] = [];
-  // Without a sort or filter Spotify returns the playlist owner's custom order.
-  while (true) {
-    signal.throwIfAborted();
-    const page = await api.getContents(uri, { offset: tracks.length, limit: 200 });
-    const items: Row[] = page.items ?? [];
-    if (!items.length && tracks.length < (page.totalLength ?? 0)) throw new Error("Incomplete playlist.");
-    for (const row of items) {
-      tracks.push({ position: tracks.length + 1, uri: row?.uri ?? "", uid: row?.uid, title: row?.name ?? "",
-        isrc: row?.metadata?.isrc ?? row?.external_ids?.isrc ?? row?.externalIds?.isrc ?? row?.isrc,
-        artists: row?.artists?.map(a => a.name).filter(Boolean).join(", ") ?? "", album: row?.album?.name,
-        duration: typeof row?.duration === "number" ? row.duration : row?.duration?.milliseconds ?? row?.duration_ms,
-        addedAt: row?.addedAt ?? row?.added_at ?? row?.dateAdded ?? null,
-        addedBy: typeof row?.addedBy === "string" ? row.addedBy : row?.addedBy?.uri });
-    }
-    if (!items.length || tracks.length >= (page.totalLength ?? (items.length < 200 ? tracks.length : Infinity))) break;
-  }
-  signal.throwIfAborted();
-  return { uri, name: metadata?.name || "Spotify playlist", tracks };
-}
-
-export function playlistFiles<T extends { key: string }>(playlist: RecordedPlaylist, saved: Map<string, T>) {
-  const files: T[] = [];
-  if (!saved.size) return files;
-  const seen = new Set<string>();
-  for (const { uri } of playlist.tracks) {
-    if (seen.has(uri)) continue;
-    seen.add(uri);
-    const item = saved.get(recordingKey(uri));
-    if (item) files.push({ ...item, key: uri });
-  }
-  return files;
-}
 
 export function startPlaylistRecordings(host: Host) {
   const widthKey = "lyssna:recorded-column-width";
@@ -174,7 +131,10 @@ export function startPlaylistRecordings(host: Host) {
     function update() {
       complete.clear();
       for (const [key, entry] of saved) if (entry.sealed) complete.add(key);
-      const count = songs.filter(t => complete.has(recordingKey(t.uri))).length;
+      let count = 0;
+      if (complete.size) {
+        for (const song of songs) if (complete.has(recordingKey(song.uri))) count++;
+      }
       if (menu) menu.render(createElement(PlaylistExportMenu, { count, total: songs.length, start: startExport }));
       else header.textContent = count + "/" + songs.length + " recorded";
       schedule();
@@ -314,13 +274,20 @@ export function startPlaylistRecordings(host: Host) {
         update();
         await matchRecordingRows(songs, current);
         if (current.aborted) return;
-        const keys = new Set(songs.map(song => recordingKey(song.uri)));
-        // Older tracks may predate the seal. Inspect timing only near 100%.
+        // Current recordings need no legacy seal scan. Resolve the playlist
+        // only when we find an older recording close enough to complete.
+        let keys: Set<string> | undefined;
         for (const item of records) {
           if (current.aborted) return;
-          const duration = durations.get(item.key) || item.duration;
           const { sealed, frames, sampleRate } = item.coverage;
-          if (!keys.has(item.key) || item.version === 4 || sealed || !duration || !couldBeComplete(frames, duration, sampleRate)) continue;
+          if (item.version === 4 || sealed) continue;
+          const duration = durations.get(item.key) || item.duration;
+          if (!duration || !couldBeComplete(frames, duration, sampleRate)) continue;
+          if (!keys) {
+            keys = new Set();
+            for (const song of songs) keys.add(recordingKey(song.uri));
+          }
+          if (!keys.has(item.key)) continue;
           if (await isRecordingComplete(item.key, duration).catch(() => false) && !current.aborted && saved.get(item.key) === item.coverage) {
             item.coverage.sealed = true;
             indexRecording(item);
@@ -328,16 +295,7 @@ export function startPlaylistRecordings(host: Host) {
         }
         if (current.aborted) return;
         update();
-        const shared = songs.filter(song => recordingKey(song.uri) !== song.uri);
-        const unmatched = songs.filter(song => song.uri.startsWith("spotify:track:") && !complete.has(recordingKey(song.uri)));
-        const missingIsrc = unmatched.filter(song => !recordingCode(song.uri)).length;
-        const fullTitles = new Set(records.filter(item => complete.has(item.key) && recordingCode(item.key)).map(item => item.track?.title));
-        const sameTitleDifferentCode = unmatched.filter(song => song.title && fullTitles.has(song.title) && recordingCode(song.uri)).length;
-        const unindexedRecordings = records.filter(item => item.key.startsWith("spotify:track:") && !recordingCode(item.key)).length;
-        logDiagnostic("creator", "playlist-recording-matches", { songs: songs.length, recordings: records.length,
-          shared: shared.length, sharedComplete: shared.filter(song => complete.has(recordingKey(song.uri))).length,
-          missingIsrc, unindexedRecordings, sameTitleDifferentCode });
-        if (!attempt && records.length && unmatched.length && (missingIsrc || unindexedRecordings))
+        if (shouldRetryMatches(songs, records, complete, attempt))
           retry = window.setTimeout(() => void reload(1), 65_000);
       } catch {
         if (current.aborted) return;

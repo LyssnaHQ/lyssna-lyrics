@@ -3,7 +3,7 @@ import { playbackIsLocal } from "../spotify-connect";
 import { spotifySongKey, spotifySongUri } from "../spotify-song";
 import { logDiagnostic } from "../diagnostics";
 import { listRecordedTracks } from "./captured-replay";
-import { readRecordedPlaylist } from "./playlist-recordings";
+import { readRecordedPlaylist } from "./playlist-library";
 import { creatorOwnsRepeat } from "./repeat";
 import { matchRecordingRows, recordingAliases, recordingKey } from "./recording-identity";
 

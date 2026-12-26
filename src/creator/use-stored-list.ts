@@ -4,7 +4,7 @@ import { rankedOrder } from "../ranked-order";
 import { localSongTags } from "../spotify-song";
 import { recordingPercent, type RecordedSongInfo, type RecordingCoverage, type RecordingVersion } from "./captured-replay";
 import { recordingKey } from "./recording-identity";
-import type { RecordedPlaylist } from "./stored-export";
+import type { RecordedPlaylist } from "./playlist-library";
 
 export type Entry = { key: string; bytes?: number; version?: RecordingVersion; track?: MotionArtworkTrack;
   savedAt?: number; usedAt?: number; duration?: number; coverage?: RecordingCoverage };
