@@ -11,6 +11,9 @@ const unindexed = new Set<string>();
 let backfill: Promise<void> | undefined;
 const codes = new Map<string, string>();
 const releases = new Map<string, Set<string>>();
+// Playback often asks about the same release several times between writes.
+let lastGroup: Set<string> | undefined;
+let lastPreferred: Stored | undefined;
 const pending = new Map<string, Promise<void>>();
 const matches = new EventTarget();
 const aliasCache = "lyssna:recording-releases";
@@ -52,8 +55,10 @@ function cacheAliases() {
 
 function remember(uri: string, code: string) {
   unindexed.delete(uri);
-  if (codes.get(uri) === code) return;
-  const previous = releases.get(codes.get(uri) ?? "");
+  const known = codes.get(uri);
+  if (known === code) return;
+  lastGroup = lastPreferred = undefined;
+  const previous = releases.get(known ?? "");
   previous?.delete(uri);
   codes.set(uri, code);
   const group = releases.get(code) ?? new Set<string>();
@@ -78,9 +83,9 @@ export function indexRecording(item: Stored) {
     coverage: { frames: coverage.frames, sealed: coverage.sealed },
     track: item.track ? { title: item.track.title } : previous?.track });
   if (code) {
-    const known = codes.get(key) === code;
-    remember(key, code);
-    if (known && (!previous || !!previous.coverage.sealed !== !!coverage.sealed) && (releases.get(code)?.size ?? 0) > 1) {
+    if (codes.get(key) !== code) return remember(key, code);
+    lastGroup = lastPreferred = undefined;
+    if ((!previous || !!previous.coverage.sealed !== !!coverage.sealed) && (releases.get(code)?.size ?? 0) > 1) {
       cacheAliases();
       matches.dispatchEvent(new Event("change"));
     }
@@ -90,6 +95,7 @@ export function indexRecording(item: Stored) {
 export function forgetRecording(uri?: string) {
   // A sibling with its own partial still has physical coverage after deletion.
   const cleared = uri ? [uri, ...recordingAliases(uri).filter(key => key !== uri && !stored.has(key))] : [];
+  lastGroup = lastPreferred = undefined;
   if (uri) {
     stored.delete(uri);
     unindexed.delete(uri);
@@ -160,23 +166,42 @@ async function identify(keys: string[], signal?: AbortSignal) {
 
 export const recordingCode = (uri: string) => codes.get(uri);
 
+function preferredRecording(group: Set<string>) {
+  if (group === lastGroup) return lastPreferred;
+  let best: Stored | undefined;
+  for (const key of group) {
+    const item = stored.get(key);
+    if (!item) continue;
+    const sealed = !!item.coverage.sealed;
+    if (!best || (sealed !== !!best.coverage.sealed ? sealed : item.coverage.frames > best.coverage.frames)) best = item;
+  }
+  lastGroup = group;
+  lastPreferred = best;
+  return best;
+}
+
+// Each complete recording owns its own audio. Partial recordings keep theirs
+// until a complete sibling is available.
+function resolvedKey(uri: string, own: Stored | undefined, best: Stored | undefined) {
+  return own && (own.coverage.sealed || !best?.coverage.sealed) ? uri : best?.key ?? uri;
+}
+
 export function recordingKey(uri: string) {
   const own = stored.get(uri);
   if (own?.coverage.sealed) return uri;
   const group = releases.get(codes.get(uri) ?? "");
-  let best: Stored | undefined;
-  if (group) for (const key of group) {
-    const item = stored.get(key);
-    if (!item) continue;
-    if (!best || Number(!!item.coverage.sealed) > Number(!!best.coverage.sealed) ||
-        (!!item.coverage.sealed === !!best.coverage.sealed && item.coverage.frames > best.coverage.frames)) best = item;
-  }
-  return own && !best?.coverage.sealed ? uri : best?.key ?? uri;
+  return group && group.size > 1 ? resolvedKey(uri, own, preferredRecording(group)) : uri;
 }
 
 export function recordingAliases(key: string) {
   const group = releases.get(codes.get(key) ?? "");
-  return group ? [...group].filter(uri => recordingKey(uri) === key) : [key];
+  if (!group || group.size < 2) return [key];
+  const best = preferredRecording(group);
+  const aliases: string[] = [];
+  for (const uri of group) {
+    if (resolvedKey(uri, stored.get(uri), best) === key) aliases.push(uri);
+  }
+  return aliases;
 }
 
 // Duration and title prioritize metadata requests for unindexed releases.
