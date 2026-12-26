@@ -243,12 +243,13 @@ function writeRecordingTile(packed: Uint8Array, tile: Tile, write: TileWrite, sa
   const end = offset + samples.length / channels;
   // Normal playback appends to sorted, disjoint ranges. Only revisits
   // need to inspect old samples for dropouts or conflicting takes.
-  const tail = tile.ranges.at(-1);
+  const { ranges } = tile;
+  const tail = ranges.at(-1);
   if (!tail || offset >= tail.end) {
     if (end <= offset) return false;
     writePcm24(packed, offset * channels * pcm24Bytes, samples);
     if (tail?.end === offset) tail.end = end;
-    else tile.ranges.push({ start: offset, end });
+    else ranges.push({ start: offset, end });
     return true;
   }
 
@@ -256,11 +257,12 @@ function writeRecordingTile(packed: Uint8Array, tile: Tile, write: TileWrite, sa
   const minimumOverlap = Math.ceil(fadeFrames / 2);
   // A hard cut between conflicting takes can repeat or skip audio. Leave
   // a small gap for an independent pass to verify both sides before sealing.
-  const gaps = unrecordedRanges(tile.ranges, offset, end).filter(gap => {
-    const before = tile.ranges.find(range => range.end === gap.start);
-    const after = tile.ranges.find(range => range.start === gap.end);
-    const left = Math.max(offset, before?.start ?? gap.start, gap.start - fadeFrames);
-    const right = Math.min(end, after?.end ?? gap.end, gap.end + fadeFrames);
+  let at = 0;
+  const gaps = unrecordedRanges(ranges, offset, end).filter(gap => {
+    // Gaps and saved ranges are sorted. Only the immediate neighbors can overlap.
+    while (at < ranges.length && ranges[at].end <= gap.start) at++;
+    const left = Math.max(offset, at ? ranges[at - 1].start : gap.start, gap.start - fadeFrames);
+    const right = Math.min(end, ranges[at]?.end ?? gap.end, gap.end + fadeFrames);
     const leftConflict = gap.start - left >= minimumOverlap && compareOverlap(packed, write, { start: left, end: gap.start }) === "conflict";
     const rightConflict = right - gap.end >= minimumOverlap && compareOverlap(packed, write, { start: gap.end, end: right }) === "conflict";
     if (leftConflict || rightConflict) write.pass.report?.("recording-join-conflict", {
@@ -271,24 +273,30 @@ function writeRecordingTile(packed: Uint8Array, tile: Tile, write: TileWrite, sa
     if (rightConflict) gap.end -= fadeFrames;
     return gap.end > gap.start;
   });
-  const fills = mergeRanges([...gaps, ...repairableSilence(packed, write, tile.ranges, sampleRate)]);
+  const repairs = repairableSilence(packed, write, ranges, sampleRate);
+  const fills = repairs.length ? mergeRanges([...gaps, ...repairs]) : gaps;
   if (!fills.length) return false;
 
-  for (const [index, fill] of fills.entries()) {
-    const before = tile.ranges.find(({ start, end }) => start < fill.start && end >= fill.start);
-    const after = tile.ranges.find(({ start, end }) => start <= fill.end && end > fill.end);
-    if (before) {
+  // Silence repairs can start and end inside the same saved range.
+  at = 0;
+  for (let index = 0; index < fills.length; index++) {
+    const fill = fills[index];
+    while (at < ranges.length && ranges[at].end < fill.start) at++;
+    const before = ranges[at];
+    if (before && before.start < fill.start) {
       const start = Math.max(offset, before.start, fill.start - fadeFrames, fills[index - 1]?.end ?? 0);
       if (fill.start - start >= minimumOverlap) blendOverlap(packed, write, { start, end: fill.start }, true);
     }
-    if (after) {
+    while (at < ranges.length && ranges[at].end <= fill.end) at++;
+    const after = ranges[at];
+    if (after && after.start <= fill.end) {
       const last = Math.min(end, after.end, fill.end + fadeFrames, fills[index + 1]?.start ?? end);
       if (last - fill.end >= minimumOverlap) blendOverlap(packed, write, { start: fill.end, end: last }, false);
     }
     const part = samples.subarray((fill.start - offset) * channels, (fill.end - offset) * channels);
     writePcm24(packed, fill.start * channels * pcm24Bytes, part);
   }
-  tile.ranges = mergeRanges([...tile.ranges, ...gaps]);
+  if (gaps.length) tile.ranges = mergeRanges([...ranges, ...gaps]);
   return true;
 }
 
