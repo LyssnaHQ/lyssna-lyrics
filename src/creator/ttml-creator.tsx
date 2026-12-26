@@ -239,6 +239,7 @@ import {
   type DraftVersion,
   type SavedSong,
   addVersion,
+  draftContent,
   deleteSaves,
   hasUnsavedDraft,
   listDrafts,
@@ -246,6 +247,7 @@ import {
   loadDraft,
   newVersionDue,
   savedLabel,
+  sameDraftLines,
   writeDraft,
 } from "./ttml-saves";
 import { SPLITS_KEY, cutAt, fitSplitToTiming, readLearnedSplits, suggestSplit } from "./ttml-syllables";
@@ -375,27 +377,6 @@ const loadAuthor = (): MetaEntry[] => {
     return [];
   }
 };
-const contentOf = (
-  lines: CreatorLine[],
-  text: string,
-  metadata: MetaEntry[] | undefined,
-) => JSON.stringify({ lines, text, metadata });
-
-const serializedLines = new WeakMap<CreatorLine, string>();
-function serializedLine(line: CreatorLine) {
-  let text = serializedLines.get(line);
-  if (text === undefined) {
-    text = JSON.stringify(line);
-    serializedLines.set(line, text);
-  }
-  return text;
-}
-
-function sameDraftLines(left: CreatorLine[], right: CreatorLine[]) {
-  return left === right || (left.length === right.length &&
-    left.every((line, index) => line === right[index] ||
-      serializedLine(line) === serializedLine(right[index])));
-}
 
 const TimePill = memo(function TimePill({ ms, end }: { ms?: number; end?: boolean }) {
   return (
@@ -740,12 +721,12 @@ export function TtmlCreator({
     window.clearTimeout(pending.timer);
     const { uri, lines, text, metadata, assist, appleOriginal, review, automationPaused } = current.current;
     if (uri !== pending.song.uri || saved.current.uri !== uri) return;
-    const content = contentOf(lines, text, metadata);
+    const content = draftContent(lines, text, metadata);
     if (!hasUnsavedDraft(uri) && saved.current.content === content && saved.current.appleOriginal === appleOriginal && saved.current.review === review &&
         saved.current.automationPaused === automationPaused) return;
     versions.current.changed = true;
     const now = Date.now();
-    const draft = lines.length || text.trim() ? { lines, text, metadata, assist, appleOriginal, review,
+    const draft = lines.length || text.trim() ? { content, assist, appleOriginal, review,
       automationPaused: automationPaused || undefined, savedAt: now, song: pending.song } : null;
     if (!writeDraft(uri, draft)) {
       if (updateStatus) { setSavedAt(undefined); setSaveError(true); }
@@ -784,7 +765,7 @@ export function TtmlCreator({
     setSavedAt(draft?.savedAt);
     saved.current = {
       uri: track.uri,
-      content: contentOf(
+      content: draftContent(
         draft?.lines ?? [],
         draft?.text ?? "",
         draft?.metadata,
@@ -852,7 +833,7 @@ export function TtmlCreator({
     setAppleOriginal(lyrics.appleOriginal);
     setCursor(cursorAt(seeded, read()));
     setText(seededText);
-    saved.current.content = contentOf(seeded, seededText, metadata);
+    saved.current.content = draftContent(seeded, seededText, metadata);
     saved.current.appleOriginal = lyrics.appleOriginal;
   }, [
     track,
@@ -916,8 +897,8 @@ export function TtmlCreator({
       if (!existing && automation.singers) tagged = duetsFromSingers(tagged, track.artists, suggestDuet, primaryShare);
       // A saved draft may also contain unfinished edits in the text pane.
       const taggedText = existing && text !== toText(lines) ? text : toText(tagged);
-      if (seed.automatic && saved.current.content === contentOf(lines, text, draft.metadata)) {
-        saved.current.content = contentOf(tagged, taggedText, draft.metadata);
+      if (seed.automatic && saved.current.content === draftContent(lines, text, draft.metadata)) {
+        saved.current.content = draftContent(tagged, taggedText, draft.metadata);
       }
       if (!seed.automatic || lines !== seed.lines) {
         history.current.past = [...history.current.past.slice(-HISTORY_LIMIT), {

@@ -56,6 +56,28 @@ function writeStorage(key: string, value: string | null) {
   }
 }
 
+export const draftContent = (
+  lines: CreatorLine[],
+  text: string,
+  metadata: MetaEntry[] | undefined,
+) => JSON.stringify({ lines, text, metadata });
+
+const serializedLines = new WeakMap<CreatorLine, string>();
+function serializedLine(line: CreatorLine) {
+  let text = serializedLines.get(line);
+  if (text === undefined) {
+    text = JSON.stringify(line);
+    serializedLines.set(line, text);
+  }
+  return text;
+}
+
+export function sameDraftLines(left: CreatorLine[], right: CreatorLine[]) {
+  return left === right || (left.length === right.length &&
+    left.every((line, index) => line === right[index] ||
+      serializedLine(line) === serializedLine(right[index])));
+}
+
 export function parseDraft(raw: string | null): Draft | null {
   if (!raw) return null;
   try {
@@ -103,9 +125,18 @@ function compactOtherDrafts(currentKey: string) {
   }
 }
 
-export function writeDraft(uri: string, draft: Draft | null) {
+type DraftWrite = Omit<Draft, "lines" | "text" | "metadata"> & { content: string; savedAt: number };
+
+// The dirty check already serialized lines, text and metadata. Join the
+// two nonempty JSON objects without walking every timed unit a second time.
+// Keep the flat storage format readable by earlier plugin versions.
+function serializeDraft({ content, ...details }: DraftWrite) {
+  return content.slice(0, -1) + "," + JSON.stringify(details).slice(1);
+}
+
+export function writeDraft(uri: string, draft: DraftWrite | null) {
   const key = DRAFT_PREFIX + uri;
-  const raw = draft ? JSON.stringify(draft) : null;
+  const raw = draft ? serializeDraft(draft) : null;
   let saved = writeStorage(key, raw);
   if (!saved && raw) {
     const packed = packText(raw);
