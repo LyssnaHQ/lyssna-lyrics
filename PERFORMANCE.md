@@ -144,6 +144,7 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | f0ea7d7c | Bound direction classification and stop at decisive majorities | 2,608,453 | 1,333.72 |
 | 140a9c36 | Store plain SVG paths as strings | 2,608,266 | 1,333.28 |
 | 7dadca80 | Share icon rendering and simplify class setup | 2,608,285 | 1,333.31 |
+| 04f01b33 | Index static assets after sorting at build time | 2,606,770 | 1,332.41 |
 
 ## Clean builds at 6761838c
 
@@ -359,6 +360,12 @@ The archived branch built the same module SHA-256 as the working checkout. The a
 
 - **Direction.** Compared 6,729,675 results with 74dceb27. Included every code point alone and between opposing scripts under all three direction settings, then 15,000 mixed strings with surrogate fragments, punctuation and cache collisions. The 1 KiB cache allocates only after a direction candidate appears. In 25 alternating samples of 3,000 strings of 48 characters, Arabic fell from 4.66 to 0.37 ms, Hebrew from 4.42 to 0.37 ms, mixed from 4.08 to 0.93 ms, Adlam from 5.40 to 0.50 ms and explicit RTL Arabic from 4.57 to 0.07 ms. English and Japanese were within 0.01 ms. A Map and separate pages were slower for common scripts.
 - **Icons.** Vite builds against f0ea7d7c with production React matched all 1,224 SVG trees for 153 exports across eight prop sets. Packed 397 plain paths directly, cutting inflated icon JSON from 27,929 to 21,974 bytes. In 19 alternating trials, 100 parses with key enumeration fell from 10.18 to 5.81 ms. Initializing 15,100 icon components fell from 2.07 to 0.93 ms. For 15,300 renders, default props took 4.68 vs 4.75 ms. Fixed stroke props took 4.93 vs 9.99 ms after also caching their elements on first use. Packing alone raised the fixed stroke cost to 12.73 ms in the first pass. An extra array for aliases increased compressed size with little effect on setup.
+
+## Embedded text and images
+
+- The build assigns stable numeric indices to imports. All 35 imported assets and 151 icon entries matched a production build of a398819b. Restoring the former lookup expressions and substituting a common marker for the one changed payload produced identical JavaScript. The other three compressed payloads matched byte for byte.
+- A fresh install and build reproduced the complete 2,606,770-byte file. The seasonal build also compiled, from 34,493 to 34,456 compressed bytes. Node JSON parsing took 0.485 and 0.443 ms per call respectively in the two plugin builds (37 alternating samples of 15 parses). This is an isolated decoder measurement.
+- Rejected a 512-term CSS dictionary. Its base64 payload saved 6,292 bytes before decoder code, but the median unpack time grew from 1.456 ms to 2.716 ms with pattern replacement and 2.472 ms with a manual scan. Keeping native JSON decoding also avoids a second expansion pass.
 
 ## Follow-up measurements
 
