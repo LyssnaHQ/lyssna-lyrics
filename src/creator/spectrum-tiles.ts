@@ -7,10 +7,16 @@ import type { TimingSpectrumTile } from "./spectrum-timing";
 
 const AUDIO_TILE_MS = 1250;
 const TILE_CACHE_BYTES = 32 * 1024 * 1024;
-const DETAIL = [256, 512, 1024, 2048];
-const FALLBACK_DETAIL = DETAIL.toReversed();
+const DETAIL = [2048, 1024, 512, 256];
 const ROWS = 384;
 const SPOTIFY_DETAIL = 512;
+
+// FFT window length limits time resolution. At extreme zoom avoid
+// recalculating near-identical columns, especially for voice mode.
+function audioColumns(width: number, voice: boolean) {
+  const columns = DETAIL.findLast(value => value >= width) ?? DETAIL[0];
+  return voice ? Math.min(512, columns) : columns;
+}
 
 const tiles = new Map<string, Uint16Array>();
 let tileBytes = 0;
@@ -46,16 +52,15 @@ export function useSpectrumTiles({
   const [, setLoaded] = useState(0);
   const [failed, setFailed] = useState<string | null>(null);
   const rows = pitch ? pitchBands : ROWS;
-  const [requests] = useState(() => new Map<string, AbortController>());
-  useEffect(() => {
-    return () => { for (const request of requests.values()) request.abort(); requests.clear(); };
+  const [requests] = useState(() => new Map<number, { controller: AbortController; columns: number }>());
+  useEffect(() => () => {
+    for (const { controller } of requests.values()) controller.abort();
+    requests.clear();
   }, [uri, spectrumKey, requests]);
+
   const tileMs = live || pitch ? LIVE_TILE_MS : AUDIO_TILE_MS;
   const tilePx = (tileMs / 1000) * zoom;
-  // FFT window length sets the actual time resolution. Cap the sampling
-  // density so extreme zoom does not recalculate near-identical columns.
-  const detail = pitch ? SPOTIFY_DETAIL : voice ? Math.min(512, DETAIL.find(columns => columns >= tilePx * pixelRatio) ?? 512)
-    : DETAIL.find(columns => columns >= tilePx * pixelRatio) ?? DETAIL.at(-1)!;
+  const detail = pitch || live ? SPOTIFY_DETAIL : audioColumns(tilePx * pixelRatio, voice);
   const failureKey = `${spectrumKey}|${uri}`;
   const tileCount = Math.ceil(duration / tileMs);
   const firstTile = Math.max(0, Math.floor(scroll / tilePx) - 1);
@@ -81,7 +86,7 @@ export function useSpectrumTiles({
       let data = tiles.get(prefix + detail);
       let columns = detail;
       if (!data && !pitch)
-        for (const other of FALLBACK_DETAIL) {
+        for (const other of DETAIL) {
           if (other === detail) continue;
           const fallback = tiles.get(prefix + other);
           if (fallback) {
@@ -101,17 +106,19 @@ export function useSpectrumTiles({
   }, [loadLiveTiles, firstTile, lastTile, width]);
   useEffect(() => {
     if (loadLiveTiles || !width || failed === failureKey) return;
-    const needed = new Map<string, number>();
-    for (let index = firstTile; index <= lastTile; index++) needed.set(`${failureKey}|${index}|${detail}`, index);
-    for (const [key, request] of requests) {
-      if (needed.has(key)) continue;
-      request.abort();
-      requests.delete(key);
+    // The source effect clears all previous requests on track or mode
+    // changes. While panning, only the range and resolution can change.
+    for (const [index, { controller, columns }] of requests) {
+      if (index >= firstTile && index <= lastTile && columns === detail) continue;
+      controller.abort();
+      requests.delete(index);
     }
-    for (const [key, index] of needed) {
-      if (tiles.has(key) || requests.has(key)) continue;
+    for (let index = firstTile; index <= lastTile; index++) {
+      if (requests.has(index)) continue;
+      const key = `${failureKey}|${index}|${detail}`;
+      if (tiles.has(key)) continue;
       const request = new AbortController();
-      requests.set(key, request);
+      requests.set(index, { controller: request, columns: detail });
       spectrogram(uri, index * tileMs, (index + 1) * tileMs, detail, rows, request.signal, voice)
         .then((data) => {
           if (!request.signal.aborted && data.length === detail * rows) {
@@ -120,7 +127,7 @@ export function useSpectrumTiles({
           }
         })
         .catch(() => { if (!request.signal.aborted) setFailed(failureKey); })
-        .finally(() => { if (requests.get(key) === request) requests.delete(key); });
+        .finally(() => { if (requests.get(index)?.controller === request) requests.delete(index); });
     }
   }, [uri, firstTile, lastTile, detail, rows, width, failed, failureKey, spectrogram, loadLiveTiles, tileMs, voice, requests]);
 
