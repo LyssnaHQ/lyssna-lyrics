@@ -847,8 +847,9 @@ async function readRecordingLayout(uri: string, duration: number) {
   const bytesPerFrame = channels * bytesPerSample;
   if (hasVerifiedSeal(track) && track?.duration) duration = track.duration;
   const total = Math.min(Math.ceil(duration * sampleRate / 1000), Math.floor((0xffffffff - 36) / bytesPerFrame));
-  const { ranges, full } = recordingTimeline(tiles, sampleRate, total, duration, key.startsWith("v4:"));
-  return { version, byIndex, sampleRate, bytesPerSample, bytesPerFrame, total, ranges, full };
+  const v4 = key.startsWith("v4:");
+  const { timeline, full } = recordingTimeline(tiles, sampleRate, total, duration, v4);
+  return { version, byIndex, sampleRate, bytesPerSample, bytesPerFrame, total, timeline, full, v4 };
 }
 
 function readTileTimings(store: IDBObjectStore, uri: string, visit?: (tile: Tile) => void) {
@@ -927,12 +928,12 @@ export async function isRecordingComplete(uri: string, duration: number, latest 
 async function readRecording(uri: string, positionMs: number, duration: number, completeOnly: boolean, includeGaps = false): Promise<SavedRecording | undefined> {
   const layout = await readRecordingLayout(uri, duration);
   if (!layout) return;
-  const { byIndex, sampleRate, bytesPerSample, bytesPerFrame, total, ranges, full } = layout;
+  const { byIndex, sampleRate, bytesPerSample, bytesPerFrame, total, timeline, full, v4 } = layout;
   if (completeOnly && !full) return;
   const position = Math.round(positionMs * sampleRate / 1000);
   const selected = full ? { start: 0, end: total }
-    : includeGaps && ranges.length ? { start: ranges[0].start, end: ranges.at(-1)!.end }
-    : nearestRecordingRange(ranges, position, sampleRate / 2);
+    : includeGaps && timeline.length ? { start: timeline[0].start, end: timeline.at(-1)!.end }
+    : nearestRecordingRange(timeline, position, sampleRate, v4);
   if (!selected) return;
 
   const { start, end } = selected;
