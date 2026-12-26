@@ -494,8 +494,9 @@ async function savePackets(uri: string, packets: ReplayPacket[]) {
         seconds.push(index);
       }));
       if (seconds.length) {
-        tracks.put(next);
+        // A successful seal already writes the final record in this transaction.
         const edges = await sealRecording(write, next, duration);
+        if (!edges) tracks.put(next);
         // A contiguous take covers every frame up to its last write. Only
         // re-read the timeline when a hole opens behind the recording head.
         const missingFrames = Math.max(0, writtenThrough - next.frames);
