@@ -1,4 +1,4 @@
-import { packIcons } from "./icons.mjs";
+import { readFile } from "node:fs/promises";
 import { packAsset } from "./pack-asset.mjs";
 
 // Autocomplete starts at two characters. Store the prefix once per group
@@ -58,7 +58,9 @@ export function compressText() {
     },
     async renderChunk(code) {
       if (!code.includes(placeholder)) return;
-      code = await packIcons(code, assets);
+      const iconsFile = new URL("../vendor/lucide-react-1.76.0/icons.json", import.meta.url);
+      const shapes = JSON.parse(await readFile(iconsFile, "utf8"));
+      for (const [name, icon] of Object.entries(shapes)) assets.set(name, icon);
       // Transform order depends on worker scheduling. Keep builds reproducible.
       // Group similar data within gzip's sliding window. Small stylesheets
       // benefit most from being adjacent. Keep icon names in lexical order.

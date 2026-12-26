@@ -1,8 +1,16 @@
 import { createElement, forwardRef } from "react";
-import type { LucideIconNode, LucideProps } from "lucide-react";
+import type { SVGProps } from "react";
+import type shapes from "../vendor/lucide-react-1.76.0/icons.json";
 import assets from "virtual:lyssna-assets";
 
-export function packedIcon(name: string) {
+type LucideIconNode = [string, SVGProps<SVGSVGElement>];
+type LucideProps = SVGProps<SVGSVGElement> & {
+  size?: number | string;
+  absoluteStrokeWidth?: boolean;
+  nonScalingStroke?: boolean;
+};
+
+export function packedIcon(name: keyof typeof shapes) {
   const [nodes, ...aliases] = assets[name] as [LucideIconNode[], ...string[]];
   return createIcon(name, nodes, aliases);
 }

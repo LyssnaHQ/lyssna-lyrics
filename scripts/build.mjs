@@ -47,7 +47,7 @@ const notices = readFileSync("THIRD_PARTY_NOTICES.md", "utf8");
 // Optional assets are loaded by pinned URL and digest. Keep their notices
 // alongside the vendored sources so a build needn't install the assets.
 const licenses = [
-  "node_modules/lucide-react/LICENSE",
+  "vendor/lucide-react-1.76.0/LICENSE",
   "vendor/country-flag-icons-1.6.20/LICENSE",
   "vendor/emojibase-data-18.0.0/LICENSE",
   "node_modules/@kawarp/core/LICENSE",
