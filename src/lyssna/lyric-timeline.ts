@@ -1,4 +1,4 @@
-import { preceding } from "../timeline";
+import { preceding, upperBound } from "../timeline";
 import { engineLines, vocalEnd, vocalGaps, type VocalGap } from "./lyric-motion";
 import type { Line } from "./types";
 
@@ -40,13 +40,7 @@ export function lyricTimeline(lines: Line[]) {
 // Line classes and scroll targets only change at vocal boundaries. Keep
 // the continuous clock for the animator, highlighter, dots and voice fades.
 export function lineClock(boundaries: number[], time: number) {
-  let low = 0, high = boundaries.length;
-  while (low < high) {
-    const mid = (low + high) >>> 1;
-    if (boundaries[mid] <= time) low = mid + 1;
-    else high = mid;
-  }
-  return boundaries[low - 1] ?? -Infinity;
+  return boundaries[upperBound(boundaries, time) - 1] ?? -Infinity;
 }
 
 export function placeGaps(lines: Line[], showSections: boolean) {

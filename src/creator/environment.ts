@@ -1,3 +1,4 @@
+import { upperBound } from "../timeline";
 import { createContext, type RefObject, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { frameDue } from "../lyssna/frame-cap";
 import type { RecordingFormat } from "./recording-export";
@@ -150,16 +151,10 @@ export function useCreatorClockState(playing: boolean, offset: number,
     const adjustment = displayOffset();
     const next = raw + adjustment;
     if (boundaries) {
-      let from = 0;
-      let to = boundaries.length;
-      while (from < to) {
-        const middle = (from + to) >>> 1;
-        if (boundaries[middle] <= next) from = middle + 1;
-        else to = middle;
-      }
+      const index = upperBound(boundaries, next);
       const previous = last.current;
-      if (previous?.boundaries === boundaries && previous.offset === adjustment && previous.index === from) return;
-      last.current = { boundaries, offset: adjustment, index: from };
+      if (previous?.boundaries === boundaries && previous.offset === adjustment && previous.index === index) return;
+      last.current = { boundaries, offset: adjustment, index };
     }
     setPosition(next);
   }, frameInterval);

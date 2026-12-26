@@ -576,9 +576,9 @@ function cancelBatched(key: object) {
 
 export type InkFrames = Set<(time: number) => void>;
 
-/** One line's words with the marker drawn up to `time`. Lines that are not
- *  being sung pass `-Infinity` (not yet sung) or `Infinity` (sung), so
- *  they skip redrawing each frame. */
+/** Active rows subscribe to the shared clock with "live". Floating
+ *  words supply their own time. Resting rows use -Infinity before
+ *  they start and Infinity after they finish. */
 export const HighlighterWords = memo(function HighlighterWords({
   line,
   time,
@@ -587,7 +587,7 @@ export const HighlighterWords = memo(function HighlighterWords({
   appleStyle = false,
 }: {
   line: Line;
-  time: number;
+  time: number | "live";
   followingStart?: number;
   frames?: InkFrames;
   appleStyle?: boolean;
@@ -611,7 +611,7 @@ export const HighlighterWords = memo(function HighlighterWords({
     redraw = useRef<() => void>(() => {}),
     fill = useRef<(time: number) => void>(() => {}),
     resetInk = useRef<() => void>(() => {}),
-    latest = useRef(time);
+    latest = useRef(time === "live" ? -Infinity : time);
   const seed = line.start_ms % 997;
   useLayoutEffect(() => {
     const element = root.current,
@@ -697,7 +697,7 @@ export const HighlighterWords = memo(function HighlighterWords({
       layout.current = undefined;
     };
   }, [pieces, seed, appleStyle]);
-  const live = Number.isFinite(time);
+  const live = time === "live";
   useLayoutEffect(() => {
     if (!frames || !live) return;
     const update = (position: number) => {
@@ -709,6 +709,7 @@ export const HighlighterWords = memo(function HighlighterWords({
     return () => { frames.delete(update); };
   }, [frames, live]);
   useLayoutEffect(() => {
+    if (time === "live") return;
     latest.current = time;
     fill.current(time);
     // Upcoming floating words need an anchor before the pen arrives.

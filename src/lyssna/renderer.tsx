@@ -1,3 +1,4 @@
+import { upperBound } from "../timeline";
 import { activeLines, lineClock, lyricTimeline, placeGaps } from "./lyric-timeline";
 import { lyricDirection, rightToLeftSong } from "./text-direction";
 import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
@@ -280,7 +281,7 @@ export function LyricsDisplay({
     () => placeGaps(lyrics.lines, showSections), [lyrics.lines, showSections]);
   const active = useMemo(() => activeLines(lyrics.lines, scrollBoundary), [lyrics.lines, scrollBoundary]);
   // Keep the lead as the visual focus even when scrolling towards a backing vocal.
-  const leadBoundary = lineClock(boundaries, followTime);
+  const leadBoundary = holdScroll ? lineClock(boundaries, followTime) : scrollBoundary;
   const latestLead = leadAt(leadBoundary)?.index;
   const cueLineIndex = placingCue ? active.findLast(index => !lyrics.lines[index].background) ?? active.at(-1) : undefined;
   const followActive = useMemo(() => holdScroll ? activeLines(lyrics.lines, leadBoundary) : active,
@@ -736,12 +737,16 @@ export function LyricsDisplay({
   useLayoutEffect(() => {
     if (!frameConsumer || !playing || !lyrics.synced || !following ||
       holdScroll || placingCue || cueLine) return;
+    // Forward frames only need the next crossing. Rewinds and jumps go
+    // through React, which resolves the new position by binary search.
+    const nextLine = boundaries[upperBound(boundaries, lyricTime)] ?? Infinity;
+    const nextScroll = scrollLead
+      ? boundaries[upperBound(boundaries, lyricTime + scrollLead)] ?? Infinity : nextLine;
+    const nextVoice = voiceBoundaries[upperBound(voiceBoundaries, lyricTime)] ?? Infinity;
+    const limit = Math.min(lyricTime + 100, nextLine, nextVoice);
     frameConsumer.current = position => {
       const time = position + offset;
-      if (time < lyricTime || time - lyricTime >= 100 ||
-        lineClock(boundaries, time) !== followBoundary ||
-        lineClock(boundaries, time + scrollLead) !== scrollBoundary ||
-        lineClock(voiceBoundaries, time) !== voiceTime) return false;
+      if (time < lyricTime || time >= limit || time + scrollLead >= nextScroll) return false;
       animator.current?.update(time, playing);
       if (inkFrames) for (const draw of inkFrames) draw(time);
       paintFade(time);
@@ -750,8 +755,8 @@ export function LyricsDisplay({
     };
     return () => { frameConsumer.current = undefined; };
   }, [frameConsumer, playing, lyrics, inkFrames, gap, following, holdScroll, placingCue, cueLine, offset,
-    lyricTime, boundaries, followBoundary, scrollLead, scrollBoundary, voiceBoundaries, voiceTime, paintFade]);
-  const rowTime = highlighter ? lyricTime : lineClock(boundaries, lyricTime);
+    lyricTime, boundaries, scrollLead, voiceBoundaries, paintFade]);
+  const rowTime = !holdScroll && !cueLine ? followBoundary : lineClock(boundaries, lyricTime);
   const gapStart = gap?.start;
   const rows = useMemo(() => {
     const waitingDots = (item?: VocalGap) => {
@@ -819,7 +824,7 @@ export function LyricsDisplay({
                 !highlighter
                   ? 0
                   : playing || sung
-                    ? rowTime
+                    ? "live"
                     : rowTime >= line.start_ms
                       ? Infinity
                       : -Infinity
@@ -832,6 +837,11 @@ export function LyricsDisplay({
     </>;
   }, [lyrics, distant, provisional, ends, rowTime, scrollBoundary, active, primary, gapStart, gapsAfterLine, gapsBeforeHeading,
     settings.reduce_motion, songVoices, voiceLead, voiceTime, fading, captions, compact, showSections, reviewQuotes, lineActions, highlighter, inkFrames, appleStyle, markerStarts, tuning]);
+  // Children subscribe in layout effects. Paint after every commit so a
+  // newly visible row also gets the current position during a paused seek.
+  useLayoutEffect(() => {
+    if (inkFrames) for (const draw of inkFrames) draw(lyricTime);
+  });
   if (lyrics.instrumental)
     return (
       <div className="lyrics-message" data-rainbow-lyrics={rainbowMode(settings.lyrics_rainbow, settings.reduce_motion)}>
@@ -1106,7 +1116,7 @@ const LyricRow = memo(function LyricRow({
   inkFrames?: InkFrames;
   appleStyle: boolean;
   followingStart?: number;
-  time: number;
+  time: number | "live";
 }) {
   const Element = readOnly ? "div" : "button";
   const inkWeight = useMemo(() => voiceRgb && singerInkWeight(voiceRgb), [voiceRgb]);
