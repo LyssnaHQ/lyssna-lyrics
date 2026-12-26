@@ -1,3 +1,4 @@
+import { closestReading } from "./reading-alignment";
 import type { Lyrics } from "./types";
 import { isSectionLine, type CreatorLine } from "./ttml-creator-model";
 
@@ -42,48 +43,6 @@ function lettersOf(text: string) {
 }
 
 /**
- * Lines `ours` up inside `theirs`, which may run longer at either end.
- * For each position in `ours`, the position in `theirs` it falls at.
- */
-function fitLetters(ours: string[], theirs: string[]) {
-  const width = theirs.length + 1;
-  const cost = new Uint16Array((ours.length + 1) * width);
-  for (let i = 1; i <= ours.length; i++) {
-    cost[i * width] = i;
-    for (let j = 1; j <= theirs.length; j++)
-      cost[i * width + j] = Math.min(
-        cost[(i - 1) * width + j - 1] + (ours[i - 1] === theirs[j - 1] ? 0 : 1),
-        cost[(i - 1) * width + j] + 1,
-        cost[i * width + j - 1] + 1,
-      );
-  }
-  const last = ours.length * width;
-  let end = 0;
-  for (let j = 1; j <= theirs.length; j++)
-    if (cost[last + j] < cost[last + end]) end = j;
-  const at = new Array<number>(ours.length + 1);
-  let i = ours.length;
-  let j = end;
-  at[i] = j;
-  while (i > 0) {
-    const here = cost[i * width + j];
-    if (
-      j > 0 &&
-      here ===
-        cost[(i - 1) * width + j - 1] + (ours[i - 1] === theirs[j - 1] ? 0 : 1)
-    )
-      j--;
-    else if (here !== cost[(i - 1) * width + j] + 1) {
-      j--;
-      continue;
-    }
-    i--;
-    at[i] = j;
-  }
-  return { cost: cost[last + end], at };
-}
-
-/**
  * Swaps Lyssna's readings for the ones in a romanized copy of the lyrics
  * (Genius Romanizations), where a line of it matches. Each syllable takes
  * the stretch of that line its own reading lines up with; words that were
@@ -115,16 +74,7 @@ export function readingsFrom(
       return start;
     });
     if (ours.length < 2) return line;
-    let best: { theirs: ReturnType<typeof lettersOf>; at: number[] } | undefined;
-    let bestCost = Math.floor(ours.length * 0.3) + 1;
-    for (const theirs of candidates) {
-      if (theirs.letters.length < ours.length / 2) continue;
-      const fit = fitLetters(ours, theirs.letters);
-      if (fit.cost < bestCost) {
-        bestCost = fit.cost;
-        best = { theirs, at: fit.at };
-      }
-    }
+    const best = closestReading(ours, candidates);
     if (!best) return line;
     const { theirs, at } = best;
     const words = line.words.map((word, index) => {
