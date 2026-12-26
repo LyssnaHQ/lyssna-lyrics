@@ -101,8 +101,8 @@ const DOT_KEYS = Object.keys(DOT_SPRINGS) as DotKey[];
 /** Eases countdown dots toward their targets like the fork. Jumps in song
  * time (a seek, a new gap) and reduced motion snap straight to the target. */
 export class CountdownSprings {
-  private dots?: Record<DotKey, Spring>[];
-  private last?: { time: number; at: number };
+  #dots?: Record<DotKey, Spring>[];
+  #last?: { time: number; at: number };
   frame(
     targets: CountdownDot[],
     time: number,
@@ -110,16 +110,16 @@ export class CountdownSprings {
     snap = false,
     result: CountdownDot[] = [],
   ): CountdownDot[] {
-    const elapsed = this.last ? (now - this.last.at) / 1000 : 0;
+    const elapsed = this.#last ? (now - this.#last.at) / 1000 : 0;
     const jumped =
-      !this.last ||
-      Math.abs(time - this.last.time - elapsed * 1000) > 750 ||
-      time < this.last.time - 50;
-    this.last ??= { time, at: now };
-    this.last.time = time;
-    this.last.at = now;
-    const settle = snap || jumped || !this.dots;
-    this.dots ??= targets.map(
+      !this.#last ||
+      Math.abs(time - this.#last.time - elapsed * 1000) > 750 ||
+      time < this.#last.time - 50;
+    this.#last ??= { time, at: now };
+    this.#last.time = time;
+    this.#last.at = now;
+    const settle = snap || jumped || !this.#dots;
+    this.#dots ??= targets.map(
       (target) =>
         Object.fromEntries(
           DOT_KEYS.map((key) => [
@@ -131,7 +131,7 @@ export class CountdownSprings {
     const seconds = Math.min(Math.max(elapsed, 0), 0.1);
     for (let index = 0; index < targets.length; index++) {
       const target = targets[index];
-      const springs = this.dots![index];
+      const springs = this.#dots![index];
       const dot = result[index] ??= {} as CountdownDot;
       for (const key of DOT_KEYS) {
         const spring = springs[key];
@@ -370,8 +370,8 @@ const liftFactors = new SpringFactors();
  * where text outside the active line rests, and ease into the active line's
  * resting shape. */
 export class SyllableSprings {
-  private readonly settleWords = MOTION.settleWords;
-  private returnSeconds = 0;
+  readonly #settleWords = MOTION.settleWords;
+  #returnSeconds = 0;
   scale: Spring;
   lift: Spring;
   glow: Spring;
@@ -391,12 +391,12 @@ export class SyllableSprings {
     // The fill finishes ahead of the voice. Ease from normal speed to the
     // fast tail over 120 ms, sampling mid-frame to handle low frame rates.
     let settleRate = 0;
-    if (finished && this.settleWords) {
-      const t = Math.min(1, (this.returnSeconds + seconds / 2) / 0.12);
+    if (finished && this.#settleWords) {
+      const t = Math.min(1, (this.#returnSeconds + seconds / 2) / 0.12);
       settleRate = 1 + t * t * (3 - 2 * t);
-      this.returnSeconds += seconds;
+      this.#returnSeconds += seconds;
     } else {
-      this.returnSeconds = 0;
+      this.#returnSeconds = 0;
     }
     this.scale.step(seconds, finished ? 0.001 : 0, settleRate, scaleFactors);
     this.lift.step(seconds, finished ? 0.001 : 0, settleRate, liftFactors);

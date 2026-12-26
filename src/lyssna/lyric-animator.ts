@@ -183,40 +183,40 @@ export class LyricAnimator {
     return playbackClocks.get(root);
   }
 
-  private launched = new WeakSet<HTMLElement>();
-  private missing = new Map<HTMLElement, { start: number; end: number }>();
+  #launched = new WeakSet<HTMLElement>();
+  #missing = new Map<HTMLElement, { start: number; end: number }>();
 
   launchWord(word: HTMLElement, start: number, end: number, flightMs: number) {
-    if (this.launched.has(word)) return false;
-    const upcoming = start > this.time;
+    if (this.#launched.has(word)) return false;
+    const upcoming = start > this.#time;
     // Leave enough time for the word to fly away before it is needed.
-    if (upcoming && start - this.time < flightMs + wordRevealMs) return false;
-    this.launched.add(word);
-    this.missing.set(word, { start, end });
+    if (upcoming && start - this.#time < flightMs + wordRevealMs) return false;
+    this.#launched.add(word);
+    this.#missing.set(word, { start, end });
     word.setAttribute("data-lyric-launched", "");
     return true;
   }
 
   syncWordVisibility(time: number) {
-    if (this.missing.size) this.revealWords(time);
-    this.time = time;
+    if (this.#missing.size) this.revealWords(time);
+    this.#time = time;
   }
 
   // A click can replay the active line without a detectable clock jump.
   // Leave later words hidden until their own lead-in, even after a rewind.
   revealWords(time: number, clickedLine?: HTMLElement) {
-    const rewind = time < this.time - 80;
+    const rewind = time < this.#time - 80;
     const due: { word: HTMLElement; start: number }[] = [];
-    for (const [word, { start, end }] of this.missing) {
+    for (const [word, { start, end }] of this.#missing) {
       if (!word.isConnected) {
         word.removeAttribute("data-lyric-launched");
-        this.missing.delete(word);
+        this.#missing.delete(word);
         continue;
       }
       if (start - time > wordRevealMs) continue;
-      if (clickedLine ? !clickedLine.contains(word) : start <= this.time && !(rewind && time <= end)) continue;
+      if (clickedLine ? !clickedLine.contains(word) : start <= this.#time && !(rewind && time <= end)) continue;
       due.push({ word, start });
-      this.missing.delete(word);
+      this.#missing.delete(word);
     }
     if (!due.length) return;
     const animate = !this.reduceMotion && !motionPreference(this.view).matches;
@@ -248,17 +248,17 @@ export class LyricAnimator {
   }
 
   // apply() copies the values into the springs synchronously.
-  private goal: SyllableGoal = { scale: 1, lift: 0, glow: 0, gradient: 0 };
-  private waveGoals: SyllableGoal[] = [];
-  private live = new Map<number, Syllable[]>();
-  private wiping = new Map<number, string>();
-  private ends: number[];
-  private words: AnimationSchedule;
-  private wipes: AnimationSchedule;
-  private time = 0;
-  private playing = false;
-  private last = performance.now();
-  private frame = 0;
+  #goal: SyllableGoal = { scale: 1, lift: 0, glow: 0, gradient: 0 };
+  #waveGoals: SyllableGoal[] = [];
+  #live = new Map<number, Syllable[]>();
+  #wiping = new Map<number, string>();
+  #ends: number[];
+  #words: AnimationSchedule;
+  #wipes: AnimationSchedule;
+  #time = 0;
+  #playing = false;
+  #last = performance.now();
+  #frame = 0;
   constructor(
     private lyrics: Lyrics,
     private line: (index: number) => HTMLElement | null,
@@ -269,74 +269,74 @@ export class LyricAnimator {
     private animateEstimatedWords = false,
     private appleStyle = false,
   ) {
-    this.ends = lyrics.lines.map(vocalEnd);
+    this.#ends = lyrics.lines.map(vocalEnd);
     const words: number[] = [];
     const wipes: number[] = [];
     lyrics.lines.forEach((line, index) => {
       if (line.words.length || animateEstimatedWords) words.push(index);
       else if (!simple) wipes.push(index);
     });
-    this.words = new AnimationSchedule(lyrics.lines, words, this.ends);
-    this.wipes = new AnimationSchedule(lyrics.lines, wipes, this.ends);
+    this.#words = new AnimationSchedule(lyrics.lines, words, this.#ends);
+    this.#wipes = new AnimationSchedule(lyrics.lines, wipes, this.#ends);
   }
   /** Sets song time and steps. Keeps stepping on its own while springs
    * settle, such as after a pause or a seek. */
   update(time: number, playing = false) {
     this.syncWordVisibility(time);
-    this.playing = playing;
-    if (!this.frame) this.run();
+    this.#playing = playing;
+    if (!this.#frame) this.#run();
   }
   /** Drops all motion so text snaps to its resting state, as after a jump
    * in song time. */
   reset() {
-    if (this.frame) this.view.cancelAnimationFrame(this.frame);
-    this.frame = 0;
-    this.words.reset();
-    this.wipes.reset();
-    for (const [index, syllables] of this.live) this.release(index, syllables);
-    for (const index of [...this.wiping.keys()]) this.wipe(index, undefined);
+    if (this.#frame) this.view.cancelAnimationFrame(this.#frame);
+    this.#frame = 0;
+    this.#words.reset();
+    this.#wipes.reset();
+    for (const [index, syllables] of this.#live) this.#release(index, syllables);
+    for (const index of [...this.#wiping.keys()]) this.#wipe(index, undefined);
   }
   /** A line without word timing fills top to bottom while it is sung. It
    *  turns active slightly early, so it rests unfilled until it starts. */
-  private wipe(index: number, progress: number | undefined) {
+  #wipe(index: number, progress: number | undefined) {
     if (progress === undefined) {
       this.line(index)?.style.removeProperty("--line-wipe");
-      this.wiping.delete(index);
+      this.#wiping.delete(index);
       return;
     }
     // Finished lines stay in this list until a seek or song change.
-    if (progress === 1 && this.wiping.get(index) === "1.0000") return;
+    if (progress === 1 && this.#wiping.get(index) === "1.0000") return;
     const value = fixed(1.2 * progress - 0.2, 4);
-    if (this.wiping.get(index) === value) return;
+    if (this.#wiping.get(index) === value) return;
     this.line(index)?.style.setProperty("--line-wipe", value);
-    this.wiping.set(index, value);
+    this.#wiping.set(index, value);
   }
 
   dispose() {
-    for (const word of this.missing.keys()) word.removeAttribute("data-lyric-launched");
-    this.missing.clear();
+    for (const word of this.#missing.keys()) word.removeAttribute("data-lyric-launched");
+    this.#missing.clear();
     this.reset();
   }
   // A new scroll spring should write scrollTop before word styles dirty layout.
   // Both loops then reschedule in that order until one stops.
   scheduleAfterScroll() {
-    if (!this.frame) return;
-    this.view.cancelAnimationFrame(this.frame);
-    this.frame = this.view.requestAnimationFrame(this.run);
+    if (!this.#frame) return;
+    this.view.cancelAnimationFrame(this.#frame);
+    this.#frame = this.view.requestAnimationFrame(this.#run);
   }
-  private run = () => {
-    this.frame = 0;
+  #run = () => {
+    this.#frame = 0;
     const now = performance.now();
     // Under a frame rate cap, wait for the next allowed frame.
-    if (!frameDue(this.last, now)) {
-      this.frame = this.view.requestAnimationFrame(this.run);
+    if (!frameDue(this.#last, now)) {
+      this.#frame = this.view.requestAnimationFrame(this.#run);
       return;
     }
-    const seconds = Math.min(0.1, Math.max(0, (now - this.last) / 1000));
-    this.last = now;
-    this.frame = this.step(seconds) ? this.view.requestAnimationFrame(this.run) : 0;
+    const seconds = Math.min(0.1, Math.max(0, (now - this.#last) / 1000));
+    this.#last = now;
+    this.#frame = this.#step(seconds) ? this.view.requestAnimationFrame(this.#run) : 0;
   };
-  private release(index: number, syllables: Syllable[]) {
+  #release(index: number, syllables: Syllable[]) {
     this.line(index)?.removeAttribute("data-lyric-animating");
     for (const syllable of syllables) {
       if (syllable.wave) syllable.element.removeAttribute("data-lyric-wave");
@@ -344,9 +344,9 @@ export class LyricAnimator {
       if (syllable.joinedWord) clear(syllable.joinedWord);
       syllable.letters.forEach(clear);
     }
-    this.live.delete(index);
+    this.#live.delete(index);
   }
-  private build(index: number): Syllable[] | undefined {
+  #build(index: number): Syllable[] | undefined {
     const element = this.line(index),
       words = this.lyrics.lines[index].words;
     if (!element) return undefined;
@@ -412,7 +412,7 @@ export class LyricAnimator {
       };
     });
   }
-  private apply(
+  #apply(
     target: Piece,
     goal: SyllableGoal,
     seconds: number,
@@ -428,10 +428,10 @@ export class LyricAnimator {
       // backwards, a fast syllable or the final fill. Springs still tick.
       const defer = glow === wordGlow && target.paint && !this.reduceMotion &&
         previous !== undefined && ratio > previous && ratio - previous < 0.04 &&
-        !finished && target.lastFill !== undefined && this.last - target.lastFill < 7.5;
+        !finished && target.lastFill !== undefined && this.#last - target.lastFill < 7.5;
       if (!defer) {
         sweep(target, ratio);
-        target.lastFill = this.last;
+        target.lastFill = this.#last;
       }
     }
     const voiceChanged = target.voice && target.ratio !== previous;
@@ -468,24 +468,24 @@ export class LyricAnimator {
       opacity = Math.min(100, Math.max(0, strength * glow.opacity));
     shadow(target, opacity < 0.05 ? "" : `${fixed(radius, 2)}px`, opacity);
   }
-  private updateWipes(time: number) {
+  #updateWipes(time: number) {
     // During the lead-in the line is visible but still unfilled.
-    const pending = this.wipes.due(time + 1000, time);
+    const pending = this.#wipes.due(time + 1000, time);
     for (const index of pending) {
       const start = this.lyrics.lines[index].start_ms;
       if (time < start - 1000) {
-        if (this.wiping.has(index)) this.wipe(index, undefined);
+        if (this.#wiping.has(index)) this.#wipe(index, undefined);
         pending.delete(index);
         continue;
       }
-      const duration = this.ends[index] - start || 1;
+      const duration = this.#ends[index] - start || 1;
       const progress = (time - start) / duration;
-      this.wipe(index, Math.min(1, Math.max(0, progress)));
+      this.#wipe(index, Math.min(1, Math.max(0, progress)));
       if (duration > 0 && progress >= 1) pending.delete(index);
     }
   }
 
-  private stepSimple(syllables: Syllable[], time: number, seconds: number) {
+  #stepSimple(syllables: Syllable[], time: number, seconds: number) {
     let awake = false;
     for (const syllable of syllables) {
       // A fragment may cover just part of a held word. Avoid rounding
@@ -520,7 +520,7 @@ export class LyricAnimator {
     return awake;
   }
 
-  private stepSprings(syllables: Syllable[], time: number, seconds: number) {
+  #stepSprings(syllables: Syllable[], time: number, seconds: number) {
     // Springs trail their goals, so aim slightly ahead of the voice.
     const ahead = time + MOTION.leadMs;
     let awake = false;
@@ -537,25 +537,25 @@ export class LyricAnimator {
         continue;
       }
       if (word && !this.reduceMotion) {
-        this.apply(word, wordGoal(word.start, word.end, ahead, this.goal), seconds, ahead >= word.end, undefined);
+        this.#apply(word, wordGoal(word.start, word.end, ahead, this.#goal), seconds, ahead >= word.end, undefined);
       }
       // Held words move as a block while their letters carry the fill and
       // glow.
-      this.apply(
+      this.#apply(
         syllable,
-        wordGoal(syllable.start, syllable.end, ahead, this.goal),
+        wordGoal(syllable.start, syllable.end, ahead, this.#goal),
         seconds,
         ahead >= syllable.end,
         syllable.letters.length ? undefined : wordGlow,
       );
       if (syllable.letters.length) {
-        const goals = letterGoals(syllable.start, syllable.end, ahead, syllable.letterCount, this.waveGoals);
+        const goals = letterGoals(syllable.start, syllable.end, ahead, syllable.letterCount, this.#waveGoals);
         for (let i = 0; i < syllable.letters.length; i++) {
           const letter = syllable.letters[i];
           if (ahead >= syllable.end) letter.springs?.settle();
           const index = syllable.letterOffset + i;
           const letterGoal = index < syllable.letterCount ? goals[index] : undefined;
-          if (letterGoal) this.apply(letter, letterGoal, seconds, ahead >= syllable.end, letterGlow);
+          if (letterGoal) this.#apply(letter, letterGoal, seconds, ahead >= syllable.end, letterGlow);
         }
       }
       // Letter layers follow the wave independently of the word's glow.
@@ -570,30 +570,30 @@ export class LyricAnimator {
     return awake;
   }
 
-  private step(seconds: number): boolean {
-    const time = this.time;
-    this.updateWipes(time);
-    const entryTime = time + lyricEntryLead(this.playing, this.appleStyle, this.reduceMotion, this.simple);
-    const pending = this.words.due(entryTime, time);
+  #step(seconds: number): boolean {
+    const time = this.#time;
+    this.#updateWipes(time);
+    const entryTime = time + lyricEntryLead(this.#playing, this.appleStyle, this.reduceMotion, this.simple);
+    const pending = this.#words.due(entryTime, time);
     let moving = false;
     for (const index of pending) {
       const start = this.lyrics.lines[index].start_ms;
-      const active = start <= entryTime && time < this.ends[index];
-      let syllables = this.live.get(index);
+      const active = start <= entryTime && time < this.#ends[index];
+      let syllables = this.#live.get(index);
       if (entryTime < start || (!active && !syllables)) {
         // Rewinds snap future lines back to rest. Forward seeks skip missed lines.
-        if (syllables) this.release(index, syllables);
+        if (syllables) this.#release(index, syllables);
         pending.delete(index);
         continue;
       }
       if (!syllables) {
-        syllables = this.build(index);
+        syllables = this.#build(index);
         if (!syllables) continue; // The row may mount on a later frame.
-        this.live.set(index, syllables);
+        this.#live.set(index, syllables);
       }
 
       let awake = false;
-      if (this.simple) awake = this.stepSimple(syllables, time, seconds);
+      if (this.simple) awake = this.#stepSimple(syllables, time, seconds);
       else if (this.appleStyle) {
         if (active) {
           for (const syllable of syllables) {
@@ -601,11 +601,11 @@ export class LyricAnimator {
             animateAppleStyle(syllable, time, this.reduceMotion);
           }
         }
-      } else awake = this.stepSprings(syllables, time, seconds);
+      } else awake = this.#stepSprings(syllables, time, seconds);
 
       moving ||= awake;
       if (!awake && !active) {
-        this.release(index, syllables);
+        this.#release(index, syllables);
         pending.delete(index);
       }
     }

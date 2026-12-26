@@ -18,32 +18,32 @@ export function stepScroll(spring: ScrollSpring, seconds: number): number {
 /** Letters with the same tuning share the trigonometry for a frame.
  * Keep just one sample per channel, even as the frame rate varies. */
 export class SpringFactors {
-  private seconds = NaN;
-  private frequency = NaN;
-  private damping = NaN;
-  private decay = 0;
-  private position = 0;
-  private velocity = 0;
-  private time = 0;
-  private force = 0;
+  #seconds = NaN;
+  #frequency = NaN;
+  #damping = NaN;
+  #decay = 0;
+  #position = 0;
+  #velocity = 0;
+  #time = 0;
+  #force = 0;
 
   advance(spring: Spring, offset: number, seconds: number, f: number, d: number) {
-    if (this.seconds !== seconds || this.frequency !== f || this.damping !== d) {
-      this.seconds = seconds;
-      this.frequency = f;
-      this.damping = d;
+    if (this.#seconds !== seconds || this.#frequency !== f || this.#damping !== d) {
+      this.#seconds = seconds;
+      this.#frequency = f;
+      this.#damping = d;
       const c = Math.sqrt(1 - d * d);
       const angle = seconds * f * c;
       const i = Math.cos(angle), j = Math.sin(angle), z = j / c;
-      this.decay = Math.exp(-d * f * seconds);
-      this.position = i + z * d;
-      this.velocity = i - z * d;
-      this.time = j / (f * c);
-      this.force = z * f;
+      this.#decay = Math.exp(-d * f * seconds);
+      this.#position = i + z * d;
+      this.#velocity = i - z * d;
+      this.#time = j / (f * c);
+      this.#force = z * f;
     }
     const v = spring.velocity;
-    spring.position = (offset * this.position + v * this.time) * this.decay + spring.goal;
-    spring.velocity = (v * this.velocity - offset * this.force) * this.decay;
+    spring.position = (offset * this.#position + v * this.#time) * this.#decay + spring.goal;
+    spring.velocity = (v * this.#velocity - offset * this.#force) * this.#decay;
   }
 }
 
@@ -55,14 +55,14 @@ export class Spring {
   position: number;
   velocity = 0;
   goal: number;
-  private angularFrequency: number;
+  #angularFrequency: number;
   constructor(
     position: number,
     frequency: number,
     public damping: number,
   ) {
     this.position = this.goal = position;
-    this.angularFrequency = frequency * 2 * Math.PI;
+    this.#angularFrequency = frequency * 2 * Math.PI;
   }
   step(seconds: number, restTolerance = 0, settleRate = 0, factors = sharedFactors): number {
     const offset = this.position - this.goal;
@@ -72,7 +72,7 @@ export class Spring {
     // velocity is too high. Bound it so offset + (v + f * offset) * t
     // keeps its sign even as the return speeds up.
     const d = settleRate ? 1 : this.damping;
-    const f = this.angularFrequency * (settleRate || 1);
+    const f = this.#angularFrequency * (settleRate || 1);
     if (settleRate && offset * (v + f * offset) <= 0) v = -f * offset;
     // With a fixed goal, the undamped amplitude bounds the remaining travel.
     // Checking velocity too keeps a fast crossing from ending a bounce early.

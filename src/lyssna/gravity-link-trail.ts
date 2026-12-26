@@ -35,13 +35,13 @@ export function cubicCommand(start: Point, first: Point, second: Point, end: Poi
 /** Neighbouring spring knots pass motion along the trail while the ends
  *  stay fixed to the ink. The original curve is its resting shape. */
 export class GravityLinkTrail {
-  private knots?: Knot[];
-  private rest = pointList();
-  private points = pointList();
-  private lengths = new Array<number>(segments);
+  #knots?: Knot[];
+  #rest = pointList();
+  #points = pointList();
+  #lengths = new Array<number>(segments);
 
   draw(start: Point, first: Point, second: Point, end: Point, out: number, into: number, dt: number, fraction: number) {
-    const { rest, points, lengths } = this;
+    const rest = this.#rest, points = this.#points, lengths = this.#lengths;
     for (let i = 0; i <= segments; i++) {
       const { a, b, c, d } = weights[i];
       rest[i].x = a * start.x + b * first.x + c * second.x + d * end.x;
@@ -49,16 +49,16 @@ export class GravityLinkTrail {
     }
     points[0] = start;
     points[segments] = end;
-    if (!this.knots) {
-      this.knots = [];
+    if (!this.#knots) {
+      this.#knots = [];
       for (let i = 1; i < segments; i++) {
         const { x, y } = rest[i];
         points[i].x = x;
         points[i].y = y;
-        this.knots.push({ x: new Spring(x, 4, 0.57), y: new Spring(y, 4, 0.57) });
+        this.#knots.push({ x: new Spring(x, 4, 0.57), y: new Spring(y, 4, 0.57) });
       }
     }
-    const knots = this.knots;
+    const knots = this.#knots;
     const slack = Math.max(4, Math.min(56, distance(start, end) * 0.21));
 
     // Read all neighbours from the same frame so the ripple can travel in either direction.
@@ -89,10 +89,10 @@ export class GravityLinkTrail {
     }
     let remaining = fraction < 1 ? total * fraction : Infinity;
     let path = "";
-    let outgoing = this.handle(0, out);
+    let outgoing = this.#handle(0, out);
     for (let index = 0; index < segments && remaining > 0; index++) {
       const a = points[index], b = points[index + 1];
-      const incoming = this.handle(index + 1, into);
+      const incoming = this.#handle(index + 1, into);
       const length = lengths[index];
       const visible = length > 0 ? Math.min(1, remaining / length) : 1;
       path += cubicCommand(a, { x: a.x + outgoing.x, y: a.y + outgoing.y },
@@ -103,8 +103,8 @@ export class GravityLinkTrail {
     return path;
   }
 
-  private handle(index: number, angle: number) {
-    const { points, lengths } = this;
+  #handle(index: number, angle: number) {
+    const points = this.#points, lengths = this.#lengths;
     if (index === 0 || index === segments) {
       const reach = lengths[index === 0 ? 0 : segments - 1] / 3;
       return { x: Math.cos(angle) * reach, y: Math.sin(angle) * reach };
