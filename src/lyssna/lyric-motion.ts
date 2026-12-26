@@ -463,6 +463,9 @@ export function wordGoal(
   goal.gradient = state === "unsung" ? -20 : state === "sung" ? 100 : -20 + 120 * at;
   return goal;
 }
+// The wave falloff depends only on the integer distance between letters.
+const letterFalloff: number[] = [];
+
 /** Letters of a held word share its time evenly. The sung letter pops and its
  * neighbours follow with a steep falloff; letters lift twice as far. */
 export function letterGoals(
@@ -499,7 +502,7 @@ export function letterGoals(
     if (state === "unsung") continue;
     if (active >= 0) {
       const distance = Math.abs(index - active),
-        falloff = 1 / (1 + distance ** 2.8),
+        falloff = letterFalloff[distance] ??= 1 / (1 + distance ** 2.8),
         glowFalloff = 1 / (1 + distance * 0.9);
       goal.scale += (peakScale - scale) * falloff;
       goal.lift += (peakLift - lift) * falloff;
