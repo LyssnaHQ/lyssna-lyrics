@@ -7,11 +7,10 @@ export const topbar = {
   bell: `[data-testid="whats-new-feed-button"], button[aria-label="What's New" i], button[aria-label="Notifications" i]`,
 } as const;
 
+const navigationBell = `:is(${topbar.navigation}) :is(${topbar.bell})`;
+
 export function findTopbarBell() {
-  for (const nav of document.querySelectorAll(topbar.navigation)) {
-    const bell = nav.querySelector<HTMLElement>(topbar.bell);
-    if (bell) return bell;
-  }
+  return document.querySelector<HTMLElement>(navigationBell) ?? undefined;
 }
 
 // Keep Spotify's tooltip and focus wrappers intact when placing siblings.
