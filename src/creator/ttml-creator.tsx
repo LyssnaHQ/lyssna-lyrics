@@ -1,6 +1,6 @@
 import { indexSelection, selectRange } from "./creator-selection";
 import { problems, progress } from "./timing-progress";
-import { cursorAt } from "./creator-timeline";
+import { cursorAt, singingUnit } from "./creator-timeline";
 import { renderUnits, rowLayout, useRowTiming } from "./creator-rows";
 import { createRowSlots } from "./row-slots";
 import { ESTIMATED_ROW_HEIGHT, useRowWindow } from "./use-row-window";
@@ -4362,6 +4362,7 @@ export function TtmlCreator({
                   },
                 } : undefined);
               }
+              const singing = liveWords.singing.has(lineIndex);
               const span = rowTiming.spans[lineIndex];
               const { readings, hasSplitReadings: splitReadings } = rowTiming.rows[lineIndex];
               const voices = sectionSingers[lineIndex];
@@ -4433,7 +4434,7 @@ export function TtmlCreator({
                   dir={direction}
                   tabIndex={-1}
                   onContextMenu={(event) => openLineMenu(event, lineIndex)}
-                  className={`ttml-card ttml-line${VOICE_CLASS[voice] ?? ""}${line.background ? " background" : ""}${line.opposite ? " opposite" : ""}${cursor.line === lineIndex ? " current" : ""}${line.units.length ? "" : " empty"}${playingLine === lineIndex || liveWords.singing.has(lineIndex) ? " playing" : ""}${picked.has(lineIndex) ? " picked" : ""}${drag?.kind === "line" && drag.selected.has(lineIndex) ? " dragging" : ""}${dropClass(`line:${lineIndex}`)}`}
+                  className={`ttml-card ttml-line${VOICE_CLASS[voice] ?? ""}${line.background ? " background" : ""}${line.opposite ? " opposite" : ""}${cursor.line === lineIndex ? " current" : ""}${line.units.length ? "" : " empty"}${playingLine === lineIndex || singing ? " playing" : ""}${picked.has(lineIndex) ? " picked" : ""}${drag?.kind === "line" && drag.selected.has(lineIndex) ? " dragging" : ""}${dropClass(`line:${lineIndex}`)}`}
                   onPointerDown={(event) => {
                     event.currentTarget.draggable = !textLocked && !(
                       event.target as Element
@@ -4726,12 +4727,10 @@ export function TtmlCreator({
                             }}>{part}</span>;
                           })}
                         </span> : undefined;
-                        const live =
-                          (liveWord?.line === lineIndex &&
-                            liveWord.unit === unitIndex) ||
-                          // The lit word's own line keeps its steadied pick.
-                          (liveWord?.line !== lineIndex &&
-                            liveWords.live.has(`${lineIndex}:${unitIndex}`));
+                        // The lit word's line keeps its steadied pick during clock jitter.
+                        const live = liveWord?.line === lineIndex
+                          ? liveWord.unit === unitIndex
+                          : singing && singingUnit(unit, position);
                         if (
                           !textLocked && inline?.line === lineIndex &&
                           inline.unit === unitIndex

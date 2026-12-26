@@ -1,5 +1,10 @@
 import { indexVocals, upperBound } from "../timeline";
-import { lineSpan, type CreatorLine, type Cursor } from "./ttml-creator-model";
+import { lineSpan, type CreatorLine, type CreatorUnit, type Cursor } from "./ttml-creator-model";
+
+/** Rows sharing a time range can all sing, including backing vocals. */
+export function singingUnit(unit: CreatorUnit, position: number): unit is CreatorUnit & { start: number; end: number } {
+  return unit.start !== undefined && unit.end !== undefined && !(position < unit.start || position >= unit.end);
+}
 
 export function creatorTimeline(lines: CreatorLine[], spans = lines.map(line => lineSpan(line))) {
   const order: number[] = [];
@@ -8,7 +13,6 @@ export function creatorTimeline(lines: CreatorLine[], spans = lines.map(line => 
     index => spans[index]!.start, index => spans[index]!.end);
 
   function singingAt(position: number) {
-    const live = new Set<string>();
     const singing = new Set<number>();
     let latest: (Cursor & { start: number }) | null = null;
     const last = upperBound(starts, position) - 1;
@@ -22,9 +26,9 @@ export function creatorTimeline(lines: CreatorLine[], spans = lines.map(line => 
       playingLine = line;
       const units = lines[line].units;
       for (let unit = 0; unit < units.length; unit++) {
-        const { start, end } = units[unit];
-        if (start === undefined || end === undefined || position < start || position >= end) continue;
-        live.add(line + ":" + unit);
+        const current = units[unit];
+        if (!singingUnit(current, position)) continue;
+        const { start } = current;
         // Equal word starts follow document order, independently of line start.
         if (!latest || start > latest.start || (start === latest.start && line >= latest.line)) {
           latest = { line, unit, start };
@@ -32,7 +36,7 @@ export function creatorTimeline(lines: CreatorLine[], spans = lines.map(line => 
       }
     }
     return {
-      live, singing, latest,
+      singing, latest,
       playingLine: latest?.line ?? playingLine,
       followLine: leads[last] ?? previous,
     };
