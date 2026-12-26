@@ -79,7 +79,7 @@ export function WinterGimmickSetting({ host, track, accountId }: { host: Host; t
 
   async function save(choice: Choice) {
     if (!track || !target || saving) return;
-    if (host.track()?.id !== track.id) {
+    if (host.trackId() !== track.id) {
       setMessage({ text: "The song changed. Try again for the current track.", error: true });
       return;
     }

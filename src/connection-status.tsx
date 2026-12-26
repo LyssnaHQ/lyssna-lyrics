@@ -186,7 +186,7 @@ function ConnectionStatus({ host, options }: { host: Host; options: BuildOptions
   const headline = !online ? "Offline" : down ? "Connection problem" : issues.length
     ? issues.length + (issues.length === 1 ? " issue" : " issues") : !checked ? "Checking services..." : "Connected";
   const version = options.hiddenVersion ?? options.channels[options.channel] ?? options.channel;
-  const player = open && host.track() ? host.paused() ? "Paused" : "Playing" : "Idle";
+  const player = open && host.trackId() ? host.paused() ? "Paused" : "Playing" : "Idle";
   const diagnostics = async () => {
     const report = ["Lyssna Lyrics " + version, "Network " + (online ? "online" : "offline"),
       "Checked " + (checked ? new Date(checked).toISOString() : "pending"), "Player " + player,

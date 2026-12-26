@@ -995,7 +995,7 @@ function ReviewDetail({ onParticipation, account, host, editor, active, submissi
       const reviewDraft = candidate?.uri === uri && candidate?.ready && candidate.submission.changed &&
         matchesReview(candidate.submission, submission) ? candidate : undefined;
       const currentSongDraft = withEdits && songDraftEdit && uri && displayedSongDraft &&
-        displayedSongDraft === editor.songDraftPreview() && uri === spotifySongUri(host.track()?.id ?? "")
+        displayedSongDraft === editor.songDraftPreview() && uri === spotifySongUri(host.trackId() ?? "")
         ? { uri, lines: displayedSongDraft.lines } : undefined;
       const edit = reviewDraft?.save() ?? (currentSongDraft ? songDraftEdit : undefined);
       const approvedDraft = reviewDraft ?? currentSongDraft;

@@ -75,7 +75,7 @@ export function createWrappedPlayback(host: Host, onPlayback: (uri?: string) => 
   async function startPosition(song: WrappedSong, id: string) {
     if (song.startMs !== undefined) return song.startMs;
     const cue = prepare(song);
-    const duration = host.track()?.id === id && host.duration() > 0
+    const duration = host.trackId() === id && host.duration() > 0
       ? Promise.resolve(host.duration())
       : wrappedTrackDuration(id);
     const lyricCue = duration.then(length => prepareLyricCue(song, length)).catch(() => undefined);
@@ -106,10 +106,10 @@ export function createWrappedPlayback(host: Host, onPlayback: (uri?: string) => 
     if (!lifetime.signal.aborted) onPlayback();
     pending = pending.then(async () => {
       try {
-        if (pause && current === generation && playingTrack && host.track()?.id === playingTrack && host.playing()) {
+        if (pause && current === generation && playingTrack && host.trackId() === playingTrack && host.playing()) {
           const id = playingTrack;
           await host.toggle();
-          await waitForPlayer(host, () => host.track()?.id !== id || !host.playing(), 1200);
+          await waitForPlayer(host, () => host.trackId() !== id || !host.playing(), 1200);
         }
       } finally {
         playingTrack = undefined;
@@ -127,7 +127,7 @@ export function createWrappedPlayback(host: Host, onPlayback: (uri?: string) => 
     onPlayback();
     pending = pending.then(async () => {
       if (current !== generation) return;
-      const id = host.track()?.id;
+      const id = host.trackId();
       if (!id || !host.playing()) return;
       const active = previousSegment?.id === id ? previousSegment : undefined;
       const captured = { id, segment: active, soundtrack: active ? previousSoundtrack : undefined };
@@ -135,7 +135,7 @@ export function createWrappedPlayback(host: Host, onPlayback: (uri?: string) => 
       let confirmed = false;
       try {
         await host.toggle();
-        confirmed = await waitForPlayer(host, () => host.track()?.id !== id || !host.playing(), 1500) && host.track()?.id === id;
+        confirmed = await waitForPlayer(host, () => host.trackId() !== id || !host.playing(), 1500) && host.trackId() === id;
       } finally {
         if (!confirmed && interrupted === captured) interrupted = undefined;
       }
@@ -148,17 +148,17 @@ export function createWrappedPlayback(host: Host, onPlayback: (uri?: string) => 
     pending = pending.then(async () => {
       if (current !== generation) return;
       const paused = interrupted;
-      if (!paused || host.track()?.id !== paused.id) {
+      if (!paused || host.trackId() !== paused.id) {
         interrupted = undefined;
         return;
       }
       if (!host.playing()) {
         await host.toggle();
-        await waitForPlayer(host, () => current !== generation || host.track()?.id !== paused.id || host.playing(), 1200);
+        await waitForPlayer(host, () => current !== generation || host.trackId() !== paused.id || host.playing(), 1200);
       }
       if (current !== generation) return;
       interrupted = undefined;
-      if (host.track()?.id !== paused.id || !paused.segment) return;
+      if (host.trackId() !== paused.id || !paused.segment) return;
       soundtrack = paused.soundtrack;
       segment = paused.segment;
       segment.lastCheck = undefined;
@@ -172,7 +172,7 @@ export function createWrappedPlayback(host: Host, onPlayback: (uri?: string) => 
     window.clearTimeout(timer);
     const active = segment;
     if (!active) return;
-    const id = host.track()?.id;
+    const id = host.trackId();
     if (id && id !== active.id) {
       stop();
       return;
@@ -198,7 +198,7 @@ export function createWrappedPlayback(host: Host, onPlayback: (uri?: string) => 
       active.lastSeek = now;
       // Native Repeat One protects the queue if the webview sleeps through the end.
       void Promise.resolve().then(() => {
-        if (segment === active && host.track()?.id === active.id && host.playing()) {
+        if (segment === active && host.trackId() === active.id && host.playing()) {
           setWrappedCue(host, { trackId: active.id, positionMs: active.start, requestedAt: performance.now() });
           return host.seek(active.start);
         }
@@ -222,7 +222,7 @@ export function createWrappedPlayback(host: Host, onPlayback: (uri?: string) => 
       if (current !== generation) return;
       pending = pending.then(async () => {
         if (current !== generation) return;
-        const onTrack = () => host.track()?.id === id;
+        const onTrack = () => host.trackId() === id;
         playingTrack = id;
         let playedAt = false;
         if (!song || !onTrack()) {

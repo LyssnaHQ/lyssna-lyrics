@@ -1,6 +1,6 @@
 import { isDJPlaylist, sortedPlaylistContext, type Host } from "../host";
 import { playbackIsLocal } from "../spotify-connect";
-import { cataloguePlaylist, isSongUri, spotifySongUri } from "../spotify-song";
+import { cataloguePlaylist, isSongUri } from "../spotify-song";
 import { logDiagnostic } from "../diagnostics";
 import { recordedTracksByKey } from "./captured-replay";
 import { readRecordedPlaylist } from "./playlist-library";
@@ -131,8 +131,8 @@ export function autoRecordPlaylist(host: Host, sync: () => void) {
       if (!target.finished && host.playing() && !host.djNarrating()) {
         target.finished = true;
         void repeatChange.then(() => host.toggleIf(() => {
-          const track = host.track();
-          return current(target) && !!track && target.songs.has(spotifySongUri(track.id)) &&
+          const uri = host.trackUri();
+          return current(target) && !!uri && target.songs.has(uri) &&
             host.playing() && !host.paused() && !host.djNarrating();
         }))
           .catch(() => logDiagnostic?.("creator", "recording-playlist-pause-failed"))

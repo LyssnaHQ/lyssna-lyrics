@@ -1,7 +1,7 @@
 import { deleteIfCurrent } from "../bounded-cache";
 import { checkLocalPlayback, playbackIsLocal, useLocalDevice } from "../spotify-connect";
 import { useEffect } from "react";
-import type { Host, Track } from "../host";
+import type { Host } from "../host";
 import { waitForPlayer } from "../playback";
 import { spotifySongUri } from "../spotify-song";
 
@@ -69,7 +69,7 @@ export function startCreatorRepeatRecovery(host: Host) {
     unwatch = undefined;
   }
   function onState() {
-    if (!playbackIsLocal() || !host.track() || host.djNarrating()) return;
+    if (!playbackIsLocal() || !host.trackId() || host.djNarrating()) return;
     stopWatching();
     markReady();
   }
@@ -106,15 +106,15 @@ export function useCreatorRepeat(host: Host, notify: (message: string, error?: b
     let repeatChange: RepeatChange | undefined;
     let restoreContext: (() => Promise<void>) | undefined;
 
-    async function prepare(track: Track, previousRepeat: ReturnType<Host["repeat"]>) {
-      if (previousRepeat === "track" || !await checkLocalPlayback() || !open || host.track()?.id !== track.id) return;
+    async function prepare(trackId: string, previousRepeat: ReturnType<Host["repeat"]>) {
+      if (previousRepeat === "track" || !await checkLocalPlayback() || !open || host.trackId() !== trackId) return;
       const restoreMode = previousRepeat;
       const originalPlayback = host.playbackId();
       const originalContext = host.playbackContextUri();
-      const sameTrack = () => playbackIsLocal() && host.track()?.id === track.id && !host.djNarrating();
+      const sameTrack = () => playbackIsLocal() && host.trackId() === trackId && !host.djNarrating();
       const changedTrack = () => {
-        const current = host.track();
-        return current !== null && current.id !== track.id;
+        const current = host.trackId();
+        return current !== undefined && current !== trackId;
       };
       const original = () => sameTrack() && (!originalPlayback || host.playbackId() === originalPlayback) &&
         (!originalContext || host.playbackContextUri() === originalContext);
@@ -129,7 +129,7 @@ export function useCreatorRepeat(host: Host, notify: (message: string, error?: b
       }
       if (!open || !ownsSession() || !original() || host.repeat() === "track") return;
 
-      const uri = spotifySongUri(track.id);
+      const uri = spotifySongUri(trackId);
       const previousContext = host.creatorPlaybackContext(uri);
       const previousPosition = host.position();
       const wasPlaying = host.playing();
@@ -163,12 +163,12 @@ export function useCreatorRepeat(host: Host, notify: (message: string, error?: b
     }
 
     function enable() {
-      const track = host.track();
-      if (!open || !ownsSession() || !track || host.djNarrating()) return;
+      const trackId = host.trackId();
+      if (!open || !ownsSession() || !trackId || host.djNarrating()) return;
       prepared = Promise.resolve(prepared).then(() => {
-        if (open && ownsSession() && host.track()?.id === track.id) return prepare(track, host.repeat());
+        if (open && ownsSession() && host.trackId() === trackId) return prepare(trackId, host.repeat());
       }).catch(() => {
-        if (open && ownsSession() && host.track()?.id === track.id) notify("Spotify couldn’t restart this track for Repeat One.", true);
+        if (open && ownsSession() && host.trackId() === trackId) notify("Spotify couldn’t restart this track for Repeat One.", true);
       });
     }
     function start() {

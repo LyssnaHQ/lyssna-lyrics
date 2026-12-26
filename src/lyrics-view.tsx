@@ -865,7 +865,7 @@ export function LyricsView({ host, options, close, parent, view = window, fullsc
       }}
       onLoad={async (file, mode) => {
         if (!track) throw new Error("Play a song first.");
-        await importLyricFile(file, track, mode, () => host.track()?.id);
+        await importLyricFile(file, track, mode, () => host.trackId());
         closeTtml();
         setNotice("Imported lyrics.");
       }}

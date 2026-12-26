@@ -215,8 +215,8 @@ function startPlugin(host: Host, options: BuildOptions) {
     capture.setRecordingMode(open, autoRecord);
     if (!open) {
       reviewEditor.cancel();
-      const track = host.track();
-      if (previewDraft && track) publishDraftPreview(spotifySongUri(track.id));
+      const uri = host.trackUri();
+      if (previewDraft && uri) publishDraftPreview(uri);
     }
     creatorOpen = open;
     button?.setActive(!!close && !open);
@@ -545,7 +545,7 @@ function startPlugin(host: Host, options: BuildOptions) {
       notificationSubmission={sidebar?.notificationSubmission} onFeedbackReview={openNotifiedReview} onFeedbackPlay={playFeedbackTrack}
       onReviewed={acknowledgeReviewed}
       onOpen={openSubmissionDraft} onDismissPreview={dismissReviewPreview} onPlay={(uri, preview, positionMs, switchingVersion) => {
-        if (!switchingVersion || spotifySongUri(host.track()?.id ?? "") !== uri)
+        if (!switchingVersion || spotifySongUri(host.trackId() ?? "") !== uri)
           void playFeedbackTrack(uri, positionMs).catch(error => host.notifyError(String(error)));
         if (positionMs !== undefined && !preview) return;
         if (preview) {
@@ -577,7 +577,7 @@ function startPlugin(host: Host, options: BuildOptions) {
   }
 
   function openPreviewInCreator() {
-    if (sidebar?.kind !== "review" || !reviewPreview || spotifySongUri(host.track()?.id ?? "") !== reviewPreview.uri) return false;
+    if (sidebar?.kind !== "review" || !reviewPreview || spotifySongUri(host.trackId() ?? "") !== reviewPreview.uri) return false;
     if (!reviewPreview.edit) {
       host.notifyError("Select the current version before opening Creator.");
       return true;
@@ -588,7 +588,7 @@ function startPlugin(host: Host, options: BuildOptions) {
 
   async function playFeedbackTrack(uri: string, ms?: number) {
     feedbackSeek?.abort();
-    const current = () => spotifySongUri(host.track()?.id ?? "") === uri;
+    const current = () => spotifySongUri(host.trackId() ?? "") === uri;
     const localPlayback = () => {
       const playback = creatorWindowPlayback;
       return playback && spotifySongUri(playback.trackId) === uri ? playback : undefined;
@@ -807,8 +807,8 @@ function startPlugin(host: Host, options: BuildOptions) {
   const stopLocalPlaylistPlayback = startLocalPlaylistPlayback(host);
   const stopPerformanceAdviser = startPerformanceAdviser(host);
   const stopVolumeDrag = startVolumeDragController(host);
-  keepTemporaryLyricsFor(host.track()?.id);
-  const stopTemporaryTrack = host.watch(() => keepTemporaryLyricsFor(host.track()?.id));
+  keepTemporaryLyricsFor(host.trackId());
+  const stopTemporaryTrack = host.watch(() => keepTemporaryLyricsFor(host.trackId()));
   const stopLyssnaListens = trackLyssnaListens(host);
   const reportApiNotice = (event: Event) => host.notifyError((event as CustomEvent<string>).detail);
   window.addEventListener(lyssnaApiNotice, reportApiNotice);
@@ -878,7 +878,7 @@ function startPlugin(host: Host, options: BuildOptions) {
       const container = document.createElement("div");
       container.className = "lyssna-lyrics-view lyssna-npv";
       // Keep Spotify's card hidden until Lyssna's first lookup has settled.
-      panel.classList.toggle("lyssna-npv-replace-lyrics", !!host.track() && !readSettingFlag("lyrics_hide_npv"));
+      panel.classList.toggle("lyssna-npv-replace-lyrics", !!host.trackId() && !readSettingFlag("lyrics_hide_npv"));
       placeNowPlayingPreview(panel, container);
       const root = host.mount(container);
       let mounted = true;

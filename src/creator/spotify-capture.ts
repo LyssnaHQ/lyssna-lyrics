@@ -137,8 +137,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
 
   function liveTrack(track: RecordingTrack) {
     if (recordingTrack !== track || state.status !== "live" || !playbackIsLocal()) return false;
-    const song = host.track();
-    return recordingAllowed && !usingLocalAudio && !!song && spotifySongUri(song.id) === track.uri &&
+    return recordingAllowed && !usingLocalAudio && host.trackUri() === track.uri &&
       host.duration() === track.duration && host.playing() && !host.paused() && !host.djNarrating();
   }
 
@@ -293,8 +292,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
   function syncRecordingTrack() {
     const canRecord = recordingAllowed && !usingLocalAudio;
     if (!syncProcessing || !canRecord || !autoRecording) playlist.stop();
-    const track = syncProcessing && (canRecord || deletedTrack) ? host.track() : undefined;
-    const uri = track && spotifySongUri(track.id);
+    const uri = syncProcessing && (canRecord || deletedTrack) ? host.trackUri() : undefined;
     if (uri && uri !== deletedTrack?.uri) deletedTrack = undefined;
     if (deletedTrack && uri === deletedTrack.uri && !usingLocalAudio) {
       const position = host.position();
@@ -424,8 +422,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
     const recordingCleared = (event: Event) => {
       playlist.stop();
       const uri = (event as CustomEvent<string | undefined>).detail;
-      const track = host.track();
-      if (uri && track && spotifySongUri(track.id) === uri) {
+      if (uri && host.trackUri() === uri) {
         // Keep sharing without immediately recreating the recording for this playthrough.
         deletedTrack = { uri, position: host.position(), paused: host.paused() };
         resetTrackCapture?.(uri);
@@ -602,10 +599,10 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
       };
       setStatus("live");
       setMessage("");
-      function musicTrack() {
+      function musicTrackUri() {
         if (!recordingAllowed || !volume || usingLocalAudio || host.djNarrating()) return;
         if (syncProcessing && (!route?.locked() || volume < recordingVolume - 0.0001)) return;
-        return host.track();
+        return host.trackUri();
       }
 
       const sampleRate = audioContext.sampleRate;
@@ -722,8 +719,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
       const captureClock = () => {
         if (session !== active) return;
         if (!validSource()) { stop("Spotify audio sharing ended when the source changed."); return; }
-        const song = musicTrack();
-        const uri = song && spotifySongUri(song.id);
+        const uri = musicTrackUri();
         const now = view.performance.now();
         const audioMs = audioContext.currentTime * 1000;
         if (!uri || audio.muted) recordingFrom = audioMs;
@@ -830,10 +826,12 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
             const starting = !previousClock || (!switched && previousClock.ms < songStartMs && !replay?.heard &&
               previousClock.transportRevision === transportRevision);
             const opening = starting && ms < songStartMs && (resumeAt === undefined || resumeAt === 0) && !recordingTrack?.hasAudio;
+            // Only a new take needs the display metadata.
+            const song = host.track();
             replay = { id: ++nextReplayId, uri, duration, from: toFrame(from), resumeAt, opening,
               pass: {
                 report: (event, fields) => logDiagnostic?.("creator", event, fields),
-                track: song?.title && song.artists ? {
+                track: song?.title && song.artists && spotifySongUri(song.id) === uri ? {
                   uri, title: song.title, artists: song.artists, album: song.album, cover: song.cover, duration,
                 } : undefined,
               }, offsets: [], sampledAt: -Infinity, pending: [], leading: [], heard: false };
@@ -1002,11 +1000,11 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
         cancelPlan();
         retryAfter = view.performance.now() + retryCooldownMs;
       }
-      const track = host.track();
+      const currentUri = host.trackUri();
       const duration = host.duration();
       if (!await checkLocalPlayback()) throw new Error(localPlaybackMessage);
-      const canSeek = () => duration > 0 && !usingLocalAudio && !host.djNarrating() && !!track &&
-        spotifySongUri(track.id) === uri && host.track()?.id === track.id && host.duration() === duration;
+      const canSeek = () => duration > 0 && !usingLocalAudio && !host.djNarrating() && !!currentUri &&
+        currentUri === uri && host.trackUri() === currentUri && host.duration() === duration;
       if (!canSeek()) throw new Error("Open this track in Spotify playback to skip to missing audio.");
       const controller = new AbortController();
       let phase: "lookup" | "seek" = "lookup";

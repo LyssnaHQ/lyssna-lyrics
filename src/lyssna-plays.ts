@@ -9,7 +9,7 @@ let playbackId: string | undefined;
 let reported = false;
 
 function syncListen(host: Host) {
-  const track = host.track()?.id;
+  const track = host.trackId();
   const playback = host.playbackId();
   if (track !== currentTrack || (playback && playbackId && playback !== playbackId)) {
     reported = false;

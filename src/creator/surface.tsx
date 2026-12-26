@@ -305,8 +305,8 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
     if (returningToSpotify.current) return;
     returningToSpotify.current = true;
     audioLoad.current++;
-    const track = host.track();
-    const uri = track ? spotifySongUri(track.id) : undefined;
+    const trackId = host.trackId();
+    const uri = trackId && spotifySongUri(trackId);
     const preciseClip = !!uri && exactClip.current?.uri === uri;
     const playingClip = preciseClip || (!!uri && clip.current?.uri === uri);
     const clipPosition = stopExactClip();
@@ -318,7 +318,7 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
     const resume = activeAudio ? !playingClip && !activeAudio.paused && !activeAudio.ended : undefined;
     activeAudio?.pause();
     clearTransportClip();
-    if (!track || (activeAudio && activeAudio.dataset.trackUri !== uri)) return;
+    if (!trackId || (activeAudio && activeAudio.dataset.trackUri !== uri)) return;
 
     if (activeAudio || preciseClip) {
       const duration = host.duration();
@@ -337,12 +337,12 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
     }
     const pending = spotifyCommand.current;
     const restore = () => {
-      if (host.track()?.id !== track.id || host.playing() === wanted) return;
-      void host.toggleIf(() => host.track()?.id === track.id && host.playing() !== wanted);
+      if (host.trackId() !== trackId || host.playing() === wanted) return;
+      void host.toggleIf(() => host.trackId() === trackId && host.playing() !== wanted);
     };
     if (pending?.issued && host.playing() !== pending.sent) {
       if (pending.sent !== wanted) void waitForPlayer(host, () =>
-        host.track()?.id !== track.id || host.playing() === pending.sent, 1500).then(restore);
+        host.trackId() !== trackId || host.playing() === pending.sent, 1500).then(restore);
     } else restore();
   }, [capture, clearTransportClip, host, playbackClock, requestSpotifyPlayback, stopExactClip, updatePosition, view]);
   // Read the active element before the playback watcher and audio element clean up.
@@ -351,7 +351,7 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
     const unwatch = host.watch(() => {
       const pending = spotifyCommand.current;
       if (pending) {
-        if (host.track()?.id !== current?.id) clearSpotifyCommand();
+        if (host.trackId() !== current?.id) clearSpotifyCommand();
         else if (host.playing() === pending.sent) {
           if (!pending.sent) {
             logCreatorTiming?.(view, "pause-state", { rawMs: host.position(), paused: host.paused() });
@@ -369,7 +369,7 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
     if (!here || previewing || !localTrackId || !element) return;
     returningToSpotify.current = false;
     const keepSpotifyPaused = () => {
-      if (returningToSpotify.current || host.track()?.id !== localTrackId) return;
+      if (returningToSpotify.current || host.trackId() !== localTrackId) return;
       // Silence the local copy while Spotify acknowledges the pause. Check
       // again on local playback in case Spotify missed a playpause event.
       const playing = host.playing();
@@ -605,7 +605,7 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
         logCreatorTiming?.(view, "resume-native", { seekRevision: playbackClock.seekRevision() });
         return playbackClock.cancelNativePause();
       }
-      if (spotifyCommand.current || isAuditioning() || !host.playing() || host.track()?.id !== current.id) return;
+      if (spotifyCommand.current || isAuditioning() || !host.playing() || host.trackId() !== current.id) return;
       const position = read();
       // A rejected native pause must not leave the editor frozen.
       playbackClock.holdPause(current.uri, position, view.performance.now() + 800);
@@ -634,7 +634,7 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
     logCreatorTiming?.(view, "seek-request", { positionMs: position, seekRevision, paused: host.paused() });
     capture.transportChanged(position);
     void host.seek(position, () => {
-      if (seekRevision !== playbackClock.seekRevision() || !current || host.track()?.id !== current.id) return false;
+      if (seekRevision !== playbackClock.seekRevision() || !current || host.trackId() !== current.id) return false;
       logCreatorTiming?.(view, "seek-dispatch", { positionMs: position, seekRevision });
       return true;
     });
@@ -668,7 +668,7 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
   useLayoutEffect(() => {
     if (previewing === spotifyPreview) return;
     const element = audioElement.current;
-    const sameSong = !!current && host.track()?.id === current.id;
+    const sameSong = !!current && host.trackId() === current.id;
     if (previewing) {
       returnToSpotify();
     } else {
@@ -710,7 +710,7 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
       case "playFrom":
       case "play": {
         if (request.command === "playFrom") {
-          if (!Number.isFinite(request.positionMs) || !current || current.id !== host.track()?.id) break;
+          if (!Number.isFinite(request.positionMs) || !current || current.id !== host.trackId()) break;
           const duration = host.duration();
           const position = Math.round(Math.max(0, Math.min(request.positionMs, duration > 0 ? duration - 1 : Infinity)));
           if (element && audioForSong) {
@@ -791,7 +791,7 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
     requestSpotifyPlayback, seekSpotify, seekTransport, stopExactClip, updatePosition, view]);
 
   const seekSongEdge = useCallback((edge: "start" | "end") => {
-    if (!current || host.track()?.id !== current.id || host.repeat() !== "track" || host.djNarrating()) return false;
+    if (!current || host.trackId() !== current.id || host.repeat() !== "track" || host.djNarrating()) return false;
     stopExactClip();
     const end = edge === "end";
     if (end && duration <= 0) return false;
@@ -821,7 +821,7 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
       if (paused()) seekSpotify(position);
       else void waitForPlayer(host, paused, 1500).then(ready => {
         if (ready && request === edgeSeek.current && !previewActive.current && activeUri.current === current.uri &&
-          host.track()?.id === current.id && host.repeat() === "track") seekSpotify(position);
+          host.trackId() === current.id && host.repeat() === "track") seekSpotify(position);
       });
     } else {
       seekSpotify(position);
@@ -928,7 +928,7 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
     updatePosition, view]);
 
   const beginScrub = useCallback((uri: string): CreatorScrub | undefined => {
-    if (uri !== current?.uri || host.track()?.id !== current.id) return;
+    if (uri !== current?.uri || host.trackId() !== current.id) return;
     activeScrub.current?.finish();
     const element = audioForSong && audioElement.current;
     const from = read();
@@ -947,7 +947,7 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
     let pauseTimer: number | undefined;
     const stillCurrent = () => {
       const active = audioElement.current;
-      return host.track()?.id === current.id &&
+      return host.trackId() === current.id &&
         (active?.hasAttribute("data-editor-audio-active") ? active : undefined) === (element ?? undefined);
     };
     const pause = () => {
@@ -1040,14 +1040,14 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
   useEffect(() => {
     const uri = current?.uri;
     if (waiting || (recordingAudio && !(saved?.version === 4 && saved.sealed)) || previewing || spotifyPreview || !uri || !fullRecording || spotifyOnly === uri || loadedAudio || deletingRecording ||
-      activeUri.current !== uri || current.id !== host.track()?.id) return;
+      activeUri.current !== uri || current.id !== host.trackId()) return;
     const position = read();
     const resume = host.playing() && position < fullRecording.endMs - 100;
     activateRecording(uri, fullRecording, 1, resume, position);
   }, [activateRecording, waiting, loadedAudio, recordingAudio, saved?.version, saved?.sealed, current?.uri, deletingRecording, fullRecording, host, previewing, read, spotifyOnly, spotifyPreview]);
 
   async function replayCaptured(speed: number) {
-    if (previewActive.current || !current || current.id !== host.track()?.id) return;
+    if (previewActive.current || !current || current.id !== host.trackId()) return;
     const generation = ++audioLoad.current;
     const position = read();
     let replay: Awaited<ReturnType<typeof captured.read>>;
@@ -1056,7 +1056,7 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
       if (generation === audioLoad.current && activeUri.current === current.uri) notify("Couldn’t open the saved recording.", true);
       return;
     }
-    if (previewActive.current || generation !== audioLoad.current || activeUri.current !== current.uri || current.id !== host.track()?.id) return;
+    if (previewActive.current || generation !== audioLoad.current || activeUri.current !== current.uri || current.id !== host.trackId()) return;
     if (!replay) { notify("Share Spotify audio and play the section first.", true); return; }
     activateRecording(current.uri, replay, speed, true, read());
   }
@@ -1213,12 +1213,12 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
             ? <InstrumentalAction key={track.id} track={track} host={host} notify={notify} />
             : undefined}
           onResetToSource={async (song) => {
-            if (track?.id !== song.id || host.track()?.id !== song.id) return;
+            if (track?.id !== song.id || host.trackId() !== song.id) return;
             const sources = enabledSources(settings).filter(source => source !== "local");
             const lyrics = await currentCreatorLyrics(host, track, duration, sources, appleSyncPreference, allowLrcRedAi);
             if (!lyrics) return;
             const seeded = estimateTimes ? await seedTimings(host, lyrics, duration, song.id).catch(() => lyrics) : lyrics;
-            if (host.track()?.id === song.id) return seeded;
+            if (host.trackId() === song.id) return seeded;
           }}
           onParse={async (filename, text, song) => {
             const ms = song?.duration_ms ?? 0;

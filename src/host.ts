@@ -425,6 +425,9 @@ export function getHost() {
   const canvases = new Map<string, Promise<CanvasInfo | null | undefined>>();
   const analyses = new Map<string, Promise<AudioAnalysis | null>>();
   const currentTrack = () => kit?.Player.state?.item ?? kit?.Player.track ?? spice?.Player.data?.item;
+  // SpotiKit can expose a newer display track than the queue state.
+  // Keep the same priority for metadata, identity checks and audio capture.
+  const displayTrack = () => kit?.Player.track ?? currentTrack();
   async function lookupAlbum(uri?: string) {
     const id = catalogueAlbum.exec(uri ?? "")?.[1];
     if (!spotifyWeb || !id) return;
@@ -582,8 +585,13 @@ export function getHost() {
       if (clipboard?.copy) await clipboard.copy(text);
       else await view.navigator.clipboard.writeText(text);
     },
+    trackId: () => spotifySongKey(displayTrack()?.uri),
+    trackUri() {
+      const uri = displayTrack()?.uri;
+      return isSongUri(uri) ? uri : undefined;
+    },
     track(): Track | null {
-      const track = kit?.Player.track ?? currentTrack();
+      const track = displayTrack();
       const id = spotifySongKey(track?.uri);
       if (!id || !track) return null;
       const local = localSongTags(id);
