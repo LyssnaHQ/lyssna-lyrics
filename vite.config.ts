@@ -1,13 +1,14 @@
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 import { inlineAssets } from "./scripts/inline-assets.mjs";
+import { shareElements } from "./scripts/share-elements.mjs";
 import { shareBuiltins } from "./scripts/share-builtins.mjs";
 import { compressText } from "./scripts/compress-text.mjs";
 
 const source = (file: string) => fileURLToPath(new URL(file, import.meta.url));
 
 export default defineConfig({
-  plugins: [compressText(), inlineAssets(), shareBuiltins()],
+  plugins: [compressText(), inlineAssets(), shareBuiltins(), shareElements()],
   // Spotify exposes React.createElement and Fragment directly. Restrict
   // the injected import to JSX so standalone workers stay independent.
   oxc: {
