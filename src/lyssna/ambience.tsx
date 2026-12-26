@@ -56,9 +56,8 @@ export const Ambience = memo(function Ambience({
     if (!isLocalArtwork(url)) return engine.loadImage(url);
     const drawn = await drawLocalArtwork(url, page, 512);
     if (!drawn || !current()) return;
-    const blob = await new Promise<Blob | null>(resolve => drawn.canvas.toBlob(resolve, "image/png"));
-    if (!blob || !current()) return;
-    await engine.loadBlob(blob);
+    // WebGL accepts the scaled canvas directly. No PNG encode/decode pass.
+    engine.loadImageElement(drawn.canvas);
     if (current()) setLoadedLocalCover({ source: url, generation });
   }
   useEffect(() => {
