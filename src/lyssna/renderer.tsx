@@ -95,7 +95,7 @@ export function LyricsDisplay({
   const showSingerColors = settings.lyrics_section_display !== "off" && !captions;
   const songVoices = useMemo(() => showSingerColors && lyrics.lines.some(line => line.section)
     ? resolveSongVoices(lyrics.lines) : undefined, [lyrics.lines, showSingerColors]);
-  const scrollingWriters = useRef<HTMLDivElement>(null);
+  const scrollingCredits = useRef<HTMLDivElement>(null);
   const leadSpace = useRef<HTMLDivElement>(null);
   const footerSpace = useRef<HTMLDivElement>(null);
   const pinnedFooter = useRef<HTMLDivElement>(null);
@@ -109,7 +109,7 @@ export function LyricsDisplay({
     const lead = leadSpace.current;
     const space = footerSpace.current;
     const pinned = pinnedFooter.current;
-    const credits = pinned ?? space?.previousElementSibling;
+    const credits = pinned ?? scrollingCredits.current;
     if (!measureFooterSpace || !lead || !space || !credits) return;
     // Equal and opposite margins move the rows without changing the measured
     // flex remainder. At zero remainder the normal playback lead takes over.
@@ -150,7 +150,7 @@ export function LyricsDisplay({
   </div>, [lyrics, syncPrompt, upNext]);
   useLayoutEffect(() => {
     const container = scroll.current;
-    const credits = scrollingWriters.current;
+    const credits = scrollingCredits.current;
     if (!hasScrollingWriters || !container || !credits) return;
     // Reveal the writers through the bottom fade even when the lyrics never scroll.
     const observer = new IntersectionObserver(([entry]) => {
@@ -281,6 +281,13 @@ export function LyricsDisplay({
   const scrollGap = gapLead !== undefined && lyrics.lines[gapLead].start_ms === gap?.end ? gap : undefined;
   const { gapsAfterLine, gapsBeforeHeading } = useMemo(
     () => placeGaps(lyrics.lines, showSections), [lyrics.lines, showSections]);
+  // A countdown stays mounted while hidden. Its row only changes when
+  // the gap layout changes or the lyrics view itself is replaced.
+  const countdownRows = useRef<NodeListOf<Element> | undefined>(undefined);
+  useLayoutEffect(() => {
+    countdownRows.current = lyrics.synced && (gapsAfterLine.size || gapsBeforeHeading.size)
+      ? scroll.current?.querySelectorAll(".lyric-wait") : undefined;
+  }, [lyrics.synced, lyrics.instrumental, gapsAfterLine, gapsBeforeHeading]);
   const active = useMemo(() => activeLines(lyrics.lines, scrollBoundary), [lyrics.lines, scrollBoundary]);
   // Keep the lead as the visual focus even when scrolling towards a backing vocal.
   const leadBoundary = holdScroll ? lineClock(boundaries, followTime) : scrollBoundary;
@@ -499,9 +506,7 @@ export function LyricsDisplay({
       // Credits in view stay whole: when a pause's dots open near the end,
       // the lyrics move up rather than the credits being pushed off the
       // bottom. The current line still stays in view.
-      const credits = container.querySelector<HTMLElement>(
-        ":scope > .lyric-end-credits",
-      );
+      const credits = scrollingCredits.current;
       // Read from the row above: held credits are sticky, which moves
       // their own offsetTop.
       const above = credits?.previousElementSibling as HTMLElement | null;
@@ -635,9 +640,8 @@ export function LyricsDisplay({
     observer.observe(line);
     for (const harmony of harmonies) if (harmony) observer.observe(harmony);
     if (protectedLead && protectedLead !== line) observer.observe(protectedLead);
-    container
-      .querySelectorAll(".lyric-wait, :scope > .lyric-end-credits")
-      .forEach((row) => observer.observe(row));
+    countdownRows.current?.forEach(row => observer.observe(row));
+    if (scrollingCredits.current) observer.observe(scrollingCredits.current);
     const album = container
       .closest(".lyrics-page")
       ?.querySelector(".lyrics-album");
@@ -775,7 +779,7 @@ export function LyricsDisplay({
         data-at-end={atEnd}
         onScroll={(event) => {
           const node = event.currentTarget;
-          const writersEnd = scrollingWriters.current;
+          const writersEnd = hasScrollingWriters ? scrollingCredits.current : null;
           let end = scrollBounds.current?.end ?? node.scrollHeight - node.clientHeight;
           const pending = writtenTop.current;
           writtenTop.current = undefined;
@@ -825,7 +829,7 @@ export function LyricsDisplay({
         {rows}
         {!captions && footerMode !== "full" && (
           <div className={footerMode === "no_writers" ? "lyric-end-credits lyric-writers-end" : "lyric-end-credits"}
-            ref={hasScrollingWriters ? scrollingWriters : undefined}>
+            ref={scrollingCredits}>
             {writerCredits}
             {footerMode === "off" && footer}
           </div>
