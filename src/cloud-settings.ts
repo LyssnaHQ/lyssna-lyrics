@@ -1,4 +1,4 @@
-import { removeLocal, readLocalJson, writeLocalJson } from "./local-storage";
+import { readLocal, removeLocal, writeLocalJson } from "./local-storage";
 import { useSyncExternalStore } from "react";
 import { applyPreferences, cloudDefaults, localPreferences, preparePatch, supportedPreferences } from "./cloud-preferences";
 import { cachedLyssnaProfile, lyssnaAccountRequest, lyssnaNeedsSyncAccess, lyssnaSessionIdentity, readLyssnaProfile, subscribeLyssnaAccount } from "./lyssna-account";
@@ -12,10 +12,21 @@ import { creatorPreferenceEvent } from "./creator/preference-event";
 const storage = "lyssna-lyrics.cloud-settings.v1";
 const refresh = "lyssna-lyrics:sync-now";
 type Pairing = { account: string; baseline?: SettingsRecord; rev?: number; retained?: SettingsRecord };
+
+// Each sync rechecks the account several times. Reuse the read-only
+// baseline while storage matches, without retaining a library of offsets.
+let lastPairing: WeakRef<{ raw: string; saved: Pairing }> | undefined;
 function pairing(): Pairing | undefined {
   try {
-    const saved = readLocalJson(storage);
-    if (typeof saved?.account === "string") return saved;
+    const raw = readLocal(storage);
+    if (!raw) return;
+    const cached = lastPairing?.deref();
+    if (cached?.raw === raw) return cached.saved;
+    const saved = JSON.parse(raw);
+    if (typeof saved?.account === "string") {
+      lastPairing = new WeakRef({ raw, saved });
+      return saved;
+    }
   } catch { /* A damaged pairing requires a new opt-in. */ }
 }
 
