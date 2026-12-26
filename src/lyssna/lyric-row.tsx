@@ -112,44 +112,39 @@ export const LyricRow = memo(function LyricRow({
   );
 });
 
+// A long hyphenated run can wrap at its hyphens. Most groups need just
+// one box, so keep their original arrays and offsets across rerenders.
+function layoutWords(line: Line, appleStyle: boolean) {
+  const boxes = [];
+  for (const group of wordGroups(line.words)) {
+    const appleTiming = appleStyle ? appleWordTiming(group) : undefined;
+    const total = group.length;
+    let offset = 0;
+    for (let i = 1; i < total; i++) {
+      if (!/[-‐]$/u.test(group[i - 1].text)) continue;
+      boxes.push({ words: group.slice(offset, i), offset, total, appleTiming });
+      offset = i;
+    }
+    boxes.push({ words: offset ? group.slice(offset) : group, offset, total, appleTiming });
+  }
+  return boxes;
+}
+
 const LyricWords = memo(function LyricWords({ line, appleStyle, reviewQuotes, voiceRgbs }: {
   line: Line;
   appleStyle: boolean;
   reviewQuotes?: boolean;
   voiceRgbs?: readonly string[];
 }) {
-  const groups = useMemo(() => wordGroups(line.words), [line]);
+  const boxes = useMemo(() => layoutWords(line, appleStyle), [line.words, appleStyle]);
   if (!line.words.length)
     return <span className="lyric-plain">{line.text.split(/(\s+)/u).map((part, index) => part.trim()
       ? <span className={reviewQuotes ? "review-plain-word" : undefined} key={index}>{part}</span> : part)}</span>;
   return (
     <>
-      {groups.flatMap((group, index) => {
-        const appleTiming = appleStyle ? appleWordTiming(group) : undefined;
-        // A long hyphenated run like "no-oh-oh-oh" wraps at its hyphens
-        // instead of moving to a line of its own.
-        const runs: (typeof group)[] = [[]];
-        group.forEach((word, part) => {
-          runs.at(-1)!.push(word);
-          if (part < group.length - 1 && /[-‐]$/u.test(word.text))
-            runs.push([]);
-        });
-        let offset = 0;
-        return runs.map((run, piece) => {
-          const at = offset;
-          offset += run.length;
-          return (
-            <LyricWord
-              key={`${index}-${piece}`}
-              words={run}
-              offset={at}
-              total={group.length}
-              appleTiming={appleTiming}
-              voiceRgbs={voiceRgbs}
-            />
-          );
-        });
-      })}
+      {boxes.map((box, index) => (
+        <LyricWord key={index} {...box} voiceRgbs={voiceRgbs} />
+      ))}
     </>
   );
 });
