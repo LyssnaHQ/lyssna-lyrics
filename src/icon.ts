@@ -32,20 +32,39 @@ export function createIcon(name: string, nodes: LucideIconNode[], aliases: strin
   for (const alias of aliases) classes += " lucide-" + alias;
   let shapes: ReturnType<typeof renderShapes> | undefined;
   let fixedShapes: ReturnType<typeof renderShapes> | undefined;
-  const Icon = forwardRef<SVGSVGElement, LucideProps>(({
-    size = 24, width = size, height = size, color = "currentColor", strokeWidth = 2,
-    absoluteStrokeWidth, nonScalingStroke, className, children, ...props
-  }, ref) => {
-    const accessible = children || Object.keys(props).some(key =>
-      (key.startsWith("aria-") || key === "role" || key === "title") && props[key as keyof typeof props] != null);
-    return createElement("svg", {
+  let lastSize: LucideProps["size"];
+  let lastSvg: React.ReactElement | undefined;
+  const Icon = forwardRef<SVGSVGElement, LucideProps>((input, ref) => {
+    // Only reuse decorative SVGs. Refs, children, handlers and custom
+    // attributes must always reach a fresh element.
+    let simple = ref === null && (input.size === undefined || typeof input.size === "number");
+    let accessible = false;
+    for (const key in input) {
+      if (key === "size") continue;
+      if (key !== "aria-hidden" || input[key] !== "true") simple = false;
+      if ((key.startsWith("aria-") || key === "role" || key === "title") &&
+          Object.hasOwn(input, key) && input[key as keyof typeof input] != null) accessible = true;
+      if (accessible && !simple) break;
+    }
+    if (simple && lastSvg && Object.is(lastSize, input.size)) return lastSvg;
+    const {
+      size = 24, width = size, height = size, color = "currentColor", strokeWidth = 2,
+      absoluteStrokeWidth, nonScalingStroke, className, children, ...props
+    } = input;
+    const svg = createElement("svg", {
       ref, xmlns: "http://www.w3.org/2000/svg", width, height, viewBox: "0 0 24 24",
       fill: "none", stroke: color, strokeLinecap: "round", strokeLinejoin: "round",
       strokeWidth: absoluteStrokeWidth ? Number(strokeWidth) * 24 / Number(width) : strokeWidth,
       className: className ? classes + " " + className : classes,
-      ...(!accessible && { "aria-hidden": "true" }),
+      ...(!children && !accessible && { "aria-hidden": "true" }),
       ...props,
     }, nonScalingStroke ? (fixedShapes ??= renderShapes(nodes, true)) : (shapes ??= renderShapes(nodes, false)), children);
+    // Development React elements can hold their rendering component.
+    if (simple && !("_owner" in svg && svg._owner)) {
+      lastSize = input.size;
+      lastSvg = svg;
+    }
+    return svg;
   });
   Icon.displayName = name;
   return Icon;
