@@ -22,15 +22,28 @@ export const textBody = (line: CreatorLine) => joinUnits(line, true);
 
 export const withoutSection = ({ part: _part, singer: _singer, ...line }: CreatorLine): CreatorLine => line;
 
-export function textUnits(body: string, editing: boolean, splits?: Map<string, string[]>) {
+interface DraftCache {
+  lines: Map<string, CreatorUnit[]>;
+  splits: Map<string, string[]>;
+}
+
+export function textUnits(body: string, editing: boolean, cache?: DraftCache) {
+  const plain = editing ? !body.includes("|") : plainDraftWords.test(body);
+  const prior = !plain && cache?.lines.get(body);
+  if (prior) return prior.map(({ text, joined }) => ({ text, joined }));
+
   const words = body.match(/\S+/g);
   if (!words) return [];
-  if (words.length === 1 && !body.includes("|")) {
-    const word = words[0];
-    if (editing) return [{ text: word, joined: false }];
-    if (!word.includes("-")) return symbolPieces(word, splits).map((text, i) => ({ text, joined: i > 0 }));
-  } else if (editing ? !body.includes("|") : plainDraftWords.test(body)) {
-    return words.map(text => ({ text, joined: false }));
+  if (plain) return words.map(text => ({ text, joined: false }));
+
+  const units = splitDraftWords(words, editing, cache?.splits);
+  cache?.lines.set(body, units);
+  return units;
+}
+
+function splitDraftWords(words: string[], editing: boolean, splits?: Map<string, string[]>) {
+  if (words.length === 1 && !/[|-]/.test(words[0])) {
+    return symbolPieces(words[0], splits).map((text, i) => ({ text, joined: i > 0 }));
   }
 
   const units: CreatorUnit[] = [];
@@ -138,9 +151,10 @@ function enclosed(text: string) {
 export function parseDraft(text: string, bareSections = false, editing = false): CreatorLine[] {
   const lines: CreatorLine[] = [];
   const rows = text.split(/\r?\n/);
-  // Repeated verses often use the same grapheme clusters. Keep the splits
-  // for this import only, and always create fresh units for timing edits.
-  const splits = editing || rows.length < 2 ? undefined : new Map<string, string[]>();
+  // Only reuse complex splits within this import. Repeated lines need
+  // distinct units so editing a timestamp never changes another verse.
+  const cache: DraftCache | undefined = editing || rows.length < 2
+    ? undefined : { lines: new Map(), splits: new Map() };
   const lastContent = bareSections ? rows.findLastIndex((line) => !!line.trim()) : -1;
   let section: SongSection | undefined;
   for (const [index, raw] of rows.entries()) {
@@ -159,7 +173,7 @@ export function parseDraft(text: string, bareSections = false, editing = false):
       background = true;
       body = body.slice(1, -1).trim();
     }
-    const units = textUnits(body, editing, splits);
+    const units = textUnits(body, editing, cache);
     if (units.length) {
       lines.push({ units, background, opposite, ...section });
       section = undefined;

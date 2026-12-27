@@ -423,19 +423,21 @@ const SIMPLE_CHARS = RUN_CHARS + String.raw`\p{M}.,!?;:'’"`;
 const SINGLE_RUN = new RegExp("^[" + SIMPLE_CHARS + "-]+$", "u");
 // Exclude hyphens here. They can trigger repetition splits or join two words.
 export const plainDraftWords = new RegExp("^[" + SIMPLE_CHARS + "\\s]+$", "u");
-// Each of these BMP letters forms one unit. Mixed text, kana and marks
-// still need grapheme and punctuation handling.
-const SINGLE_LETTERS = /^[\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7a3]+$/;
+// These BMP letters stand alone unless small kana or a length mark
+// continue the preceding unit. Keep combining marks and punctuation
+// on the full grapheme path.
+const SIMPLE_LETTERS = /^[\u05d0-\u05ea\u3041-\u3096\u30a1-\u30fa\u30fc\u31f0-\u31ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7a3\uff66-\uff9d]+$/;
 const LETTER = /[\p{L}\p{N}]/u;
-const MORA_TAIL =
-  /^[ぁぃぅぇぉっゃゅょゎゕゖァィゥェォッャュョヮヵヶㇰ-ㇿーｧ-ｯｰ]$/u;
+const MORA_TAIL = "[ぁぃぅぇぉっゃゅょゎゕゖァィゥェォッャュョヮヵヶㇰ-ㇿーｧ-ｯｰ]";
+const MORA_PIECES = new RegExp(`.${MORA_TAIL}*`, "g");
+const IS_MORA_TAIL = new RegExp(`^${MORA_TAIL}$`, "u");
 const OPENING = /^[([{<「『（【《〈〔｢“‘«‹¿¡]$/u;
 
 export function symbolPieces(text: string, splits?: Map<string, string[]>): string[] {
   // These scripts stay in a single run. The listed punctuation can
   // only attach to that run, never start a second one.
   if (text.length <= 1 || SINGLE_RUN.test(text)) return [text];
-  if (SINGLE_LETTERS.test(text)) return text.split("");
+  if (SIMPLE_LETTERS.test(text)) return text.match(MORA_PIECES)!;
   // Only remember expensive Intl results. Simple scripts can be scanned
   // directly without keeping an entry for every unique word.
   if (splits?.size) {
@@ -463,7 +465,7 @@ export function symbolPieces(text: string, splits?: Map<string, string[]>): stri
       else carry += segment;
     } else if (WORDLIKE.test(segment)) {
       run += segment;
-    } else if (MORA_TAIL.test(segment) && (run || pieces.length)) {
+    } else if (IS_MORA_TAIL.test(segment) && (run || pieces.length)) {
       if (run) run += segment;
       else pieces[pieces.length - 1] += segment;
     } else {
