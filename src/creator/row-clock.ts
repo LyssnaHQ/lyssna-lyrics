@@ -66,9 +66,13 @@ export function createRowClock(
 ): RowClock {
   // Partial edits can put taps outside the line span. Use the flat index
   // for these and for long sustains that would require scanning many rows.
-  if (!aligned || starts.some((start, i) => i >= 64 && latestEnds[i - 64] > start)) {
-    const times = clockBoundaries(rows);
-    return (time: number) => upperBound(times, time);
+  for (let i = 64; aligned && i < starts.length; i++) {
+    if (latestEnds[i - 64] > starts[i]) aligned = false;
+  }
+  if (!aligned) {
+    // Paused edits never query the clock. Defer flattening until playback.
+    let times: ReturnType<typeof clockBoundaries> | undefined;
+    return (time: number) => upperBound(times ??= clockBoundaries(rows), time);
   }
   // Playback usually stays between the same two events for many ticks.
   let from: number | undefined;
