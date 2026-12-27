@@ -578,6 +578,9 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | e1c04339 | Reuse the syllable dictionary key list during validation | 2,515,451 | 1,335.95 |
 | 7ae5b354 | Share playback corrections for repeated beat boundaries | 2,515,877 | 1,336.08 |
 | 2caa9820 | Reuse suggestions within one Creator split operation | 2,515,990 | 1,336.12 |
+| 857c260a | Skip duplicate dictionary lookups for initial letters | 2,516,060 | 1,336.15 |
+| 914ad4a0 | Reuse Creator tour steps until shortcuts change | 2,515,867 | 1,336.13 |
+| db75e997 | Isolate queue metadata from changing actions | 2,515,971 | 1,336.16 |
 
 ## Clean builds at 6761838c
 
@@ -1679,6 +1682,13 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - In 13 alternating pairs, five passes of 1,200 four-beat words took 11.521 vs 3.570 ms for matching boundaries and 12.116 vs 7.422 when subdividing two beats. Corrections took 11.150 vs 3.707, suffix adjustments 12.294 vs 4.046, mixed 10.589 vs 5.889, short beats 0.707 vs 0.533, Japanese 1.361 vs 1.074 and unique groups 21.400 vs 19.342 ms. Single words took 1.705 vs 1.781 with learned cuts, 1.954 vs 1.668 with dictionary cuts and 3.961 vs 3.732 over three passes of unique words.
 - **Creator.** Compared each split commit against its parent on 131,072 learned keys covering all UTF-16 units in two contexts, 36,000 suggestions, corrections and saved rules, plus two operations on 6,200 generated drafts with 15,540 rows. Checked splits and unchanged references with 2caa9820. Compared cache limits of 64 through 1,024, unlimited and no cache. With 5,000 distinct generated inputs, median live map heap increase after forced GC was 25.2 KiB at 256, 50.2 KiB at 512, 100.2 KiB at 1,024 and 575.8 KiB unlimited over nine samples. Map lifetime is one edit. Size depends on text and offsets.
 - Against 7ae5b354, 13 alternating pairs of three passes over 1,200 words took 2.748 vs 1.197 ms on dictionary cuts, 4.963 vs 2.994 on matching groups, 5.948 vs 3.696 on finer splits, 6.518 vs 1.635 on Japanese, 6.254 vs 2.396 mixed and 10.049 vs 8.559 on unique groups. At 180 or 360 distinct tokens, 2.588 vs 0.619 and 2.275 vs 0.976 ms. With 1,200 distinct tokens, 2.519 vs 2.646 ms. Companion measured 60,956 bytes. Excludes Spotify, storage, network and browser rendering.
+
+## Initials, walkthrough and queue rows
+
+- **Initials.** Against ada30103, 79,675 generated tokens matched for timed and untimed suggestions and corrections, covering initials, punctuation, digits, possessives and scripts. Repeated the learned key, correction and draft comparisons above. Only repeat a missed dictionary lookup if the stem changed. Handle integer cuts directly. In 17 alternating minified Vite/Node pairs, 8,400 suggestions took 4.104 vs 3.166 ms for uppercase, 4.299 vs 3.269 for title case, 7.163 vs 6.514 dotted, 1.868 vs 1.900 lowercase, 1.820 vs 1.853 dictionary and 8.481 vs 8.633 for apostrophes. Punctuation varied between runs. Against the pre-cache 7ae5b354, five passes with 360 distinct tokens took 5.116 vs 2.049 ms, but with all 1,200 distinct took 4.563 vs 5.184 ms.
+- **Walkthrough.** Against 857c260a, 1,284 simulated snapshots and callback logs matched across Mac and non-Mac modes in production React with LinkeDOM. Included navigation, resized windows, practice prompts, spectrum preview and replaced key maps. Removed redundant keycap components and plain text fragments. Reuse steps by immutable key map. Median of 13 alternating pairs of 600 parent updates took 10.584 vs 8.704 ms. Resizes took 17.603 vs 14.680 and key changes 9.960 vs 8.648 ms. Including setup and navigation, the first two cases constructed steps 615 vs 1 time each.
+- **Queue.** Against 914ad4a0, matched rendered HTML, 8,608 simulated actions and lookups, and observer cleanup across 20 updates of 50 rows including missing images, resolved artists, changed positions, reordered data and replaced hosts. Keep buttons current and reuse track details with stable item references. Median of 13 alternating pairs, 90 action updates of 30 rows took 43.046 vs 9.382 ms with 2,700 vs zero additional artwork renders. Moving about half the positions each time took 39.306 vs 27.664 ms. At 150 rows, 24 action updates took 106.575 vs 21.344 ms. Replacing all 30 item objects 65 times took 40.318 vs 40.461 ms.
+- **Build.** Clean archive of db75e997 matched the working bundle SHA-256. The install contained 19 packages and 825 files totaling 69,781,418 bytes. Companion 60,956 bytes. Events 34,625 bytes compressed. UI comparisons use simulated data, layout and events, excluding Spotify and browser paint.
 
 ## Follow-up measurements
 
