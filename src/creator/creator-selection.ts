@@ -120,6 +120,17 @@ export function indexSelection(selection: readonly Cursor[]) {
     line >= first && line <= last && fitsWordMask(unit) && !!(masks[line - first] & (1 << unit));
 }
 
+// The timeline checks whether to open the menu, then the menu reads
+// the same gaps on each render. Collect them only on the first request.
+export function createGapLookup(lines: CreatorLine[], group: Cursor[], inGroup: (at: Cursor) => boolean) {
+  let gaps: Cursor[] | undefined;
+  return (at: Cursor) => {
+    if (group.length < 2 || !inGroup(at)) return noWords;
+    return gaps ??= group.filter(({ line, unit }) => unit > 0 && lines[line]?.units[unit]?.joined === false &&
+      inGroup({ line, unit: unit - 1 }));
+  };
+}
+
 export function selectRange(lines: CreatorLine[], from: Cursor, to: Cursor) {
   const forward = from.line < to.line || (from.line === to.line && from.unit <= to.unit);
   const first = forward ? from : to;

@@ -7,7 +7,8 @@ import { artistLabel } from "../spotify-song";
 import { tryReadLocal } from "../local-storage";
 import { downloadBlob } from "../download";
 import { blurOnEnter, cancelEvent, cancelImmediateEvent, captureKeys, listen, preventDefault, stopPropagation } from "../listen";
-import { indexSelection, lineRange, noLines, noWords, pickLines, selectedLineIndexes, selectRange, toggleWord } from "./creator-selection";
+import { firstAdjacentWord } from "./word-placement";
+import { createGapLookup, indexSelection, lineRange, noLines, noWords, pickLines, selectedLineIndexes, selectRange, toggleWord } from "./creator-selection";
 import { attachLineClipboard } from "./line-clipboard";
 import { attachEditShortcuts, attachEmDash, editorSelection, shortcutId, shortcutOverlays, shortcutTargets } from "./edit-shortcuts";
 import { problems, useRowTiming } from "./timing-progress";
@@ -1122,11 +1123,7 @@ export function TtmlCreator({
   }, [clearWords]);
   const inGroup = useMemo(() => indexSelection(group), [group]);
   const isSpace = useMemo(() => indexSelection(spaces), [spaces]);
-  function selectedWordGaps(at: Cursor) {
-    if (group.length < 2 || !inGroup(at)) return [];
-    return group.filter(({ line, unit }) => unit > 0 && lines[line]?.units[unit]?.joined === false &&
-      inGroup({ line, unit: unit - 1 }));
-  }
+  const selectedWordGaps = useMemo(() => createGapLookup(lines, group, inGroup), [lines, group, inGroup]);
   const pickSpace = (event: ReactMouseEvent, at: Cursor) => {
     if (picked.size) return;
     if (event.shiftKey || event.ctrlKey || event.metaKey)
@@ -2066,13 +2063,12 @@ export function TtmlCreator({
       ? before.group
       : inGroup(at) ? group : [];
     if (selected.length < 2) return true;
-    const ordered = [...selected].sort((a, b) => a.unit - b.unit);
-    const first = ordered[0];
-    if (!ordered.every((part, index) => part.line === at.line && part.unit === first.unit + index)) {
+    const first = firstAdjacentWord(selected, at.line);
+    if (!first) {
       notify("Select adjacent segments on one line to merge them.", true);
       return true;
     }
-    setStructure(mergeSegments(lines, first, ordered.length));
+    setStructure(mergeSegments(lines, first, selected.length));
     selectTimingWord(first);
     return true;
   }, [group, inGroup, lines, notify, selectTimingWord, setStructure]);

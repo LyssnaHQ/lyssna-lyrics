@@ -182,6 +182,13 @@ export function inReadingOrder(from: Cursor[]) {
   return from;
 }
 
+export function firstAdjacentWord(selected: Cursor[], line: number) {
+  if (!selected.length || selected.some(part => part.line !== line)) return;
+  const ordered = inReadingOrder(selected);
+  const first = ordered[0];
+  if (ordered.every((part, i) => part.unit === first.unit + i)) return first;
+}
+
 function gather(lines: CreatorLine[], from: Cursor[]) {
   const taken = new Set<CreatorUnit>();
   const words: CreatorUnit[] = [];
