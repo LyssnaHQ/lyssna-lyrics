@@ -53,35 +53,44 @@ export function resumeReviewLines(loaded: CreatorLine[], saved: CreatorLine[]) {
   }));
 }
 
-const compactText = (text: string) => text.replace(/\s+/gu, "");
+const compactText = (unit: CreatorUnit) => unit.text.replace(/\s+/gu, "");
 const wordKey = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "") || text;
 
 function reviewUnits(submitted: CreatorUnit[], draft: CreatorUnit[]) {
-  const originalText = submitted.map(unit => compactText(unit.text)).join("");
-  const draftText = draft.map(unit => compactText(unit.text)).join("");
-  if (originalText === draftText) {
+  if (submitted.length === draft.length && submitted.every((unit, i) => unit.text === draft[i].text))
+    return submitted.map((unit, i) => ({ ...unit, sungBy: draft[i].sungBy }));
+
+  const originalText = submitted.map(compactText);
+  const draftText = draft.map(compactText);
+  if (originalText.join("") === draftText.join("")) {
     // A draft may merge or split syllables. Keep the submission's spans and map voices by text position.
     let draftIndex = 0;
-    let draftEnd = compactText(draft[0].text).length;
+    let draftEnd = draftText[0].length;
     let end = 0;
     const units: CreatorUnit[] = [];
-    for (const unit of submitted) {
+    for (let i = 0; i < submitted.length; i++) {
       const voice = draft[draftIndex].sungBy;
-      end += compactText(unit.text).length;
+      end += originalText[i].length;
       while (end > draftEnd) {
         const next = draft[++draftIndex];
         if (next.sungBy !== voice) return;
-        draftEnd += compactText(next.text).length;
+        draftEnd += draftText[draftIndex].length;
       }
-      units.push({ ...unit, sungBy: voice });
+      units.push({ ...submitted[i], sungBy: voice });
       if (end === draftEnd && draftIndex + 1 < draft.length)
-        draftEnd += compactText(draft[++draftIndex].text).length;
+        draftEnd += draftText[++draftIndex].length;
     }
     return units;
   }
   if (submitted.length !== draft.length) return;
-  const anchors = submitted.filter((unit, index) => wordKey(unit.text) === wordKey(draft[index].text));
-  if (anchors.length <= submitted.length / 2) return;
+  // Only accept text changes if a strict majority still lines up.
+  let changes = 0;
+  for (let i = 0; i < submitted.length; i++) {
+    const before = submitted[i].text;
+    const after = draft[i].text;
+    if (before === after || wordKey(before) === wordKey(after)) continue;
+    if (++changes >= submitted.length / 2) return;
+  }
   return submitted.map((unit, index) => ({ ...unit, text: draft[index].text, sungBy: draft[index].sungBy }));
 }
 
