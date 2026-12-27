@@ -501,6 +501,9 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | e5d1c1e3 | Skip irrelevant device picker mutations | 2,522,463 | 1,338.10 |
 | fedc9600 | Filter sidebar updates with the playbar element check | 2,522,530 | 1,338.15 |
 | 76c991d0 | Pass typed choices directly to all 40 dropdowns | 2,521,269 | 1,337.87 |
+| 0a3f1c34 | Assign readings in place by cumulative weight | 2,520,977 | 1,337.75 |
+| 6b7126f5 | Simplify lead timing and parse phrases in one pass | 2,520,777 | 1,337.77 |
+| b73343e8 | Skip non-delimiters and single-line ranges in backing scans | 2,520,893 | 1,337.78 |
 
 ## Clean builds at 6761838c
 
@@ -1422,6 +1425,13 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - Removed the internal React option element round trip in 15 modules. The shared control takes ordered value and label pairs with optional disabled and title details. Fixed lists such as recording formats and grid steps can be reused. Reuse the current line choices in Restore lines while the head and insertion mode stay the same. The first build added 109 bytes. Updating the JSX props helpers and aligning the callers cut 1,261 bytes overall relative to 1c5c5da0.
 - Vite builds of the old and new caller expressions with production React matched values, order, labels, titles and disabled states across 40 lists and 680 generated inputs each. The control matched 11,000 render trees plus 2,200 sequences of 12 simulated keyboard, focus and click interactions. Includes empty and missing selections, duplicate values, numeric and text keys, disabled placeholders and typeahead. Hooks and browser events were simulated.
 - Median milliseconds across 13 alternating pairs including fresh element or tuple construction and closed control rendering went from 2.361 to 2.143 for 3,500 four-choice renders, 1.260 to 0.366 for 450 with 40 choices and 1.331 to 0.352 for 60 with 350 choices. Reusing inputs with the menu open took 2.809 / 2.868, 1.813 / 1.844 and 1.907 / 1.893 respectively. No clear change for open menus. Excludes reconciliation and DOM work.
+
+## Reading assignment and backing vocals
+
+- Against 76c991d0, matched 262,144 UTF-16 comparisons, 35,000 generated reading assignments and 5,144 source rows through line, static and Apple conversions. Preserved the existing UTF-16 slicing behavior, including splits inside surrogate pairs. The first in-place version slowed one-word readings. Bypassing segmentation for single words except potentially altered hyphenated tokens fixed that. In 13 alternating minified Vite pairs, 9,500 single-word assignments with five characters took 1.848 vs 0.447 ms. Eight words with a short reading took 10.305 vs 1.329 ms, eight matching parts 5.315 vs 4.811 and eight words with mismatched longer text 13.824 vs 9.735. In one full conversion run without readings, 14 passes took 2.887 vs 3.241 ms.
+- Against 0a3f1c34, matched 72,000 segment lists, 15,589 rows in each of the same three conversions and 71,053 more rows with mixed brackets, alignment and sections. In 13 pairs, 22 conversions of 180 distinct lines went from 3.787 to 3.332 ms without readings, 5.668 to 5.129 with matching readings, 17.245 to 16.573 with two backing phrases and 12.958 to 12.953 with only backing lines. Retained the per-conversion splitter for reconstructed lines. In earlier trials it helped repeated Japanese lines (15.356 vs 8.303 ms for nine passes) while unique Latin lines were slightly slower. Single-pass parsing recovered that difference.
+- Against 6b7126f5, matched 36,000 bracket range lists and 2,200 multiline results. Reusing the global delimiter cursor avoids allocating a regular expression for each line. Scanning 180 rows with two backing phrases each took 9.889 vs 3.171 ms for 110 range scans, 14.639 vs 4.787 ms for 155 multiline scans and 10.255 vs 5.602 ms for 75 multiline scans with cross-line pairs. The eight-pass full conversion timings varied. Across 19 alternating pairs of 28 conversions, medians were 10.941 vs 9.249 ms with two phrases, 6.186 vs 5.790 with one, 8.452 vs 8.048 across rows, 8.943 vs 7.257 with CJK and 3.593 vs 3.915 without brackets. The no-parentheses early return is unchanged.
+- Clean npm build of b73343e8 reproduced the plugin SHA-256 with 19 installed packages, 825 files and 69,781,418 bytes. Companion and seasonal builds were 65,716 and 34,625 bytes respectively. In 21 alternating pairs with archived master, complete gzip fell from 1,622,209 to 1,343,405 bytes and median Node module parse time from 48.73 to 34.81 ms.
 
 ## Follow-up measurements
 
