@@ -263,7 +263,7 @@ export function startRandomPlaylistSort(host: Host) {
         const sign = direction === "desc" ? -1 : 1;
         const { sorted, moved } = rankedOrder(result[key], progress
           ? item => sign * recordingOrder(progress, item)
-          : (item, index) => orderKey(seed, item, index));
+          : (item, index) => orderKey(seed, item, index), !!progress);
         const cached = snapshots.get(cacheKey);
         if (cached?.pending === pending) {
           cached.expires = Date.now() + 5000;

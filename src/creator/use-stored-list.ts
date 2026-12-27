@@ -79,19 +79,22 @@ function newestFirst(rows: Entry[]) {
   return true;
 }
 
+const sortsByProgress = (sort: string) => sort === "complete" || sort === "partial";
+
 function sortRows(rows: Entry[], sort: string, positions: Map<string, number>) {
   if (sort === "recent" && newestFirst(rows)) return rows;
+  const progress = sortsByProgress(sort);
   const sign = sort === "old" || sort === "small" || sort === "partial" ? 1 : -1;
   return rankedOrder(rows, row => {
     if (sort === "playlist") return positions.get(row.key);
     let value: number | undefined;
-    if (sort === "complete" || sort === "partial") {
+    if (progress) {
       value = row.coverage?.sealed ? 100 : recordingPercent(row.coverage, row.duration || 0, false);
     } else {
       value = sort === "size" || sort === "small" ? row.bytes : timestamp(row) || undefined;
     }
     return value === undefined ? undefined : sign * value;
-  }).sorted;
+  }, progress).sorted;
 }
 
 // Ordinary browsing only requests visible rows. Count every pending match
@@ -119,7 +122,7 @@ function pendingDetails(rows: Entry[], songs: Songs, tracks: Tracks, audio: bool
 export function useStoredList({ entries, playlist, songs, audio, sort, query, limit, checked }: ListOptions) {
   const { positions, tracks } = useMemo(() => playlistIndex(playlist), [playlist]);
   const details = useMemo(() => rowDetails(tracks), [tracks]);
-  const needsDuration = sort === "complete" || sort === "partial";
+  const needsDuration = sortsByProgress(sort);
   const base = useMemo(() => {
     const rows = playlist && entries ? entries.filter(item => positions.has(item.key)) : entries ?? [];
     return needsDuration ? rows : sortRows(rows, sort, positions);

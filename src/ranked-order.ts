@@ -2,36 +2,41 @@ type Score<T> = (item: T, index: number) => number | undefined;
 
 /** Stable numeric order, with missing scores last. Keep original positions to resolve ties after
  * recording progress changes, without retaining a wrapper for each row. */
-export function rankedOrder<T>(items: T[], score: Score<T>) {
-  const indices = rankedPositions(items, score);
+export function rankedOrder<T>(items: T[], score: Score<T>, compact = false) {
+  const stride = 2 ** Math.ceil(Math.log2(items.length || 1));
+  const keys = rankedKeys(items, score, stride, compact);
+  // Both packed keys and fallback indices carry the original position
+  // in their low bits. Decode as we read instead of rewriting the buffer.
+  const mask = stride - 1;
   const sorted = new Array<T>(items.length);
-  for (let i = 0; i < indices.length; i++) {
-    const index = indices[i];
-    if (index === undefined) break; // Sparse input leaves holes at the end.
-    sorted[i] = items[index];
+  for (let i = 0; i < keys.length; i++) {
+    const key = keys[i];
+    if (key === undefined) break; // Sparse input leaves holes at the end.
+    sorted[i] = items[(key & mask) >>> 0];
   }
   function moved() {
     let previous = -Infinity;
-    for (let i = 0; i < indices.length; i++) {
-      const index = indices[i];
-      if (index === undefined) break;
+    let previousIndex = -1;
+    for (let i = 0; i < keys.length; i++) {
+      const key = keys[i];
+      if (key === undefined) break;
+      const index = (key & mask) >>> 0;
       const order = score(sorted[i], index) ?? Infinity;
-      if (order < previous || (i && order === previous && index < indices[i - 1])) return true;
+      if (order < previous || (order === previous && index < previousIndex)) return true;
       previous = order;
+      previousIndex = index;
     }
     return false;
   }
   return { sorted, moved };
 }
 
-function rankedPositions<T>(items: T[], score: Score<T>) {
-  // Reserve the low bits for the source position. An integer score (including
-  // a negative descending score) and its tie break fit in 53 bits for normal
-  // Spotify playlists. Native numeric sort then needs no JS comparisons.
-  const stride = 2 ** Math.ceil(Math.log2(items.length || 1));
-  const mask = stride - 1;
-  // Reserve the highest block of safe integers for missing values.
-  const missing = 2 ** 53 - stride;
+function rankedKeys<T>(items: T[], score: Score<T>, stride: number, compact: boolean) {
+  // Pack a signed score above the original position. Recording percentages
+  // fit in 32 bits with the position, shuffle hashes need the wider range.
+  // The highest block is reserved for missing scores.
+  const bound = compact ? 2 ** 31 : 2 ** 53;
+  const missing = bound - stride;
   function byComparison() {
     return items.map((item, index) => ({ index, order: score(item, index) }))
       .sort((a, b) => {
@@ -41,17 +46,20 @@ function rankedPositions<T>(items: T[], score: Score<T>) {
       .map(row => row.index);
   }
   if (stride > 2 ** 31) return byComparison();
-  const positions = new Float64Array(items.length);
+  const positions = compact ? new Int32Array(items.length) : new Float64Array(items.length);
   let ordered = true;
+  let previous = -Infinity;
+  // Store differences so millisecond timestamps leave room for tie breaks.
+  let origin: number | undefined;
   for (let i = 0; i < items.length; i++) {
     if (!(i in items)) return byComparison();
     const order = score(items[i], i);
-    const value = order === undefined ? missing + i : order * stride + i;
-    if (order !== undefined && (!Number.isInteger(order) || !Number.isSafeInteger(value) || value >= missing)) return byComparison();
-    if (i && value < positions[i - 1]) ordered = false;
+    const value = order === undefined ? missing + i : (order - (origin ??= order)) * stride + i;
+    if (order !== undefined && (!Number.isSafeInteger(order) || value <= -bound || value >= missing)) return byComparison();
+    if (value < previous) ordered = false;
     positions[i] = value;
+    previous = value;
   }
   if (!ordered) positions.sort();
-  for (let i = 0; i < positions.length; i++) positions[i] &= mask;
   return positions;
 }
