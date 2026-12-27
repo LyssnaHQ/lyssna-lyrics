@@ -77,11 +77,11 @@ function dictionaryCuts(word: string): number[] | null {
     }
   }
   if (entry === undefined) return null;
-  const lengths = typeof entry === "number" ? [entry] : entry;
   const size = characters(word).length;
+  if (typeof entry === "number") return entry > 0 && entry < size ? [entry] : [];
   const cuts: number[] = [];
   let offset = 0;
-  for (const length of lengths) {
+  for (const length of entry) {
     if (length <= 0 || offset + length >= size) break;
     offset += length;
     cuts.push(offset);
@@ -315,7 +315,7 @@ const HYPHENATED = /^[\p{L}\d’']+(?:-[\p{L}\d’']+)+$/u;
 // Capitals alone are ambiguous in lyrics, so only infer undotted initials
 // for consonant clusters. Use the dictionary for OG, VIP, DNA, etc.
 function initialCuts(word: string): number[] | undefined {
-  const base = word.replace(/(?:\.?['’][sS]|(?<=[A-Z\d])s)$/, "");
+  const base = !word.endsWith("s") && !word.endsWith("S") ? word : word.replace(/(?:\.?['’][sS]|(?<=[A-Z\d])s)$/, "");
   if (/^[a-z](?:\.[a-z])+$/i.test(base))
     return Array.from({ length: (base.length - 1) / 2 }, (_, i) => 2 * (i + 1));
 
@@ -324,7 +324,9 @@ function initialCuts(word: string): number[] | undefined {
   const guide = syllableGuide();
   if (!letters.length || letters.length > guide.initials_max_letters) return;
   if (letters.length > 1) {
-    const known = dictionaryCuts(letters);
+    // syllableSplit already missed the full word. Only a different
+    // spelling after stripping digits or endings needs another lookup.
+    const known = letters === word ? null : dictionaryCuts(letters);
     if (known) {
       if (known.length + 1 !== letters.length) return;
     } else if (!guide.consonant_initials.test(letters) || guide.not_initials.test(letters)) {
