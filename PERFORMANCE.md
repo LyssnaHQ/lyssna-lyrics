@@ -528,6 +528,8 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 442033ca | Retain unchanged waveform highlights | 2,521,284 | 1,338.26 |
 | 314ab3ab | Recognize normalized drafts between timing edits | 2,521,378 | 1,338.30 |
 | 4000085f | Compare only the edited range for draft history | 2,521,619 | 1,338.38 |
+| 5e931c8a | Pack Creator section names with the main assets | 2,519,499 | 1,336.26 |
+| 30fb8542 | Reuse embedded fonts and pack both loading pages | 2,517,451 | 1,335.87 |
 
 ## Clean builds at 6761838c
 
@@ -1505,6 +1507,12 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - Against 53064343, simulated 12,800 updates with a mounted waveform, constant dimensions, duration and wave data. Ordered highlights matched, including untimed rows and signed offsets in the selection calculation. Highlight array changes fell from 11,128 to 5,193, matching the actual range changes. That would request 533,139 rectangle fills instead of 1,109,880. No canvas time measured. The highlight selector is now local to the mounted bar. Over 13 alternating Vite pairs, re-sorting on every cursor change slowed 20,000 calls with 12 picks from 5.580 to 6.802 ms. Merging the cursor into previously sorted picks gave 5.418 vs 2.839 ms. With no picks it took 1.132 vs 1.239 ms. On 1,600 picks, 300 updates with equivalent timing ranges took 7.846 vs 2.647 ms.
 - Against 442033ca, 11,200 simulated edits matched across 613,920 line visits. The editor tracks fully normalized immutable drafts in the existing weak set, including results restored by undo. Over 13 alternating pairs, 700 fresh edits of an early row took 1.571 vs 1.477 ms on 80 lines and 8.030 vs 5.100 on 1,600. Cold normalization of 25 drafts of 1,600 lines took 3.535 vs 3.622 ms.
 - Against 314ab3ab, matched the same edits plus 11,200 more with variable draft lengths, combined palette and timing edits and checks for preserved row references. Scanning from the first change left 700 fresh edits near the start of 1,600 lines nearly flat at 4.963 vs 5.000 ms. Skipping the common suffix too gave 5.061 vs 4.185 ms, while 700 fresh timing edits near the end took 6.641 vs 4.507 ms. Comparing 500 equivalent copies took 53.550 vs 50.348 ms. When the first and last rows both changed, 1,000 edits took 3.496 vs 3.676 ms. Results cover draft preparation and comparison with simulated callbacks, excluding React, history storage and autosave.
+
+## Section names and loading pages
+
+- Against 810cba63, the shared archive preserves all 32 section names and 490 aliases in order. Matched the 36 earlier slots and three other compressed streams. Node gzip of the Vite payload fell from 1,333,299 to 1,331,274 bytes. Median module construction took 31.35 vs 31.01 ms over 41 alternating pairs. Decoding the main archive took 2.120 vs 2.163 ms over 101 pairs. Rejected a direct stream writer that added five bytes with mixed results on the four archives.
+- Against 5e931c8a, moving the markup alone shrank the raw module but added about 50 bytes to Vite gzip. Removed web app rules that never apply to these isolated static pages, shared the shimmer keyframes and used the embedded font name directly with the original family as a fallback. Matched the eight built documents outside styles and whitespace between tags, including the embedded font payloads. Comparing source CSS on the corresponding nodes caught a changed background on the profile panels. After correction, 864 combinations of document, viewport, container sizes and motion matched on active declarations after resolving layout constants, expanding padding, mapping font and animation names and excluding unused custom properties. No browser layout measured.
+- Over 17 alternating Vite and Node pairs, assembling 3,000 documents took 31.001 vs 0.092 ms. With a character read to flatten each result, 600 took 8.696 vs 2.050 ms. A clean install of 30fb8542 used 19 packages, 825 files and 69,781,418 bytes and reproduced the module byte for byte. The Beat Saber build was 65,716 bytes and the seasonal build was 34,625 bytes.
 
 ## Follow-up measurements
 
