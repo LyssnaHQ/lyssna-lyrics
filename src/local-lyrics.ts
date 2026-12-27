@@ -34,11 +34,12 @@ export function listLocalLyrics(): Promise<TransferLyrics[]> {
   return read((store) => store.getAll());
 }
 
+const plainLrc = (text: string) => text.replace(/^\s*\[[a-z]+:[^\]\r\n]*\][\t ]*$/gim, "");
+
 function readImport(entry: TransferLyrics, duration: number) {
   if (entry.kind === "ttml") return parseLocalTtml(entry.text);
   if (entry.kind === "lrc") {
-    const plain = entry.text.replace(/^\s*\[[a-z]+:[^\]\r\n]*\][\t ]*$/gim, "");
-    const result = fromLrc("Imported LRC", entry.text, plain, duration);
+    const result = fromLrc("Imported LRC", entry.text, plainLrc(entry.text), duration);
     if (result) return result;
   }
   throw new Error("Choose a TTML or LRC file with lyric lines.");
@@ -60,10 +61,14 @@ export function hasTemporaryTtml(trackId?: string) {
   return !!trackId && temporary?.kind === "ttml" && temporary.uri === spotifySongUri(trackId);
 }
 
-function validateImport(entry: TransferLyrics) {
+function validateImport(entry: TransferLyrics, previous?: TransferLyrics) {
   if (!isSongUri(entry.uri) || exceedsUtf8Limit(entry.text, 2_000_000)) {
     throw new Error("Choose a TTML or LRC file under 2 MB for a Spotify track.");
   }
+  // Releases selected together can share one unmodified lyric file.
+  if (previous && previous.kind === entry.kind && previous.text === entry.text) return;
+  // Nonempty plain lyrics always pass the LRC fallback, even without timestamps.
+  if (entry.kind === "lrc" && plainLrc(entry.text).trim()) return;
   readImport(entry, 0);
 }
 
@@ -80,7 +85,7 @@ export function keepTemporaryLyricsFor(trackId?: string) {
 }
 
 export async function saveLocalLyrics(entries: TransferLyrics[]) {
-  entries.forEach(validateImport);
+  entries.forEach((entry, i) => validateImport(entry, i ? entries[i - 1] : undefined));
   await write((store) => { for (const entry of entries) store.put(entry); });
   for (const entry of entries) {
     session.delete(entry.uri);
