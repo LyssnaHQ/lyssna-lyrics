@@ -460,6 +460,11 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | f48d0e26 | Replace individual Creator lines by index | 2,523,802 | 1,337.59 |
 | 08cadce9 | Extract text edits and batch draft replacements | 2,524,014 | 1,337.65 |
 | f8de0c7b | Assemble changed words in one backward pass per line | 2,524,538 | 1,337.82 |
+| 427f378f | Reuse matching review and live XML for Creator actions | 2,524,534 | 1,337.91 |
+| 4f6c34aa | Collect timing counts alongside the Creator timeline | 2,524,461 | 1,338.15 |
+| 617ed78c | Defer collecting fallback clock boundaries | 2,524,482 | 1,338.16 |
+| 687fcb67 | Resolve typed icon names to numeric slots at build time | 2,523,022 | 1,337.74 |
+| c18d7e86 | Reuse the last decorative SVG per icon | 2,523,263 | 1,337.86 |
 
 ## Clean builds at 6761838c
 
@@ -1290,6 +1295,14 @@ Local minified Vite and Node comparisons used simulated events and in-memory res
 - Replacing a single line by index matched 9,000 edits including invalid numeric positions and reference sharing. For 260 lines, 6,924 translations took 5.485 to 1.051 ms and flag changes 5.622 to 1.092 ms. For 900 lines, 2,000 word edits took 6.757 to 2.024 ms.
 - Parse a replacement once, copy the draft only on a change, and remove empty lines in one pass. First version matched 45,000 generated edits. An in-place suffix trial lost the initial capital when deleting the opening word and was discarded. Building a reversed suffix fixed that issue and removed repeated word array copies. A separate search for the preceding match avoided slowing down rare matches.
 - Compared f8de0c7b with f48d0e26 on 84,000 generated edits with frozen inputs, including deletions, section retention, joined syllables, trailing spaces, line references and Unicode. Median of 17 alternating Node runs after this workload, 25 batches of splits on 260 ten-word lines took 18.845 to 4.383 ms, three complete replacements 6.420 to 1.022 ms, three complete deletions 6.308 to 0.314 ms and 400 single-hit searches 15.162 to 11.982 ms. Splitting every word on one 3,200-word line took 67.308 to 0.310 ms (13 pairs). These two batching commits cost 736 uncompressed bytes together.
+
+## Creator actions, clock and icon packaging
+
+- Matched 3,744 results from the export, submission and formatting expressions, including reviews where the colored and original lines differed. With live XML already available, 16 retrievals on 180-line drafts took 21.556 to 0.009 ms. When both previews were off they took 22.049 and 22.701 ms. Medians over 13 minified Node pairs exclude clipboard, network and filesystem operations.
+- Matched 5,160 row and progress preparations, both warning modes, timeline and interval samples and whether reviews had finished timing. Simulated useMemo with the factory evaluated on each edit. Over 17 pairs, 120 edits on 500 lines took 12.073 to 11.336 ms plain, 26.109 to 26.003 split, 8.473 to 7.503 line timed and 46.767 to 45.478 partial. Checking for any completed timing 2,300 times on mixed drafts with early hits took 14.934 to 0.066 ms.
+- Rejected reindexing the rows of partial drafts by their outer taps (10.58 to 23.33 ms for out-of-order edits), always using a Float64Array (1.81 to 3.33 ms partial) and wrapping the entire clock lazily (slower ticks). Matched 1,766,037 decisions on whether the clock interval changed with the flat fallback alone deferred. On 500 lines, 240 setups without ticks took 18.624 to 0.007 ms mixed, 3.934 to 0.007 ms partial and 20.416 to 0.007 ms dense. The work moves to the first tick. Setup plus one tick across 120 dense drafts took 10.09 versus 10.48 ms.
+- Packed icon names alongside the paths, with alias arrays only when needed. Compared the names and SVG trees of all 153 exports across nine prop sets. Median of 21 pairs for 200 parses of the isolated table went from 13.331 to 11.506 ms and 200 initializations of its 151 components from 1.130 to 1.045 ms. Removed 1,460 uncompressed bytes.
+- Reused one decorative outer SVG per icon. Matched the 1,377 trees and 9,080 more prop combinations including refs, handlers, children, ARIA overrides and exceptional sizes. Replayed 297 static JSX calls from the project across 93 icons using production React in Node. Five passes created 1,485 versus 973 distinct SVGs. Across 21 alternating pairs, 170 passes took 13.162 to 9.542 ms, 30,600 mixed calls 9.886 to 9.505 ms and constantly alternating sizes 7.328 to 7.597 ms. Node heap retained across 120 registry copies averaged 33,797 to 65,535 extra bytes per registry after use and 34,171 to 65,683 bytes after 14 more sizes. The cache costs about 31 KiB at this coverage. Excludes DOM updates.
 
 ## Follow-up measurements
 
