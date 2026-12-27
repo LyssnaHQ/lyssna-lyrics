@@ -587,6 +587,8 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 6ebf1e17 | Compile dictionary-specific romanization modules | 2,509,484 | 1,330.01 |
 | eb0ecc11 | Select a verified private engine per song | 2,509,403 | 1,330.00 |
 | 33fcc9f6 | Precompile the Chinese sentence dictionary | 2,509,404 | 1,330.00 |
+| fb2ad764 | Keep only the four Japanese dictionary fields used for lyrics | 2,509,404 | 1,330.00 |
+| 8e3bc2a1 | Store Japanese costs, contexts and surface counts by column | 2,509,404 | 1,330.00 |
 
 ## Clean builds at 6761838c
 
@@ -1721,6 +1723,12 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - **Build.** Replaced the runtime pinyin-converter maps with sorted, longest-first suffix blocks and a table of character readings. Retain all phrase boundaries. A phrase with the default readings needs no syllable row. The table is 2,581,826 bytes in the checkout, generated from the 0.1.0 source dictionaries and patches by scripts/build-pinyin.mjs. Preserved the MIT notice and removed 15 packages from the Rust lockfile including pinyin-converter and clap. All four locked WASM variants compiled. The new keyed Chinese asset is 1,561,302 bytes vs 3,232,001 for the first split build. The ordinary plugin grew one byte from updated attribution. Clean archive matched the working build hash, companion 60,956 bytes and seasonal 32,251 compressed. Verified all three staged downloads and CORS.
 - **Readings.** Compared the Chinese-only and complete WASM builds to the public engine. Matched 18,908,611 bytes of output for 419,466 dictionary entries, 61,923 other Han characters and 42,000 generated mixed lines in 1,191 batches. Included groups of unknown characters, punctuation, supplementary planes, other scripts and whitespace. The smaller build also matched the original generated 270-song comparison with timed words.
 - **Timing.** Nine alternating Node pairs against the previous keyed Chinese module. Median digest and streaming instantiation took 33.11 vs 14.57 ms. Including the first 65 generated lines took 437.68 vs 18.07 ms. Another 22 warm passes took 23.92 vs 18.74 ms. WASM linear memory after first use fell from 77,791,232 to 4,718,592 bytes. Excludes downloads, Spotify and browser layout.
+
+## Japanese dictionary fields and entry tables
+
+- **Build.** Use Lindera's 7.0.0 segmenter directly. Preserve the pinned IPADIC archive, source fallback, character classes, unknown word rules, trie and matrix. Removed 16 packages from the Rust lockfile. Store part-of-speech tags by context, one byte per reading character and a second pronunciation only where it differs. The build verifies consecutive word IDs, equal left and right contexts, counts and category consistency. The segmenter reconstructs its original entry and offset arrays once.
+- **Equivalence.** Compared every field used by the reader for all 392,126 entries including 73,687 distinct second pronunciations. Recovered the same 3,921,260 bytes of entries and 1,303,488 bytes of offsets. The full and Japanese-only WASM outputs matched the public module for 350 generated requests in both spelling modes, 29,600 lines, 158,790 timed words and 12,415,779 output bytes. All four locked variants compiled. The ordinary bundle matched a clean archive build. Companion 60,956 bytes and seasonal 32,251 compressed. Verified the three hosted engines, including CORS.
+- **Tradeoff.** Japanese download went from 10,523,490 to 7,079,646 to 5,632,951 bytes. Across 11 rotating Node rounds after warmup, median SHA-256 through streaming instantiation was 187.20, 85.41 and 65.42 ms. Including first output on 65 synthetic lines was 203.36, 101.30 and 82.58 ms. Another 22 passes took 70.42, 68.96 and 63.99 ms. WASM linear memory after these requests was 50,790,400, 19,529,728 and 21,102,592 bytes. The last stage trades about 1.6 MB more linear memory for a further 1.45 MB download reduction. Times exclude network and Spotify.
 
 ## Follow-up measurements
 
