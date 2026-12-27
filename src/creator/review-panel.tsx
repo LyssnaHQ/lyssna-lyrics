@@ -765,8 +765,7 @@ function ReviewDetail({ onParticipation, account, host, editor, active, submissi
   const quality = GRADES.find(([value]) => value === submission.quality_grade)?.[1];
   const decisionDetails = [quality, submission.decided_at && ago(submission.decided_at)].filter(Boolean).join(" · ");
   const changesRequested = submission.status === "changes_requested";
-  const [ttml, setTtml] = useState<string | null>();
-  const [preview, setPreview] = useState<Lyrics>();
+  const [{ ttml, preview }, setHead] = useState<{ ttml?: string | null; preview?: Lyrics }>({});
   const editorDraft = draft?.uri === uri && matchesReview(draft?.submission, submission) ? draft : undefined;
   const editorOpen = !!editorDraft?.open;
   const displayedSongDraft = useSyncExternalStore(editor.subscribe, editor.songDraftPreview);
@@ -859,13 +858,16 @@ function ReviewDetail({ onParticipation, account, host, editor, active, submissi
       revisionTtml(submission.head_revision_id).then(
         (text) => {
           if (!live) return;
-          setTtml(text);
-          try { setPreview(parseLocalTtml(text)); }
-          catch (error) { host.notifyError(String(error)); }
+          // Playback and comparison must use the same revision.
+          try { setHead({ ttml: text, preview: parseLocalTtml(text) }); }
+          catch (error) {
+            setHead({ ttml: text });
+            host.notifyError(String(error));
+          }
         },
         (error) => {
           if (!live) return;
-          setTtml(null);
+          setHead({ ttml: null });
           host.notifyError(String(error));
         },
       );
@@ -895,27 +897,21 @@ function ReviewDetail({ onParticipation, account, host, editor, active, submissi
     return () => { live = false; };
   }, [id, submission, onActivity]);
   useEffect(() => {
-    if (!ttml || submission.kind !== "edit" || !submission.base_revision_id)
+    if (!ttml || !preview || submission.kind !== "edit" || !submission.base_revision_id)
       return setDiff(null);
     let live = true;
     const lines = (lyrics: Lyrics) =>
       lyrics.lines
         .filter((line) => !line.background)
         .map((line) => ({ text: line.text, startMs: line.start_ms }));
-    revisionTtml(submission.base_revision_id)
-      .then((base) => [parseLocalTtml(base), parseLocalTtml(ttml)] as const)
-      .then(
-        ([before, after]) => {
-          if (!live) return;
-          setDiff(diffLines(lines(before), lines(after)));
-          setKinds(editKinds(before, after));
-        },
-        () => live && setDiff(null),
-      );
-    return () => {
-      live = false;
-    };
-  }, [ttml, submission]);
+    void revisionTtml(submission.base_revision_id).then(base => {
+      if (!live) return;
+      const before = parseLocalTtml(base);
+      setDiff(diffLines(lines(before), lines(preview)));
+      setKinds(editKinds(before, preview));
+    }).catch(() => { if (live) setDiff(null); });
+    return () => { live = false; };
+  }, [ttml, preview, submission.base_revision_id, submission.kind]);
   const version = uploads.find(v => v.revision_id === loadingVersion)?.version ??
     (loadingVersion && loadingVersion === submission.base_revision_id ? 0 : undefined);
   useEffect(() => {
