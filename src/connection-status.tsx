@@ -27,21 +27,23 @@ export function popName(host: string) {
 
 async function measure(label: string, request: () => Promise<Response | string | null | undefined>): Promise<Probe> {
   const start = performance.now();
+  let timer: number | undefined;
   try {
     const response = await Promise.race([request(), new Promise<never>((_, reject) => {
-      AbortSignal.timeout(5000).addEventListener("abort", () => reject(new Error("Timed out")), { once: true });
+      timer = window.setTimeout(reject, 5000);
     })]);
     if (!response) return { label, health: "degraded", detail: "Unavailable" };
     const ms = Math.round(performance.now() - start);
-    if (typeof response === "string") return { label, health: "ok", ms, detail: "Reachable" };
     // Cross-origin sites may only expose whether a connection was made.
-    if (response.type === "opaque") return { label, health: "ok", ms, detail: "Reachable" };
+    if (typeof response === "string" || response.type === "opaque") return { label, health: "ok", ms, detail: "Reachable" };
     const status = response.status;
     const health = response.ok ? "ok" : status >= 500 ? "down" : "degraded";
     const pop = response.headers.get("lyssna-pop") || undefined;
     return { label, status, health, ms, pop, detail: response.ok ? "Connected" : status === 429 ? "Rate limited" : "HTTP " + status };
   } catch {
     return { label, health: "down", detail: "Could not connect" };
+  } finally {
+    window.clearTimeout(timer);
   }
 }
 
@@ -123,7 +125,6 @@ function ConnectionStatus({ host, options }: { host: Host; options: BuildOptions
       if (!live || running || !navigator.onLine || document.hidden) return;
       running = true;
       window.clearTimeout(timer);
-      if (!live) return;
       const full = force || Date.now() - lastFull >= fullInterval;
       if (full) setBusy(true);
       const next = ping();
@@ -164,7 +165,8 @@ function ConnectionStatus({ host, options }: { host: Host; options: BuildOptions
   useEffect(() => {
     if (!open) return;
     const outside = (event: PointerEvent) => {
-      if (!event.composedPath().includes(button.current!) && !event.composedPath().includes(panel.current!)) setOpen(false);
+      const path = event.composedPath();
+      if (!path.includes(button.current!) && !path.includes(panel.current!)) setOpen(false);
     };
     const escape = (event: KeyboardEvent) => {
       if (event.key === "Escape") { setOpen(false); button.current?.focus(); }
@@ -177,15 +179,18 @@ function ConnectionStatus({ host, options }: { host: Host; options: BuildOptions
     };
   }, [open]);
   const rows = api ? [api, ...checks] : checks;
-  const issues = rows.filter(row => row.health === "down" || row.health === "degraded");
+  let issues = 0;
+  for (const row of rows) if (row.health === "down" || row.health === "degraded") issues++;
   const down = !online || api?.health === "down" || checks.some(row => row.label === "Spotify servers" && row.health === "down");
-  const state = down ? "down" : issues.length ? "degraded" : api ? "ok" : "skipped";
+  const state = down ? "down" : issues ? "degraded" : api ? "ok" : "skipped";
   const pingText = api?.ms != null ? api.ms + " ms" : "";
   const server = api?.pop ? popName(api.pop) : "";
-  const label = !online ? "Offline" : api?.health === "down" ? "Down" : down ? "Disconnected" : issues.length ? "Issues" : pingText || "Checking";
-  const headline = !online ? "Offline" : down ? "Connection problem" : issues.length
-    ? issues.length + (issues.length === 1 ? " issue" : " issues") : !checked ? "Checking services..." : "Connected";
+  const label = !online ? "Offline" : api?.health === "down" ? "Down" : down ? "Disconnected" : issues ? "Issues" : pingText || "Checking";
+  const title = "Lyssna connection status, " + label;
+  const headline = !online ? "Offline" : down ? "Connection problem" : issues
+    ? issues + (issues === 1 ? " issue" : " issues") : !checked ? "Checking services..." : "Connected";
   const version = options.hiddenVersion ?? options.channels[options.channel] ?? options.channel;
+  const anchor = open ? button.current?.getBoundingClientRect() : undefined;
   const player = open && host.trackId() ? host.paused() ? "Paused" : "Playing" : "Idle";
   const diagnostics = async () => {
     const report = ["Lyssna Lyrics " + version, "Network " + (online ? "online" : "offline"),
@@ -196,8 +201,8 @@ function ConnectionStatus({ host, options }: { host: Host; options: BuildOptions
     catch { setCopy("Copy failed"); }
   };
   return <>
-    <button ref={button} className="lyssna-connection" data-health={state} title={"Lyssna connection status, " + label}
-      aria-label={"Lyssna connection status, " + label} aria-expanded={open} aria-haspopup="dialog"
+    <button ref={button} className="lyssna-connection" data-health={state} title={title}
+      aria-label={title} aria-expanded={open} aria-haspopup="dialog"
       onClick={() => {
         setOpen(!open);
         setCopy("Copy diagnostics");
@@ -206,8 +211,8 @@ function ConnectionStatus({ host, options }: { host: Host; options: BuildOptions
         }
       }}><i />{label}</button>
     {open && createPortal(<div ref={panel} className="lyssna-connection-panel" role="dialog" aria-label="Connection status"
-      style={{ top: (button.current?.getBoundingClientRect().bottom ?? 48) + 10,
-        right: Math.max(10, Math.min(innerWidth - 350, innerWidth - (button.current?.getBoundingClientRect().right ?? innerWidth))) }}>
+      style={{ top: (anchor?.bottom ?? 48) + 10,
+        right: Math.max(10, Math.min(innerWidth - 350, innerWidth - (anchor?.right ?? innerWidth))) }}>
       <header data-health={state}><i /><div><strong>{headline}</strong>
         <small>{pingText && "Lyssna API " + pingText + " / "}{server && <span title={api?.pop}>{server + " / "}</span>}{checked ? "Checked " + new Date(checked).toLocaleTimeString() : "Waiting for checks"}</small></div>
         <button aria-label="Check again" title="Check again" disabled={busy || !online} onClick={() => refresh.current()}><RefreshCw size={16} /></button>

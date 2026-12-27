@@ -1,3 +1,4 @@
+import { within } from "./request-timeout";
 import { marketplaceIndex } from "./marketplace-index";
 import { spicetify, spotikit } from "./host";
 
@@ -42,12 +43,9 @@ function installedItems(value: unknown) {
 const marketplaceInstallKey = "marketplace:installed-extensions";
 
 async function marketplaceExtensions(view: Window) {
-  let timeout: number | undefined;
   try {
-    const encoded = await Promise.race([
-      marketplaceIndex(view, marketplaceInstallKey).catch(() => undefined),
-      new Promise<undefined>(resolve => { timeout = view.setTimeout(resolve, 500); }),
-    ]) ?? view.localStorage.getItem(marketplaceInstallKey);
+    const encoded = await within(marketplaceIndex(view, marketplaceInstallKey), 500, view)
+      ?? view.localStorage.getItem(marketplaceInstallKey);
     const list: unknown = typeof encoded === "string" ? JSON.parse(encoded) : undefined;
     if (!Array.isArray(list)) return [];
     // Marketplace keys include author and path. Keep only the project and entry filename.
@@ -60,7 +58,6 @@ async function marketplaceExtensions(view: Window) {
     });
     return [...new Set(names)].sort();
   } catch { return []; }
-  finally { view.clearTimeout(timeout); }
 }
 
 export async function diagnosticEnvironment(view: Window) {

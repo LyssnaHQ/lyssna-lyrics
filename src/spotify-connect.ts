@@ -1,3 +1,4 @@
+import { within } from "./request-timeout";
 import { useSyncExternalStore } from "react";
 import { hosts } from "./host-react";
 
@@ -76,12 +77,7 @@ async function readLocalPlayback() {
 
 export async function checkLocalPlayback() {
   const request = ++issued;
-  let timeout: number | undefined;
-  const here = await Promise.race([
-    readLocalPlayback().catch(() => false),
-    new Promise<boolean>(resolve => { timeout = window.setTimeout(() => resolve(false), 1500); }),
-  ]);
-  window.clearTimeout(timeout);
+  const here = await within(readLocalPlayback(), 1500) ?? false;
   if (request < completed) return false;
   completed = request;
   if (local !== here) {

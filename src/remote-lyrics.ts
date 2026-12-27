@@ -109,19 +109,7 @@ async function fetchUnison(url: URL, duration: number, signal: AbortSignal): Pro
   return lyrics;
 }
 
-export async function within<T>(request: Promise<T> | undefined, ms: number): Promise<T | undefined> {
-  if (!request) return;
-  let timer = 0;
-  try {
-    return await Promise.race([request, new Promise<undefined>((resolve) => {
-      timer = window.setTimeout(resolve, ms);
-    })]);
-  } catch {
-    return undefined;
-  } finally {
-    window.clearTimeout(timer);
-  }
-}
+export { within } from "./request-timeout";
 
 export function parseSpotifyLyrics(response: unknown, duration: number): Lyrics | undefined {
   const lyrics = (response as { lyrics?: { syncType?: string; lines?: unknown[] } } | null)?.lyrics;
