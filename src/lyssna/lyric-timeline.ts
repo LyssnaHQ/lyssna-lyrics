@@ -95,8 +95,8 @@ export function lineClock(boundaries: number[], time: number) {
   return boundaries[upperBound(boundaries, time) - 1] ?? -Infinity;
 }
 
-export function placeGaps(lines: Line[], showSections: boolean) {
-  const gaps = vocalGaps(lines);
+export function placeGaps(lines: Line[], showSections: boolean, ends: number[]) {
+  const gaps = vocalGaps(lines, ends);
   if (!gaps.length) return;
   const sectionStarts = new Map<number, number>();
   if (showSections) lines.forEach((line, index) => {

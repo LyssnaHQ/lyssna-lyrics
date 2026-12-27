@@ -275,12 +275,13 @@ export function LyricsDisplay({
     !!(settings.lyrics_flip_duet || settings.lyrics_right_align);
   const scrollBoundary = lineClock(boundaries, scrollTime);
   const followBoundary = lineClock(boundaries, followPosition);
+  // Prepare countdowns from the timeline ends before looking up the current gap.
+  const gaps = useMemo(
+    () => placeGaps(lyrics.lines, showSections, ends), [lyrics.lines, showSections, ends]);
   const gap = useMemo(() => lyrics.synced && selected === undefined
     ? vocalGap(lyrics.lines, followBoundary) : undefined, [lyrics, selected, followBoundary]);
   const gapLead = !placingCue && gap ? leadAt(gap.end) : undefined;
   const scrollGap = gapLead !== undefined && lyrics.lines[gapLead].start_ms === gap?.end ? gap : undefined;
-  const gaps = useMemo(
-    () => placeGaps(lyrics.lines, showSections), [lyrics.lines, showSections]);
   // A countdown stays mounted while hidden. Its row only changes when
   // the gap layout changes or the lyrics view itself is replaced.
   const countdownRows = useRef<NodeListOf<Element> | undefined>(undefined);

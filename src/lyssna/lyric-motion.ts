@@ -151,23 +151,29 @@ export class CountdownSprings {
 
 const gapCache = new WeakMap<Line[], VocalGap[]>();
 
-export function vocalGaps(lines: Line[]): VocalGap[] {
+export function vocalGaps(lines: Line[], ends?: number[]): VocalGap[] {
   const cached = gapCache.get(lines);
   if (cached) return cached;
   // Group in display order before sorting by time. An attached vocal can
   // start before its lead or answer it several seconds later.
   const intervals: { start: number; end: number; index: number; after: number }[] = [];
-  lines.forEach((line, index) => {
-    const phrase = intervals.at(-1);
-    if (phrase && line.background && !line.standaloneBackground && !line.section) {
-      phrase.start = Math.min(phrase.start, line.start_ms);
-      phrase.end = Math.max(phrase.end, vocalEnd(line));
-      phrase.after = index;
-    } else {
-      intervals.push({ start: line.start_ms, end: vocalEnd(line), index, after: index });
+  let ordered = true;
+  for (let index = 0; index < lines.length;) {
+    let start = lines[index].start_ms;
+    let end = ends ? ends[index] : vocalEnd(lines[index]);
+    let after = index;
+    while (after + 1 < lines.length) {
+      const next = lines[after + 1];
+      if (!next.background || next.standaloneBackground || next.section) break;
+      after++;
+      start = Math.min(start, next.start_ms);
+      end = Math.max(end, ends ? ends[after] : vocalEnd(next));
     }
-  });
-  intervals.sort((a, b) => a.start - b.start);
+    if (index && !(start >= intervals[intervals.length - 1].start)) ordered = false;
+    intervals.push({ start, end, index, after });
+    index = after + 1;
+  }
+  if (!ordered) intervals.sort((a, b) => a.start - b.start);
   const gaps: VocalGap[] = [];
   let end = 0,
     after = -1;
