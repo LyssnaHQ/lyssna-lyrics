@@ -559,6 +559,8 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 3940078c | Stop sentence-case detection once the majority is known | 2,517,587 | 1,336.58 |
 | c0dae168 | Reuse spelling for repeated lines with matching syllables | 2,518,068 | 1,336.75 |
 | ce70170d | Skip redundant normalization and final syllable weights | 2,518,306 | 1,336.75 |
+| 2d7361ba | Scan timed word fields directly | 2,518,790 | 1,336.96 |
+| 054bd703 | Share LRC clock scanning | 2,519,061 | 1,337.16 |
 
 ## Clean builds at 6761838c
 
@@ -1612,6 +1614,12 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - Against 4c44ae0d, matched 20,360 transformed rows including translations, sections, differing timing and syllable boundaries, cache behavior and unchanged word identity. Caching every word slowed unique input. Kept a per-pass map of line indexes just for Gibberish and sentence case. It assumes dense internal line arrays. In early runs eight passes on 200 unique mixed lines cost 7.704 vs 8.404 ms for Gibberish. Avoiding unnecessary word cleanup recovered that regression.
 - Against c0dae168, matched 2,113 source dictionary rows, 6,600 synthetic groups through each of three respelling paths and all Unicode code points in timed and standalone groups. Tried an ASCII regular expression for syllable weights, which slowed longer groups. A counting loop helped several ASCII splits but cost more bytes and had mixed results on the longest groups. Kept the one-code-unit shortcut. In 13 alternating Vite build pairs, eight timed passes on 140 rows took 6.677 vs 5.267 ms for dictionary words, 16.024 vs 14.102 ms for unfamiliar words, 8.133 vs 5.933 for mixed text and 6.216 vs 4.931 for Unicode.
 - Combined against 4c44ae0d over 15 alternating pairs, eight passes on 200 unique mixed rows took 9.932 vs 9.012 ms for Gibberish and 12.636 vs 13.191 ms for sentence case. At 25% repeats, 9.664 vs 6.953 and 14.271 vs 11.660. At 60%, 9.341 vs 3.339 and 12.771 vs 5.141. At 88%, 9.197 vs 1.380 and 14.157 vs 1.929. Median retained Node heap per output across nine forced-GC pairs with nine songs each was unchanged at zero repeats. At 88% it fell from 231,032 to 196,768 bytes and 107,093 to 70,029 bytes respectively.
+
+## Clock fields and font compression
+
+- **Creator imports.** Matched 254,321 units across 53,381 parsed lines against c67eaa57, including damaged markers, QRC wrappers, long fields, CRLF, Unicode breaks and 160,360 additional ESLyric decimal inputs. Keep the header regexes and scan each numeric field with a shared cursor. Reading substrings after scanning the digits twice helped less. In 13 alternating pairs of minified Vite builds in Node at 054bd703, six imports of 400 twelve-word rows took 5.434 vs 3.404 ms QRC, 5.034 vs 3.707 YRC, 4.659 vs 3.319 LYS and 4.834 vs 3.415 ESLyric. At 90 rows with 110 words each the times were 7.830 vs 4.610, 8.269 vs 5.225, 9.981 vs 6.030 and 11.429 vs 5.935 ms.
+- **LRC.** Preserve two-digit whole seconds, adding fractions separately for LRC and combining the decimal for ESLyric. Matched 27,001 existing comparisons plus 12,000 generated ten-row inputs against 2d7361ba. In 13 pairs, 200 imports of 250 rows took 11.805 vs 7.548 ms ordered, 23.991 vs 15.943 multiple stamps, 18.262 vs 13.389 shuffled, 16.035 vs 8.110 empty stamps and 5.903 vs 3.530 plain with metadata. Plain text without metadata took 3.327 vs 3.610 and 2.832 vs 2.837 with a supplied fallback. Both parser changes together added 755 module bytes.
+- **Fonts.** Tried one or two Brotli flushes beside major WOFF2 tables without changing the decoded stream. Small savings did not consistently hold up on decode time. For example the 136-byte smaller Metropolis 400 took 248.9 vs 235.6 microseconds per raw decode over 151 repeated pairs. Kept existing files.
 
 ## Follow-up measurements
 
