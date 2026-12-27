@@ -1,4 +1,4 @@
-import { indexVocals, upperBound } from "../timeline";
+import { indexVocals, sortBoundaries, upperBound } from "../timeline";
 import { vocalEnd, vocalGaps, type VocalGap } from "./lyric-motion";
 import type { Line } from "./types";
 
@@ -36,23 +36,6 @@ export function activeLines(lines: Line[], time: number) {
   return active;
 }
 
-// Lead and backing starts can cross a few earlier ends. Insert nearby
-// boundaries in order, leaving large inversions for a full sort.
-function orderBoundaries(times: number[]) {
-  for (let i = 1; i < times.length; i++) {
-    const time = times[i];
-    if (time >= times[i - 1]) continue;
-    if (i >= 12 && time < times[i - 12]) return false;
-    let at = i;
-    while (at && time < times[at - 1]) {
-      times[at] = times[at - 1];
-      at--;
-    }
-    times[at] = time;
-  }
-  return true;
-}
-
 function buildTimeline(lines: Line[]) {
   const ends = new Array<number>(lines.length);
   let finite = true;
@@ -84,7 +67,7 @@ function buildTimeline(lines: Line[]) {
     boundaries.length = 1;
     lines.forEach((line, index) => boundaries.push(line.start_ms, line.end_ms, ends[index]));
   }
-  if (!finite || !orderBoundaries(boundaries)) boundaries.sort((a, b) => a - b);
+  sortBoundaries(boundaries, finite);
   const leadAt = (time: number) => leads[upperBound(starts, time) - 1];
   return { order, starts, latestEnds, ends, boundaries, lastEnd, hasDuet, introLead: introLead ?? 0, lastLead, leadAt };
 }

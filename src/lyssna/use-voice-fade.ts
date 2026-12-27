@@ -1,6 +1,6 @@
 import { fixed } from "./motion-format";
 import { useCallback, useLayoutEffect, useMemo, useRef, type RefObject } from "react";
-import { upperBound } from "../timeline";
+import { sortBoundaries, sortVocals, upperBound } from "../timeline";
 import { lineClock } from "./lyric-timeline";
 import type { LineVoice } from "./voice-colors";
 import type { Line } from "./types";
@@ -28,8 +28,8 @@ export function useVoiceFade(
       // Stop the frame fast path before the animator paints its first sweep.
       if (voiceLead && (line.words.length || highlighter)) voiceBoundaries.push(line.start_ms - voiceLead);
     });
-    rows.sort((a, b) => ends[a] - ends[b]);
-    voiceBoundaries.sort((a, b) => a - b);
+    sortVocals(rows, index => ends[index]);
+    sortBoundaries(voiceBoundaries);
     const finishes = rows.map(index => ends[index]);
     return { voiceBoundaries, rows, finishes, expiries: finishes.map(end => end + VOICE_FADE_MS) };
   }, [voices, lyrics, ends, voiceLead, highlighter]);

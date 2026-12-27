@@ -21,6 +21,33 @@ export function preceding<Entry extends { start: number }>(entries: readonly Ent
   return entries[low - 1];
 }
 
+// Lead and backing starts can cross a few earlier ends. Insert nearby
+// boundaries in order, leaving large inversions for a full sort.
+function orderBoundaries(times: number[]) {
+  for (let i = 1; i < times.length; i++) {
+    const time = times[i];
+    if (time >= times[i - 1]) continue;
+    if (i >= 12 && time < times[i - 12]) return false;
+    let at = i;
+    while (at && time < times[at - 1]) {
+      times[at] = times[at - 1];
+      at--;
+    }
+    times[at] = time;
+  }
+  return true;
+}
+
+// A numeric sort avoids JS comparisons on heavily interleaved songs.
+// Preserve signed zero ties and the array type used by the frame loop.
+export function sortBoundaries(times: number[], finite = times.every(Number.isFinite)) {
+  if (finite && orderBoundaries(times)) return times;
+  if (!finite || times.length < 64 || times.some(value => Object.is(value, -0))) return times.sort((a, b) => a - b);
+  const sorted = new Float64Array(times).sort();
+  for (let i = 0; i < sorted.length; i++) times[i] = sorted[i];
+  return times;
+}
+
 /**
  * Index timed rows in start order. Stable ties keep the last lead in
  * document order. The largest end reached at each step lets a seek skip
@@ -52,7 +79,7 @@ export function indexVocals(
 // A backing vocal often starts just before its lead. If every row
 // starts after or with all but its immediate predecessor, only adjacent
 // pairs can be inverted. Check this before changing the sort order.
-function sortVocals(order: number[], startOf: (index: number) => number) {
+export function sortVocals(order: number[], startOf: (index: number) => number) {
   let first = 1;
   while (first < order.length && startOf(order[first]) >= startOf(order[first - 1])) first++;
   if (first >= order.length) return;
