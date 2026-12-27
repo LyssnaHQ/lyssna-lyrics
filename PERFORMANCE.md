@@ -500,6 +500,7 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 163558d1 | Share menu ancestry checks within mutation batches | 2,522,430 | 1,338.07 |
 | e5d1c1e3 | Skip irrelevant device picker mutations | 2,522,463 | 1,338.10 |
 | fedc9600 | Filter sidebar updates with the playbar element check | 2,522,530 | 1,338.15 |
+| 76c991d0 | Pass typed choices directly to all 40 dropdowns | 2,521,269 | 1,337.87 |
 
 ## Clean builds at 6761838c
 
@@ -1415,6 +1416,12 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - **Clicks.** Matched 240,000 simulated queue and device picker clicks against 38dbb56e. In 80,000 unrelated clicks while active, storage reads fell from 160,000 to zero, document queue searches from 12,433 to zero, closest calls from 206,945 to 128,050 and matches calls rose from 18,636 to 31,983. Rejected an early variant that added selectors when disabled. The final disabled sample retained zero selectors and 160,000 reads. In mixed cases with external changes, reads fell from 160,000 to 117,007, queue searches from 8,257 to 6,183 and combined closest and matches calls rose from 138,516 to 164,750.
 - **Profile.** Matched actions on 15,000 simulated menus of 451,440 rows against 45065590. Included keyboard handler installation, hidden entries, progress indicators and consecutive dividers. Label reads fell from 182,721 to 167,328 and divider checks from 659,978 to 478,306. Eagerly reading every label increased reads to 282,095. Across 17 alternating pairs, 5,000 refreshes of a 15-row profile took 6.80 vs 4.97 ms. For other menus this took 2.98 vs 2.84 ms. A stress case of 230 refreshes with 250 mostly consecutive dividers took 24.79 vs 4.27 ms.
 - **Observers.** Counted calls in a simplified DOM. No browser timing inferred. Across 50,000 menu batches, matched queued callbacks against 78a1af62. For 81,202 records grouped by parent, closest calls fell from 162,404 to 12,500. A menu inside the lyrics view still stays ignored. Matched 54,000 device picker batches against 163558d1, including 29,503 actions. In mixed batches, matches calls fell from 154,968 to 45,141 and queries from 61,820 to 40,418, with 42,580 button subtree scans in both. Compared 120,000 sidebar batches with e5d1c1e3. Mixed closest calls fell from 64,659 to 39,183, text-only from 200,204 to zero. Repeated the menu and device comparisons after sharing the lyrics selector.
+
+## Dropdown choice data
+
+- Removed the internal React option element round trip in 15 modules. The shared control takes ordered value and label pairs with optional disabled and title details. Fixed lists such as recording formats and grid steps can be reused. Reuse the current line choices in Restore lines while the head and insertion mode stay the same. The first build added 109 bytes. Updating the JSX props helpers and aligning the callers cut 1,261 bytes overall relative to 1c5c5da0.
+- Vite builds of the old and new caller expressions with production React matched values, order, labels, titles and disabled states across 40 lists and 680 generated inputs each. The control matched 11,000 render trees plus 2,200 sequences of 12 simulated keyboard, focus and click interactions. Includes empty and missing selections, duplicate values, numeric and text keys, disabled placeholders and typeahead. Hooks and browser events were simulated.
+- Median milliseconds across 13 alternating pairs including fresh element or tuple construction and closed control rendering went from 2.361 to 2.143 for 3,500 four-choice renders, 1.260 to 0.366 for 450 with 40 choices and 1.331 to 0.352 for 60 with 350 choices. Reusing inputs with the menu open took 2.809 / 2.868, 1.813 / 1.844 and 1.907 / 1.893 respectively. No clear change for open menus. Excludes reconciliation and DOM work.
 
 ## Follow-up measurements
 
