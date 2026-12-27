@@ -31,7 +31,7 @@ type Props = {
 
 export function PlaybackRows({ timing, playing, offset, tapOffset, playback, onCursor, onFollow, children }: Props) {
   const { view } = useCreatorEnvironment();
-  const { position, showTap } = useCreatorClockState(playing, offset, { boundaries: timing.boundaries, tapOffset });
+  const { position, showTap } = useCreatorClockState(playing, offset, { intervalAt: timing.intervalAt, tapOffset });
   const { playingLine, followLine, singing, latest } = useMemo(
     () => timing.timeline.singingAt(position), [timing, position],
   );

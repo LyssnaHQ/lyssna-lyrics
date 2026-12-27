@@ -58,7 +58,7 @@ export function creatorTimeline(lines: CreatorLine[], spans = lines.map(line => 
     }
     return ordered ? visible : visible.sort((a, b) => a - b);
   }
-  return { singingAt, inWindow, spans, lines };
+  return { singingAt, inWindow, spans, lines, order, starts, latestEnds };
 }
 
 // Dragging replaces only the edited rows. Check each identity in case a

@@ -1,5 +1,5 @@
+import type { RowClock } from "./row-clock";
 import { useCommittedRef, useLatest } from "../component-refs";
-import { upperBound } from "../timeline";
 import { createContext, type RefObject, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { watchPlaybackFrames } from "../playback-frames";
 import type { RecordingFormat } from "./recording-export";
@@ -119,7 +119,7 @@ export function useCreatorDisplayOffset(playing: boolean, offset: number, tapOff
 }
 
 type CreatorClockOptions = {
-  enabled?: boolean; boundaries?: ArrayLike<number>; frameInterval?: number; tapOffset?: number;
+  enabled?: boolean; intervalAt?: RowClock; frameInterval?: number; tapOffset?: number;
 };
 
 export function useCreatorClock(playing: boolean, offset: number, options?: CreatorClockOptions) {
@@ -127,11 +127,11 @@ export function useCreatorClock(playing: boolean, offset: number, options?: Crea
 }
 
 export function useCreatorClockState(playing: boolean, offset: number,
-  { enabled = true, boundaries, frameInterval, tapOffset = 0 }: CreatorClockOptions = {}) {
+  { enabled = true, intervalAt, frameInterval, tapOffset = 0 }: CreatorClockOptions = {}) {
   const { read } = useCreatorEnvironment();
   const displayOffset = useCreatorDisplayOffset(playing, offset, tapOffset);
   const [position, setPosition] = useState(() => read() + displayOffset());
-  const last = useRef<{ boundaries: ArrayLike<number>; offset: number; index: number }>(undefined);
+  const last = useRef<{ intervalAt: RowClock; offset: number; interval: number | undefined }>(undefined);
   useLayoutEffect(() => {
     if (!enabled) return;
     last.current = undefined;
@@ -140,11 +140,11 @@ export function useCreatorClockState(playing: boolean, offset: number,
   useCreatorTick(playing, enabled, (raw) => {
     const adjustment = displayOffset();
     const next = raw + adjustment;
-    if (boundaries) {
-      const index = upperBound(boundaries, next);
+    if (intervalAt) {
+      const interval = intervalAt(next);
       const previous = last.current;
-      if (previous?.boundaries === boundaries && previous.offset === adjustment && previous.index === index) return;
-      last.current = { boundaries, offset: adjustment, index };
+      if (previous?.intervalAt === intervalAt && previous.offset === adjustment && previous.interval === interval) return;
+      last.current = { intervalAt, offset: adjustment, interval };
     }
     setPosition(next);
   }, frameInterval);
