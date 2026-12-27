@@ -536,6 +536,8 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 8f8d778a | Share selection checks between drag and word classes | 2,517,774 | 1,335.98 |
 | ba8687dc | Reuse typed settings keys for cloud preferences | 2,515,752 | 1,335.59 |
 | 30675494 | Share backup field mappings and skip missing choices | 2,515,572 | 1,335.61 |
+| 3027aaae | Cache recurring voice names and blend inputs | 2,515,804 | 1,335.69 |
+| bd4aafb8 | Reuse selected word gaps and skip redundant sorting | 2,515,897 | 1,335.61 |
 
 ## Clean builds at 6761838c
 
@@ -1532,6 +1534,13 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - Against 6b0c1141, packing both tables in the asset archive saved 2,289 raw bytes but added about 230 gzip bytes. Packing each separately also increased gzip. Instead, collect only explicit groups of default values for cloud sync, with a TypeScript allowlist for the field names. The 110 cloud fields, seven local fields, defaults, property order, patches and simulated storage writes matched across 1,250 generated cloud cases plus 2,500 settings reads and saves. Across 13 alternating Vite and Node pairs, 1,500 isolated initializations took 12.502 vs 8.475 ms, and 1,500 local preference snapshots took 8.106 vs 8.230 ms. Reading 900 typical settings records took 9.217 vs 9.236 ms. The companion remained at 65,716 bytes.
 - Against ba8687dc, matched the 37 direct fields and 11 choice maps plus 14,628 conversions in both directions, including invalid inputs, errors and aliases. Enumerating the direct map on each call slowed 1,600 complete conversions to plugin settings from 6.055 to 6.497 ms. Retained lazy pairs for readability over a flat alternating list that saved another 58 bytes. Over 13 alternating pairs the final 1,600 complete mappings to plugin settings took 5.794 vs 5.659 ms, partial ones 3.590 vs 3.187 and empty ones 1.207 vs 0.630 ms. The corresponding results going to standalone were 6.451 vs 6.113, 3.718 vs 3.029 and 1.416 vs 0.665 ms.
 - A clean archive of 30675494 installed 19 packages, rebuilt the same main SHA-256 and produced the 65,716-byte companion and 34,625-byte compressed seasonal effect.
+
+## Voice suggestions and selection menus
+
+- A build experiment on 8a637f97 bound more common useState and useRef defaults in JSX. The best raw size saved 210 bytes but added four bytes in the same direct Node gzip comparison. Left those extra React bindings out.
+- Against 8a637f97, compared 26,000 ordered suggestion lists, 26,000 displayed palettes, 26,000 input palettes, 10,000 voice keys, 5,000 edits to returned member lists, all 256 linear channel values and 50,000 blends. Normalize and sort the private list of blend inputs in place. Cache only byte conversions used and up to 64 voice names of at most 200 UTF-16 code units. Suggestions still return new lists. Reuse the new palette from the draft for display. No storage or API changes.
+- Across 13 alternating Vite and Node pairs, 4,500 blends took 5.700 vs 4.594 ms. In 2,500 calls, empty 12-voice inputs took 7.025 vs 0.063 ms, 32 alternating voices 4.122 vs 1.241 and 12 mixed voices 13.831 vs 7.871. Creating 1,200 displayed palettes from 90 lines with 12 mixed voices took 13.510 vs 4.904 ms. For 300 palettes with 20 rows and three colors each, repeated names took 3.355 vs 0.748 ms and all distinct names took 5.230 vs 7.205 ms. Bypassing the cache for simple names cut the cold penalty but raised the 1,200 displayed palette case to 6.039 ms. Kept the bounded cache for recurring singers.
+- Against 3027aaae, compared 9,000 merge decisions and 45,000 gap lookups including skipped units, repeated positions and selections on multiple lines. Reuse gaps only with the same immutable lines and selection. Across 13 alternating pairs, 4,000 adjacency checks with 12 ordered units took 0.686 vs 0.139 ms, 64 ordered units 2.786 vs 0.631, 20 shuffled units 2.103 vs 2.134 and 600 units across 40 lines 137.645 vs 0.064 ms. Kept the full line check so clicks on either end can skip the sort. Building 400 selection indexes with 64 units and reading the menu once took 0.747 vs 0.742 ms, six reads took 2.267 vs 0.771 ms. Excludes React and painting.
 
 ## Follow-up measurements
 
