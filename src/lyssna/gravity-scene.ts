@@ -15,14 +15,13 @@ import {
   step,
   trackWindow,
   visibleWordCount,
-  type Body,
   type Field,
   type Rect,
   type WindowMotion,
 } from "./space-gravity";
 import { windowPosition } from "./window-activity";
 import { frameDue } from "./frame-cap";
-import { trackGravityStage } from "../gravity-frame";
+import { trackGravityStage, type GravityBody } from "../gravity-frame";
 import { collideWithVisualiser, type VisualiserFrame } from "./visualiser-frame";
 import { drawLinks } from "./gravity-links";
 
@@ -122,7 +121,7 @@ function measureField(stage: HTMLElement, visualiser?: HTMLCanvasElement): Gravi
   };
 }
 
-export type GravityBody = Body & { spawned: boolean; entryFrame?: number; previousAngle?: number };
+export type { GravityBody } from "../gravity-frame";
 
 function spawnLines(
   lines: Map<string, string[]>,
@@ -230,6 +229,9 @@ export function runGravityScene({
     lastCanvas: HTMLCanvasElement | undefined,
     staticKey = "";
   const motion: WindowMotion = { vx: 0, vy: 0 };
+  // Keep element order for writes and body order for physics. Rebuild
+  // these lists together on visibility, ref or measurement changes.
+  const { mounted } = view;
   const active: GravityBody[] = [];
   const exiting: GravityBody[] = [];
   let lastShown: ReadonlySet<string> | undefined;
@@ -242,10 +244,14 @@ export function runGravityScene({
     const { shownKeys, prepared, reduceMotion, waitKey } = live.current;
     const { byKey } = prepared;
     let wordResized = false, needsSpawn = false;
+    mounted.length = 0;
     for (const [key, node] of elements) {
-      const size = view.size(node);
+      const word = view.word(node);
+      mounted.push(word);
+      word.body = bodies.get(key);
+      const size = word.size;
       if (!size?.width || !size.height) continue;
-      let body = bodies.get(key);
+      let body = word.body;
       if (!body) {
         const entity = byKey.get(key);
         body = {
@@ -257,6 +263,7 @@ export function runGravityScene({
           ),
           spawned: false,
         };
+        word.body = body;
         bodies.set(key, body);
       }
       if (!body.spawned && shownKeys.has(key)) needsSpawn = true;
@@ -270,7 +277,7 @@ export function runGravityScene({
       const lines = new Map<string, string[]>();
       for (const key of shownKeys) {
         const node = elements.get(key);
-        if (!node || !view.size(node)?.width || !bodies.has(key)) continue;
+        if (!node || !view.word(node).size?.width || !bodies.has(key)) continue;
         const line = key === waitKey ? key : String(byKey.get(key)?.line);
         const group = lines.get(line);
         if (group) group.push(key);
@@ -349,13 +356,7 @@ export function runGravityScene({
       }
       if (bounceWords) bounceWordsApart(active, field);
     }
-    if (!reduceMotion || layout) {
-      for (const [key, node] of elements) {
-        const body = bodies.get(key);
-        if (!body?.spawned) continue;
-        view.move(node, `translate3d(${body.x - body.width / 2}px, ${body.y - body.height / 2}px, 0) rotate(${body.angle}deg) scale(${body.scale})`);
-      }
-    }
+    if (!reduceMotion || layout) view.paint();
     if (links.current)
       drawLinks(
         links.current,
@@ -368,8 +369,7 @@ export function runGravityScene({
       );
     if (revealing) {
       revealing = false;
-      for (const [key, node] of elements) {
-        const body = bodies.get(key);
+      for (const { body, node } of mounted) {
         if (!body?.spawned || node.hasAttribute("data-spawned")) continue;
         // Wait one frame so a moving word fades in where it spawned.
         if (reduceMotion || (body.entryFrame ?? 0) < renderFrame)
