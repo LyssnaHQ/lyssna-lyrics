@@ -54,7 +54,9 @@ function replaceImport(code, fileName, packed) {
 export function inlineCreator() {
   return {
     name: "lyssna-inline-creator",
-    apply: "build",
+    apply(config, { command }) {
+      return command === "build" && config.build?.lib?.entry === "src/plugin.tsx";
+    },
     enforce: "post",
     generateBundle(_, bundle) {
       const { entry, main, editor } = pluginChunks(bundle);
