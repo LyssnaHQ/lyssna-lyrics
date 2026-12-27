@@ -1,7 +1,6 @@
 import { ignoreFailure } from "../../ignore-failure";
-import { stopPropagation } from "../../listen";
 import type { Host } from "../../host";
-import { noticeSurface } from "../../notice-surface";
+import { noticeQuestion, noticeSurface } from "../../notice-surface";
 import { isSongUri } from "../../spotify-song";
 import { recordingKey } from "../../creator/recording-identity";
 import { couldBeComplete, isRecordingComplete, recordedTracksByKey, savedAudioCleared, savedAudioUpdated,
@@ -17,20 +16,9 @@ const trashIcon = '<path fill="none" stroke="currentColor" stroke-width="1.4" st
 function confirmDeletion(title: string | undefined, remove: () => void) {
   const { mount, container } = noticeSurface();
   mount.toggleAttribute("data-liquid-glass", document.documentElement.hasAttribute("data-lyssna-liquid-glass"));
-  const dialog = document.createElement("dialog");
-  dialog.className = "release-dialog";
-  dialog.setAttribute("aria-labelledby", "delete-recording-title");
-  dialog.setAttribute("aria-describedby", "delete-recording-description");
-  dialog.innerHTML = `
-    <header><h2 id="delete-recording-title">Delete saved audio?</h2></header>
-    <section class="release-content"><p id="delete-recording-description"></p></section>
-    <form method="dialog" class="release-actions"><div class="release-actions-main">
-      <button class="release-quiet" value="cancel" autofocus>Cancel</button>
-      <button class="release-primary" value="delete">Delete saved audio</button>
-    </div></form>`;
-  dialog.querySelector("p")!.textContent =
-    `This permanently deletes saved audio for ${title ? `"${title}"` : "this song"} from this device, including audio shared by other releases with the same ISRC.`;
-  dialog.onkeydown = stopPropagation;
+  const dialog = noticeQuestion(document, "delete-recording", "Delete saved audio?",
+    `This permanently deletes saved audio for ${title ? `"${title}"` : "this song"} from this device, including audio shared by other releases with the same ISRC.`,
+    ["cancel", "Cancel"], ["delete", "Delete saved audio"]);
   dialog.onclose = () => {
     mount.remove();
     if (dialog.returnValue === "delete") remove();

@@ -1,10 +1,9 @@
 import { isString } from "../value-types";
 import { ignoreFailure } from "../ignore-failure";
-import { stopPropagation } from "../listen";
 import { tryReadLocal, tryWriteLocal } from "../local-storage";
 import type { Host } from "../host";
 import { checkLocalPlayback, playbackIsLocal, watchLocalPlayback } from "../spotify-connect";
-import { noticeSurface } from "../notice-surface";
+import { noticeQuestion, noticeSurface } from "../notice-surface";
 
 export const recordingVolume = 1;
 
@@ -62,25 +61,15 @@ export function watchOutputGuard(host: Host, view: Window, busy: () => boolean) 
     if (!id || prompt || kept.has(id)) return;
 
     const { mount, container } = noticeSurface(document);
-    const dialog = document.createElement("dialog");
-    dialog.className = "release-dialog";
-    dialog.setAttribute("aria-labelledby", "output-title");
-    dialog.setAttribute("aria-describedby", "output-description");
-    dialog.innerHTML = `
-      <header><h2 id="output-title">Check Spotify's audio output</h2></header>
-      <section class="release-content"><p id="output-description"></p></section>
-      <form method="dialog" class="release-actions"><div class="release-actions-main">
-        <button class="release-quiet" value="keep" autofocus>Keep current output</button>
-        <button class="release-primary" value="switch">Switch to system default</button>
-      </div></form>`;
     const name = recordingOutputs().find(device => device.id === id)?.description;
-    dialog.querySelector("p")!.textContent = `Spotify is using ${name ? '"' + name + '"' : "a specific audio device"}. If you didn't intend this, you might not hear playback. Switch to your system default output?`;
+    const dialog = noticeQuestion(document, "output", "Check Spotify's audio output",
+      `Spotify is using ${name ? '"' + name + '"' : "a specific audio device"}. If you didn't intend this, you might not hear playback. Switch to your system default output?`,
+      ["keep", "Keep current output"], ["switch", "Switch to system default"]);
     const remove = () => {
       dialog.onclose = null;
       mount.remove();
       prompt = undefined;
     };
-    dialog.onkeydown = stopPropagation;
     dialog.onclose = async () => {
       remove();
       if (dialog.returnValue !== "switch") {
