@@ -21,10 +21,14 @@ const props = new Map([
   "type,className,disabled,onClick", "type,disabled,onClick", "type,className,onClick",
   "type,className,aria-label,onClick", "type,onClick", "type,className,aria-label,title,onClick",
   "className,aria-label,value,onChange", "label,checked,onChange", "className,aria-label,value,disabled,onChange",
+  "href,target,rel", "className,href,target,rel",
   "className,style", "className,ref", "key,className", "src,alt,draggable", "className,title", "key,value", "key", "role",
 ].map((fields, i) => [fields, prefix + "props" + i]));
 
-const fixedProps = new Map([["aria-hidden", "true"], ["type", "button"]]);
+const fixedProps = new Map([
+  ["aria-hidden", "true"], ["type", "button"],
+  ["target", "_blank"], ["rel", "noopener noreferrer"],
+]);
 
 function propsFactory([fields, name]) {
   const keys = fields.split(",");
