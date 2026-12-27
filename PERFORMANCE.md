@@ -408,6 +408,10 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 3cfd31e6 | Reuse dropdown choices without cloning elements | 2,527,801 | 1,336.04 |
 | d3637267 | Reuse review version options while typing | 2,527,924 | 1,336.11 |
 | 31bb4b9b | Express offline Han ranges as Unicode code points | 2,527,767 | 1,336.05 |
+| 3fc6f1fe | Quote a word without building every word on each line | 2,527,963 | 1,336.22 |
+| 986fe6f4 | Use native private inputs for playback animation | 2,527,531 | 1,336.15 |
+| dd9ceb80 | Allocate small style records on first write | 2,527,498 | 1,336.13 |
+| fba88e6d | Build glyph lists by index and reuse DOM references | 2,527,592 | 1,336.20 |
 
 ## Clean builds at 6761838c
 
@@ -1107,6 +1111,21 @@ Local minified Vite and Node comparisons used simulated events and in-memory res
 
 - Review version picker matched 4,200 simulated states including option values, selection, labels, titles and disabled flags. In 11 alternating pairs of 400 element constructions with inputs changing every 40 renders, medians went from 1.212 to 0.082 ms for three uploads, 6.333 to 0.208 for 16 and 33.511 to 0.886 for 90. For 150 fresh renders the same cases took 0.466 / 0.488, 2.577 / 2.301 and 12.279 / 12.442 ms. Excludes dropdown processing, reconciliation and DOM. Cached date formatting assumes the locale and time zone remain stable while the picker is open.
 - Both offline Han expressions matched 94,204 code points. Compared 1,270,184 reading results including all code points, BMP combinations and unpaired surrogates. For 9,000 warm 24-character readings across 13 alternating pairs the medians for Han, kana, Hangul and Latin were 2.543 / 2.571, 2.628 / 2.601, 4.890 / 5.062 and 1.283 / 1.283 ms. Kept for size alone. Rejected 36 permutations of the two dictionary regions and alternative page orders. None beat the existing 30,860 compressed bytes.
+
+## Review quoting and animation setup
+
+- **Packing experiments.** Varying the script prefix cutoff from one to nine saved at most one gzip byte and expanded that table by 217 bytes. Lowering the direct Han range saved nothing. Replacing arrays of ten or more string literals with delimited strings in a copy of the output saved 181 raw bytes at a cost of 29 Node gzip bytes before accounting for parsing them on startup. Kept the existing representations.
+- **Quotes.** Matched 36,000 Creator, playback and formatting results against fd695008, including joined syllables, repeated words, Unicode normalization, whitespace and missing timestamps. Over 13 alternating pairs of 240 selections on 140 lines, plain Creator and preview medians fell from 25.94 to 13.67 and 18.18 to 5.67 ms. Repeated lines took 52.32 vs 13.49 and 58.88 vs 16.08, mixed scripts and spacing 47.43 vs 35.99 and 36.01 vs 20.27. Repeated plain preview lines without timed groups took 42.64 vs 12.27 ms. The first version normalized every matching prefix and took 30.62 ms on repeated preview lines.
+- **Animation.** In minified Vite modules against fd695008, matched 464,018 style, attribute and animation operations on 64,640 simulated frames with seeks, overlapping lines, frame caps, reduced motion, platform changes between runs and hidden words. Measured 21 alternating pairs in Node using stand-in elements. Setup includes the first frame and disposal. Retained heap is the median of 11 pairs after forced collection with 12 animators sharing two 28-syllable rows of 12 letters per syllable. No browser layout or paint included.
+
+| Mode | 600 setups, ms | 850 mixed frames, ms | Retained MB |
+| --- | --- | --- | --- |
+| Normal | 16.258 / 14.841 | 4.671 / 4.598 | 7.492 / 6.319 |
+| Reduced | 6.337 / 4.969 | 0.689 / 0.599 | 2.113 / 1.534 |
+| Simple | 6.301 / 5.114 | 1.497 / 1.387 | 1.694 / 1.546 |
+| Apple | 6.738 / 5.835 | 1.186 / 1.207 | 2.429 / 1.590 |
+
+- For 850 normal frames restricted to holds, plain words or untimed lines the medians were 16.079 / 14.789, 7.071 / 7.406 and 0.122 / 0.124 ms. No general frame rate claim. Private fields saved 432 raw bytes. An alternating array of properties and values used about as much heap as a Map. Preallocating eight slots used 6.87 MB in normal mode. Lazy records used 6.39 MB. Setup varied and sometimes ran slower until switching to indexed glyph setup. The original lyric and season event APIs still use the same public methods.
 
 ## Follow-up measurements
 
