@@ -1,15 +1,18 @@
 import { isString } from "./value-types";
 import { cloneElement, isValidElement, type ComponentProps, type ReactElement, type ReactNode } from "react";
 import { Pin } from "lucide-react";
-import { SettingRow } from "./lyssna/setting-row";
+import { matchesRow, SettingRow } from "./lyssna/setting-row";
 import { quickEffects } from "./quick-effects";
 import { submenuBadgeIds } from "./settings-badges";
 import type { Settings } from "./settings";
 import type { Section, Submenu, Tab } from "./settings-panel";
 
+type RowElement = ReactElement<ComponentProps<typeof SettingRow>>;
+
 type RowOptions = {
   tab: Tab;
   submenu?: Submenu;
+  query: string;
   searching: boolean;
   tuning: boolean;
   settings: Settings;
@@ -21,29 +24,37 @@ type RowOptions = {
 
 /** Keep the original sections intact, including those supplied by the creator. */
 export function prepareSettingsRows(sections: Section[], {
-  tab, submenu, searching, tuning, settings, change, hidden, badges, addCategoryBadges,
+  tab, submenu, query, searching, tuning, settings, change, hidden, badges, addCategoryBadges,
 }: RowOptions) {
   const visibleSections: Section[] = [];
-  const restoring = submenu === "hidden";
-  const hiddenRows = new Map<string, ReactElement<ComponentProps<typeof SettingRow>>>();
+  const hiddenRows = submenu === "hidden" ? new Map<string, RowElement>() : undefined;
   for (const section of sections) {
     const [category, , , rows, , menu] = section;
     const visible = !tuning && (submenu ? menu === submenu : searching || (!menu && category === tab));
-    if (!rows.length || (!visible && !restoring && !badges.size)) continue;
+    if (!rows.length || (!visible && !hiddenRows && !badges.size)) continue;
     const canHide = category !== "Tools" && category !== "Advanced" && category !== "Shortcuts";
+    const location = visible && searching ? `${category} ${section[1]}` : undefined;
     const prepared: ReactNode[] = [];
     for (const row of rows) {
       if (!isValidElement(row) || row.type !== SettingRow || row.key === null) {
         if (visible) prepared.push(row);
         continue;
       }
-      let setting = row as ReactElement<ComponentProps<typeof SettingRow>>;
+      let setting = row as RowElement;
       const id = String(row.key);
       if (badges.size) addCategoryBadges(category, [id, ...submenuBadgeIds(id)]);
       // Inactive tabs contribute badge counts, but need no controls or callbacks.
-      if (!visible && !(restoring && hidden.has(id))) continue;
+      if (!visible && !(hiddenRows && hidden.has(id))) continue;
+      if (location) {
+        const { label, help, keywords } = setting.props;
+        if (!matchesRow(query, label, help, keywords, location)) {
+          // Preserve positions of unkeyed siblings without mounting a hidden row.
+          prepared.push(null);
+          continue;
+        }
+      }
       if (!canHide || id === "seasonal-preview") {
-        if (visible) prepared.push(cloneElement(setting, { settingId: id }));
+        if (visible) prepared.push(cloneElement(setting, location ? { settingId: id, matchedQuery: query } : { settingId: id }));
         continue;
       }
       const effect = quickEffects.find(option => option.id === id);
@@ -60,8 +71,10 @@ export function prepareSettingsRows(sections: Section[], {
           {setting.props.children}
         </>);
       }
-      if (restoring) hiddenRows.set(id, setting);
-      else prepared.push(cloneElement(setting, { hideId: id, settingId: id }));
+      if (hiddenRows) hiddenRows.set(id, setting);
+      else prepared.push(cloneElement(setting, location
+        ? { hideId: id, settingId: id, matchedQuery: query }
+        : { hideId: id, settingId: id }));
     }
     if (visible) {
       const copy: Section = [...section];
@@ -69,7 +82,7 @@ export function prepareSettingsRows(sections: Section[], {
       visibleSections.push(copy);
     }
   }
-  const hiddenSettings = !restoring ? [] : [...hidden].map((id) => {
+  const hiddenSettings = !hiddenRows ? [] : [...hidden].map((id) => {
     const row = hiddenRows.get(id) ?? <SettingRow key={id} label={id.replaceAll("_", " ")} />;
     const label = isString(row.props.label) ? row.props.label : id;
     return cloneElement(row, { settingId: id, labelAction: <button type="button" className="pill outline setting-restore"

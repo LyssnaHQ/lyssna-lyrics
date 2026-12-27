@@ -674,7 +674,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
     addCategoryBadges("Spotify Tweaks", ["hideAccountMenuItem", "restoreOldShareMenu", performanceSettingsEntry, ...submenuBadgeIds(performanceSettingsEntry)]);
   }
   const { visibleSections, hiddenSettings } = prepareSettingsRows(sections, {
-    tab, submenu, searching, tuning, settings, change, hidden, badges, addCategoryBadges,
+    tab, submenu, query, searching, tuning, settings, change, hidden, badges, addCategoryBadges,
   });
   const menuBadges = badgeMenu && !submenu && !tuning ? unreadByCategory.get(badgeMenu.category) : undefined;
   const openedCategoryBadges = !searching && !submenu && !tuning ? unreadByCategory.get(tab) : undefined;

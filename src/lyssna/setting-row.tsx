@@ -79,16 +79,26 @@ export function matchesSetting(
   if (!terms.length) return true;
   // A query term never contains whitespace, so it must fit in one field.
   let folded = 0;
-  return terms.every(term => {
+  for (const term of terms) {
+    let found = false;
     for (let i = 0; i < texts.length; i++) {
       if (i === folded) {
         texts[i] = texts[i]?.toLowerCase();
         folded++;
       }
-      if (texts[i]?.includes(term)) return true;
+      if (texts[i]?.includes(term)) {
+        found = true;
+        break;
+      }
     }
-    return false;
-  });
+    if (!found) return false;
+  }
+  return true;
+}
+
+export function matchesRow(query: string, label: ReactNode, help: ReactNode, keywords: string | undefined, location: string) {
+  return matchesSetting(query, isString(label) ? label : undefined,
+    isString(help) ? help : undefined, keywords, location);
 }
 
 export function SettingRow({
@@ -98,6 +108,7 @@ export function SettingRow({
   stacked = false,
   tile = false,
   settingId,
+  matchedQuery,
   hideId,
   labelAction,
   unavailable,
@@ -109,6 +120,8 @@ export function SettingRow({
   stacked?: boolean;
   tile?: boolean;
   settingId?: string;
+  /** Direct children of prepared sections already matched this query. */
+  matchedQuery?: string;
   /** Lets the row be hidden; set by the settings window. */
   hideId?: string;
   labelAction?: ReactNode;
@@ -121,12 +134,8 @@ export function SettingRow({
   const hiding = useContext(HiddenSettings);
   const unread = useContext(UnreadSettings);
   if (hideId && hiding.allow && hiding.hidden.has(hideId)) return null;
+  if (query && query !== matchedQuery && !matchesRow(query, label, help, keywords, location)) return null;
   const labelText = isString(label) ? label : undefined;
-  if (query && !matchesSetting(query,
-    labelText,
-    isString(help) ? help : undefined,
-    keywords, location,
-  )) return null;
   const badge = settingId && settingBadge(unread, settingId, labelText);
   if (tile) return <div className="setting-row setting-tile">
     {children}
