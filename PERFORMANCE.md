@@ -606,6 +606,7 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 62ecae41 | Group supplied syllables without temporary strings | 2,509,404 | 1,330.00 |
 | 4125cacb | Reuse the reading response buffer | 2,509,404 | 1,330.00 |
 | 784fc5fc | Write JSON directly to the reusable buffer | 2,509,404 | 1,330.00 |
+| aab70c0f | Let the browser cache each font independently | 1,816,672 | 806.57 |
 
 ## Clean builds at 6761838c
 
@@ -1767,6 +1768,12 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - **Timing.** Compared 1ddde067 with 784fc5fc by median time over 29 alternating Node rounds after two warmups, seven passes per sample. Of 16 generated reading workloads, 15 improved. For 60 lines of eight words, unchanged ASCII went from 1.047 to 0.837 ms, explicit timing from 3.285 to 2.932 and supplied syllables with mixed source scripts from 2.798 to 2.502. A 1,024-word source took 6.712 vs 4.672 with ordered pieces, 5.471 vs 4.024 with reversed pieces and 4.389 vs 4.442 with unsorted source times. In separate multilingual runs 16 of 21 medians fell. Some small differences varied between runs.
 - **Memory and size.** Reusing the response allocation lowered the WASM memory high-water mark from 36,175,872 to 30,605,312 bytes after 480 lines of 60 words with explicit timing. Serializing a lazy line iterator used the same memory for that sequence, added 1,511 raw WASM bytes and gave inconsistent timing. Kept direct serialization. Hosted gzip sizes are 290,691, 1,553,877 and 5,623,899 bytes. Japanese grew 313 bytes. The normal plugin was unchanged.
 - **Output.** All 12,840,816 output bytes matched the pinned engine for 14,010 generated lines with 159,089 source words, including duplicate timestamps, reversed ordering, Unicode spaces and empty readings. Repeated the multilingual, Chinese and Japanese comparisons with the rebuilt release variants. Clean archive matched the local plugin hash. Verified hosted assets and CORS.
+
+## Font downloads across plugin updates
+
+- **Bundle.** Replacing 691,256 bytes of WOFF2 base64 with pinned font URLs reduced the regular file from 2,509,404 to 1,816,672 bytes. Node gzip including notices fell from 1,340,662 to 814,969 bytes. A clean install reproduced the exact artifact. The companion stayed at 60,956 bytes and seasonal effects at 32,251 compressed bytes.
+- **Delivery.** Checked all 14 font files at both jsDelivr and raw GitHub against the Git objects at `3aa73f57`. Both returned cross-origin access. jsDelivr served font/woff2 with a one-year immutable cache lifetime. The browser selects faces by weight and character range. All 14 CSS descriptors and format hints matched. On a cold cache, loading every published face would transfer 542,064 font bytes. These are the published counterparts of the 518,428 local font bytes. Keep `fontRevision` in `scripts/inline-assets.mjs` fixed across plugin updates. Only repin it when the font files change and the matching commit is public.
+- **Startup.** Across 31 alternating Node VM imports with simulated Spotify globals and a fresh context per import, the median for Blob creation, module linking and evaluation went from 55.550 to 52.454 ms. This excludes network and rendering. Cache reuse depends on Spotify's browser cache. New or evicted faces use the existing system fallback when both hosts are unreachable.
 
 ## Follow-up measurements
 
