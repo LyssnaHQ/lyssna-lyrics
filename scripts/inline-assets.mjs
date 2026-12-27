@@ -5,9 +5,10 @@ import { build, minify } from "vite";
 
 // Compile the worker independently so it stays out of the main execution
 // context. The plugin loader only downloads a single file.
-async function bundleWorker(entry, format = "es") {
+async function bundleWorker(entry, format = "es", define) {
   const [result] = await build({
     configFile: false,
+    define,
     logLevel: "warn",
     build: {
       target: "chrome120",
@@ -24,9 +25,13 @@ async function bundleWorker(entry, format = "es") {
 }
 
 export function inlineAssets() {
+  let engine;
   return {
     name: "lyssna-inline-assets",
     enforce: "pre",
+    configResolved(config) {
+      engine = config.define?.["import.meta.env.LYSSNA_PRIVATE_ENGINE"];
+    },
     async load(id) {
       const [path, query] = id.split("?");
       if (query === "raw" && path.endsWith(".glsl")) {
@@ -39,7 +44,9 @@ export function inlineAssets() {
         return "export default " + JSON.stringify(compact) + ";";
       }
       if (query === "inline-script" && path.endsWith(".ts")) {
-        return "export default " + JSON.stringify(await bundleWorker(path, "iife")) + ";";
+        const define = engine && path.endsWith("/romanization-worker.ts")
+          ? { "import.meta.env.LYSSNA_PRIVATE_ENGINE": engine } : undefined;
+        return "export default " + JSON.stringify(await bundleWorker(path, "iife", define)) + ";";
       }
       // Plain worklets and workers already run standalone. Keep runtime
       // imports intact and minify the script before embedding it as text.

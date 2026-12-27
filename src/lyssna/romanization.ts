@@ -4,8 +4,7 @@ import { useEffect, useState } from "react";
 import fallbackSource from "../../vendor/transliteration-2.7.0/readings.json?reading-table";
 import { offlineReader } from "./offline-reader";
 import { inflate, startScriptWorker } from "../inline-assets";
-import asset from "./romanization-asset.json";
-import workerSource from "./romanization-worker.js?inline-script";
+import workerSource from "./romanization-worker.ts?inline-script";
 import type { Lyrics, Word } from "./types";
 
 type RomanizedWord = Pick<Word, "text" | "start_ms" | "end_ms"> & { from: number | null; estimated: boolean };
@@ -29,15 +28,7 @@ function closeWorker() {
   pending.clear();
 }
 
-const privateDigest = import.meta.env.LYSSNA_PRIVATE_ENGINE as string | undefined;
-
-function engineAsset() {
-  if (privateDigest) {
-    const mirror = hiddenBuildAsset("lyric-romanize-" + privateDigest.slice(0, 12) + ".wasm.gz");
-    if (mirror) return { ...asset, mirror, digest: privateDigest };
-  }
-  return asset;
-}
+const privateEngine = !!import.meta.env.LYSSNA_PRIVATE_ENGINE;
 
 function requestReadings(request: Request): Promise<RomanizedLine[] | null> {
   return new Promise(resolve => {
@@ -46,10 +37,11 @@ function requestReadings(request: Request): Promise<RomanizedLine[] | null> {
       if (!worker) {
         worker = startScriptWorker(workerSource, "classic");
         worker.onmessage = ({ data }: MessageEvent<{ id: number; lines: string | null }>) => {
-          if (!data.lines) return closeWorker();
           const complete = pending.get(data.id);
+          if (!complete) return;
+          if (!data.lines) return closeWorker();
           try {
-            complete?.(JSON.parse(data.lines));
+            complete(JSON.parse(data.lines));
           } catch {
             return closeWorker();
           }
@@ -66,11 +58,12 @@ function requestReadings(request: Request): Promise<RomanizedLine[] | null> {
       const id = ++requestId;
       pending.set(id, resolve);
       clearTimeout(timeout);
-      // Allow 20 seconds per mirror plus 10 seconds to initialize and read.
-      timeout = setTimeout(closeWorker, privateDigest ? 110_000 : 90_000);
+      // Four public mirrors. Split builds may request two dictionary
+      // downloads before fallback. Allow 20 seconds each plus startup.
+      timeout = setTimeout(closeWorker, privateEngine ? 130_000 : 90_000);
       // The WASM interface uses JSON. Pass it through the worker boundary
       // without structured-cloning every timed word in both directions.
-      worker.postMessage({ id, request: JSON.stringify(request), asset: starting ? engineAsset() : undefined });
+      worker.postMessage({ id, request: JSON.stringify(request), root: privateEngine && starting ? hiddenBuildAsset("") : undefined });
     } catch {
       closeWorker();
       resolve(null);
