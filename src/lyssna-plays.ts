@@ -9,20 +9,27 @@ let currentTrack: string | undefined;
 let playbackId: string | undefined;
 let reported = false;
 
-function syncListen(host: Host) {
+function syncListen(host: Host, isShown?: () => boolean) {
   const track = host.trackId();
   const playback = host.playbackId();
+  // A control update for an already counted play needs no layout check.
+  // An unseen area must not advance the playback identity on its own.
+  if (isShown) {
+    if (reported && track === currentTrack && (!playback || playback === playbackId)) return false;
+    if (!isShown()) return false;
+  }
   if (track !== currentTrack || (playback && playbackId && playback !== playbackId)) {
     reported = false;
     playbackId = undefined;
   }
   currentTrack = track;
   playbackId = playback || playbackId;
+  return !reported;
 }
 
 export function trackLyssnaListens(host: Host) {
   syncListen(host);
-  return host.watchControls(() => syncListen(host));
+  return host.watchControls(() => { syncListen(host); });
 }
 
 export function useLyssnaPlay(host: Host, trackId: string, songId: string | undefined, external: Lyrics["external"], playing: boolean, view: Window) {
@@ -32,11 +39,10 @@ export function useLyssnaPlay(host: Host, trackId: string, songId: string | unde
     const area = marker.current?.closest<HTMLElement>(".lyrics-body, .lyssna-now-playing-lines, .lyrics-popout-lyrics");
     if (!area || (!songId && !externalId) || !playing) return;
     let visible = false;
+    const isShown = () => area.isConnected &&
+      area.checkVisibility?.({ visibilityProperty: true, opacityProperty: true }) !== false;
     const report = () => {
-      if (!visible || view.document.hidden || !host.playing() || !area.isConnected ||
-        area.checkVisibility?.({ visibilityProperty: true, opacityProperty: true }) === false) return;
-      syncListen(host);
-      if (reported || currentTrack !== trackId) return;
+      if (!visible || view.document.hidden || !host.playing() || !syncListen(host, isShown) || currentTrack !== trackId) return;
       reported = true;
       const listen = playbackId;
       // lyrics from outside Lyssna have no song: the play is counted for the install
@@ -46,8 +52,7 @@ export function useLyssnaPlay(host: Host, trackId: string, songId: string | unde
       }
       if (hasLyssnaSession()) void lyssnaAccess().then((token) => {
         syncListen(host);
-        if (currentTrack === trackId && playbackId === listen && visible && host.playing() && !view.document.hidden && area.isConnected &&
-          area.checkVisibility?.({ visibilityProperty: true, opacityProperty: true }) !== false) {
+        if (currentTrack === trackId && playbackId === listen && visible && host.playing() && !view.document.hidden && isShown()) {
           sendLyssnaPlay(songId, token);
         }
       }).catch(ignoreFailure);
