@@ -2,49 +2,8 @@ import styles from "./song-sheet-skeleton.css?inline";
 import sheetFonts from "./fonts/sheet-fonts.css?inline";
 
 // Loading markup from Lyssna web app 2f058f6, pages/song.astro and pages/profile.astro.
-const songSkeleton = `
-  <main class="song" data-song aria-busy="true">
-    <div class="song-backdrop" data-backdrop aria-hidden="true"></div>
-    <header class="song-head">
-      <div class="song-head-inner">
-        <div class="song-cover" data-cover aria-hidden="true"></div>
-        <div class="song-identity">
-          <p class="song-kicker" data-kicker>Lyrics</p>
-          <h1 class="song-title" data-title></h1>
-          <p class="song-artists" data-artists></p>
-          <p class="song-facts" data-facts></p>
-        </div>
-      </div>
-    </header>
-    <div class="song-skeleton" aria-hidden="true">
-      <div class="skeleton-lines">${"<span></span>".repeat(12)}</div>
-      <div class="skeleton-side"><span></span><span></span><span></span></div>
-    </div>
-  </main>`;
-
-const profileSkeleton = `
-  <main class="profile" data-profile aria-busy="true">
-    <div class="profile-banner" data-banner aria-hidden="true"></div>
-    <div class="profile-layout profile-skeleton" aria-hidden="true">
-      <div class="profile-head">
-        <span class="profile-avatar skeleton"></span>
-        <div class="profile-identity">
-          <span class="skeleton skeleton-name"></span>
-          <span class="skeleton skeleton-meta"></span>
-        </div>
-      </div>
-      <div class="profile-about">${'<span class="panel skeleton skeleton-panel"></span>'.repeat(3)}</div>
-      <div class="profile-main">
-        <div class="skeleton-tabs"><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span></div>
-        <span class="skeleton skeleton-toolbar"></span>
-        <span class="skeleton skeleton-heading"></span>
-        <div class="tracks skeleton-tracks">
-          <div class="skeleton-tracks-head"></div>
-          ${'<div class="skeleton-row"><span class="skeleton"></span></div>'.repeat(6)}
-        </div>
-      </div>
-    </div>
-  </main>`;
+import songSkeleton from "./song-skeleton.html?raw";
+import profileSkeleton from "./profile-skeleton.html?raw";
 
 const back = `
   <button class="embed-back" type="button" tabindex="-1" data-embed-back>
@@ -59,7 +18,7 @@ export function sheetSkeletonDocument(profile: boolean, hasBack: boolean, reduce
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <style>
-  ${sheetFonts.replaceAll("Lyssna Metropolis", "Metropolis")}
+  ${sheetFonts}
   ${styles}
   </style>
 </head>

@@ -146,15 +146,18 @@ export function compressText() {
       // Vite already minified the CSS and resolved its URLs. Leave
       // embedded WOFF2 fonts and unresolved assets alone.
       const stylesheet = id.startsWith(sourceRoot) && id.endsWith(".css?inline");
+      const skeleton = id.startsWith(sourceRoot) && id.endsWith("-skeleton.html?raw");
       const shortcodes = id.endsWith("?raw&shortcodes");
       const gibberish = id.endsWith("?raw&gibberish");
       const script = id.startsWith(sourceRoot) && id.endsWith("?inline-script");
-      if (!svg && !stylesheet && !shortcodes && !gibberish && !script) return;
+      if (!svg && !stylesheet && !skeleton && !shortcodes && !gibberish && !script) return;
       if (stylesheet && (code.includes("data:font/") || code.includes("__VITE_ASSET__"))) return;
       const match = /^export default (".*");?$/s.exec(code.trim());
       if (!match && !stylesheet) throw new Error("Could not read asset " + id);
       if (!match) return;
       const text = JSON.parse(match[1]);
+      // Loading placeholders use only block, flex and grid layouts.
+      if (skeleton) return embed(id.slice(sourceRoot.length), text.trim().replace(/>\s+</g, "><"));
       if (shortcodes) return embed("shortcodes", packPrefixes(text.trimEnd().split(/\r?\n/).map(row => row.split(" "))));
       if (gibberish) return embed("gibberish", packGibberish(text));
       return embed(id.slice(svg ? assetRoot.length : sourceRoot.length), text);
@@ -177,7 +180,8 @@ export function compressText() {
       const images = keys.filter(key => /\.svg(?:\?.*)?$/.test(key));
       const paths = keys.filter(key => key.endsWith(".paths.json"));
       const dictionaries = keys.filter(key => key.endsWith(".packed.json"));
-      const groups = [scripts, sheets, images, paths, dictionaries];
+      const html = keys.filter(key => key.endsWith(".html?raw"));
+      const groups = [scripts, sheets, html, images, paths, dictionaries];
       if (assets.has("gibberish")) groups.push(["gibberish"]);
       if (assets.has("shortcodes")) groups.push(["shortcodes"]);
       const { sections, slots } = assetTable(assets, groups, shapes);

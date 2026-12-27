@@ -1,10 +1,8 @@
 /* Lyssna web app 2f058f6. Loading rules from global.css, song.css and profile.css. */
 
-/* Metropolis is the app's interface font and Inter its lyrics font, so the
-   page and the lyric demo set type the way the app does. */
+/* The sandboxed placeholder always uses the Spotify embed layout. */
 :root {
   color-scheme: dark;
-
   --ink: #070709;
   --card: #0f0f12;
   --card-2: #17171b;
@@ -12,25 +10,7 @@
   --line-2: rgba(255, 255, 255, 0.16);
   --paper: #f5f5f2;
   --dim: #a4a4ad;
-  --faint: #6b6b74;
-  --green: #1ed760;
-  --green-ink: #04140a;
-
-  --ui: "Metropolis", ui-sans-serif, system-ui, sans-serif;
-  --lyric: "Inter", ui-sans-serif, system-ui, sans-serif;
-  --mono: ui-monospace, "Cascadia Mono", "SF Mono", Menlo, Consolas, monospace;
-
-  --gutter: clamp(16px, 3.4vw, 72px);
-  --header: 64px;
-  --radius: 22px;
-  --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
-}
-/* Content spans 70% of the window on desktop; small screens keep the thin
-   gutter so nothing gets cramped. */
-@media (min-width: 1000px) {
-  :root {
-    --gutter: 15vw;
-  }
+  --gutter: clamp(20px, 4vw, 56px);
 }
 
 *,
@@ -43,15 +23,16 @@ html {
   font-size: clamp(100%, 0.85rem + 0.16vw, 112.5%);
   background: var(--ink);
   scroll-behavior: smooth;
-  scroll-padding-top: calc(var(--header) + 24px);
+  scroll-padding-top: 24px;
   -webkit-text-size-adjust: 100%;
+  scrollbar-width: none;
 }
 
 body {
   margin: 0;
   background: var(--ink);
   color: var(--paper);
-  font-family: var(--ui);
+  font-family: "Lyssna Metropolis", "Metropolis", ui-sans-serif, system-ui, sans-serif;
   font-size: 1rem;
   line-height: 1.55;
   -webkit-font-smoothing: antialiased;
@@ -59,99 +40,58 @@ body {
 }
 
 h1,
-h2,
-h3,
-p,
-ol,
-ul,
-figure,
-dl,
-dd {
+p {
   margin: 0;
 }
-ol,
-ul {
-  padding: 0;
-  list-style: none;
-}
 
-html[data-embed] {
-  --gutter: clamp(20px, 4vw, 56px);
-  --header: 0px;
-  scrollbar-width: none;
-}
 html[data-embed]::-webkit-scrollbar {
-  display: none;
-}
-html[data-embed] .site-header,
-html[data-embed] .site-footer {
   display: none;
 }
 .embed-back {
   position: fixed;
-  top: 16px;
-  left: 16px;
+  top: 12px;
+  left: 12px;
+  height: 34px;
   z-index: 60;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 8px 14px 8px 10px;
+  gap: 5px;
+  padding: 0 10px 0 8px;
   border: 1px solid var(--line-2);
   border-radius: 999px;
   background: rgba(10, 10, 11, 0.8);
   backdrop-filter: blur(12px);
   color: var(--paper);
   font: inherit;
-  font-size: 0.875rem;
+  font-size: 13px;
+  line-height: 1;
   font-weight: 600;
   cursor: pointer;
-}
-.embed-back[hidden] {
-  display: none;
 }
 .embed-back:hover {
   background: var(--card-2);
 }
 .embed-back svg {
-  width: 16px;
-  height: 16px;
+  width: 14px;
+  height: 14px;
   fill: none;
   stroke: currentColor;
   stroke-width: 2.4;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-html:is([data-spotify-embed], [data-app-window]) .embed-back {
-  box-sizing: border-box;
-  top: var(--spotify-sheet-toolbar-inset);
-  left: 12px;
-  height: var(--spotify-sheet-control-height);
-  gap: 5px;
-  padding: 0 10px 0 8px;
-  font-size: 13px;
-  line-height: 1;
-}
-html:is([data-spotify-embed], [data-app-window]) {
-  --spotify-sheet-toolbar-inset: 12px;
-  --spotify-sheet-control-height: 34px;
-}
-html:is([data-spotify-embed], [data-app-window]) .embed-back svg {
-  width: 14px;
-  height: 14px;
-}
-
-.song [hidden] {
-  display: none !important;
-}
 
 .song {
   position: relative;
   isolation: isolate;
-  padding: 40px var(--gutter) 96px;
+  padding: 32px var(--gutter) 48px;
   min-height: 70vh;
 }
+html[data-embed-has-back] .song {
+  padding-top: 72px;
+}
 .song-head,
-.song-layout {
+.song-skeleton {
   display: grid;
   grid-template-columns: minmax(0, 52rem) clamp(260px, 28vw, 380px);
   justify-content: center;
@@ -205,14 +145,11 @@ html:is([data-spotify-embed], [data-app-window]) .embed-back svg {
 
 @media (max-width: 900px) {
   .song-head,
-  .song-layout {
+  .song-skeleton {
     grid-template-columns: minmax(0, 1fr);
   }
 }
 @media (max-width: 560px) {
-  .song {
-    padding-top: 24px;
-  }
   .song-head {
     margin-bottom: 32px;
   }
@@ -238,24 +175,7 @@ html:is([data-spotify-embed], [data-app-window]) .embed-back svg {
     font-size: 0.875rem;
   }
 }
-html[data-embed] .song {
-  padding-top: 32px;
-  padding-bottom: 48px;
-}
-html[data-embed-has-back] .song {
-  padding-top: 72px;
-}
 
-.song-skeleton {
-  display: none;
-}
-.song[aria-busy="true"] .song-skeleton {
-  display: grid;
-  grid-template-columns: minmax(0, 52rem) clamp(260px, 28vw, 380px);
-  justify-content: center;
-  align-items: start;
-  gap: clamp(28px, 4vw, 72px);
-}
 .skeleton-lines {
   display: grid;
   gap: 18px;
@@ -288,22 +208,23 @@ html[data-embed-has-back] .song {
 .skeleton-side span:nth-child(3) {
   height: 230px;
 }
-.song[aria-busy="true"] :is(.song-title, .song-artists, .song-facts) {
+:is(.song-title, .song-artists, .song-facts) {
   height: 1em;
   overflow: hidden;
   color: transparent;
 }
-.song[aria-busy="true"] .song-title {
+.song-title {
   width: min(70%, 460px);
 }
-.song[aria-busy="true"] .song-artists {
+.song-artists {
   width: min(50%, 220px);
 }
-.song[aria-busy="true"] .song-facts {
+.song-facts {
   width: min(40%, 180px);
 }
-.song[aria-busy="true"] :is(.song-cover, .song-title, .song-artists, .song-facts),
-.song-skeleton span {
+:is(.song-cover, .song-title, .song-artists, .song-facts),
+.song-skeleton span,
+.profile-skeleton .skeleton {
   display: block;
   border-radius: 8px;
   background: linear-gradient(90deg, var(--card) 0%, var(--card-2) 50%, var(--card) 100%) 0 0 / 200% 100%;
@@ -318,27 +239,11 @@ html[data-embed-has-back] .song {
   }
 }
 @media (max-width: 900px) {
-  .song[aria-busy="true"] .song-skeleton {
-    grid-template-columns: minmax(0, 1fr);
-  }
   .skeleton-side {
     display: none;
   }
 }
 
-.profile [hidden] {
-  display: none !important;
-}
-.profile[aria-busy="true"] .profile-layout:not(.profile-skeleton),
-.profile:not([aria-busy="true"]) .profile-skeleton {
-  display: none;
-}
-.profile-skeleton .skeleton {
-  display: block;
-  border-radius: 8px;
-  background: linear-gradient(90deg, var(--card) 0%, var(--card-2) 50%, var(--card) 100%) 0 0 / 200% 100%;
-  animation: profile-shimmer 1.6s linear infinite;
-}
 .profile-skeleton .profile-avatar {
   border-radius: 50%;
 }
@@ -395,17 +300,8 @@ html[data-embed-has-back] .song {
     height: 120px;
   }
 }
-@keyframes profile-shimmer {
-  from {
-    background-position: 100% 0;
-  }
-  to {
-    background-position: -100% 0;
-  }
-}
 
 .profile {
-  --tint: transparent;
   position: relative;
   isolation: isolate;
   --avatar: clamp(104px, 12vw, 176px);
@@ -447,8 +343,7 @@ html[data-embed-has-back] .song {
   font-size: calc(var(--avatar) * 0.4);
   overflow: hidden;
 }
-.profile-identity,
-.profile-own {
+.profile-identity {
   align-self: end;
   padding-bottom: 10px;
   text-shadow: 0 1px 8px rgba(0, 0, 0, 0.6);
@@ -494,8 +389,7 @@ html[data-embed-has-back] .song {
     grid-template-columns: minmax(0, 1fr);
     align-items: start;
   }
-  .profile-identity,
-  .profile-own {
+  .profile-identity {
     padding-bottom: 0;
   }
 }
@@ -511,9 +405,6 @@ html[data-embed-has-back] .song {
   .profile-about > .panel:first-child {
     grid-column: 1 / -1;
   }
-  .profile-about:has(> .panel[hidden]) > .panel:first-child {
-    grid-column: auto;
-  }
 }
 @container profile (min-width: 1080px) {
   .profile-about {
@@ -524,13 +415,8 @@ html[data-embed-has-back] .song {
   }
 }
 
-.panel {
-  padding: 18px;
-  border-radius: 6px;
-  background: var(--card);
-  text-align: left;
-}
 .profile-about .panel {
+  text-align: left;
   container: panel / inline-size;
   display: flex;
   flex-direction: column;
