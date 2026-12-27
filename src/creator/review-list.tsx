@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Ellipsis, Eye, EyeOff, MessageCircle } from "lucide-react";
 import { popoverClosed } from "../anchored-popover";
+import { useCommittedRef } from "../component-refs";
 import { focusFirstButton } from "../focus";
 import type { Host } from "../host";
 import { stopPropagation } from "../listen";
@@ -177,6 +178,13 @@ export function ReviewList({ host, active, onPick, historyCache, queueItems, loc
       if (request.current === id) setOpening(undefined);
     }
   }
+  const actions = useCommittedRef({
+    pick,
+    toggle(item: ReviewSubmission, button: HTMLButtonElement) {
+      if (options?.item.id === item.id) menu.current?.hidePopover();
+      else setOptions({ item, button });
+    },
+  });
   return (
     <>
       <div className="review-queue">
@@ -197,28 +205,14 @@ export function ReviewList({ host, active, onPick, historyCache, queueItems, loc
         {items && nextOffset === undefined && !visible?.length && <p className="review-empty">{emptyMessage}</p>}
         {!!visible?.length && (
           <ul className="review-list">
-            {visible.map(item => {
-              const reason = history ? undefined : ignored.get(item.id);
-              return (
-                <li key={item.id} className={reason ? "review-ignored" : undefined}>
-                  <div className="review-pick" aria-busy={opening === item.id}>
-                    <button className="review-open" aria-label={`Review ${item.song_title}`} disabled={!!opening} onClick={() => void pick(item)} />
-                    <ReviewSongRow host={host} submission={item} ignored={reason} showDecision={history} unreadReply={replies?.has(item.id)}
-                      activity={history ? activityTime(item, historyCache.activity) : 0} interacted={activity?.has(item.id)}
-                      lock={locks ? locks[item.id] : item.review_lock} />
-                  </div>
-                  {!history && <button type="button" className="review-more" disabled={!!opening}
-                    title="Submission options" aria-label={`Options for ${item.song_title}`}
-                    aria-expanded={options?.item.id === item.id}
-                    onClick={event => {
-                      if (options?.item.id === item.id) menu.current?.hidePopover();
-                      else setOptions({ item, button: event.currentTarget });
-                    }}>
-                    <Ellipsis size={16} />
-                  </button>}
-                </li>
-              );
-            })}
+            {visible.map(item => (
+              <ReviewSongRow key={item.id} host={host} submission={item} actions={actions}
+                ignored={history ? undefined : ignored.get(item.id)} showDecision={history}
+                busy={opening === item.id} disabled={!!opening} expanded={options?.item.id === item.id}
+                unreadReply={replies?.has(item.id)} interacted={activity?.has(item.id)}
+                activity={history ? activityTime(item, historyCache.activity) : 0}
+                lock={locks ? locks[item.id] : item.review_lock} />
+            ))}
           </ul>
         )}
         {!history && hidden > 0 && (
@@ -269,9 +263,24 @@ export function ReviewList({ host, active, onPick, historyCache, queueItems, loc
   );
 }
 
-function ReviewSongRow({ interacted, host, submission, ignored, showDecision, activity, lock, unreadReply }: {
+function ReviewSongRow({
+  host, submission, actions, ignored, showDecision, busy, disabled, expanded, interacted, unreadReply, activity, lock,
+}: {
+  host: Host;
+  submission: ReviewSubmission;
+  actions: RefObject<{
+    pick: (item: ReviewSubmission) => void;
+    toggle: (item: ReviewSubmission, button: HTMLButtonElement) => void;
+  }>;
+  ignored?: string;
+  showDecision: boolean;
+  busy: boolean;
+  disabled: boolean;
+  expanded: boolean;
+  interacted?: boolean;
   unreadReply?: boolean;
-  interacted?: boolean; host: Host; submission: ReviewSubmission; ignored?: string; showDecision: boolean; activity: number; lock?: ReviewLock;
+  activity: number;
+  lock?: ReviewLock;
 }) {
   const row = useRef<HTMLSpanElement>(null);
   const track = useReviewTrack(host, submission, row);
@@ -282,7 +291,7 @@ function ReviewSongRow({ interacted, host, submission, ignored, showDecision, ac
   const decided = decision && (activity > reviewTime(submission) ? ` · Active ${ago(activity)}` :
     submission.decided_at && ` · ${ago(submission.decided_at)}`);
   const mine = !showDecision && lock && lock.user.id === cachedLyssnaProfile()?.id;
-  return useMemo(() => (
+  const details = useMemo(() => (
     <>
       {showDecision && !track ? <span className="review-cover review-cover-pending" aria-hidden="true" />
         : <TrackArtwork className="review-cover" src={track?.cover} />}
@@ -320,4 +329,18 @@ function ReviewSongRow({ interacted, host, submission, ignored, showDecision, ac
       </span>}
     </>
   ), [showDecision, track, submission, submitted, unreadReply, decision, decided, lock, mine, ignored, interacted]);
+  return useMemo(() => (
+    <li className={ignored ? "review-ignored" : undefined}>
+      <div className="review-pick" aria-busy={busy}>
+        <button className="review-open" aria-label={`Review ${submission.song_title}`} disabled={disabled}
+          onClick={() => void actions.current.pick(submission)} />
+        {details}
+      </div>
+      {!showDecision && <button type="button" className="review-more" disabled={disabled}
+        title="Submission options" aria-label={`Options for ${submission.song_title}`}
+        aria-expanded={expanded} onClick={event => actions.current.toggle(submission, event.currentTarget)}>
+        <Ellipsis size={16} />
+      </button>}
+    </li>
+  ), [actions, busy, details, disabled, expanded, ignored, showDecision, submission]);
 }
