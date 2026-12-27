@@ -1,5 +1,8 @@
 import type { Lyrics, Word } from "./lyssna/types";
-import { correctIng, correctedSplit, cutAt, fitSplitToTiming, readLearnedSplits, recutSplit, refineBeats, splitSuggestion } from "./creator/ttml-syllables";
+import {
+  correctIng, correctedSplit, cutAt, fitSplitToTiming, readLearnedSplits, recutSplit, refineBeats, splitSuggestion,
+  type SplitSuggestion,
+} from "./creator/ttml-syllables";
 import { syllableGuide } from "./creator/syllable-guide";
 import { joinedWords } from "./lyssna/word-groups";
 
@@ -43,7 +46,7 @@ export function splitPlaybackWords(lyrics: Lyrics): Lyrics {
   const minimum = syllableGuide().min_split_ms;
   const learned = readLearnedSplits();
   type Group = { current: string[]; corrected?: string[]; beats?: string[][] };
-  type Suggestion = ReturnType<typeof splitSuggestion> & { parts?: string[]; group?: Group };
+  type Suggestion = SplitSuggestion & { parts?: string[]; group?: Group };
   const cache = new Map<string, Suggestion>();
 
   function suggest(text: string): Suggestion {

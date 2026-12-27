@@ -1,6 +1,9 @@
 import type { CreatorLine, CreatorUnit } from "./ttml-creator-model";
 import { divided } from "./unit-splits";
-import { correctIng, correctedSplit, cutAt, learnedKey, refineBeats, suggestSplit, symbolPieces, type LearnedSplits } from "./ttml-syllables";
+import {
+  correctIng, correctedSplit, cutAt, learnedKey, refineBeats, splitSuggestion, suggestSplit, symbolPieces,
+  type LearnedSplits, type SplitSuggestion,
+} from "./ttml-syllables";
 
 // Preserve untouched lines and the original draft when there is nothing to split.
 function splitLines(lines: CreatorLine[], split: (units: CreatorUnit[]) => CreatorUnit[]) {
@@ -43,6 +46,7 @@ export function splitAllWords(
   lines: CreatorLine[],
   learned: LearnedSplits,
 ): CreatorLine[] {
+  const suggestions = new Map<string, SplitSuggestion>();
   return splitLines(lines, original => {
     const input = expand(original, unit => separateWords(unit, learned));
     let output: CreatorUnit[] | undefined;
@@ -55,16 +59,17 @@ export function splitAllWords(
         const word = input.slice(first, end);
         const parts = word.map(unit => unit.text);
         const text = parts.join("");
-        keepWord = Array.isArray(learned[learnedKey(text)]);
         if (word.every(unit => unit.text && !unit.roman && unit.sungBy === word[0].sungBy)) {
-          beats = refineBeats(parts, suggestSplit(text, learned), word);
-        }
+          const saved = splitSuggestion(text, learned, suggestions);
+          keepWord = saved.custom;
+          beats = refineBeats(parts, saved.cuts, word);
+        } else keepWord = Array.isArray(learned[learnedKey(text)]);
       }
       for (let i = first; i < end; i++) {
         const unit = input[i];
         let parts = beats?.[i - first];
         if (!parts && !unit.roman && !keepWord) {
-          const cuts = suggestSplit(unit.text, learned, unit);
+          const cuts = suggestSplit(unit.text, learned, unit, suggestions);
           if (cuts.length) parts = cutAt(unit.text, cuts).filter(Boolean);
         }
         if (parts && parts.length > 1) {

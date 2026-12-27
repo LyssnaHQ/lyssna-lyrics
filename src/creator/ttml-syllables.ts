@@ -239,22 +239,31 @@ export function fitSplitToTiming(text: string, offsets: number[], timing: Timing
   return kept;
 }
 
+export type SplitSuggestion = { cuts: number[]; custom: boolean };
+type Suggestions = Map<string, SplitSuggestion>;
+
 // Keep the learned status with the offsets. An empty custom rule
 // protects an unsplit word even when there are no cuts to apply.
-export function splitSuggestion(text: string, learned: LearnedSplits) {
+export function splitSuggestion(text: string, learned: LearnedSplits, saved?: Suggestions): SplitSuggestion {
+  const existing = saved?.get(text);
+  if (existing) return existing;
   const { start, end, word } = core(text);
   const remembered = learned[normalizedKey(word)];
   const custom = Array.isArray(remembered);
   const inner = !word ? [] : custom
     ? remembered.filter(at => at > 0 && at < end - start)
     : HYPHENATED.test(word) ? hyphenSplit(word) : syllableSplit(word);
-  return { cuts: inner.map(at => at + start), custom };
+  const suggestion = { cuts: inner.map(at => at + start), custom };
+  // Reuse offsets within one edit. Bound the working set on large
+  // imports with many different words. Each unit still fits its own timing.
+  if (saved && saved.size < 512) saved.set(text, suggestion);
+  return suggestion;
 }
 
 /** Split offsets for `text`, counted in characters of the whole token. */
-export function suggestSplit(text: string, learned: LearnedSplits, timing?: Timing): number[] {
+export function suggestSplit(text: string, learned: LearnedSplits, timing?: Timing, saved?: Suggestions): number[] {
   if (pieceLimit(timing) < 2) return [];
-  const { cuts } = splitSuggestion(text, learned);
+  const { cuts } = splitSuggestion(text, learned, saved);
   return timing ? fitSplitToTiming(text, cuts, timing) : cuts;
 }
 
