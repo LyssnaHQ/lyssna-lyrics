@@ -608,6 +608,9 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 784fc5fc | Write JSON directly to the reusable buffer | 2,509,404 | 1,330.00 |
 | aab70c0f | Let the browser cache each font independently | 1,816,672 | 806.57 |
 | 3f1838ab | Fetch the recording guide illustration on demand | 1,718,075 | 730.39 |
+| 6fd84725 | Open the embedded Creator editor on demand | 1,573,089 | 718.92 |
+| 4d6f9e5d | Scope editor packaging to the Spotify entry | 1,573,089 | 718.92 |
+| d239f4cf | Isolate optional download sources by entry | 1,572,953 | 718.88 |
 
 ## Clean builds at 6761838c
 
@@ -1780,6 +1783,13 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 
 - **Size.** The desktop picker diagram now loads only with the guide. Verified both pinned copies against the 74,086-byte local WebP by SHA-256. The CDN reports a one-year immutable cache lifetime. The normal file shrank by 98,597 bytes and Node gzip including notices fell from 814,969 to 738,714 bytes.
 - **Rendering.** Compared both production builds with LinkeDOM. All four desktop, tab and remember-choice combinations matched outside the image. Simulated failure tried the GitHub mirror, then removed only the illustration. Written steps and the separate volume warning stay local. Rendering 120 desktop guides took 72.606 vs 10.577 ms median across 17 alternating pairs, excluding image requests and paint.
+
+## Creator startup and text compression
+
+- **Size.** Compared 3f1838ab to d239f4cf. Embedding the Creator editor as compressed source and packing repeated words in the editor and asset table saved 145,122 bytes in the standard single file. Including notices, Node gzip fell from 738,714 to 728,083 bytes and Brotli quality 5 from 684,698 to 682,407. Splitting the npm and repository URL helpers also reduced the Wrapped worker by 176 base64 characters and the independent seasonal build from 32,274 to 32,240 bytes. The hosted seasonal asset stays pinned.
+- **Startup.** In 23 alternating pairs of Node VM imports with simulated Spotify globals, median Blob creation, linking and evaluation went from 41.409 to 40.193 ms. First loading the editor cost 8.575 ms. Opening it immediately after startup took 49.048 ms total vs 41.409 ms before. These timings exclude notices, network and paint. The second module reuses the host module via native imports, including live bindings after the startup URL is revoked. No extra network request is needed.
+- **Alternatives.** The first editor split added 4,955 gzip bytes before word packing. Separating editor CSS also added 2,113 raw bytes. Compressing the entire application increased isolated startup from 35.24 to 48.13 ms. Capturing static values would have broken changes to the logger after startup.
+- **Build checks.** Verified byte identity of the 537,721-byte expanded asset table and the original editor source during packaging. With Node module hooks and React in LinkeDOM, inspected concurrent opens, live logger updates, failed import recovery, reopening and unmount during loading. A fresh install reproduced the standard SHA-256 with 19 packages and built the 60,956-byte Beat Saber entry and 32,240-byte seasonal file. Spotify-specific timing is still unmeasured.
 
 ## Follow-up measurements
 
