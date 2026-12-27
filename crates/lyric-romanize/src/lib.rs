@@ -14,16 +14,19 @@
 
 #[cfg(feature = "chinese")]
 mod chinese;
+mod cyrillic;
 mod greek;
 mod hebrew;
 
-pub use greek::romanize_greek;
 #[cfg(feature = "japanese")]
 mod hepburn;
 #[cfg(feature = "japanese")]
 mod ipadic;
 #[cfg(feature = "japanese")]
 pub mod japanese;
+
+pub use cyrillic::romanize_cyrillic_word;
+pub use greek::romanize_greek;
 
 use std::borrow::Cow;
 
@@ -353,81 +356,6 @@ fn read_korean(cells: &mut [Cell]) {
     }
 }
 
-/* Cyrillic: Russian, or Ukrainian when the song uses Ukrainian letters. */
-fn russian(c: char) -> Option<&'static str> {
-    Some(match c {
-        'а' => "a",
-        'б' => "b",
-        'в' => "v",
-        'г' => "g",
-        'д' => "d",
-        'е' => "e",
-        'ё' => "yo",
-        'ж' => "zh",
-        'з' => "z",
-        'и' => "i",
-        'й' => "y",
-        'к' => "k",
-        'л' => "l",
-        'м' => "m",
-        'н' => "n",
-        'о' => "o",
-        'п' => "p",
-        'р' => "r",
-        'с' => "s",
-        'т' => "t",
-        'у' => "u",
-        'ф' => "f",
-        'х' => "kh",
-        'ц' => "ts",
-        'ч' => "ch",
-        'ш' => "sh",
-        'щ' => "shch",
-        'ъ' => "",
-        'ы' => "y",
-        'ь' => "",
-        'э' => "e",
-        'ю' => "yu",
-        'я' => "ya",
-        'ђ' => "dj",
-        'ј' => "j",
-        'љ' => "lj",
-        'њ' => "nj",
-        'ћ' => "c",
-        'џ' => "dz",
-        'ѓ' => "gj",
-        'ќ' => "kj",
-        'ѕ' => "dz",
-        'ў' => "w",
-        _ => return None,
-    })
-}
-
-fn ukrainian(c: char) -> Option<&'static str> {
-    match c {
-        'г' => Some("h"),
-        'ґ' => Some("g"),
-        'и' => Some("y"),
-        'і' => Some("i"),
-        'ї' => Some("yi"),
-        'є' => Some("ye"),
-        '\'' | '’' => Some(""),
-        _ => russian(c),
-    }
-}
-
-// Ukrainian spells these differently inside a word than at its start.
-fn ukrainian_inside(c: char) -> Option<&'static str> {
-    match c {
-        'ї' => Some("i"),
-        'є' => Some("ie"),
-        'й' => Some("i"),
-        'ю' => Some("iu"),
-        'я' => Some("ia"),
-        _ => None,
-    }
-}
-
 fn lower(c: char) -> char {
     c.to_lowercase().next().unwrap_or(c)
 }
@@ -438,91 +366,6 @@ fn capitalised(latin: &str) -> String {
         .next()
         .map(|first| first.to_uppercase().chain(chars).collect())
         .unwrap_or_default()
-}
-
-pub fn romanize_cyrillic_word(word: &str, is_ukrainian: bool) -> String {
-    let letters: Vec<char> = word.chars().collect();
-    let shouting = letters.len() > 1 && word == word.to_uppercase();
-    letters
-        .iter()
-        .enumerate()
-        .map(|(index, &letter)| {
-            let low = lower(letter);
-            let inside = if is_ukrainian && index > 0 {
-                ukrainian_inside(low)
-            } else {
-                None
-            };
-            let mut latin = inside
-                .or_else(|| {
-                    if is_ukrainian {
-                        ukrainian(low)
-                    } else {
-                        russian(low)
-                    }
-                })
-                .map(str::to_owned)
-                .unwrap_or_else(|| letter.to_string());
-            if is_ukrainian && low == 'г' && index > 0 && lower(letters[index - 1]) == 'з' {
-                latin = "gh".into();
-            }
-            if letter != low && !latin.is_empty() {
-                latin = if shouting {
-                    latin.to_uppercase()
-                } else {
-                    capitalised(&latin)
-                };
-            }
-            latin
-        })
-        .collect()
-}
-
-fn read_cyrillic(cells: &mut [Cell], is_ukrainian: bool) {
-    let letter = |c: char| is_cyrillic(c) || (is_ukrainian && matches!(c, '\'' | '’'));
-    let mut index = 0;
-    while index < cells.len() {
-        if !is_cyrillic(cells[index].char) {
-            index += 1;
-            continue;
-        }
-        let mut end = index;
-        while end < cells.len() && letter(cells[end].char) {
-            end += 1;
-        }
-        let whole: Vec<char> = cells[index..end].iter().map(|cell| cell.char).collect();
-        // Each syllable's share is read with the word around it, so a letter
-        // keeps the spelling it has in the middle of the word.
-        let mut read = 0;
-        let mut at = index;
-        while at < end {
-            let owner = cells[at].owner;
-            let mut group_end = at;
-            while group_end < end && cells[group_end].owner == owner {
-                group_end += 1;
-            }
-            let length = group_end - at;
-            let before = romanize_cyrillic_word(
-                &whole[..read + length].iter().collect::<String>(),
-                is_ukrainian,
-            );
-            let earlier = if read > 0 {
-                romanize_cyrillic_word(&whole[..read].iter().collect::<String>(), is_ukrainian)
-            } else {
-                String::new()
-            };
-            for (offset, cell) in cells[at..group_end].iter_mut().enumerate() {
-                cell.out = if offset > 0 {
-                    Cow::Borrowed("")
-                } else {
-                    Cow::Owned(before.get(earlier.len()..).unwrap_or_default().to_owned())
-                };
-            }
-            read += length;
-            at = group_end;
-        }
-        index = end;
-    }
 }
 
 fn is_letter(c: char) -> bool {
@@ -620,7 +463,7 @@ pub fn romanize_pieces(pieces: &[&str], readers: Readers) -> Vec<String> {
         chinese::read(&mut cells);
     }
     read_korean(&mut cells);
-    read_cyrillic(&mut cells, readers.ukrainian);
+    cyrillic::read(&mut cells, readers.ukrainian);
     greek::read(&mut cells);
     hebrew::read(&mut cells);
     let mut out = vec![String::new(); pieces.len()];
