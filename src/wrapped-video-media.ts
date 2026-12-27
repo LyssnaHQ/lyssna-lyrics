@@ -1,3 +1,4 @@
+import { onAbort } from "./listen";
 import { mediaReady } from "./canvas-media";
 import { fetchSpotifyMedia } from "./spotify-media";
 import type { WrappedVideo } from "./wrapped-data";
@@ -58,13 +59,13 @@ export async function loadWrappedVideo(element: HTMLVideoElement, clip: WrappedV
   const directUrl = clip.url;
   if (directUrl) {
     const direct = AbortSignal.any([signal, AbortSignal.timeout(8_000)]);
-    signal.addEventListener("abort", clearVideo, { once: true });
+    const removeAbort = onAbort(signal, clearVideo);
     try {
       await mediaReady(element, "loadeddata", direct, () => { element.src = directUrl; });
       signal.throwIfAborted();
       return { wave: undefined, voiceData: withVoice ? directUrl : undefined, voiceAvailable: withVoice, software: false };
     } catch (error) {
-      signal.removeEventListener("abort", clearVideo);
+      removeAbort();
       clearVideo();
       signal.throwIfAborted();
       if (!clip.id) throw error;
@@ -149,7 +150,7 @@ export async function loadWrappedVideo(element: HTMLVideoElement, clip: WrappedV
     URL.revokeObjectURL(source);
     clearVideo();
   }
-  signal.addEventListener("abort", detach, { once: true });
+  const removeAbort = onAbort(signal, detach);
   try {
     await mediaReady(media, "sourceopen", deadline, () => { element.src = source; });
     const videoBuffer = media.addSourceBuffer(mime(picture));
@@ -166,7 +167,7 @@ export async function loadWrappedVideo(element: HTMLVideoElement, clip: WrappedV
     const voiceData = wave ?? (audioInVideo && voiceParts ? new Blob(voiceParts, { type: audioInVideo.mime_type }) : undefined);
     return { wave, voiceData, voiceAvailable: !!voiceData, software: false };
   } catch (error) {
-    signal.removeEventListener("abort", detach);
+    removeAbort();
     detach();
     deadline.throwIfAborted();
     if (software.includes(picture)) return playWithSoftware();

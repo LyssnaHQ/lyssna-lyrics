@@ -1,3 +1,4 @@
+import { onAbort } from "../listen";
 import { copyRecordedStereo, mixRecordedMono, replayMono, resampleReplay } from "./recording-pcm";
 import { packLegacyPcm, pcm24, pcm24Bytes } from "./pcm24";
 import { channels, joinTileWrites, splitTileWrites, writeRecordingTile } from "./recording-tiles";
@@ -759,7 +760,7 @@ async function readRecordingTiming(uri: string, duration: number, signal?: Abort
   const abort = () => {
     try { tileStore.transaction.abort(); } catch { /* The transaction already finished. */ }
   };
-  signal?.addEventListener("abort", abort, { once: true });
+  const removeAbort = onAbort(signal, abort);
   try {
     if (hasVerifiedSeal(raw) || hasVerifiedSeal(compact)) return { full: true } as const;
     const sampleRate = raw?.frames ? raw.sampleRate ?? legacySampleRate : compact?.sampleRate ?? raw?.sampleRate ?? legacySampleRate;
@@ -773,7 +774,7 @@ async function readRecordingTiming(uri: string, duration: number, signal?: Abort
     const total = Math.ceil(duration * sampleRate / 1000);
     return { ...recordingTimeline(tiles, sampleRate, total, duration, key.startsWith("v4:")), total, sampleRate };
   } finally {
-    signal?.removeEventListener("abort", abort);
+    removeAbort();
   }
 }
 

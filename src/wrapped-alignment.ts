@@ -1,3 +1,4 @@
+import { onAbort } from "./listen";
 import { createSpectrumAnalyser, spectrumFrequency } from "./creator/spectrum-analysis";
 import type { AudioSegment, Host } from "./host";
 
@@ -210,8 +211,8 @@ export async function analyzeWrappedClip(host: Host, trackId: string, preview: s
   const analysis = await new Promise<Awaited<typeof pending>>(resolve => {
     const expired = () => resolve(null);
     if (timeout.aborted) return expired();
-    timeout.addEventListener("abort", expired, { once: true });
-    void pending.then(resolve, expired).finally(() => timeout.removeEventListener("abort", expired));
+    const removeAbort = onAbort(timeout, expired);
+    void pending.then(resolve, expired).finally(removeAbort);
   });
   const segments = analysis?.segments;
   const duration = analysis?.track?.duration ?? 0;

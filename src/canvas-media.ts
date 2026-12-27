@@ -1,3 +1,4 @@
+import { onAbort } from "./listen";
 import { fetchSpotifyMedia } from "./spotify-media";
 type Profile = { id: number; file_type: string; video_codec: string; video_height: number; video_bitrate: number };
 type Manifest = {
@@ -73,7 +74,7 @@ export async function playCanvasMedia(video: HTMLVideoElement, fileId: string, s
       video.load();
     }
   }
-  signal.addEventListener("abort", detach, { once: true });
+  const removeAbort = onAbort(signal, detach);
   try {
     await mediaReady(media, "sourceopen", deadline, () => { video.src = url; });
     const buffer = media.addSourceBuffer(mime(profile));
@@ -87,7 +88,7 @@ export async function playCanvasMedia(video: HTMLVideoElement, fileId: string, s
     }
     media.endOfStream();
   } catch (error) {
-    signal.removeEventListener("abort", detach);
+    removeAbort();
     detach();
     throw error;
   }

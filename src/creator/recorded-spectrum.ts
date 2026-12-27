@@ -1,3 +1,4 @@
+import { onAbort } from "../listen";
 import { workSlice } from "./work-slice";
 import { startScriptWorker } from "../inline-assets";
 import workerSource from "./recorded-spectrum-worker.ts?inline-script";
@@ -37,7 +38,7 @@ function createWorkerLane() {
     const id = ++sequence;
     return new Promise<RecordedAudioResponse | undefined>((resolve, reject) => {
       const finish = (response?: RecordedAudioResponse, error?: unknown) => {
-        signal?.removeEventListener("abort", abort);
+        removeAbort();
         jobs.delete(id);
         if (!jobs.size && worker === active) {
           idle = window.setTimeout(() => {
@@ -58,7 +59,7 @@ function createWorkerLane() {
         }
         finish(undefined, signal?.reason);
       };
-      signal?.addEventListener("abort", abort, { once: true });
+      const removeAbort = onAbort(signal, abort);
       jobs.set(id, finish);
       try { active.postMessage({ ...request, uri, id }, request.kind === "tempo" && request.audio ? [request.audio.mono.buffer] : []); }
       catch (error) { finish(undefined, error); }

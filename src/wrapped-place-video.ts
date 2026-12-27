@@ -1,3 +1,4 @@
+import { onAbort } from "./listen";
 import { createEmbeddedWorker } from "./inline-assets";
 import decoderSource from "./wrapped-place-decoder.worker.ts?packed-worker";
 
@@ -26,7 +27,7 @@ export async function playSoftwareScene({ canvas, paused, onTime, onFailure, onE
       window.cancelAnimationFrame(animation);
       window.clearTimeout(firstFrame);
       next?.close();
-      signal.removeEventListener("abort", abort);
+      removeAbort();
     }
 
     function abort() {
@@ -89,7 +90,7 @@ export async function playSoftwareScene({ canvas, paused, onTime, onFailure, onE
     };
     worker.onerror = fail;
     worker.onmessageerror = fail;
-    signal.addEventListener("abort", abort, { once: true });
+    const removeAbort = onAbort(signal, abort);
     if (signal.aborted) abort();
     // Native playback has already been ruled out. Hand the segment buffers
     // to the worker once and keep them there for subsequent loops.

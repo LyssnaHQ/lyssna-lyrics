@@ -1,14 +1,15 @@
+import { onAbort } from "./listen";
 import { lyssnaAccountStream } from "./lyssna-account";
 
 const pause = (ms: number, signal: AbortSignal) => new Promise<void>(resolve => {
   if (signal.aborted) return resolve();
   const done = () => {
-    signal.removeEventListener("abort", done);
+    removeAbort();
     window.clearTimeout(timer);
     resolve();
   };
   const timer = window.setTimeout(done, ms);
-  signal.addEventListener("abort", done, { once: true });
+  const removeAbort = onAbort(signal, done);
 });
 
 async function readEvents(body: ReadableStream<Uint8Array>, on: (event: string, data: unknown) => void, signal: AbortSignal) {

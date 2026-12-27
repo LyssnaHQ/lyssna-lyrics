@@ -1,3 +1,4 @@
+import { onAbort } from "./listen";
 import { useLatest } from "./component-refs";
 import { watchArtwork } from "./watch-artwork";
 import { spotifyHex } from "./spotify-id";
@@ -125,11 +126,11 @@ function convertCover(input: ArrayBuffer, signal: AbortSignal, update: (progress
 
     const cancel = () => finish();
     function finish(blob?: Blob) {
-      signal.removeEventListener("abort", cancel);
+      removeAbort();
       worker.terminate();
       resolve(blob);
     }
-    signal.addEventListener("abort", cancel, { once: true });
+    const removeAbort = onAbort(signal, cancel);
     worker.onmessage = ({ data }: MessageEvent<{ progress: number } | Uint8Array<ArrayBuffer> | null>) => {
       if (data && "progress" in data) {
         update(data.progress);

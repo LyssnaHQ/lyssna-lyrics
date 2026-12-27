@@ -1,3 +1,4 @@
+import { onAbort } from "./listen";
 import { removeLocal, readLocalJson, writeLocalJson, tryWriteLocal } from "./local-storage";
 import { clearActAs } from "./lyssna-act-as";
 import { logDiagnostic } from "./diagnostics";
@@ -217,14 +218,14 @@ function waitForPoll(ms: number, signal: AbortSignal) {
   signal.throwIfAborted();
   return new Promise<void>((resolve, reject) => {
     const timer = window.setTimeout(() => {
-      signal.removeEventListener("abort", cancel);
+      removeAbort();
       resolve();
     }, ms);
     function cancel() {
       window.clearTimeout(timer);
       reject(signal.reason);
     }
-    signal.addEventListener("abort", cancel, { once: true });
+    const removeAbort = onAbort(signal, cancel);
   });
 }
 

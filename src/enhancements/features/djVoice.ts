@@ -1,4 +1,4 @@
-import { preventDefault } from "../../listen";
+import { onAbort, preventDefault } from "../../listen";
 import { startScriptWorker } from "../../inline-assets";
 import inputSource from "./dj-voice-input.js?inline-script";
 import workerSource from "./dj-voice-worker.js?inline-script";
@@ -29,7 +29,7 @@ function runWorker(worker: Worker, signal: AbortSignal, samples?: Float32Array<A
       : "Couldn’t load the on-device speech model. Try again or type your request.");
     const done = () => {
       clearTimeout(timeout);
-      signal.removeEventListener("abort", abort);
+      removeAbort();
       worker.onmessage = worker.onerror = null;
     };
     const fail = (reason: unknown) => { done(); reject(reason); };
@@ -41,7 +41,7 @@ function runWorker(worker: Worker, signal: AbortSignal, samples?: Float32Array<A
       else resolve(data);
     };
     worker.onerror = event => { preventDefault(event); fail(failure()); };
-    signal.addEventListener("abort", abort, { once: true });
+    const removeAbort = onAbort(signal, abort);
     worker.postMessage(samples ?? null, samples ? [samples.buffer] : []);
   });
 }
@@ -66,14 +66,14 @@ async function recordSpeech(stream: MediaStream, signal: AbortSignal, listening:
       const noInput = () => new Error("No speech reached Spotify. Check your microphone and input level.");
       const clean = () => {
         clearTimeout(timeout);
-        signal.removeEventListener("abort", abort);
+        removeAbort();
         input.port.onmessage = null;
         input.port.close();
       };
       const fail = (reason: unknown) => { clean(); reject(reason); };
       const abort = () => fail(signal.reason);
       const timeout = window.setTimeout(() => fail(noInput()), (maxInputSeconds + 2) * 1000);
-      signal.addEventListener("abort", abort, { once: true });
+      const removeAbort = onAbort(signal, abort);
       input.port.onmessage = ({ data }: MessageEvent<Float32Array>) => {
         const block = data.subarray(0, samples.length - written);
         samples.set(block, written);
@@ -111,7 +111,7 @@ export async function recognizeDJPrompt(cancelled: AbortSignal, stage: (stage: D
     closed = true;
     stream?.getTracks().forEach(track => track.stop());
   };
-  signal.addEventListener("abort", closeMicrophone, { once: true });
+  onAbort(signal, closeMicrophone);
   try {
     worker = startScriptWorker(workerSource);
     const microphone = navigator.mediaDevices.getUserMedia({

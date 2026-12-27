@@ -1,3 +1,4 @@
+import { onAbort } from "../../listen";
 import type { Host } from "../../host";
 import { getSettings, subscribeSettings } from "../config";
 import { limitMarketplacePages } from "./marketplacePaging";
@@ -82,11 +83,11 @@ export function deferMarketplaceCatalog(host: Host) {
       if (signal?.aborted) { reject(signal.reason); return; }
       const abort = () => { waiting.delete(resume); reject(signal?.reason); };
       const resume = () => {
-        signal?.removeEventListener("abort", abort);
+        removeAbort();
         resolve(fetch.call(window, input, options));
       };
       waiting.set(resume, startup);
-      signal?.addEventListener("abort", abort, { once: true });
+      const removeAbort = onAbort(signal, abort);
     });
   }
 

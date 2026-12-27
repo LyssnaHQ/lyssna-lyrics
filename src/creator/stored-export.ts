@@ -1,3 +1,4 @@
+import { onAbort } from "../listen";
 import { forgetExport, pendingExports, savedFile, saveExport, saveFile } from "./export-recovery";
 import { Spicetify } from "../enhancements/compat";
 import { exportProgress, type ExportTrack } from "./export-progress";
@@ -41,19 +42,18 @@ class ExportWorker {
       }
     }
     const worker = this.worker;
-    let abort: (() => void) | undefined;
+    let removeAbort: (() => void) | undefined;
     try {
       signal.throwIfAborted();
       return await new Promise<T>((resolve, reject) => {
-        abort = () => reject(signal.reason);
-        signal.addEventListener("abort", abort, { once: true });
+        removeAbort = onAbort(signal, () => reject(signal.reason));
         worker.onerror = () => reject(new WorkerFailure("Export worker stopped."));
         worker.onmessageerror = () => reject(new WorkerFailure("Could not read the export result."));
         worker.onmessage = event => event.data.error ? reject(new Error(event.data.error)) : resolve(event.data.value);
         worker.postMessage(data);
       });
     } finally {
-      if (abort) signal.removeEventListener("abort", abort);
+      removeAbort?.();
       worker.onerror = worker.onmessageerror = worker.onmessage = null;
     }
   }

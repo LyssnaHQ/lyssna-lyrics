@@ -1,6 +1,6 @@
 import { codePointCount } from "../../code-points";
 import { focusWithoutScroll } from "../../focus";
-import { cancelEvent, preventDefault, stopPropagation } from "../../listen";
+import { onAbort, cancelEvent, preventDefault, stopPropagation } from "../../listen";
 import { dismissOnBackdrop } from "../../backdrop";
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { Mic, Square } from "lucide-react";
@@ -80,7 +80,7 @@ function DJPrompt({ host, target, close, submit }: {
       stopListening();
       setError("On-device voice setup timed out. Try again or type your request.");
     }, 90_000);
-    capture.signal.addEventListener("abort", () => window.clearTimeout(setupTimer), { once: true });
+    onAbort(capture.signal, () => window.clearTimeout(setupTimer));
     try {
       const transcript = await recognizeDJPrompt(capture.signal, (stage) => {
         if (stage === "listening" || stage === "transcribing") window.clearTimeout(setupTimer);

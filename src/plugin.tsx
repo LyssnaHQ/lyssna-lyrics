@@ -1,5 +1,5 @@
 import { focusWithoutScroll } from "./focus";
-import { cancelImmediateEvent } from "./listen";
+import { onAbort, cancelImmediateEvent } from "./listen";
 import { readLocal, tryWriteLocal } from "./local-storage";
 import { getHost, type Host, type Root } from "./host";
 import { startBeatSaberLyrics } from "./beatsaber-lyrics";
@@ -607,7 +607,7 @@ function startPlugin(host: Host, options: BuildOptions) {
       const finish = (error?: Error) => {
         remove();
         window.clearTimeout(timeout);
-        controller.signal.removeEventListener("abort", cancel);
+        removeAbort();
         if (error) reject(error);
         else resolve();
       };
@@ -615,7 +615,7 @@ function startPlugin(host: Host, options: BuildOptions) {
       const check = () => { if (current()) finish(); };
       const remove = host.watch(check);
       const timeout = window.setTimeout(() => finish(new Error("Spotify couldn’t open the song.")), 10_000);
-      controller.signal.addEventListener("abort", cancel, { once: true });
+      const removeAbort = onAbort(controller.signal, cancel);
       void host.playTrack(uri).then(check, () => finish(new Error("Spotify couldn’t open the song.")));
     });
     if (controller.signal.aborted || !current()) return;

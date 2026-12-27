@@ -16,6 +16,11 @@ export function listen(target: EventTarget, type: string, listener: EventListene
   return () => target.removeEventListener(type, listener, options);
 }
 
+/** Listen for future cancellation. Callers handle already aborted signals. */
+export function onAbort(signal: AbortSignal | null | undefined, cancel: () => void) {
+  return signal ? listen(signal, "abort", cancel, { once: true }) : () => {};
+}
+
 /** Spotify may deliver a shortcut on release alone. Clear held keys on blur. */
 export function captureKeys(view: Window, onKey: (event: KeyboardEvent) => void, reset: () => void) {
   view.addEventListener("keydown", onKey, true);
