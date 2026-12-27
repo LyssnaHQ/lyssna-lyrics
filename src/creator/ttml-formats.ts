@@ -1,3 +1,4 @@
+import { TimeFields } from "../time-fields";
 import { fixed } from "../lyssna/motion-format";
 import {
   type CreatorLine,
@@ -57,13 +58,17 @@ function parsedLine(words: CreatorUnit[], prop: number): CreatorLine | undefined
 }
 
 function timedWords(body: string, prefix: boolean) {
-  const marker = prefix ? /\((\d+),(\d+),\d+\)/g : /\((\d+),(\d+)\)/g;
+  const fields = new TimeFields(body);
   const words: CreatorUnit[] = [];
   let at = 0;
-  for (let match; (match = marker.exec(body)); at = marker.lastIndex) {
-    const start = Number(match[1]);
-    const end = start + Number(match[2]);
-    let text = body.slice(at, match.index);
+  for (let open; (open = fields.next("(")) >= 0;) {
+    const start = fields.read(",");
+    if (start === undefined) continue;
+    const duration = fields.read(prefix ? "," : ")");
+    if (duration === undefined || (prefix && fields.read(")") === undefined)) continue;
+    const end = start + duration;
+    let text = body.slice(at, open);
+    at = fields.at;
     if (prefix) {
       // YRC places each time before the text it describes.
       if (words.length) words[words.length - 1].text = text;
@@ -76,13 +81,18 @@ function timedWords(body: string, prefix: boolean) {
 }
 
 function eslrcWords(row: string) {
-  const marker = /\[(\d+):(\d+(?:\.\d+)?)\]/g;
+  const fields = new TimeFields(row);
   const words: CreatorUnit[] = [];
   let at = 0;
   let start = 0;
-  for (let match; (match = marker.exec(row)); at = marker.lastIndex) {
-    const end = Math.round((Number(match[1]) * 60 + Number(match[2])) * 1000);
-    if (at && at < match.index) words.push({ text: row.slice(at, match.index), joined: false, start, end });
+  for (let open; (open = fields.next("[")) >= 0;) {
+    const minutes = fields.read(":");
+    if (minutes === undefined) continue;
+    const seconds = fields.read("]", true);
+    if (seconds === undefined) continue;
+    const end = Math.round((minutes * 60 + seconds) * 1000);
+    if (at && at < open) words.push({ text: row.slice(at, open), joined: false, start, end });
+    at = fields.at;
     start = end;
   }
   return words;
@@ -104,7 +114,7 @@ export function parseWordFormat(
   source: string,
 ): CreatorLine[] {
   const lines: CreatorLine[] = [];
-  const rows = (format === "qrc" ? unwrapQrc(source) : source).split(/\r?\n/);
+  const rows = (format === "qrc" ? unwrapQrc(source) : source).split("\n");
   for (const raw of rows) {
     const row = raw.trim();
     if (!row) continue;
