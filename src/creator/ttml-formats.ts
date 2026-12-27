@@ -23,61 +23,69 @@ export type ExportFormat = (typeof EXPORT_FORMATS)[number];
 export const formatOf = (filename: string) =>
   filename.toLowerCase().match(/\.([a-z]+)$/)?.[1] ?? "";
 
-interface Timed {
-  text: string;
-  start: number;
-  end: number;
-}
+/** Times belong to this row. Trim and compact its words in place, keeping
+ * spaces and empty tokens as syllable breaks. */
+function parsedLine(words: CreatorUnit[], prop: number): CreatorLine | undefined {
+  if (!words.length) return;
+  const first = words[0];
+  const last = words[words.length - 1];
+  const background = prop <= 2
+    ? /^[(（]/.test(first.text.trim()) && /[)）]$/.test(last.text.trim())
+    : prop >= 6;
+  if (background) {
+    first.text = first.text.replace(/^[(（]/, "");
+    last.text = last.text.replace(/[)）](\s*)$/, "$1");
+  }
 
-/** Words carry their own spacing; a word without a space before it is a syllable of the last. */
-function toUnits(words: Timed[]): CreatorUnit[] {
-  const units: CreatorUnit[] = [];
+  let count = 0;
   let gap = true;
   for (const word of words) {
-    const text = word.text.trim();
-    if (!text) {
+    const raw = word.text;
+    const content = raw.trimStart();
+    word.text = content.trimEnd();
+    if (!word.text) {
       gap = true;
       continue;
     }
-    units.push({
-      text,
-      joined: units.length > 0 && !gap && !/^\s/.test(word.text),
-      start: word.start,
-      end: word.end,
-    });
-    gap = /\s$/.test(word.text);
+    word.joined = !gap && content.length === raw.length;
+    gap = word.text.length !== content.length;
+    words[count++] = word;
   }
-  return units;
+  if (!count) return;
+  if (count < words.length) words.length = count;
+  return { units: words, background, opposite: prop % 3 === 2 };
 }
 
-function line(
-  words: Timed[],
-  background = false,
-  opposite = false,
-): CreatorLine | null {
-  if (background && words.length) {
-    words[0] = { ...words[0], text: words[0].text.replace(/^[(（]/, "") };
-    const last = words.length - 1;
-    words[last] = {
-      ...words[last],
-      text: words[last].text.replace(/[)）](\s*)$/, "$1"),
-    };
+function timedWords(body: string, prefix: boolean) {
+  const marker = prefix ? /\((\d+),(\d+),\d+\)/g : /\((\d+),(\d+)\)/g;
+  const words: CreatorUnit[] = [];
+  let at = 0;
+  for (let match; (match = marker.exec(body)); at = marker.lastIndex) {
+    const start = Number(match[1]);
+    const end = start + Number(match[2]);
+    let text = body.slice(at, match.index);
+    if (prefix) {
+      // YRC places each time before the text it describes.
+      if (words.length) words[words.length - 1].text = text;
+      text = "";
+    }
+    words.push({ text, joined: false, start, end });
   }
-  const units = toUnits(words);
-  return units.length ? { units, background, opposite } : null;
+  if (prefix && words.length) words[words.length - 1].text = body.slice(at);
+  return words;
 }
 
-const bracketed = (words: Timed[]) =>
-  words.length > 0 &&
-  /^[(（]/.test(words[0].text.trim()) &&
-  /[)）]$/.test(words[words.length - 1].text.trim());
-
-function textAfter(pattern: RegExp, body: string): Timed[] {
-  return [...body.matchAll(pattern)].map((match) => ({
-    text: match[1],
-    start: Number(match[2]),
-    end: Number(match[2]) + Number(match[3]),
-  }));
+function eslrcWords(row: string) {
+  const marker = /\[(\d+):(\d+(?:\.\d+)?)\]/g;
+  const words: CreatorUnit[] = [];
+  let at = 0;
+  let start = 0;
+  for (let match; (match = marker.exec(row)); at = marker.lastIndex) {
+    const end = Math.round((Number(match[1]) * 60 + Number(match[2])) * 1000);
+    if (at && at < match.index) words.push({ text: row.slice(at, match.index), joined: false, start, end });
+    start = end;
+  }
+  return words;
 }
 
 function unwrapQrc(source: string): string {
@@ -91,58 +99,30 @@ function unwrapQrc(source: string): string {
     .replace(/&amp;/g, "&");
 }
 
-function stamp(text: string): number | null {
-  const match = text.match(/^(\d+):(\d+(?:\.\d+)?)$/);
-  return match
-    ? Math.round((Number(match[1]) * 60 + Number(match[2])) * 1000)
-    : null;
-}
-
 export function parseWordFormat(
   format: WordFormat,
   source: string,
 ): CreatorLine[] {
   const lines: CreatorLine[] = [];
-  const rows = (format === "qrc" ? unwrapQrc(source) : source)
-    .split(/\r?\n/)
-    .map((row) => row.trim())
-    .filter(Boolean);
-  for (const row of rows) {
-    let parsed: CreatorLine | null = null;
-    if (format === "qrc") {
-      const body = row.match(/^\[\d+,\d+\](.*)$/)?.[1];
-      if (body === undefined) continue;
-      const words = textAfter(/(.*?)\((\d+),(\d+)\)/g, body);
-      parsed = line(words, bracketed(words));
-    } else if (format === "yrc") {
-      const body = row.match(/^\[\d+,\d+\](.*)$/)?.[1];
-      if (body === undefined) continue;
-      const words = [
-        ...body.matchAll(/\((\d+),(\d+),\d+\)(.*?)(?=\(\d+,\d+,\d+\)|$)/g),
-      ].map((match) => ({
-        text: match[3],
-        start: Number(match[1]),
-        end: Number(match[1]) + Number(match[2]),
-      }));
-      parsed = line(words, bracketed(words));
-    } else if (format === "lys") {
+  const rows = (format === "qrc" ? unwrapQrc(source) : source).split(/\r?\n/);
+  for (const raw of rows) {
+    const row = raw.trim();
+    if (!row) continue;
+    let words: CreatorUnit[];
+    let prop = 0;
+    if (format === "eslrc") words = eslrcWords(row);
+    else if (format === "lys") {
       const match = row.match(/^\[(\d+)\](.*)$/);
       if (!match) continue;
-      const prop = Number(match[1]) <= 8 ? Number(match[1]) : 0;
-      const words = textAfter(/(.*?)\((\d+),(\d+)\)/g, match[2]);
-      const background = prop <= 2 ? bracketed(words) : prop >= 6;
-      parsed = line(words, background, prop % 3 === 2);
+      prop = Number(match[1]);
+      if (prop > 8) prop = 0;
+      words = timedWords(match[2], false);
     } else {
-      const parts = row.split(/\[(\d+:\d+(?:\.\d+)?)\]/);
-      const words: Timed[] = [];
-      for (let at = 1; at + 2 < parts.length; at += 2) {
-        const start = stamp(parts[at]);
-        const end = stamp(parts[at + 2]);
-        if (start === null || end === null || !parts[at + 1]) continue;
-        words.push({ text: parts[at + 1], start, end });
-      }
-      parsed = line(words, bracketed(words));
+      const body = row.match(/^\[\d+,\d+\](.*)$/)?.[1];
+      if (body === undefined) continue;
+      words = timedWords(body, format === "yrc");
     }
+    const parsed = parsedLine(words, prop);
     if (parsed) lines.push(parsed);
   }
   return lines;
