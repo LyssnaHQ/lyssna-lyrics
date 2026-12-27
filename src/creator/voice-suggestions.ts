@@ -8,6 +8,8 @@ import { canReview } from "./review-api";
 import { artistNames, voicesOf } from "./song-parts";
 import {
   artistKey,
+  voicePalette,
+  type VoiceColors,
   suggestVoiceColors,
   validVoiceColor,
   hasMultipleVoices,
@@ -159,17 +161,12 @@ export function headingVoices(lines: readonly { part?: string; singer?: string }
 /** A song's picks with the suggestions it shows where nothing is picked. */
 export function shownVoicePalette(
   voices: readonly string[],
-  picked: ReadonlyMap<string, string>,
+  lines: readonly { voiceColors?: VoiceColors }[],
   stored: ReadonlyMap<string, StoredVoiceColor>,
   dismissed: ReadonlySet<string>,
 ): ReadonlyMap<string, string> {
-  const shown = new Map(picked);
-  for (const [key, { color }] of suggestVoiceColors(
-    voices,
-    picked,
-    stored,
-    dismissed,
-  ))
-    if (!picked.has(key) && !dismissed.has(key)) shown.set(key, color);
+  const shown = voicePalette(lines);
+  for (const [key, { color }] of suggestVoiceColors(voices, shown, stored, dismissed))
+    if (!shown.has(key) && !dismissed.has(key)) shown.set(key, color);
   return shown;
 }

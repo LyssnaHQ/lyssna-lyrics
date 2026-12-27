@@ -6,13 +6,26 @@ import { artistNames, voicesOf } from "./song-parts";
 export const LYSSNA_NS = "https://lyssna.org/ns/ttml";
 export { isHexColor as validVoiceColor };
 
-export function voiceKey(voice: string): string {
-  return groupKey(voice, artistNames(voice));
+// A heading can recur throughout a song and across edits. Keep only a
+// small working set. Never expose the cached artist lists to callers.
+const parsedVoices = new Map<string, { key: string; names: string[] }>();
+function parseVoice(voice: string) {
+  const cached = parsedVoices.get(voice);
+  if (cached) return cached;
+  const names = artistNames(voice);
+  const key = names.length < 2
+    ? (names[0] ?? voice.trim()).toLowerCase()
+    : names.map(name => name.toLowerCase()).sort().join(" & ");
+  const parsed = { key, names };
+  if (voice.length <= 200) {
+    if (parsedVoices.size >= 64) parsedVoices.clear();
+    parsedVoices.set(voice, parsed);
+  }
+  return parsed;
 }
 
-function groupKey(voice: string, names: string[]) {
-  if (names.length < 2) return (names[0] ?? voice.trim()).toLowerCase();
-  return names.map(name => name.toLowerCase()).sort().join(" & ");
+export function voiceKey(voice: string): string {
+  return parseVoice(voice).key;
 }
 
 export function hasMultipleVoices(voices: readonly string[]) {
@@ -101,32 +114,41 @@ export function suggestVoiceColors(
 ) {
   const suggestions = new Map<string, VoiceSuggestion>();
   // A song with one voice shows it in white.
-  if (voices.length < 2) return suggestions;
+  if (voices.length < 2 || (!stored.size && !picked.size)) return suggestions;
   const groups = new Map<string, string[]>();
   for (const voice of voices) {
-    const names = artistNames(voice);
-    const key = groupKey(voice, names);
+    const { key, names } = parseVoice(voice);
     if (key) groups.set(key, names);
   }
   if (groups.size < 2) return suggestions;
-  for (const [key, from] of groups) {
-    if (!from.length) continue;
+
+  function suggestion(from: readonly string[]) {
+    if (!from.length) return;
+    // Solo suggestions come from stored defaults even when the user picked
+    // a color. Only a blend takes those local choices into account.
+    if (from.length === 1) return stored.get(artistKey(from[0]))?.color?.toLowerCase();
     const colors: string[] = [];
     for (const name of from) {
       const member = name.toLowerCase();
-      const color = from.length === 1 ? stored.get(artistKey(name))?.color
-        : picked.get(member) ?? (dismissed.has(member) ? undefined : stored.get(artistKey(name))?.color);
-      if (!color) break;
+      const color = picked.get(member) ?? (dismissed.has(member) ? undefined : stored.get(artistKey(name))?.color);
+      if (!color) return;
       colors.push(color);
     }
-    if (colors.length === from.length) suggestions.set(key, { color: averageVoiceColor(colors), from });
+    return averageVoiceColor(colors);
+  }
+
+  for (const [key, from] of groups) {
+    const color = suggestion(from);
+    if (color) suggestions.set(key, { color, from: from.slice() });
   }
   return suggestions;
 }
 
+// Each input channel is a byte. Cache the conversion only as colors arrive.
+const linearValues: number[] = [];
 function linearChannel(byte: number) {
   const value = byte / 255;
-  return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+  return linearValues[byte] ??= value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
 }
 
 function hexToOklab(hex: string): Triple {
@@ -149,11 +171,12 @@ function linearToHex([r, g, b]: Triple) {
 }
 
 /** The OKLab midpoint, kept as saturated as the colours it blends. */
-function averageVoiceColor(colors: readonly string[]): string {
+function averageVoiceColor(colors: string[]): string {
   if (colors.every(color => color === colors[0])) return colors[0].toLowerCase();
   // Keep the summation order independent of how group members are listed.
   let L = 0, a = 0, b = 0, saturation = 0;
-  for (const color of colors.map(color => color.toLowerCase()).sort()) {
+  for (let i = 0; i < colors.length; i++) colors[i] = colors[i].toLowerCase();
+  for (const color of colors.sort()) {
     const [light, x, y] = hexToOklab(color);
     L += light;
     a += x;

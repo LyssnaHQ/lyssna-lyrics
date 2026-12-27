@@ -1,7 +1,7 @@
 import { useCallback, useMemo } from "react";
 import { resolveSongVoices, type LineVoice } from "../lyssna/voice-colors";
 import { sectionVoices, type CreatorLine } from "./ttml-creator-model";
-import { applyVoicePalette, voicePalette } from "./voice-palette";
+import { applyVoicePalette } from "./voice-palette";
 import { headingVoices, shownVoicePalette, useStoredVoiceColors, useVoiceColorFetch } from "./voice-suggestions";
 
 function hasMultipleColors(lines: LineVoice[]) {
@@ -77,7 +77,7 @@ export function useCreatorColors(
   const { stored, dismissed } = useStoredVoiceColors(trackUri);
   const withColors = useCallback(<T extends VoiceRow>(draft: T[], names?: string[]) => {
     if (!suggestColors) return draft;
-    const palette = shownVoicePalette(names ?? headingVoices(draft), voicePalette(draft), stored, dismissed);
+    const palette = shownVoicePalette(names ?? headingVoices(draft), draft, stored, dismissed);
     return applyVoicePalette(draft, palette);
   }, [suggestColors, stored, dismissed]);
   const painted = useMemo(() => withColors(rows, voices), [rows, voices, withColors]);
