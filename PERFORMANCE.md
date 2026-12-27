@@ -457,6 +457,9 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | cebd751b | Reuse unchanged Creator paragraphs in live TTML and reviews | 2,524,143 | 1,337.97 |
 | a91af649 | Group related stylesheets inside the asset archive | 2,523,635 | 1,337.49 |
 | 287a66bf | Parse section voices only on preview side changes | 2,523,828 | 1,337.58 |
+| f48d0e26 | Replace individual Creator lines by index | 2,523,802 | 1,337.59 |
+| 08cadce9 | Extract text edits and batch draft replacements | 2,524,014 | 1,337.65 |
+| f8de0c7b | Assemble changed words in one backward pass per line | 2,524,538 | 1,337.82 |
 
 ## Clean builds at 6761838c
 
@@ -1280,6 +1283,13 @@ Local minified Vite and Node comparisons used simulated events and in-memory res
 - Rejected moving null and undefined refs into shared helpers across 71 files. The build saved 963 bytes (164 gzip), but 200,000 simulated renders of 24 refs went from 15.818 to 16.844 ms and 35,000 mounts went from 4.829 to 5.082 ms.
 - Matched 195,072 artist and voice parser results including every UTF-16 code unit next to a separator. Median of 17 alternating minified Node runs, 65,000 two-name lists with ampersands took 13.721 to 6.723 ms, word separators 14.92 to 6.77 ms, 1,200 lists of 90 names 8.437 to 7.376 ms. Solo artists were close at 7.597 and 7.695 ms for 120,000 calls.
 - Matched 10,000 preview comparisons. For 260 lines, 800 late edits took 13.391 to 2.190 ms, 800 shared drafts 12.979 to 2.064 ms and 28 equivalent clones 6.266 to 4.732 ms. Reparsing the singer whenever the side changed regressed 150 comparisons with changes on every line from 3.53 to 18.099 ms. A Map regressed unique headings from 3.892 to 5.229 ms. Remembering the latest pair instead measured 3.848 to 2.544 ms for unique headings and 3.676 to 1.428 ms for repeated headings.
+
+## Creator editing and reproducible builds
+
+- A clean archive of 119cd284 installed 19 packages (825 files, 69,781,418 bytes). The main output matched the working build byte for byte. Companion and seasonal builds were 65,710 and 34,639 bytes. The complete archived master and working bundles including notices measured 3,883,072 and 2,523,828 bytes, Node gzip 1,622,209 and 1,344,850. Node SourceTextModule construction took 51.41 and 35.83 ms across 21 alternating pairs. This excludes evaluation and Spotify.
+- Replacing a single line by index matched 9,000 edits including invalid numeric positions and reference sharing. For 260 lines, 6,924 translations took 5.485 to 1.051 ms and flag changes 5.622 to 1.092 ms. For 900 lines, 2,000 word edits took 6.757 to 2.024 ms.
+- Parse a replacement once, copy the draft only on a change, and remove empty lines in one pass. First version matched 45,000 generated edits. An in-place suffix trial lost the initial capital when deleting the opening word and was discarded. Building a reversed suffix fixed that issue and removed repeated word array copies. A separate search for the preceding match avoided slowing down rare matches.
+- Compared f8de0c7b with f48d0e26 on 84,000 generated edits with frozen inputs, including deletions, section retention, joined syllables, trailing spaces, line references and Unicode. Median of 17 alternating Node runs after this workload, 25 batches of splits on 260 ten-word lines took 18.845 to 4.383 ms, three complete replacements 6.420 to 1.022 ms, three complete deletions 6.308 to 0.314 ms and 400 single-hit searches 15.162 to 11.982 ms. Splitting every word on one 3,200-word line took 67.308 to 0.310 ms (13 pairs). These two batching commits cost 736 uncompressed bytes together.
 
 ## Follow-up measurements
 
