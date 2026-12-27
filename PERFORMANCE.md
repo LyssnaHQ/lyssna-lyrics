@@ -541,6 +541,8 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 7a4d0666 | Share recording prompts and skip hidden guides | 2,514,834 | 1,335.32 |
 | 52df3ca1 | Memoize stored rows and share playback reads | 2,514,992 | 1,335.37 |
 | 377bb1cd | Extract stored items and defer size formatting | 2,514,842 | 1,335.56 |
+| 1a68a636 | Share visibility observation for stored covers | 2,514,952 | 1,335.55 |
+| 508b8381 | Reuse translation splits and skip ordered timing sorts | 2,515,362 | 1,335.76 |
 
 ## Clean builds at 6761838c
 
@@ -1552,6 +1554,11 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - Against 7a4d0666, compared 36 snapshots and action sequences per list using production React 19.3.1 in LinkeDOM with simulated data, controls and scrolling. Included album preview results, local tracks, changing playback and export settings, range selection, sorting, export arguments and deletion prompts. Old recordings still reloaded after byte counts arrived. The cover list read once instead of twice. Across 27 selection changes with 72 recordings, row renders fell from 1,944 to 249, playback reads from 1,296 to 27 and export flag reads from 1,971 to 27. Each render shares a playback snapshot. The rows assume immutable entries. Over 13 alternating pairs, 12 toggles took 4.327 vs 1.337 ms at 24 rows and 18.333 vs 2.162 ms at 120. No native Spotify, video, browser layout or paint costs included.
 - Compared with 52df3ca1 on 40,220 byte labels and the budget descriptions using 20 locale choices including the default. In 300 isolated initializations the median fell from 3.537 to 0.098 ms. Including first use took 3.389 vs 3.446 ms. Reading the cached help 20,000 times took 0.162 vs 0.271 ms. Kept the separate row module for readability and the smaller startup path despite about 210 more gzip bytes.
 - A clean archive of 377bb1cd installed 19 packages and produced an identical main bundle. The companion was 65,835 bytes, up 119 bytes with the shared voice code. The compressed seasonal effect remained 34,625 bytes. The isolated DOM and React harnesses add no project dependencies.
+
+## Stored covers and translation timing
+
+- **Covers.** Against 377bb1cd, used isolated production React and LinkeDOM builds with simulated observers, motion and URLs. Two lists shrank and grew over 18 batches. Observer instances fell from 190 to one, callbacks from 1,600 to 18. Both versions matched on displayed videos, playback flags and 423 object URLs with observers or 190 without, with no active targets or URLs left on unmount. A batch now handles all entries, so multiple changes to one frame use the latest visibility. Rejected a persistent WeakMap variant. In 13 alternating pairs, 12 mounts and unmounts of 240 frames took 9.835 vs 10.407 ms. Dispatching 400 prebuilt batches took 8.628 vs 8.676 ms, or 36.562 vs 13.918 ms with simulated entry allocation. No native browser timing included.
+- **Translation timing.** Reuse word splits within one display pass and keep per-line timing. A narrow ASCII pattern handles simple space-separated words and trailing punctuation. All other text uses the existing Intl.Segmenter. Against 1a68a636, matched 28,500 generated rows plus all ASCII pairs in two contexts. Included authored timings, unsorted and overlapping words, static lyrics, repeated text, mixed scripts, punctuation and malformed UTF-16. Over 13 alternating pairs of Node and Vite builds, 26 inline conversions of 180 lines took 23.091 vs 5.442 ms for plain text, 25.061 vs 9.345 for punctuation, 24.593 vs 9.200 for split syllables and 26.771 vs 20.338 for mixed scripts. With 45 distinct translations, mixed scripts took 24.112 vs 6.041 and Japanese 26.307 vs 8.503 ms. Skipping already ordered sorts and grouping directly added bytes but improved the initial split-only version. No translation service calls.
 
 ## Follow-up measurements
 
