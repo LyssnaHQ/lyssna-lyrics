@@ -26,7 +26,7 @@ import { LyricsDisplay } from "../lyssna/renderer";
 import { rainbowMode } from "../lyssna/rainbow-text";
 import { useLyricLanguageDisplay } from "../lyssna/translated-lyrics";
 import { Ambience } from "../lyssna/ambience";
-import { fromLrc } from "../lrc";
+import { importedLrc } from "../lrc";
 import { submitLyssnaTtml, type SubmissionFeedback } from "../lyssna-submission";
 import { lyssnaInstallReady } from "../lyssna-api";
 import { pageZoom, useDisplayScale } from "../display-scale";
@@ -1224,7 +1224,7 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
           onParse={async (filename, text, song) => {
             const ms = song?.duration_ms ?? 0;
             const lyrics = /\.lrc$/i.test(filename)
-              ? fromLrc("Imported LRC", text, text.replace(/^\s*\[[a-z]+:[^\]\r\n]*\][\t ]*$/gim, ""), ms)
+              ? importedLrc(text, ms)
               : parseLocalTtml(text);
             if (!lyrics) throw new Error("No lyric lines found.");
             // File imports keep their authored line boundaries. Automatic song lookup can still estimate words.

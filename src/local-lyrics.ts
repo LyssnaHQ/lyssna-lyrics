@@ -2,7 +2,7 @@ import { databaseOpener, requestResult } from "./indexed-db";
 import { exceedsUtf8Limit } from "./utf8-limit";
 import { downloadBlob } from "./download";
 import type { TransferLyrics } from "./lyssna/transfer-format";
-import { fromLrc } from "./lrc";
+import { importedLrc, plainLrc } from "./lrc";
 import { parseLocalTtml } from "./ttml-reader";
 import { isSongUri, spotifySongUri } from "./spotify-song";
 
@@ -34,12 +34,10 @@ export function listLocalLyrics(): Promise<TransferLyrics[]> {
   return read((store) => store.getAll());
 }
 
-const plainLrc = (text: string) => text.replace(/^\s*\[[a-z]+:[^\]\r\n]*\][\t ]*$/gim, "");
-
 function readImport(entry: TransferLyrics, duration: number) {
   if (entry.kind === "ttml") return parseLocalTtml(entry.text);
   if (entry.kind === "lrc") {
-    const result = fromLrc("Imported LRC", entry.text, plainLrc(entry.text), duration);
+    const result = importedLrc(entry.text, duration);
     if (result) return result;
   }
   throw new Error("Choose a TTML or LRC file with lyric lines.");
