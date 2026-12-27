@@ -1,10 +1,11 @@
-import { joinText } from "../lyssna/word-groups";
+import { fixed } from "../lyssna/motion-format";
 import {
   type CreatorLine,
   type CreatorUnit,
   lineSpan,
   lineTimingOnly,
   textOf,
+  timed,
 } from "./ttml-creator-model";
 
 // Word-timed formats AMLL TTML Tool reads and writes:
@@ -147,58 +148,60 @@ export function parseWordFormat(
   return lines;
 }
 
-/** Word texts with their spacing: a space ends each word but the last. */
-function spaced(
-  line: CreatorLine,
-): { text: string; start: number; end: number }[] {
-  const timed = line.units.filter(
-    (unit) => unit.start !== undefined && unit.end !== undefined,
-  );
-  return timed.map((unit, index) => {
-    const next = timed[index + 1];
-    let text = unit.text;
-    if (line.background && index === 0) text = `(${text}`;
-    if (line.background && !next) text = `${text})`;
-    return {
-      text: next && !next.joined ? `${text} ` : text,
-      start: unit.start!,
-      end: unit.end!,
-    };
-  });
-}
-
 function lrcStamp(ms: number) {
   const centis = Math.round(ms / 10);
   const minutes = Math.floor(centis / 6000);
   const seconds = (centis % 6000) / 100;
-  return `${String(minutes).padStart(2, "0")}:${seconds.toFixed(2).padStart(5, "0")}`;
+  return `${String(minutes).padStart(2, "0")}:${fixed(seconds, 2).padStart(5, "0")}`;
 }
 
-export function exportLyrics(
-  format: ExportFormat,
-  lines: CreatorLine[],
-): string {
-  return lines
-    .map((line) => {
-      const span = lineSpan(line);
-      if (!span) return null;
-      if (lineTimingOnly(line)) {
-        const text = textOf(line);
-        return format === "lrc" ? `[${lrcStamp(span.start)}]${line.background ? `(${text})` : text}` : null;
-      }
-      const words = spaced(line);
-      if (!words.length) return null;
-      const length = span.end - span.start;
-      if (format === "lrc")
-        return `[${lrcStamp(span.start)}]${joinText(words)}`;
-      if (format === "qrc")
-        return `[${span.start},${length}]${words.map((word) => `${word.text}(${word.start},${word.end - word.start})`).join("")}`;
-      if (format === "yrc")
-        return `[${span.start},${length}]${words.map((word) => `(${word.start},${word.end - word.start},0)${word.text}`).join("")}`;
-      if (format === "lys")
-        return `[${(line.opposite ? 2 : 1) + (line.background ? 6 : 3)}]${words.map((word) => `${word.text}(${word.start},${word.end - word.start})`).join("")}`;
-      return `${words.map((word) => `[${lrcStamp(word.start)}]${word.text}`).join("")}[${lrcStamp(words.at(-1)!.end)}]`;
-    })
-    .filter((row): row is string => row !== null)
-    .join("\n");
+function exportRow(format: ExportFormat, line: CreatorLine) {
+  const whole = lineTimingOnly(line);
+  if (whole) {
+    if (format !== "lrc") return;
+    const text = textOf(line);
+    return `[${lrcStamp(whole.start)}]${line.background ? `(${text})` : text}`;
+  }
+
+  const words = line.units;
+  let i = words.findIndex(timed);
+  if (i < 0) return;
+  const first = i;
+  let row = "";
+  if (format === "lys") row = `[${(line.opposite ? 2 : 1) + (line.background ? 6 : 3)}]`;
+  else if (format !== "eslrc") {
+    // Include partially timed units in the authored line span.
+    const { start, end } = lineSpan(line)!;
+    row = format === "lrc" ? `[${lrcStamp(start)}]` : `[${start},${end - start}]`;
+  }
+
+  // A space belongs to the preceding word, before its timing suffix.
+  while (i < words.length) {
+    const word = words[i];
+    const opening = i === first;
+    do i++; while (i < words.length && !timed(words[i]));
+    const start = word.start!;
+    const end = word.end!;
+    const next = words[i];
+    let text = word.text;
+    if (line.background && opening) text = "(" + text;
+    if (line.background && !next) text += ")";
+    if (next && !next.joined) text += " ";
+    if (format === "lrc") row += text;
+    else if (format === "eslrc") {
+      row += `[${lrcStamp(start)}]${text}`;
+      if (!next) row += `[${lrcStamp(end)}]`;
+    } else if (format === "yrc") row += `(${start},${end - start},0)${text}`;
+    else row += `${text}(${start},${end - start})`;
+  }
+  return row;
+}
+
+export function exportLyrics(format: ExportFormat, lines: CreatorLine[]): string {
+  const rows: string[] = [];
+  for (const line of lines) {
+    const row = exportRow(format, line);
+    if (row !== undefined) rows.push(row);
+  }
+  return rows.join("\n");
 }
