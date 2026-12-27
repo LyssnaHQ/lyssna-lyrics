@@ -10,7 +10,15 @@ export const pitchBands = 12;
 export async function creatorWaveform(host: Host, uri: string, buckets: number, buffer?: AudioBuffer) {
   if (buffer) {
     const peaks = new Uint16Array(buckets);
-    const channels = Array.from({ length: buffer.numberOfChannels }, (_, i) => buffer.getChannelData(i));
+    // Magnitude bits of nonnegative IEEE floats preserve numeric order.
+    // Mask the sign and convert only the peak back to a float per bucket.
+    // A NaN has a larger magnitude bit pattern than infinity.
+    const channels = Array.from({ length: buffer.numberOfChannels }, (_, i) => {
+      const data = buffer.getChannelData(i);
+      return new Uint32Array(data.buffer, data.byteOffset, data.length);
+    });
+    const bits = new Uint32Array(1);
+    const value = new Float32Array(bits.buffer);
     const frames = buffer.length / buckets;
     const yieldIfBusy = workSlice(2);
     for (let index = 0; index < buckets; index++) {
@@ -18,9 +26,15 @@ export async function creatorWaveform(host: Host, uri: string, buckets: number, 
       const first = Math.floor(index * frames);
       const last = Math.min(buffer.length, Math.ceil((index + 1) * frames));
       for (const channel of channels) {
-        for (let at = first; at < last; at++) peak = Math.max(peak, Math.abs(channel[at]));
+        // Playback can detach a channel while the scan yields to input.
+        if (last > channel.length) {
+          peak = 0x7fffffff; // NaN encodes a missing bucket.
+          break;
+        }
+        for (let at = first; at < last; at++) peak = Math.max(peak, channel[at] & 0x7fffffff);
       }
-      peaks[index] = encodeWaveformPeak(peak);
+      bits[0] = peak;
+      peaks[index] = encodeWaveformPeak(value[0]);
       if (index % 16 === 15) {
         const pause = yieldIfBusy();
         if (pause) await pause;
