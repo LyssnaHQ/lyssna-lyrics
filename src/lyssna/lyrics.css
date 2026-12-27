@@ -142,11 +142,6 @@
     filter: blur(2px);
   }
 }
-.lyrics-up-next-body.leaving {
-  opacity: 0;
-  filter: blur(2px);
-  pointer-events: none;
-}
 /* The reveal: cover and text rise into place, the text a beat behind.
    They leave the way they came, faster. */
 .lyrics-up-next-body > :is(.cover, .lyrics-up-next-text) {
@@ -172,15 +167,8 @@
     translate: 0 8px;
   }
 }
-.lyrics-up-next.leaving .lyrics-up-next-body > * {
-  opacity: 0;
-  translate: 0 8px;
-}
 .reduce-motion .lyrics-up-next-body.first > * {
   animation: up-next-fade 400ms ease-out backwards;
-}
-.reduce-motion .lyrics-up-next.leaving .lyrics-up-next-body > * {
-  translate: none;
 }
 .reduce-motion .lyrics-up-next-body {
   animation-name: none;
@@ -261,18 +249,6 @@
   flex: 0 1 auto;
   min-width: 0;
 }
-.lyrics-album-name {
-  font-size: 14px;
-  line-height: 1.6;
-  margin-top: 9px;
-  color: light-dark(#0d0d0d8c, #f2f2f28c);
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  max-width: 100%;
-  text-align: left;
-}
 /* Stacked lyrics header for narrow lyric views, chosen from the page's own
    width so a wide window with both side panels open also stacks. */
 .lyrics-page.narrow {
@@ -291,8 +267,7 @@
   padding: 8px 0 5px;
   align-items: center;
 }
-.lyrics-page.narrow .lyrics-album > .cover,
-.lyrics-page.narrow .lyrics-album > .dj-art {
+.lyrics-page.narrow .lyrics-album > .cover {
   grid-row: 1/3;
   width: 56px;
   height: 56px;
@@ -321,9 +296,6 @@
   font-size: calc(14px * var(--lyrics-display-scale, 1));
   margin: 2px 0 0;
   align-self: start;
-}
-.lyrics-page.narrow .lyrics-album-name {
-  display: none;
 }
 .lyrics-page.narrow .lyrics-body {
   height: 100%;
@@ -678,15 +650,6 @@
     :is(.lyric-word[data-joined-script], .lyric-word:not([data-joined-script]) > .lyric-syllable) {
     will-change: transform;
   }
-}
-/* Filtered, moving text over video can retain stale WebKit tiles. Keep word
-   timing, gradients and motion, using opacity for inactive lines on macOS. */
-.application.macos .lyric-line {
-  filter: none;
-  transition: opacity 0.4s cubic-bezier(0.61, 1, 0.88, 1);
-}
-.application.macos .lyrics-display {
-  caret-color: transparent;
 }
 /* Registered so the container-relative lyric size resolves once on the row
    and the dots inherit plain pixels. Unregistered, every per-frame dot
@@ -1101,13 +1064,6 @@
   width: 42px;
   height: 42px;
   border-radius: 13px;
-}
-.page-hero .eyebrow {
-  font-family: inherit;
-  font-size: 14px;
-  font-weight: 600;
-  letter-spacing: 0;
-  text-transform: capitalize;
 }
 .lyric-source {
   position: absolute;
@@ -1617,51 +1573,10 @@
   scale: 1;
   opacity: 0.497;
 }
-/* Cover Art Animation: the old artwork sits over the new one and fades out
-   once the new one has loaded. */
-.cover .cover-previous {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-}
-.cover .cover-previous.fading {
-  animation: cover-fade-out 0.5s ease forwards;
-}
-@keyframes cover-fade-out {
-  to {
-    opacity: 0;
-  }
-}
-/* View controls at the bottom: outside full screen the toolbar moves to the
-   bottom corner. */
-.application:not(.immersive) .lyrics-page.toolbar-bottom > .lyrics-toolbar {
-  top: auto;
-  bottom: 14px;
-  left: auto;
-  right: 16px;
-}
-.application:not(.immersive) .lyrics-page.narrow.toolbar-bottom > .lyrics-toolbar {
-  bottom: 12px;
-  right: 12px;
-}
 /* Release year after the artists: the dot sits on the year's near side. */
 .lyrics-year.right .lyrics-year-dot {
   margin: 0 0.4em 0 0;
 }
-/* Cover art and Artist header backgrounds: the picture fills the page,
-   darkened for the lyrics, with the chosen blur. Scaled up a little so a
-   blur never shows soft edges. */
-.lyrics-image-background {
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  background-position: center;
-  background-size: cover;
-  filter: blur(var(--background-blur, 0px)) brightness(0.45);
-  transform: scale(1.08);
-}
-
 /* Visualiser bars: drawn after the ambience, picture and Canvas backdrop,
    so over them but under the lyrics and artwork; tinted by the cover. */
 .lyrics-visualiser {
@@ -1853,12 +1768,6 @@
 }
 .lyrics-popout .lyric-line.background-vocal {
   font-size: calc(var(--lead-lyric-size) * 0.58);
-}
-.lyrics-popout-message {
-  margin: auto;
-  font-size: 22px;
-  font-weight: 700;
-  color: light-dark(rgb(0 0 0 / 0.7), rgb(255 255 255 / 0.7));
 }
 .lyrics-popout-seek {
   display: flex;
@@ -2699,13 +2608,6 @@
   .lyrics-media:hover
   > .cover {
   filter: brightness(0.72);
-}
-/* Animate closing full screen: the lyrics slide down out of view before the
-   window leaves full screen. */
-:scope.immersive .lyrics-page.fullscreen-exit {
-  translate: 0 100%;
-  pointer-events: none;
-  transition: translate 450ms cubic-bezier(0.55, 0, 1, 0.45);
 }
 /* Glass seek bar off: a plain track and fill, without blur or glow. */
 .flat-seek .lyrics-glass-seek {
