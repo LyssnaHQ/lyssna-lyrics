@@ -1,6 +1,7 @@
+import { useCommittedRef } from "../component-refs";
 import { cancelImmediateEvent } from "../listen";
 import { watchPlaybar } from "../host-layout";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useState } from "react";
 import { playbarSelectors } from "../playbar-controls";
 import creatorCss from "./ttml-creator.css?inline";
 import { meterStyles } from "../plugin-styles";
@@ -26,8 +27,7 @@ export function creatorSongEdge(view: Window & typeof globalThis, target: EventT
 export function useCreatorPlaybar(view: Window & typeof globalThis, open: boolean, reduceMotion: boolean,
   seekEdge: (edge: SongEdge) => boolean) {
   const [slots, setSlots] = useState<CreatorPlaybarSlots>();
-  const seek = useRef(seekEdge);
-  useLayoutEffect(() => { seek.current = seekEdge; }, [seekEdge]);
+  const seek = useCommittedRef(seekEdge);
   useLayoutEffect(() => {
     if (!open) { setSlots(undefined); return; }
     const { document } = view;

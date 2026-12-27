@@ -1,3 +1,4 @@
+import { useCommittedRef } from "../component-refs";
 import { createChangeListeners } from "../change-listeners";
 import { tryReadLocal } from "../local-storage";
 import { captureKeys, listen, preventDefault, stopPropagation } from "../listen";
@@ -182,8 +183,7 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
   // Keep the editor hidden until the new source has been positioned.
   const [spotifyPreview, setSpotifyPreview] = useState(previewing);
   const [outOfRangeAudio, setOutOfRangeAudio] = useState<string>();
-  const previewActive = useRef(previewing);
-  useLayoutEffect(() => { previewActive.current = previewing; }, [previewing]);
+  const previewActive = useCommittedRef(previewing);
   const [recorded, setRecorded] = useState<RecordingCoverage>();
   const [completeAudio, setCompleteAudio] = useState<{ uri: string; duration: number; recording: SavedRecording }>();
   const [spotifyOnly, setSpotifyOnly] = useState<string>();
@@ -848,8 +848,7 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
     player({ command: "pause" }, at);
   }, [audioForSong, host, playbackClock, player, view]);
   const toggle = useCallback(() => togglePlayback(), [togglePlayback]);
-  const spacePlayback = useRef(togglePlayback);
-  useLayoutEffect(() => { spacePlayback.current = togglePlayback; }, [togglePlayback]);
+  const spacePlayback = useCommittedRef(togglePlayback);
 
   useLayoutEffect(() => {
     if (previewing || waiting) return;

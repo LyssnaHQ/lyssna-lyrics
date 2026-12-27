@@ -1,9 +1,16 @@
-import { useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 
 /** Let a long-lived callback read the latest render's value. */
 export function useLatest<T>(value: T) {
   const ref = useRef(value);
   ref.current = value;
+  return ref;
+}
+
+/** Keep playback and pointer listeners on the previous value until commit. */
+export function useCommittedRef<T>(value: T) {
+  const ref = useRef(value);
+  useLayoutEffect(() => { ref.current = value; }, [value]);
   return ref;
 }
 

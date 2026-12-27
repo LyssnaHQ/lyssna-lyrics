@@ -1,4 +1,4 @@
-import { useLatest } from "../component-refs";
+import { useCommittedRef, useLatest } from "../component-refs";
 import { setTimeLabel } from "../time-label";
 import { bytesToHex } from "../hex";
 import { blurOnEnter, cancelEvent, preventDefault, stopPropagation } from "../listen";
@@ -607,9 +607,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
     dragMoved.current = false;
     setDrag({ at, whole, edge, from, x: event.clientX, pointerId: event.pointerId });
   };
-  const actions = { onCursor, onPickWord, onMergeWords, onWordContextMenu, dragMoved, grab };
-  const wordActions = useRef(actions);
-  useLayoutEffect(() => { wordActions.current = actions; });
+  const wordActions = useCommittedRef({ onCursor, onPickWord, onMergeWords, onWordContextMenu, dragMoved, grab });
 
   // Playback moves the playhead every frame; reading it through refs keeps
   // the drag listeners, and the edit in progress, alive while it plays.

@@ -1,4 +1,4 @@
-import { useLatest } from "../component-refs";
+import { useCommittedRef, useLatest } from "../component-refs";
 import { upperBound } from "../timeline";
 import { createContext, type RefObject, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { watchPlaybackFrames } from "../playback-frames";
@@ -97,8 +97,7 @@ export const MODIFIER = IS_MAC ? "Cmd" : "Ctrl";
 
 export function useCreatorTick(playing: boolean, enabled: boolean, onPosition: (position: number) => void, frameInterval = 15) {
   const { view, read, watchPosition } = useCreatorEnvironment();
-  const callback = useRef(onPosition);
-  useLayoutEffect(() => { callback.current = onPosition; });
+  const callback = useCommittedRef(onPosition);
   useEffect(() => {
     if (!enabled) return;
     const update = () => callback.current(read());
