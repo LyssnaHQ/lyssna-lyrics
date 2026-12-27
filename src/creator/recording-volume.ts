@@ -1,6 +1,6 @@
 import warningMarkup from "./volume-warning-dialog.html?raw";
 import { stopPropagation } from "../listen";
-import { pluginAsset, pluginCdn } from "../optional-assets";
+import { pluginUrls } from "../optional-assets";
 import { lyssnaLogo } from "../host";
 import { noticeDialog, noticeSurface } from "../notice-surface";
 import { recordingOutputs, watchRecordingOutputs } from "./recording-output";
@@ -38,12 +38,12 @@ function recordingGuide(document: Document, desktop: boolean, canRemember: boole
   if (desktop) {
     // The written steps stay usable if both copies are unavailable.
     const image = dialog.querySelector<HTMLImageElement>(".release-recording-guide img")!;
-    const path = "assets/share-spotify-audio.webp";
+    const [mirror, src] = pluginUrls("assets/share-spotify-audio.webp");
     image.onerror = () => {
       image.onerror = () => image.remove();
-      image.src = pluginAsset(path);
+      image.src = mirror;
     };
-    image.src = pluginCdn(path);
+    image.src = src;
   }
   return dialog;
 }

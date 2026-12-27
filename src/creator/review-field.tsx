@@ -4,7 +4,7 @@ import { cancelEvent, stopPropagation } from "../listen";
 import { useLayoutEffect, useRef, useState, type MouseEvent } from "react";
 import { ClipboardPaste, Copy, Scissors, SpellCheck } from "lucide-react";
 import { buildSpelling } from "./spelling";
-import { assetLoader } from "../optional-assets";
+import { npmAssetLoader } from "../optional-assets";
 import type { Host } from "../host";
 import { useEmojiShortcodes } from "./emoji-shortcodes";
 
@@ -28,10 +28,10 @@ async function prepareSpelling() {
   try {
     // Let the raw downloads go once the expanded dictionary is ready.
     // Lyssna currently serves lyric guides only. Keep review text on-device.
-    const affixes = assetLoader("dictionary-en@4.0.0/index.aff",
-      "sha256-iuHxnUhA2VdyitkFVdWo3/bMXARieclf8MAPwKATbHs=", "npm");
-    const dictionary = assetLoader("dictionary-en@4.0.0/index.dic",
-      "sha256-8LGiNL0Xi90Bh1sqOSqWR/iIuP6Hn3nFKq5iwnWbNkc=", "npm");
+    const affixes = npmAssetLoader("dictionary-en@4.0.0/index.aff",
+      "sha256-iuHxnUhA2VdyitkFVdWo3/bMXARieclf8MAPwKATbHs=");
+    const dictionary = npmAssetLoader("dictionary-en@4.0.0/index.dic",
+      "sha256-8LGiNL0Xi90Bh1sqOSqWR/iIuP6Hn3nFKq5iwnWbNkc=");
     const [aff, dic] = await Promise.all([affixes(), dictionary()]);
     const decoder = new TextDecoder();
     english = await buildSpelling(decoder.decode(aff), decoder.decode(dic));

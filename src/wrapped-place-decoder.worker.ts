@@ -1,8 +1,8 @@
 import { avcStream } from "./fragmented-avc";
-import { assetLoader } from "./optional-assets";
+import { npmAssetLoader } from "./optional-assets";
 
-const videoDecoder = assetLoader("@enaium/openh264-kmp@1.0.1-fixed.2.7.0/openh264_wasm.wasm",
-  "sha256-ATTkkY8BOZy8H+iKzVImkq5w2jkYaeRRK4HCUG0gHWY=", "npm");
+const videoDecoder = npmAssetLoader("@enaium/openh264-kmp@1.0.1-fixed.2.7.0/openh264_wasm.wasm",
+  "sha256-ATTkkY8BOZy8H+iKzVImkq5w2jkYaeRRK4HCUG0gHWY=");
 
 type Decoder = {
   memory: WebAssembly.Memory;
