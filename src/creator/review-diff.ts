@@ -1,3 +1,4 @@
+import { sameVoiceColors } from "./voice-palette";
 import type { Line, Lyrics } from "./types";
 import { suffixChoices } from "./sequence-alignment";
 
@@ -94,7 +95,7 @@ export function reviewChanges(before: Lyrics, after: Lyrics) {
     if (
       a.opposite !== b.opposite ||
       a.sung_by !== b.sung_by ||
-      (a.voiceColors !== b.voiceColors && JSON.stringify(a.voiceColors) !== JSON.stringify(b.voiceColors)) ||
+      !sameVoiceColors(a.voiceColors, b.voiceColors) ||
       !sameWords(a, b, "Singers")
     )
       add("Singers");

@@ -1,3 +1,4 @@
+import { sameVoiceColors } from "./voice-palette";
 import { compareLines, type EditKind } from "./review-diff";
 import type { Line, Word } from "./types";
 
@@ -52,7 +53,7 @@ function vocals(line: Line) {
 
 function sameVocals(a: Line, b: Line, sameParts: boolean) {
   if (a.opposite !== b.opposite) return false;
-  if (a.voiceColors !== b.voiceColors && JSON.stringify(a.voiceColors) !== JSON.stringify(b.voiceColors)) return false;
+  if (!sameVoiceColors(a.voiceColors, b.voiceColors)) return false;
   // Timing changes alone cannot alter singer runs. When syllables change,
   // compare the original punctuation-free offsets instead of word indexes.
   if (sameParts && a.words.every((part, i) => voice(a, part) === voice(b, b.words[i]))) return true;

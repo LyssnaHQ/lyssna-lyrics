@@ -13,6 +13,10 @@ export function voiceKey(voice: string): string {
 }
 
 export type VoiceColors = Record<string, string>;
+export function sameVoiceColors(a?: VoiceColors, b?: VoiceColors) {
+  return a === b || !!a && !!b && JSON.stringify(a) === JSON.stringify(b);
+}
+
 type ColoredSection = { singer?: string; voiceColors?: VoiceColors };
 
 // Section headings travel with drafts and undo entries. Resolve by name so
@@ -21,7 +25,8 @@ export function voicePalette(lines: readonly { voiceColors?: VoiceColors }[]) {
   const colors = new Map<string, string>();
   for (const line of lines) {
     if (!line.voiceColors) continue;
-    for (const [name, color] of Object.entries(line.voiceColors)) {
+    for (const name of Object.keys(line.voiceColors)) {
+      const color = line.voiceColors[name];
       if (isString(color) && validVoiceColor(color)) colors.set(voiceKey(name), color);
     }
   }
@@ -30,21 +35,28 @@ export function voicePalette(lines: readonly { voiceColors?: VoiceColors }[]) {
 
 export function colorsForSection(names: readonly string[], palette: ReadonlyMap<string, string>) {
   if (!palette.size) return;
-  const entries = names.flatMap(name => {
+  const entries: [string, string][] = [];
+  for (const name of names) {
     const color = palette.get(voiceKey(name));
-    return color ? [[name, color] as const] : [];
-  });
+    if (color) entries.push([name, color]);
+  }
   return entries.length ? Object.fromEntries(entries) : undefined;
 }
 
 export function applyVoicePalette<T extends ColoredSection>(lines: T[], palette: ReadonlyMap<string, string>): T[] {
   let next = lines;
+  // A repeated heading resolves to the same colors within this edit.
+  const sections = palette.size && new Map<string, VoiceColors | undefined>();
   lines.forEach((line, index) => {
-    if (!line.singer && !line.voiceColors) return;
-    const voiceColors = colorsForSection(voicesOf(line.singer ?? ""), palette);
-    if (JSON.stringify(voiceColors) === JSON.stringify(line.voiceColors)) return;
+    const singer = line.singer;
+    let voiceColors: VoiceColors | undefined;
+    if (sections && singer) {
+      if (!sections.has(singer)) sections.set(singer, colorsForSection(voicesOf(singer), palette));
+      voiceColors = sections.get(singer);
+    }
+    if (sameVoiceColors(voiceColors, line.voiceColors)) return;
     if (next === lines) next = lines.slice();
-    next[index] = { ...line, voiceColors };
+    next[index] = { ...line, voiceColors: voiceColors && { ...voiceColors } };
   });
   return next;
 }

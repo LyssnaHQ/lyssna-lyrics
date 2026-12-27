@@ -72,14 +72,16 @@ export function bareSongPart(line: string): string | undefined {
   return bareParts.get(plainPartName(name)) ?? hyphenatedParts.get(songPartKey(name));
 }
 
+export const artistSeparator = /[,&]|\band\b/i;
+
 /** "Kanye West, Kanye West & JAY-Z" as each artist once, in order. */
 export function artistNames(singer: string) {
-  if (!/[,&]|\band\b/i.test(singer)) {
+  if (!artistSeparator.test(singer)) {
     const name = singer.trim();
     return name ? [name] : [];
   }
   // Trim after splitting. Small lists rarely need a separate lookup table.
-  const parts = singer.split(/[,&]|\band\b/i);
+  const parts = singer.split(artistSeparator);
   const many = parts.length > 12 ? new Set<string>() : undefined;
   const names: string[] = [];
   for (const part of parts) {

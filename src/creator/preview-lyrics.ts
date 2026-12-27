@@ -1,3 +1,4 @@
+import { sameVoiceColors } from "./voice-palette";
 import type { CreatorLine, CreatorUnit } from "./ttml-creator-model";
 import type { Line, Lyrics, Word } from "./types";
 import { normalizeSongPart, voicesOf, voiceStyle } from "./song-parts";
@@ -142,8 +143,7 @@ export function lyricsDifferForPreview(before: CreatorLine[], after: CreatorLine
       afterVoice = undefined;
     }
     if (original === line) continue;
-    if (original.voiceColors !== line.voiceColors &&
-        JSON.stringify(original.voiceColors) !== JSON.stringify(line.voiceColors)) return true;
+    if (!sameVoiceColors(original.voiceColors, line.voiceColors)) return true;
     if (original.direction !== line.direction || original.background !== line.background || original.translation !== line.translation ||
         original.romanization !== line.romanization || original.units.length !== line.units.length) return true;
     if (original.lineTiming?.start !== line.lineTiming?.start || original.lineTiming?.end !== line.lineTiming?.end) return true;
