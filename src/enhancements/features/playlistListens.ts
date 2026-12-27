@@ -30,13 +30,17 @@ function rowUid(row: HTMLElement, playlist: string, track: string) {
 
 function paint(row: HTMLElement, listens: Listens | undefined, colour: string) {
   let label = row.querySelector<HTMLElement>(`.${playLabel}`);
-  if (!listens && !label) return;
-  const artist = row.querySelector(".main-trackList-rowSectionStart a[href^='/artist/'], a[href^='/artist/']");
+  if (!listens) { label?.remove(); return; }
+  const artist = row.querySelector("a[href^='/artist/']");
   const line = artist?.parentElement;
-  if (!line || !listens) { label?.remove(); return; }
+  if (!line) { label?.remove(); return; }
   const text = listens.text ??= `${listens.count.toLocaleString()} ${listens.count === 1 ? "listen" : "listens"}`;
-  const nativeLabel = [...line.children].some(child => child !== label && child.textContent?.trim() === text);
-  if (nativeLabel) { label?.remove(); return; }
+  for (let child = line.firstElementChild; child; child = child.nextElementSibling) {
+    if (child !== label && child.textContent?.trim() === text) {
+      label?.remove();
+      return;
+    }
+  }
 
   if (!label) {
     label = document.createElement("span");
@@ -74,20 +78,21 @@ export function startPlaylistListens(host: Host) {
     if (!active || (id !== allTimePlaylist && !playlistFormat.test(format))) return;
     const colour = id === allTimePlaylist ? "#cff56a" : format === "wrapped-2026-top100" ? "#f7948b" : "#9691ff";
     const byUid = new Map<string, Listens | undefined>();
-    const byTrack = new Map<string, Listens | undefined>();
+    // Null requests a UID lookup. Undefined means the track is absent.
+    const byTrack = new Map<string, Listens | null>();
     let hasListens = false;
     const pageSize = 100;
     for (let offset = 0; active && offset < 500;) {
       const page = await readContents(playlist, { offset, limit: pageSize });
       if (!active || !page?.items?.length) break;
       for (const item of page.items) {
-        const listens = readListens(item?.formatListAttributes);
         if (!item?.uri) continue;
+        const listens = readListens(item.formatListAttributes);
         hasListens ||= !!listens;
         if (item.uid) byUid.set(item.uid, listens);
         const previous = byTrack.get(item.uri);
-        if (!byTrack.has(item.uri)) byTrack.set(item.uri, listens);
-        else if (previous?.count !== listens?.count || previous?.note !== listens?.note) byTrack.set(item.uri, undefined);
+        if (previous === undefined) byTrack.set(item.uri, listens ?? null);
+        else if (previous && (previous.count !== listens?.count || previous.note !== listens.note)) byTrack.set(item.uri, null);
       }
       offset += page.items.length;
       if (offset >= (page.totalLength ?? offset)) break;
@@ -101,11 +106,10 @@ export function startPlaylistListens(host: Host) {
       for (const row of main!.querySelectorAll<HTMLElement>(rowSelector)) {
         const track = playlistTrackRow(row);
         if (!track || (track.context && track.context !== playlist)) { paint(row, undefined, colour); continue; }
-        // Only duplicate tracks with differing metadata need a row UID.
         let listens = byTrack.get(track.uri);
-        if (!listens && byTrack.has(track.uri)) {
+        if (listens === null) {
           const uid = rowUid(row, playlist, track.uri);
-          if (uid) listens = byUid.get(uid);
+          listens = uid ? byUid.get(uid) : undefined;
         }
         paint(row, listens, colour);
       }
