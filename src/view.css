@@ -2506,18 +2506,11 @@ body:has(> .lyssna-lyrics-host) :is(.Root__main-view, .main-view-panel, #main-vi
   background: light-dark(#0001, #ffffff21);
 }
 
-.lyssna-lyrics-view .lyrics-settings-tabs > button,
-.lyssna-lyrics-view .lyrics-settings-about-link,
-.lyssna-lyrics-view .lyrics-settings .text-link {
+.lyssna-lyrics-view .lyrics-settings-tabs > button {
   appearance: none;
   border: 0;
   background: none;
   cursor: pointer;
-}
-
-.lyssna-lyrics-view .lyrics-settings-about-link {
-  padding: 0;
-  color: inherit;
 }
 
 .lyssna-lyrics-view .lyrics-settings .pill {
