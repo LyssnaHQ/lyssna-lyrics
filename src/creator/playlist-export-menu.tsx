@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { ChevronDown, Download } from "lucide-react";
 import { useRecordingPopover } from "./recording-meter";
 import { Dropdown } from "../dropdown";
-import { recordingExportEnabled, recordingFormats, type RecordingFormat } from "./recording-export";
+import { recordingExportEnabled, recordingFormatOptions, type RecordingFormat } from "./recording-export";
 
 type Props = {
   count: number;
@@ -52,9 +52,8 @@ export function PlaylistExportMenu({ count, total, start }: Props) {
         </div>
         <p>Includes full recordings only, plus M3U8 and JSON playlists in the original order.</p>
         <div className="ttml-recording-export">
-          <Dropdown aria-label="Audio export format" value={format} onChange={value => setFormat(value as RecordingFormat)}>
-            {Object.entries(recordingFormats).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-          </Dropdown>
+          <Dropdown aria-label="Audio export format" value={format} onChange={value => setFormat(value as RecordingFormat)}
+            options={recordingFormatOptions} />
           <button type="button" disabled={!count || busy} onClick={submit}><Download size={15} />Export ZIP</button>
         </div>
       </>}

@@ -3,7 +3,7 @@ import { Visitor } from "vite";
 // Frequently repeated HTML and SVG tags in the main plugin. Bind only the
 // first argument so React still receives the original props and children.
 const tags = new Set([
-  "div", "button", "span", "p", "option", "strong", "small", "path", "input",
+  "div", "button", "span", "p", "strong", "small", "path", "input",
   "section", "img", "a", "label", "li", "h4", "ul", "rect", "i", "header",
   "h2", "h3", "circle", "svg", "g", "canvas", "form", "footer", "em", "kbd",
   "dialog", "code", "aside", "time", "b", "article", "details", "summary", "ol",
@@ -20,7 +20,8 @@ const props = new Map([
   "x,y,width,height,rx", "value", "aria-hidden",
   "type,className,disabled,onClick", "type,disabled,onClick", "type,className,onClick",
   "type,className,aria-label,onClick", "type,onClick", "type,className,aria-label,title,onClick",
-  "className,aria-label,value,onChange", "label,checked,onChange", "className,aria-label,value,disabled,onChange",
+  "className,aria-label,value,onChange,options", "className,aria-label,value,disabled,onChange,options",
+  "aria-label,value,onChange,options", "aria-label,value,disabled,onChange,options", "label,checked,onChange",
   "href,target,rel", "className,href,target,rel",
   "className,style", "className,ref", "key,className", "src,alt,draggable", "className,title", "key,value", "key", "role",
 ].map((fields, i) => [fields, prefix + "props" + i]));

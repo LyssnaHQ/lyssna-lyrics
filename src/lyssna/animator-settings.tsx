@@ -31,6 +31,9 @@ import {
   type AnimatorSettings,
 } from "./animator-tuning";
 
+const presetOptions = ANIMATOR_PRESETS.map(name => [name, ANIMATOR_PRESET_LABELS[name]] as const);
+const detailOptions = ANIMATOR_DETAILS.map(level => [level, level] as const);
+
 // The webview refuses clipboard reads while its document lacks focus, so
 // the app reads the clipboard natively.
 const readClipboard = () =>
@@ -58,13 +61,7 @@ export function AnimatorPresetControl({
             choosePreset(animator, choice as AnimatorPreset),
           )
         }
-      >
-        {ANIMATOR_PRESETS.map((name) => (
-          <option key={name} value={name}>
-            {ANIMATOR_PRESET_LABELS[name]}
-          </option>
-        ))}
-      </Dropdown>
+        options={presetOptions} />
       {preset === "Custom" && (
         <button className="pill outline" onClick={onManage}>
           Manage
@@ -195,20 +192,11 @@ export function AnimatorBehavior({
             aria-label="Saved preset"
             value={presetToLoad}
             onChange={choice => setPresetToLoad(choice)}
-          >
-            {/* Only a prompt until something is chosen. */}
-            {!presetToLoad && (
-              <option value="" disabled>
-                Choose…
-              </option>
-            )}
-            <option value={DEFAULT_PRESET_ID}>Default</option>
-            {presets.map((preset) => (
-              <option key={preset.id} value={preset.id}>
-                {preset.name}
-              </option>
-            ))}
-          </Dropdown>
+            options={[
+              ...(!presetToLoad ? [["", "Choose…", { disabled: true }]] as const : []),
+              [DEFAULT_PRESET_ID, "Default"],
+              ...presets.map(preset => [preset.id, preset.name] as const),
+            ]} />
           <button
             className="pill outline"
             disabled={!presetToLoad}
@@ -305,11 +293,7 @@ export function AnimatorBehavior({
               detail: choice as AnimatorDetail,
             })
           }
-        >
-          {ANIMATOR_DETAILS.map((level) => (
-            <option key={level}>{level}</option>
-          ))}
-        </Dropdown>
+          options={detailOptions} />
       </SettingRow>
       <SettingRow
         label="Reset all to Default"

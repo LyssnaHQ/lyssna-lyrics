@@ -19,6 +19,8 @@ import { defaultTimingAssistance, timingAssistanceModes, type TimingAssistance }
 
 import { DEFAULT_KEYS, KEY_ACTIONS, RESERVED, keyLabel, rebind, type KeyAction, type KeyMap } from "./key-actions";
 
+const timingOptions = Object.entries(timingAssistanceModes);
+
 const shortcutIcons: Record<Shortcut, LucideIcon> = {
   audio: Headphones, share: AudioLines, zoomOut: ZoomOut, zoomIn: ZoomIn, everyLine: Eye,
   follow: ArrowRightToLine, center: Crosshair, voice: MicVocal, logPitch: Music2,
@@ -111,9 +113,7 @@ export function CreatorRomanizationSelect({ mode, onChange, disabled }: {
   disabled?: boolean;
 }) {
   return <Dropdown className="settings-select" aria-label="Romanization display" value={mode} disabled={disabled}
-    onChange={choice => onChange(choice as LanguageMode)}>
-    {languageModes.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-  </Dropdown>;
+    onChange={choice => onChange(choice as LanguageMode)} options={languageModes} />;
 }
 
 // A dialog render owns its sections. Searching can request every tab,
@@ -243,11 +243,8 @@ export function CreatorSettingsDialog({
       <SettingRow key="creator-automation-start" label="When Creator opens" keywords="prompt automatic tasks auto fetch"
         help="Applies next time you open Creator. Auto fetch can still run enabled tasks for the current song.">
         <Dropdown className="settings-select" aria-label="When Creator opens" value={start}
-          onChange={value => { setStart(value as AutomationStart); saveAutomationStart(value as AutomationStart); }}>
-          <option value="ask">Ask each time</option>
-          <option value="always">Run enabled tasks</option>
-          <option value="off">Disable automated tasks</option>
-        </Dropdown>
+          onChange={value => { setStart(value as AutomationStart); saveAutomationStart(value as AutomationStart); }}
+          options={[["ask", "Ask each time"], ["always", "Run enabled tasks"], ["off", "Disable automated tasks"]]} />
       </SettingRow>,
       ...creatorAutomations.map(([key, label, help]) => (
         <SettingRow key={automationBadge(key)} label={label} help={help} keywords="automatic automation">
@@ -303,9 +300,8 @@ export function CreatorSettingsDialog({
             ? "Timing keys and dragging snap to the grid set in Tempo. Hold Shift to move freely."
             : "Choose an experimental aid for word timing."}>
         <Dropdown className="settings-select" aria-label="Timing assistance" value={timingAssistance.mode}
-          onChange={choice => onTimingAssistance({ ...timingAssistance, mode: choice as TimingAssistance["mode"] })}>
-          {Object.entries(timingAssistanceModes).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-        </Dropdown>
+          onChange={choice => onTimingAssistance({ ...timingAssistance, mode: choice as TimingAssistance["mode"] })}
+          options={timingOptions} />
       </SettingRow>,
       ...(timingAssistance.mode === "spectrum" ? spectrumSliders.map(([field, label, help]) => (
         <SettingRow key={field} label={label} help={help}>

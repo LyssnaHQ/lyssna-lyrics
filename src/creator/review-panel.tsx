@@ -30,7 +30,7 @@ import {
   X,
 } from "lucide-react";
 import { RestoreLines } from "./review-versions";
-import { Dropdown } from "../dropdown";
+import { Dropdown, type DropdownOption } from "../dropdown";
 import { FeedbackNotice } from "../feedback-notice";
 import { appFontStyles } from "../font-settings";
 import type { Host } from "../host";
@@ -937,18 +937,14 @@ function ReviewDetail({ onParticipation, account, host, editor, active, submissi
   const instrumental = !!submission.instrumental;
   const versionOptions = useMemo(() => {
     if (instrumental || stale || !uploads.length) return null;
-    const options = uploads.map(event => {
+    const options = uploads.map<DropdownOption>(event => {
       const current = event.revision_id === submission.head_revision_id;
       const author = event.actor_name || "Deleted user";
       const restored = event.restored_version != null ? " - restored from v" + event.restored_version : "";
-      return <option key={event.revision_id} value={current ? "" : event.revision_id}
-        title={`${author} - ${new Date(event.at).toLocaleString()}${restored}`}>
-        v{event.version}{current ? " (current)" : ""}
-      </option>;
+      const title = `${author} - ${new Date(event.at).toLocaleString()}${restored}`;
+      return [current ? "" : event.revision_id, `v${event.version}${current ? " (current)" : ""}`, { title }];
     });
-    if (submission.base_revision_id) options.push(
-      <option key="base" value={submission.base_revision_id}>v0 (original)</option>,
-    );
+    if (submission.base_revision_id) options.push([submission.base_revision_id, "v0 (original)"]);
     return options;
   }, [instrumental, stale, uploads, submission.head_revision_id, submission.base_revision_id]);
   const canDecide = instrumental || !!ttml;
@@ -1182,9 +1178,8 @@ function ReviewDetail({ onParticipation, account, host, editor, active, submissi
           </a>
           {versionOptions && <Dropdown aria-label="Submission version"
             disabled={!uri || !!restriction || !ttml || !preview || busy || opening} aria-busy={!!loadingVersion}
-            value={loadingVersion ?? historical?.revision ?? ""} onChange={selectVersion}>
-            {versionOptions}
-          </Dropdown>}
+            value={loadingVersion ?? historical?.revision ?? ""} onChange={selectVersion}
+            options={versionOptions} />}
         </div>
       </div>
       {instrumental && <p className="review-instrumental">

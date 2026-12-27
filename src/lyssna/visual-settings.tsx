@@ -21,6 +21,8 @@ type KeysOf<T> = { [K in keyof Settings]: Settings[K] extends T ? K : never }[ke
 type Flag = KeysOf<boolean>;
 type Amount = KeysOf<number>;
 
+const markerOptions = [...MARKER_COLOURS, ["cover", "Cover colour"], ["custom", "Custom"]] as const;
+
 export function visualSections(settings: Settings, onSettings: (patch: Partial<Settings>) => void, onManageAnimator: () => void, includeDependentRows: boolean) {
   const flag = (
     key: Flag,
@@ -104,14 +106,14 @@ export function visualSections(settings: Settings, onSettings: (patch: Partial<S
                 lyrics_background: choice as Settings["lyrics_background"],
               })
             }
-          >
-            <option value="animated">Animated artwork</option>
-            <option value="static">Still artwork</option>
-            <option value="cover">Cover art</option>
-            <option value="artist">Artist header</option>
-            <option value="color">Cover colour</option>
-            <option value="none">None</option>
-          </Dropdown>
+            options={[
+              ["animated", "Animated artwork"],
+              ["static", "Still artwork"],
+              ["cover", "Cover art"],
+              ["artist", "Artist header"],
+              ["color", "Cover colour"],
+              ["none", "None"],
+            ]} />
         </SettingRow>,
         range("lyrics_background_brightness", "Dynamic background brightness", "Adjust the brightness of animated and still artwork backgrounds.",
           "background brightness ambience dynamic animated artwork dim", [0, maxBackgroundBrightness, 1], "%",
@@ -131,11 +133,8 @@ export function visualSections(settings: Settings, onSettings: (patch: Partial<S
           keywords="motion artwork animated album cover video apple music canvas">
           <Dropdown className="settings-select" aria-label="Animated Artwork"
             value={settings.apple_animated_artwork}
-            onChange={choice => onSettings({ apple_animated_artwork: choice as Settings["apple_animated_artwork"] })}>
-            <option value="off">Off</option>
-            <option value="canvas">Canvas</option>
-            <option value="cover">Cover</option>
-          </Dropdown>
+            onChange={choice => onSettings({ apple_animated_artwork: choice as Settings["apple_animated_artwork"] })}
+            options={[["off", "Off"], ["canvas", "Canvas"], ["cover", "Cover"]]} />
         </SettingRow>,
         flag(
           "cover_animation",
@@ -178,9 +177,8 @@ export function visualSections(settings: Settings, onSettings: (patch: Partial<S
     const languageRow = (key: LanguageSetting, label: string, help: string, keywords: string) => (
       <SettingRow key={key} label={label} help={help} keywords={keywords}>
         <Dropdown className="settings-select" aria-label={label} value={languageMode(settings, key)}
-          onChange={choice => onSettings(languageModePatch(key, choice as LanguageMode))}>
-          {languageModes.map(([value, name]) => <option value={value} key={value}>{name}</option>)}
-        </Dropdown>
+          onChange={choice => onSettings(languageModePatch(key, choice as LanguageMode))}
+          options={languageModes} />
       </SettingRow>
     );
     return [
@@ -200,9 +198,7 @@ export function visualSections(settings: Settings, onSettings: (patch: Partial<S
                 lyrics_word_filter: choice as Settings["lyrics_word_filter"],
               })
             }
-          >
-            {WORD_FILTER_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-          </Dropdown>
+            options={WORD_FILTER_OPTIONS} />
         </SettingRow>,
         languageRow(
           "romanized",
@@ -247,11 +243,7 @@ export function visualSections(settings: Settings, onSettings: (patch: Partial<S
                 lyrics_pinned_footer: choice as Settings["lyrics_pinned_footer"],
               })
             }
-          >
-            <option value="off">Off</option>
-            <option value="no_writers">No Writers</option>
-            <option value="full">Full</option>
-          </Dropdown>
+            options={[["off", "Off"], ["no_writers", "No Writers"], ["full", "Full"]]} />
         </SettingRow>,
         flag(
           "lyrics_credits_follow",
@@ -279,11 +271,8 @@ export function visualSections(settings: Settings, onSettings: (patch: Partial<S
               const mode = choice;
               onSettings(mode === "off" ? { experimental_word_sync: false }
                 : { experimental_word_sync: true, estimate_syllables: mode === "syllables" });
-            }}>
-            <option value="off">Off</option>
-            <option value="words">Words</option>
-            <option value="syllables">Syllables</option>
-          </Dropdown>
+            }}
+            options={[["off", "Off"], ["words", "Words"], ["syllables", "Syllables"]]} />
         </SettingRow>,
         (settings.experimental_word_sync && settings.estimate_syllables || includeDependentRows) ? flag(
           "split_existing_words",
@@ -355,11 +344,8 @@ export function visualSections(settings: Settings, onSettings: (patch: Partial<S
           keywords="song sections singers artists chorus verse glow colors"
         >
           <Dropdown className="settings-select section-display-select" aria-label="Sections and singers" value={settings.lyrics_section_display}
-            onChange={choice => onSettings({ lyrics_section_display: choice as Settings["lyrics_section_display"] })}>
-            <option value="off">Off</option>
-            <option value="colors">Only colors</option>
-            <option value="on">On</option>
-          </Dropdown>
+            onChange={choice => onSettings({ lyrics_section_display: choice as Settings["lyrics_section_display"] })}
+            options={[["off", "Off"], ["colors", "Only colors"], ["on", "On"]]} />
         </SettingRow>,
       ], true],
       ["Lyrics", "Loading and missing lyrics", ListFilter, [
@@ -560,10 +546,7 @@ export function visualSections(settings: Settings, onSettings: (patch: Partial<S
                 lyrics_toolbar_bottom: choice === "bottom",
               })
             }
-          >
-            <option value="top">Top</option>
-            <option value="bottom">Bottom</option>
-          </Dropdown>
+            options={[["top", "Top"], ["bottom", "Bottom"]]} />
         </SettingRow>,
         <SettingRow
           key="year"
@@ -580,11 +563,7 @@ export function visualSections(settings: Settings, onSettings: (patch: Partial<S
                 lyrics_year_position: choice as Settings["lyrics_year_position"],
               })
             }
-          >
-            <option value="off">Off</option>
-            <option value="left">Left</option>
-            <option value="right">Right</option>
-          </Dropdown>
+            options={[["off", "Off"], ["left", "Left"], ["right", "Right"]]} />
         </SettingRow>,
       ]],
       ["Views", "Full screen", Maximize, [
@@ -603,12 +582,7 @@ export function visualSections(settings: Settings, onSettings: (patch: Partial<S
                 fullscreen_always_show: choice as Settings["fullscreen_always_show"],
               })
             }
-          >
-            <option value="none">None</option>
-            <option value="controls">Controls</option>
-            <option value="time">Time</option>
-            <option value="both">Both</option>
-          </Dropdown>
+            options={[["none", "None"], ["controls", "Controls"], ["time", "Time"], ["both", "Both"]]} />
         </SettingRow>,
         <SettingRow
           key="fullscreen-volume"
@@ -625,12 +599,7 @@ export function visualSections(settings: Settings, onSettings: (patch: Partial<S
                 fullscreen_volume: choice as Settings["fullscreen_volume"],
               })
             }
-          >
-            <option value="off">Off</option>
-            <option value="left">Left</option>
-            <option value="right">Right</option>
-            <option value="below">Below</option>
-          </Dropdown>
+            options={[["off", "Off"], ["left", "Left"], ["right", "Right"], ["below", "Below"]]} />
         </SettingRow>,
         <SettingRow
           key="escape"
@@ -648,11 +617,7 @@ export function visualSections(settings: Settings, onSettings: (patch: Partial<S
                 lyrics_escape_to_cinema: choice === "cinema",
               })
             }
-          >
-            <option value="fullscreen">Exit Fullscreen (Default)</option>
-            <option value="cinema">Exit to Cinema</option>
-            <option value="fully">Exit Fully</option>
-          </Dropdown>
+            options={[["fullscreen", "Exit Fullscreen (Default)"], ["cinema", "Exit to Cinema"], ["fully", "Exit Fully"]]} />
         </SettingRow>,
         flag(
           "fullscreen_animate_close",
@@ -732,15 +697,7 @@ function MarkerColourRow({
                 : choice,
             )
           }
-        >
-          {MARKER_COLOURS.map(([hex, name]) => (
-            <option key={hex} value={hex}>
-              {name}
-            </option>
-          ))}
-          <option value="cover">Cover colour</option>
-          <option value="custom">Custom</option>
-        </Dropdown>
+          options={markerOptions} />
         <input
           type="color"
           aria-label="Custom marker colour"

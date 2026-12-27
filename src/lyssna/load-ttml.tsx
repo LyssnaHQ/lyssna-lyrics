@@ -286,11 +286,8 @@ export function LoadTtml({
                 <small>Use default lyric timing and rendering while reviewing.</small>
               </span>
               <Dropdown className="settings-select" aria-label="TTML Reviewer" value={reviewer} disabled={busy}
-                onChange={choice => onReviewer(choice as Settings["ttml_reviewer"])}>
-                <option value="off">Off</option>
-                <option value="temporary">Apply on Temp</option>
-                <option value="always">Always Apply</option>
-              </Dropdown>
+                onChange={choice => onReviewer(choice as Settings["ttml_reviewer"])}
+                options={[["off", "Off"], ["temporary", "Apply on Temp"], ["always", "Always Apply"]]} />
             </label>
             <input
               ref={input}

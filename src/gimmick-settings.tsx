@@ -113,12 +113,13 @@ export function WinterGimmickSetting({ host, track, accountId }: { host: Host; t
       unavailable={track ? undefined : "Play a song to set its Winter effect."}>
       <Dropdown className="settings-select" aria-label="Winter effect for the current song" value={saving ?? decisionChoice(decision)}
         disabled={!target || !!saving} aria-busy={!!saving || (!!track && !target && !message)}
-        onChange={choice => void save(choice as Choice)}>
-        <option value="" disabled>{target ? "Choose status" : track && !message ? "Looking up…" : "Unavailable"}</option>
-        <option value="winter">Winter song</option>
-        <option value="excluded">No winter effect</option>
-        <option value="automatic">Automatic</option>
-      </Dropdown>
+        onChange={choice => void save(choice as Choice)}
+        options={[
+          ["", target ? "Choose status" : track && !message ? "Looking up…" : "Unavailable", { disabled: true }],
+          ["winter", "Winter song"],
+          ["excluded", "No winter effect"],
+          ["automatic", "Automatic"],
+        ]} />
     </SettingRow>
     {message && <FeedbackNotice tone={message.error ? "error" : "success"}>{message.text}</FeedbackNotice>}
   </>;

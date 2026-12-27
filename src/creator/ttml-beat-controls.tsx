@@ -24,6 +24,8 @@ function NumberField({ label, value, min, max, step, onCommit }: {
     }} /></label>;
 }
 
+const gridOptions = [[1, "Beat"], [2, "Half beat"], [3, "Triplet"], [4, "Quarter beat"]] as const;
+
 export function BeatControls({ uri, duration, beat, onBeat, onPreview, playing, here, hasAudio, sharing,
   snap, onSnap, divide, onDivide, ticking, onTick }: {
   uri: string; duration: number; beat?: Beat; onBeat: (beat: Beat | undefined) => void; onPreview: (beat: Beat | undefined) => void;
@@ -104,9 +106,8 @@ export function BeatControls({ uri, duration, beat, onBeat, onPreview, playing, 
         onCommit={bpm => apply({ bpm, offsetMs: shown?.offsetMs ?? (here ? read() : 0) })} />
       <NumberField label="Beat at (ms)" value={shown && Math.round(shown.offsetMs)} step={1} min={-maximumBeatOffset} max={maximumBeatOffset}
         onCommit={offsetMs => { if (shown) apply({ ...shown, offsetMs }); }} />
-      <label>Grid step<Dropdown aria-label="Grid step" value={divide} onChange={choice => onDivide(Number(choice))}>
-        <option value={1}>Beat</option><option value={2}>Half beat</option><option value={3}>Triplet</option><option value={4}>Quarter beat</option>
-      </Dropdown></label>
+      <label>Grid step<Dropdown aria-label="Grid step" value={divide} onChange={choice => onDivide(Number(choice))}
+        options={gridOptions} /></label>
     </div>
     <div className="ttml-beat-actions">
       <button type="button" disabled={!shown || !here} onClick={() => { if (shown) apply({ ...shown, offsetMs: read() }); }}>Beat here</button>

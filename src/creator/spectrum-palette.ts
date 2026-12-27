@@ -5,19 +5,19 @@ import { readLocalJson } from "../local-storage";
 export const LEVEL_SPAN = 4;
 
 export type ColorStop = { position: number; color: string };
-export type Palette = "icy" | "green" | "gray" | "inferno" | "viridis" | "magma" | "heat" | "custom";
 export const PALETTE_KEY = "lyssna.ttml-spectrum-palette";
 export const COLOR_STOPS_KEY = "lyssna.ttml-spectrum-color-stops";
-export const PALETTES: { id: Palette; name: string }[] = [
-  { id: "icy", name: "Icy Blue" },
-  { id: "green", name: "Green" },
-  { id: "gray", name: "Grayscale" },
-  { id: "inferno", name: "Inferno" },
-  { id: "viridis", name: "Viridis" },
-  { id: "magma", name: "Magma" },
-  { id: "heat", name: "Heat" },
-  { id: "custom", name: "Custom" },
-];
+export const PALETTES = [
+  ["icy", "Icy Blue"],
+  ["green", "Green"],
+  ["gray", "Grayscale"],
+  ["inferno", "Inferno"],
+  ["viridis", "Viridis"],
+  ["magma", "Magma"],
+  ["heat", "Heat"],
+  ["custom", "Custom"],
+] as const;
+export type Palette = typeof PALETTES[number][0];
 
 function ramp(colors: string[]): ColorStop[] {
   return colors.map((color, index) => ({ color, position: index / (colors.length - 1) }));
@@ -32,7 +32,7 @@ export const DEFAULT_STOPS: ColorStop[] = [
 ];
 export const MAX_STOPS = 24;
 export function validPalette(value: unknown): value is Palette {
-  return PALETTES.some(palette => palette.id === value);
+  return PALETTES.some(([id]) => id === value);
 }
 export function validColorStops(value: unknown): value is ColorStop[] {
   return Array.isArray(value) && value.length >= 2 && value.length <= MAX_STOPS && value.every(stop =>

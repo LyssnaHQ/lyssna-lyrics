@@ -387,9 +387,8 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
         keywords="snow snowflake winter christmas seasonal all songs off">
         <Dropdown className="settings-select" aria-label="Snowfall"
           value={!canSnow ? "off" : settings.lyrics_snow_all ? "all" : "winter"}
-          onChange={choice => change({ lyrics_snowfall: choice !== "off", lyrics_snow_all: choice === "all" })}>
-          <option value="winter">Winter songs</option><option value="all">All songs</option><option value="off">Off</option>
-        </Dropdown>
+          onChange={choice => change({ lyrics_snowfall: choice !== "off", lyrics_snow_all: choice === "all" })}
+          options={[["winter", "Winter songs"], ["all", "All songs"], ["off", "Off"]]} />
       </SettingRow>,
       range("lyrics_snow_density", "Snow density", "Adjust how many flakes appear.", "winter snowfall amount", [25, 200, 5], "%"),
       range("lyrics_snow_size", "Flake size", "Choose fine snow or larger crystals.", "winter snowfall", [50, 200, 5], "%"),
@@ -421,11 +420,8 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
         help="Off hides the alternate sync notice. Prefer Community shows the notice when both syncs are available. Prefer Apple also gives Apple Music priority when both sources have word sync."
         keywords="prefer apple word sync music lyssna community availability source priority switch">
         <Dropdown className="settings-select" aria-label="Apple Music word sync" value={settings.lyrics_apple_sync_preference}
-          onChange={choice => change({ lyrics_apple_sync_preference: choice as Settings["lyrics_apple_sync_preference"] })}>
-          <option value="off">Off</option>
-          <option value="community">Prefer Community</option>
-          <option value="apple">Prefer Apple</option>
-        </Dropdown>
+          onChange={choice => change({ lyrics_apple_sync_preference: choice as Settings["lyrics_apple_sync_preference"] })}
+          options={[["off", "Off"], ["community", "Prefer Community"], ["apple", "Prefer Apple"]]} />
       </SettingRow>,
       <SettingRow key="ttml-library" label="Browse TTML Database" help="Open your saved lyrics." keywords="local lyrics download remove">
         {submenuButton("library", "Browse")}
@@ -436,9 +432,8 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
         keywords="cache-action refresh clear reload">
         <div className="settings-actions">
           <Dropdown className="settings-select" aria-label="Lyrics cache button action" value={settings.lyrics_cache_action}
-            onChange={choice => change({ lyrics_cache_action: choice as Settings["lyrics_cache_action"] })}>
-            <option value="song">Clear current song</option><option value="reload">Reload current song</option><option value="all">Clear Lyssna cache</option>
-          </Dropdown>
+            onChange={choice => change({ lyrics_cache_action: choice as Settings["lyrics_cache_action"] })}
+            options={[["song", "Clear current song"], ["reload", "Reload current song"], ["all", "Clear Lyssna cache"]]} />
           <Toggle label="Show lyrics cache button" checked={settings.lyrics_cache_button}
             onChange={(lyrics_cache_button) => change({ lyrics_cache_button })} />
         </div>
@@ -469,13 +464,10 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
         help="Record while sharing Spotify audio on this computer. Crossfade and AutoMix turn off temporarily during capture. Playlists repeat until all songs reach 100% V4, then pause. Enable Skip if V4 is 100% in the meter to jump to gaps. Prompt asks to share at startup. Switching devices stops recording."
         keywords="automatic recording capture audio spectrogram startup skip missing repeat playlist pause"
         unavailable={settings.ttml_creator ? undefined : "Turn on TTML Creator first."}>
-        <Dropdown className="settings-select" aria-label="Auto Record" disabled={!settings.ttml_creator}
-          value={!settings.auto_record ? "off" : settings.auto_record_prompt ? "prompt" : "on"}
-          onChange={value => change({ auto_record: value !== "off", auto_record_prompt: value === "prompt" })}>
-          <option value="off">Off</option>
-          <option value="on">On</option>
-          <option value="prompt">Prompt</option>
-        </Dropdown>
+        <Dropdown className="settings-select" aria-label="Auto Record"
+          value={!settings.auto_record ? "off" : settings.auto_record_prompt ? "prompt" : "on"} disabled={!settings.ttml_creator}
+          onChange={value => change({ auto_record: value !== "off", auto_record_prompt: value === "prompt" })}
+          options={[["off", "Off"], ["on", "On"], ["prompt", "Prompt"]]} />
       </SettingRow>,
       (settings.ttml_creator || searching) && flag("recording_retry_missing", "Auto-retry missing audio",
         "Retry missing audio up to three times per gap with more lead-in after a failed match, even in Reviewer mode or on Repeat One.",
@@ -484,15 +476,16 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
         <SettingRow key="recording_output" label="Recording output"
           help="Choose the default output for recording at 100% Spotify volume. You can change it each time you share."
           keywords="audio speakers headphones device capture volume" unavailable={settings.ttml_creator ? undefined : "Turn on TTML Creator first."}>
-          <Dropdown className="settings-select" aria-label="Recording output" disabled={!settings.ttml_creator}
-            value={settings.recording_output} onChange={recording_output => change({ recording_output })}>
-            <option value="">Current Spotify output</option>
-            {settings.recording_output && !outputs.some(device => device.id === settings.recording_output) &&
-              <option value={settings.recording_output} disabled>Device unavailable</option>}
-            {outputs.map(device => <option key={device.id} value={device.id}>
-              {device.description}{device.interface ? " (" + device.interface + ")" : ""}
-            </option>)}
-          </Dropdown>
+          <Dropdown className="settings-select" aria-label="Recording output"
+            value={settings.recording_output} disabled={!settings.ttml_creator}
+            onChange={recording_output => change({ recording_output })}
+            options={[
+              ["", "Current Spotify output"],
+              ...(settings.recording_output && !outputs.some(device => device.id === settings.recording_output)
+                ? [[settings.recording_output, "Device unavailable", { disabled: true }]] as const : []),
+              ...outputs.map(device => [device.id, device.description +
+                (device.interface ? " (" + device.interface + ")" : "")] as const),
+            ]} />
         </SettingRow>,
       (settings.ttml_creator || searching) && !usesMeasuredSpotifyVolume(view) &&
         <SettingRow key="saved_audio_gain_db" label="Saved audio gain"

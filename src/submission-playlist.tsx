@@ -624,10 +624,9 @@ export function SubmissionPlaylist({ reviewer, ...props }: PlaylistProps & { rev
     <SettingRow settingId="submission-playlist-kind" label="Playlist type"
       help={descriptions[kind] + " Order, filters and refresh schedules apply on this device."}>
       <Dropdown className="settings-select" aria-label="Playlist type" value={kind}
-        onChange={value => { props.setFeedback(undefined); setSelected(value as Kind); }}>
-        {(Object.keys(kinds) as Kind[]).filter(key => reviewer || !withReviews(key)).map(key =>
-          <option key={key} value={key}>{kinds[key]}</option>)}
-      </Dropdown>
+        onChange={value => { props.setFeedback(undefined); setSelected(value as Kind); }}
+        options={(Object.keys(kinds) as Kind[]).filter(key => reviewer || !withReviews(key))
+          .map(key => [key, kinds[key]])} />
     </SettingRow>
     <PlaylistControls kind={kind} {...props} key={kind} />
   </>;
@@ -717,11 +716,10 @@ function PlaylistControls({ host, account, spotify, username, setFeedback, kind 
     "Create a playlist or paste the URL or ID of one you already own to sync its tracks and artwork.";
   return <>
     <SettingRow settingId="submission-playlist-order" label="Playlist order">
-      <Dropdown className="settings-select" aria-label="Playlist order" disabled={!!task} value={prefs.order}
-        onChange={order => save({ ...prefs, order: order as Preferences["order"] })}>
-        {Object.entries(kind === "submissions" ? submissionOrders : orders).filter(([value]) => !withReviews(kind) || ["newest", "oldest", "title"].includes(value))
-          .map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-      </Dropdown>
+      <Dropdown className="settings-select" aria-label="Playlist order" value={prefs.order} disabled={!!task}
+        onChange={order => save({ ...prefs, order: order as Preferences["order"] })}
+        options={Object.entries(kind === "submissions" ? submissionOrders : orders)
+          .filter(([value]) => !withReviews(kind) || ["newest", "oldest", "title"].includes(value))} />
     </SettingRow>
     {kind !== "reviewed" && <SettingRow settingId="submission-playlist-minor" label="Include minor contributions"
       help={kind === "submissions" ? `Include songs below ${minimumShare(kind)}% credit and pending submissions without credit yet.` :
@@ -734,11 +732,10 @@ function PlaylistControls({ host, account, spotify, username, setFeedback, kind 
         prefs.schedule === "upload" && kind === "submissions" ? "Refresh on startup, on upload and after review." :
         prefs.schedule === "upload" ? "Refresh after uploads and approvals. Pending songs appear once approved." :
         prefs.schedule === "manual" ? "Only refresh when you click Refresh." : "Missed refreshes run once when Spotify reopens."}>
-      <Dropdown className="settings-select" aria-label="Automatic refresh" disabled={!!task} value={prefs.schedule}
-        onChange={schedule => save({ ...prefs, schedule: schedule as Preferences["schedule"], lastRun: Date.now() })}>
-        {schedules.map(([value, label]) => <option key={value} value={value}>{value === "upload" && withReviews(kind)
-          ? kind === "reviewed" ? "On approval" : "On upload or approval" : label}</option>)}
-      </Dropdown>
+      <Dropdown className="settings-select" aria-label="Automatic refresh" value={prefs.schedule} disabled={!!task}
+        onChange={schedule => save({ ...prefs, schedule: schedule as Preferences["schedule"], lastRun: Date.now() })}
+        options={schedules.map(([value, label]) => [value, value === "upload" && withReviews(kind)
+          ? kind === "reviewed" ? "On approval" : "On upload or approval" : label])} />
     </SettingRow>
     <SettingRow settingId="submission-playlist" label={name} stacked={!uri} help={help}
       keywords="playlist link existing Spotify URL ID sync device">

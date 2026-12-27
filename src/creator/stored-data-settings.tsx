@@ -18,7 +18,7 @@ import { clearMotionArtworkCache, removeMotionArtworkCache } from "../motion-art
 import { cachedMotionArtworkBytes, listStoredMotionArtwork, motionArtworkBudget, readStoredMotionArtwork } from "../motion-artwork-storage";
 import { stopCreatorCaptures } from "./capture-sessions";
 import { downloadStoredFile } from "../download";
-import { recordingExportEnabled, recordingFormats, type RecordingFormat } from "./recording-export";
+import { recordingExportEnabled, recordingFormatOptions, type RecordingFormat } from "./recording-export";
 import { exportSpectrogram } from "./spectrogram-export";
 import { within } from "./current-lyrics";
 import { FeedbackNotice, type ReportFeedback } from "../feedback-notice";
@@ -163,9 +163,7 @@ function StoredDataItem({ host, cache, entry, busy, exportBusy, format, reduceMo
     <div className="load-ttml-row-actions stored-data-actions">
       {recordingExportEnabled() && <>
         {cache.id === "audio" && <Dropdown className="settings-select" aria-label={`Export format for ${title}`} value={format} disabled={exportBusy}
-          onChange={choice => changeFormat(choice as RecordingFormat)}>
-          {Object.entries(recordingFormats).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-        </Dropdown>}
+          onChange={choice => changeFormat(choice as RecordingFormat)} options={recordingFormatOptions} />}
         <button type="button" disabled={exportBusy} title={cache.id === "audio" ? "Export audio" : "Export cover"}
           aria-label={`Export ${title}`} onClick={() => runExport(exportItem)}><Download size={15} aria-hidden="true" /></button>
         {cache.id === "audio" && <button type="button" disabled={busy || exportBusy} title="Export spectrogram"
@@ -488,15 +486,15 @@ export function StoredDataSettings({ host, notice, reduceMotion, removeRecording
       <div className="stored-data-heading">
         <h3>{selected.label}{entries && ` (${sorted.length})`}</h3>
         <Dropdown className="settings-select" aria-label="Sort saved items" value={sort} disabled={!!busy}
-          onChange={value => { setSort(value); setLimit(pageSize); }}>
-          {playlist && <option value="playlist">Playlist order</option>}
-          <option value="recent">{selected.id === "audio" ? "Last recorded" : "Last used"}</option>
-          <option value="old">Oldest first</option>
-          <option value="size">Largest first</option>
-          <option value="small">Smallest first</option>
-          {selected.id === "audio" && <option value="complete">Most recorded</option>}
-          {selected.id === "audio" && <option value="partial">Least recorded</option>}
-        </Dropdown>
+          onChange={value => { setSort(value); setLimit(pageSize); }}
+          options={[
+            ...(playlist ? [["playlist", "Playlist order"]] as const : []),
+            ["recent", selected.id === "audio" ? "Last recorded" : "Last used"],
+            ["old", "Oldest first"],
+            ["size", "Largest first"],
+            ["small", "Smallest first"],
+            ...(selected.id === "audio" ? [["complete", "Most recorded"], ["partial", "Least recorded"]] as const : []),
+          ]} />
         {selected.id === "audio" && entries?.some((entry) => entry.version === 1) &&
           <button type="button" className="pill outline" disabled={!!busy} onClick={() => setDeletion({ row: selected, v1: true })}>Clear v1 recordings</button>}
       </div>
@@ -530,9 +528,8 @@ export function StoredDataSettings({ host, notice, reduceMotion, removeRecording
           <span className="stored-data-count" role="status">{chosen.length ? chosen.length + " selected" : ""}</span>
           {recordingExportEnabled() && <>
             {selected.id === "audio" && <Dropdown className="settings-select" aria-label="Batch export format"
-              value={format} disabled={!!busy} onChange={choice => setFormat(choice as RecordingFormat)}>
-              {Object.entries(recordingFormats).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-            </Dropdown>}
+              value={format} disabled={!!busy} onChange={choice => setFormat(choice as RecordingFormat)}
+              options={recordingFormatOptions} />}
             <button type="button" className="pill outline" disabled={!!busy || !sorted.length}
               onClick={() => void batch(chosen.length ? chosen : sorted, chosen.length || searching ? undefined : playlist)}>
               {chosen.length ? "Export selected" : searching ? "Export results" : playlist ? "Export full songs + playlist" : "Export all"}</button>

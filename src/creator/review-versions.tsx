@@ -1,4 +1,4 @@
-import { Dropdown } from "../dropdown";
+import { Dropdown, type DropdownOption } from "../dropdown";
 import { useMemo, useState } from "react";
 import { type RestoreLine } from "./review-api";
 
@@ -27,10 +27,16 @@ export function RestoreLines({ source, previous, ttml, blocked, busy, restore }:
   const [mode, setMode] = useState<RestoreLine["op"]>("replace");
   const [error, setError] = useState("");
   const head = useMemo(() => open ? paragraphs(ttml) : [], [open, ttml]);
+  const insert = mode === "insert";
+  const lineOptions = useMemo(() => {
+    const options = head.map<DropdownOption>((line, i) => [i, line]);
+    if (insert) options.unshift([-1, "Before first line"]);
+    return options;
+  }, [head, insert]);
   const apply = async () => {
     setError("");
     try {
-      await restore(source, mode === "insert" ? { op: mode, from, after: target }
+      await restore(source, insert ? { op: mode, from, after: target }
         : mode === "remove" ? { op: mode, line: target } : { op: mode, from, line: target });
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -53,15 +59,14 @@ export function RestoreLines({ source, previous, ttml, blocked, busy, restore }:
         <Dropdown aria-label="Line action" value={mode} disabled={busy} onChange={choice => {
           setMode(choice as RestoreLine["op"]);
           if (target < 0) setTarget(0);
-        }}>
-          <option value="replace">Replace current line with earlier line {from + 1}</option>
-          <option value="insert">Insert earlier line {from + 1} after...</option>
-          <option value="remove">Remove current line</option>
-        </Dropdown>
-        <Dropdown aria-label="Current line" value={target} disabled={busy} onChange={choice => setTarget(Number(choice))}>
-          {mode === "insert" && <option value={-1}>Before first line</option>}
-          {head.map((line, i) => <option key={i} value={i}>{line}</option>)}
-        </Dropdown>
+        }}
+          options={[
+            ["replace", "Replace current line with earlier line " + (from + 1)],
+            ["insert", "Insert earlier line " + (from + 1) + " after..."],
+            ["remove", "Remove current line"],
+          ]} />
+        <Dropdown aria-label="Current line" value={target} disabled={busy} onChange={choice => setTarget(Number(choice))}
+          options={lineOptions} />
         <p className="review-meta">Saves a new version for review.</p>
         <button disabled={busy} onClick={() => void apply()}>
           {mode === "remove" ? `Remove line ${target + 1}` : mode === "replace" ? `Replace line ${target + 1}` : "Insert line"}

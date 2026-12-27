@@ -28,7 +28,10 @@ type Queue = {
 export type PendingSubmission = Pick<Item, "title" | "artists" | "spotify_id" | "cover_url"> & {
   id: string; song_id: string; submitted_at: string;
 };
-const pools = ["Requested", "No Apple timing", "Apple line sync", "Apple word sync", "Marked high quality"];
+const pools = [
+  [0, "Requested"], [1, "No Apple timing"], [2, "Apple line sync"], [3, "Apple word sync"], [4, "Marked high quality"],
+] as const;
+const publicPools = pools.filter(([id]) => id !== 4);
 const pageSize = 30;
 
 function wantedTrackId(text: string) {
@@ -243,11 +246,9 @@ export function SyncQueue({ host, onPlay, acting, active, revision, children }: 
     {() => <section className="whats-new-pane sync-queue wanted-pane">
       <div className="wanted-category">
         <ListFilter size={16} aria-hidden="true" />
-        <Dropdown value={filter} aria-label="Wanted category" onChange={choice => {
+        <Dropdown aria-label="Wanted category" value={filter} onChange={choice => {
           setFilter(Number(choice)); setOffset(0);
-        }}>
-          {pools.map((name, i) => (i !== 4 || me?.can_mark || filter === 4) && <option key={i} value={i}>{name}</option>)}
-        </Dropdown>
+        }} options={me?.can_mark || filter === 4 ? pools : publicPools} />
       </div>
     {!acting && <form className="wanted-link" onSubmit={event => {
       preventDefault(event);

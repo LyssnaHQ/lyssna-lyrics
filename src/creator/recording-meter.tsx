@@ -8,7 +8,7 @@ import { readSettings, saveSettings } from "../settings";
 import { Toggle } from "../lyssna/setting-row";
 import { findPlaybarCover } from "../now-playing";
 import type { RecordingStatus } from "./environment";
-import { recordingExportEnabled, recordingFormats, type RecordingFormat } from "./recording-export";
+import { recordingExportEnabled, recordingFormatOptions, type RecordingFormat } from "./recording-export";
 import type { SpotifyCapture } from "./spotify-capture";
 
 export function useRecordingKey(uri?: string | null) {
@@ -144,9 +144,7 @@ export function RecordingDetails({ view, track, capture, percent, isLegacy, lega
         {percent > 0 && recordingExportEnabled() && <div className="ttml-recording-export">
           <label>
             <Dropdown aria-label="Audio export format" value={format} disabled={exporting || deleting}
-              onChange={choice => setFormat(choice as RecordingFormat)}>
-              {Object.entries(recordingFormats).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
-            </Dropdown>
+              onChange={choice => setFormat(choice as RecordingFormat)} options={recordingFormatOptions} />
           </label>
           <button type="button" disabled={exporting || deleting || seeking} onClick={() => void exportRecording()}>
             <Download size={15} aria-hidden="true" />{exporting ? "Exporting…" : complete ? "Export audio" : "Export section"}

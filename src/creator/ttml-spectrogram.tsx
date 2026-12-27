@@ -906,9 +906,8 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
               >
                 <label className="ttml-palette-picker">
                   <strong>Color palette</strong>
-                  <Dropdown aria-label="Color palette" value={palette} onChange={choice => setPalette(choice as Palette)}>
-                    {PALETTES.map(each => <option key={each.id} value={each.id}>{each.name}</option>)}
-                  </Dropdown>
+                  <Dropdown aria-label="Color palette" value={palette} onChange={choice => setPalette(choice as Palette)}
+                    options={PALETTES} />
                 </label>
                 <div className="ttml-palette-gradient" style={{ background: paletteRamp }} aria-hidden="true" />
                 {palette === "custom" ? <>
