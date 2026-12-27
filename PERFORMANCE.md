@@ -477,6 +477,9 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | a661f651 | Prepare Gravity groups and boundaries | 2,523,576 | 1,338.31 |
 | 7f94b8a1 | Assemble only needed Settings tabs | 2,522,563 | 1,337.82 |
 | 0fd0fdc9 | Render row badges directly | 2,522,565 | 1,337.83 |
+| e73b7090 | Reuse completed editor timing ranges in TTML | 2,522,732 | 1,337.90 |
+| 3c0fea25 | Write sections without temporary paragraph lists | 2,522,565 | 1,337.86 |
+| dde4ec52 | Reuse palette lookups within one edit | 2,522,551 | 1,337.95 |
 
 ## Clean builds at 6761838c
 
@@ -1342,6 +1345,12 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - **Reproducibility**. Clean install at 4eb21595 reproduced 2,523,576 bytes exactly (SHA-256 491B4808E773740D0A7780F16660EA19CE3CFE39AB67C361C79C3DD00C0ADDC5). The companion and events builds compiled at 65,710 and 34,639 bytes.
 - **Panel preparation**. Section builders replace duplicate key lists and a per-render map. Searching, restoring hidden controls or collecting unread badges still visits all main tabs. Vite built the old and new section expressions and row preparation with React 19 production, mock host controls and synthetic inputs. Across 1,250 states, 21,966 nonempty rows, 19,550 groups of control callbacks and 5,544 category entries agreed. Comparisons ignore empty JSX slots when dependent controls are off. Median time over 13 alternating samples of 900 preparations went from 19.46 to 3.02 ms for mixed tabs, 19.03 to 3.53 ms for Appearance, 10.44 to 0.65 ms for Creator and 22.79 to 20.78 ms for Hidden Settings. Search varied from 29.76 to 30.43 ms initially, then 60.52 to 56.57 ms over 25 samples of 1,800. With many badges the latter run took 47.36 and 42.41 ms. Reverted three further collection and cloning variants that added 4 to 51 bytes with small or inconsistent gains.
 - **Row rendering**. Read unread state once per row. Leave the standalone badge for sources. React 19.3.1 production server rendering in a temporary build produced identical markup for 16 panels with mock icons and badge state. Median of 17 alternating samples of 200 renders with 35 rows each fell from 15.38 to 11.31 ms without badges, 15.87 to 13.20 ms with badges, 20.51 to 17.83 ms with hiding and badges and 6.77 to 5.15 ms with filtering. Cost was 2 bytes. These synthetic measures exclude Spotify, DOM layout and painting.
+
+## Creator export ranges and voice colors
+
+- **Draft timing**. Creator already reads every word on a changed row. Retain a completed export range alongside its display range, scanning separately only for partly timed lines. Standalone exports still read their own ranges. Section lookahead removes the temporary lists and recovers the 167 bytes of additional timing logic. A trial reusing only isolated lead bounds added 95 bytes and missed lines with backing vocals.
+- **Output**. Compared Vite builds with e0aa509b. The final combination matched 5,040 edits totaling 106,936,545 XML bytes and another 6,120 mixed-timing exports totaling 48,782,519 bytes. The latter covered 122,400 rows including empty lines, partially timed words, incomplete line timing and backing vocals. Timing measurements use the row timing hook with a synchronous memo stub. For 23 alternating samples, 40 edits of 80 lines fell from 1.62 to 1.41 ms and 12 edits of 180 lines with split readings fell from 1.50 to 1.37 ms before palette changes. Four fresh exporters for 80 lines took 1.05 ms either way. With partial timings, 25 edits of 200 lines of 40 words took 5.48 vs 4.75 ms over 21 samples.
+- **Section colors**. Resolve repeated headings once per palette application, copy changed color records independently and skip singer parsing for an empty palette. Compared 162,000 rows with 3c0fea25, including 51,360 replacements, checking content, key order, line and array identity and separate changed records. Median of 17 samples for 450 applications to 240 lines went from 2.79 to 0.48 ms empty, 11.02 to 1.74 ms populated, 11.34 to 2.76 ms unchanged, 3.82 to 0.65 ms clearing and 10.01 to 6.31 ms for unique headings. A variant sharing mutable color objects took 1.32 ms populated. Discarded it to preserve independent edits. Ordered key comparison was faster on cloned objects but added 95 bytes and changed handling of undefined properties. Retained JSON fallback for unequal references. Companion compiled to 65,707 bytes.
 
 ## Follow-up measurements
 
