@@ -445,9 +445,9 @@ export function TtmlCreator({
   }, []);
   // Keep the draft loader stable when preferences change during an edit.
   const joinEnabled = useLatest(!automationPaused && automation.hyphens);
-  const [joinedLines] = useState(() => new WeakSet<CreatorLine>());
-  const joinWords = useCallback((input: CreatorLine[]) =>
-    joinEnabled.current ? joinHyphenated(input, joinedLines) : input, [joinedLines]);
+  const [joinedLines] = useState(() => new WeakSet<CreatorLine | CreatorLine[]>());
+  const joinWords = useCallback((input: CreatorLine[], previous?: CreatorLine[]) =>
+    joinEnabled.current ? joinHyphenated(input, joinedLines, previous) : input, [joinedLines]);
   const [learned, setLearned] = useState(readLearnedSplits);
   const [assist, setAssist] = useState<DraftAssist>();
   const record = useCallback((features: DraftAssist["features"], page?: DraftAssist["genius"]) =>
@@ -857,7 +857,8 @@ export function TtmlCreator({
       const previous = linesRef.current;
       const updated = typeof next === "function" ? next(previous) : next;
       if (lockText.current && !structure && !sameCreatorText(previous, updated)) return;
-      let value = lockText.current ? updated : joinWords(updated);
+      let value = lockText.current ? updated : joinWords(updated, previous);
+      if (!colors && value === previous) return;
       // Reattach colors when text editing, dragging or Genius replaces a heading.
       if (colors || previous.length !== value.length || value.some((line, i) =>
         line !== previous[i] && (line.singer !== previous[i].singer || line.voiceColors !== previous[i].voiceColors))) {

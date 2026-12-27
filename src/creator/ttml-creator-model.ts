@@ -729,11 +729,19 @@ export function unknownSections(text: string): string[] {
  * and files written before such words ran on. The same lines come back
  * when nothing needed joining.
  */
-export function joinHyphenated(lines: CreatorLine[], checked?: WeakSet<CreatorLine>): CreatorLine[] {
+export function joinHyphenated(
+  lines: CreatorLine[],
+  checked?: WeakSet<CreatorLine | CreatorLine[]>,
+  previous?: CreatorLine[],
+): CreatorLine[] {
+  if (checked?.has(lines)) return lines;
+  // Timing edits usually replace a single row. Compare by position only
+  // when the entire previous draft went through this normalization.
+  if (previous && !checked?.has(previous)) previous = undefined;
   let fixed = lines;
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
-    if (checked?.has(line)) continue;
+    if (previous?.[i] === line || checked?.has(line)) continue;
     let units = line.units;
     if (!lineTimingOnly(line)) {
       for (let at = 1; at < units.length; at++) {
@@ -750,6 +758,7 @@ export function joinHyphenated(lines: CreatorLine[], checked?: WeakSet<CreatorLi
     // Only the normalized result is reusable. Undo can bring back the original.
     checked?.add(fixed[i]);
   }
+  checked?.add(fixed);
   return fixed;
 }
 
