@@ -72,30 +72,60 @@ fn is_hangul(c: char) -> bool {
     matches!(c, '가'..='힣')
 }
 
+#[derive(Default)]
+struct Scripts {
+    kana: bool,
+    han: bool,
+    korean: bool,
+    cyrillic: bool,
+    ukrainian: bool,
+    greek: bool,
+}
+
+/// Keep text boundaries so an isolated look-alike Cyrillic letter at the
+/// end of one word cannot pair with the first letter of the next word.
+fn detect_scripts<'a>(texts: impl IntoIterator<Item = &'a str>) -> Scripts {
+    let mut found = Scripts::default();
+    for text in texts {
+        let mut previous_cyrillic = false;
+        for c in text.chars() {
+            if c.is_ascii() {
+                previous_cyrillic = false;
+                continue;
+            }
+            found.kana |= is_song_kana(c);
+            if !found.kana && !found.han {
+                found.han = is_han(c);
+            }
+            found.korean |= is_song_korean(c);
+            found.greek |= is_greek(c);
+            let cyrillic = is_song_cyrillic(c);
+            found.cyrillic |= cyrillic && previous_cyrillic;
+            previous_cyrillic = cyrillic;
+            if cyrillic && !found.ukrainian {
+                found.ukrainian = "іїєґІЇЄҐ".contains(c);
+            }
+        }
+    }
+    found
+}
+
 /// The scripts present across the song, in conversion order.
 pub fn song_scripts<'a>(texts: impl IntoIterator<Item = &'a str>) -> Vec<SongScript> {
-    let all: Vec<char> = texts
-        .into_iter()
-        .flat_map(|text| text.chars().chain(['\n']))
-        .collect();
+    let found = detect_scripts(texts);
     let mut scripts = Vec::new();
-    if all.iter().any(|&c| is_song_kana(c)) {
+    if found.kana {
         scripts.push(SongScript::Japanese);
-    } else if all.iter().any(|&c| is_han(c)) {
+    } else if found.han {
         scripts.push(SongScript::Chinese);
     }
-    if all.iter().any(|&c| is_song_korean(c)) {
+    if found.korean {
         scripts.push(SongScript::Korean);
     }
-    // Like the fork, Cyrillic needs two letters in a row across the song, so
-    // one look-alike letter does not count.
-    if all
-        .windows(2)
-        .any(|pair| is_song_cyrillic(pair[0]) && is_song_cyrillic(pair[1]))
-    {
+    if found.cyrillic {
         scripts.push(SongScript::Cyrillic);
     }
-    if all.iter().any(|&c| is_greek(c)) {
+    if found.greek {
         scripts.push(SongScript::Greek);
     }
     scripts
@@ -1034,10 +1064,6 @@ fn romanize_lines(
     lines: &[Line],
     options: Options,
 ) -> Result<Vec<Option<RomanizedLine>>, SongScript> {
-    let texts = lines.iter().flat_map(|line| {
-        std::iter::once(line.text.as_str()).chain(line.words.iter().map(|word| word.text.as_str()))
-    });
-    let scripts = song_scripts(texts.clone());
     // As in the fork, no reader loads when the lyrics bring every reading.
     let readers = if lines
         .iter()
@@ -1045,11 +1071,14 @@ fn romanize_lines(
     {
         Readers::default()
     } else {
+        let scripts = detect_scripts(lines.iter().flat_map(|line| {
+            std::iter::once(line.text.as_str()).chain(line.words.iter().map(|word| word.text.as_str()))
+        }));
         Readers {
-            japanese: scripts.contains(&SongScript::Japanese),
+            japanese: scripts.kana,
             as_written: options.romaji_as_written,
-            chinese: scripts.contains(&SongScript::Chinese),
-            ukrainian: texts.flat_map(str::chars).any(|c| "іїєґІЇЄҐ".contains(c)),
+            chinese: scripts.han && !scripts.kana,
+            ukrainian: scripts.ukrainian,
         }
     };
     // The worker can only guess which dictionary to fetch. Ask for
