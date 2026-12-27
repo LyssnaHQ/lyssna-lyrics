@@ -221,6 +221,45 @@ fn written_indices(cells: &mut [Cell]) -> Vec<usize> {
     kept
 }
 
+fn syllable_groups(cells: &[Cell], indices: &[usize], pieces: Vec<String>) -> Vec<(usize, String)> {
+    let mut groups: Vec<(usize, String)> = Vec::new();
+    for (&index, piece) in indices.iter().zip(pieces) {
+        match groups.last_mut() {
+            Some((first, text)) if cells[*first].owner == cells[index].owner => {
+                text.push_str(&piece)
+            }
+            _ => groups.push((index, piece)),
+        }
+    }
+    // Small kana and long marks belong to the sound before them; a small
+    // tsu doubles the sound after it.
+    for index in 1..groups.len() {
+        let (head, tail) = groups.split_at_mut(index);
+        let before = &mut head[index - 1].1;
+        let group = &mut tail[0].1;
+        while let Some(first) = group.chars().next() {
+            if !"ャュョァィゥェォヮー".contains(first) {
+                break;
+            }
+            before.push(first);
+            group.remove(0);
+        }
+        if before.ends_with('ッ') && !group.is_empty() {
+            before.pop();
+            group.insert(0, 'ッ');
+        }
+    }
+    groups
+}
+
+fn aligned_pieces(surface: &str, kana: &str, count: usize) -> Vec<String> {
+    align_reading(surface, kana).unwrap_or_else(|| {
+        let mut pieces = vec![String::new(); count];
+        pieces[0] = to_katakana(kana).into_owned();
+        pieces
+    })
+}
+
 pub(crate) fn read(cells: &mut [Cell], as_written: bool) {
     if !cells.iter().any(|cell| is_japanese(cell.char)) {
         return;
@@ -240,7 +279,7 @@ pub(crate) fn read(cells: &mut [Cell], as_written: bool) {
     let mut previous_pos = None;
     let mut previous_surface = None;
     // A small tsu that ends one token doubles the sound starting the next.
-    let mut carried = String::new();
+    let mut carried = false;
     for token in &tokens {
         // The segmenter skips whitespace. Count only the skipped characters
         // and the current token, then borrow that part of the cell map.
@@ -259,7 +298,7 @@ pub(crate) fn read(cells: &mut [Cell], as_written: bool) {
             Cow::Borrowed(token.surface.as_str())
         };
         if !surface.chars().any(is_japanese) {
-            carried.clear();
+            carried = false;
             continue;
         }
         let particle = token.pos == "助詞";
@@ -278,7 +317,7 @@ pub(crate) fn read(cells: &mut [Cell], as_written: bool) {
             Some(kana) => kana,
             None if surface.chars().all(is_kana) => token.surface.as_str(),
             None => {
-                carried.clear();
+                carried = false;
                 continue;
             }
         };
@@ -287,50 +326,6 @@ pub(crate) fn read(cells: &mut [Cell], as_written: bool) {
             (true, "へ") => "エ",
             _ => kana,
         };
-        let aligned = align_reading(&surface, kana).unwrap_or_else(|| {
-            let mut pieces = vec![String::new(); indices.len()];
-            pieces[0] = to_katakana(kana).into_owned();
-            pieces
-        });
-        // One piece of reading per syllable the token spans.
-        let mut groups: Vec<(usize, String)> = Vec::new();
-        for (offset, &index) in indices.iter().enumerate() {
-            let piece = &aligned[offset];
-            match groups.last_mut() {
-                Some((first, text)) if cells[*first].owner == cells[index].owner => {
-                    text.push_str(piece)
-                }
-                _ => groups.push((index, piece.clone())),
-            }
-        }
-        // Small kana and long marks belong to the sound before them; a small
-        // tsu doubles the sound after it.
-        for index in 1..groups.len() {
-            let (head, tail) = groups.split_at_mut(index);
-            let before = &mut head[index - 1].1;
-            let group = &mut tail[0].1;
-            while let Some(first) = group.chars().next() {
-                if !"ャュョァィゥェォヮー".contains(first) {
-                    break;
-                }
-                before.push(first);
-                group.remove(0);
-            }
-            if before.ends_with('ッ') && !group.is_empty() {
-                before.pop();
-                group.insert(0, 'ッ');
-            }
-        }
-        if let Some(first) = groups.first_mut() {
-            first.1.insert_str(0, &carried);
-        }
-        carried.clear();
-        if let Some(last) = groups.last_mut()
-            && last.1.ends_with('ッ')
-        {
-            last.1.pop();
-            carried.push('ッ');
-        }
         for &index in indices {
             cells[index].out.clear();
         }
@@ -349,28 +344,54 @@ pub(crate) fn read(cells: &mut [Cell], as_written: bool) {
             }
             romaji
         };
-        let split = second_word(&surface).filter(|&offset| offset < aligned.len());
-        for (number, (first, kana)) in groups.iter().enumerate() {
-            cells[*first].out = spell(kana);
-            if number == 0 && !attaches {
-                cells[*first].start = true;
-            }
+        let split = second_word(&surface).filter(|&offset| offset < indices.len());
+        let first = indices[0];
+        if !attaches {
+            cells[first].start = true;
         }
-        if let Some(offset) = split
-            && let Some(&index) = indices.get(offset)
-        {
-            if groups.iter().any(|(first, _)| *first == index) {
+        // When the entire token belongs to one syllable, alignment would
+        // just split the reading and concatenate the same pieces again.
+        if indices.iter().all(|&i| cells[i].owner == cells[first].owner) {
+            let reading = to_katakana(kana);
+            let prefix = carried;
+            carried = reading.ends_with('ッ');
+            cells[first].out = if let Some(offset) = split {
+                let pieces = aligned_pieces(&surface, kana, indices.len());
+                let head = spell(&pieces[..offset].concat());
+                let tail = spell(&pieces[offset..].concat());
+                format!("{head} {tail}")
+            } else {
+                let text = reading.strip_suffix('ッ').unwrap_or(&reading);
+                if prefix {
+                    spell(&format!("ッ{text}"))
+                } else {
+                    spell(text)
+                }
+            };
+            continue;
+        }
+
+        let pieces = aligned_pieces(&surface, kana, indices.len());
+        let mut groups = syllable_groups(cells, indices, pieces);
+        if carried {
+            groups[0].1.insert(0, 'ッ');
+        }
+        let last = &mut groups.last_mut().unwrap().1;
+        carried = last.ends_with('ッ');
+        if carried {
+            last.pop();
+        }
+        let second = split.map(|offset| indices[offset]);
+        for (index, kana) in groups {
+            cells[index].out = spell(&kana);
+            if Some(index) == second {
                 cells[index].start = true;
-            } else if groups.len() == 1 {
-                let head: String = aligned[..offset].concat();
-                let tail: String = aligned[offset..].concat();
-                cells[groups[0].0].out = format!("{} {}", spell(&head), spell(&tail));
             }
         }
     }
     for cell in cells.iter_mut() {
         if let Some(latin) = mark(cell.char)
-            && cell.out == cell.char.to_string()
+            && cell.out.chars().eq([cell.char])
         {
             cell.out = latin.to_owned();
         }
