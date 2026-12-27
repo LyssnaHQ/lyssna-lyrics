@@ -34,6 +34,8 @@ export function simpleGoal(
   };
 }
 
+type AnimatedProperty = "scale" | "translate" | "filter" | "--gradient-ratio" | "--glow";
+
 interface Piece {
   element: HTMLElement;
   /** Paint the gradient on its glyph without passing it down through the word. */
@@ -47,7 +49,7 @@ interface Piece {
   lastGlow?: number;
   springs?: SyllableSprings;
   /** Last value written per style property, to skip redundant writes. */
-  written?: Map<string, string>;
+  written?: Partial<Record<AnimatedProperty, string>>;
 }
 interface Syllable extends Piece {
   wave?: boolean;
@@ -72,18 +74,18 @@ const piece = (element: HTMLElement, springs?: SyllableSprings, direct = false, 
   paint: direct && element.firstElementChild?.classList.contains("lyric-paint")
     ? element.firstElementChild as HTMLElement : undefined,
   springs,
-  written: springs ? new Map() : undefined,
+  written: undefined,
 });
-function write(target: Piece, property: string, value: string) {
-  target.written ??= new Map();
-  if (target.written.get(property) === value) return;
-  target.written.set(property, value);
+function write(target: Piece, property: AnimatedProperty, value: string) {
+  const written: NonNullable<Piece["written"]> = target.written ??= {};
+  if (written[property] === value) return;
+  written[property] = value;
   target.element.style.setProperty(property, value);
 }
 function clear(target: Piece) {
   if (target.written) {
-    for (const property of target.written.keys()) target.element.style.removeProperty(property);
-    target.written.clear();
+    for (const property of Object.keys(target.written)) target.element.style.removeProperty(property);
+    target.written = undefined;
   }
   target.paint?.style.removeProperty("--sweep-start-stop");
 }
