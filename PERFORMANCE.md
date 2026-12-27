@@ -412,6 +412,10 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 986fe6f4 | Use native private inputs for playback animation | 2,527,531 | 1,336.15 |
 | dd9ceb80 | Allocate small style records on first write | 2,527,498 | 1,336.13 |
 | fba88e6d | Build glyph lists by index and reuse DOM references | 2,527,592 | 1,336.20 |
+| f52e3b0e | Create only a lift spring for Simple mode | 2,527,713 | 1,336.28 |
+| a53767c0 | Share decimal prefixes during animation | 2,527,756 | 1,336.37 |
+| b4a7604a | Share gradient endpoints across painted glyphs | 2,527,828 | 1,336.40 |
+| 9b019f75 | Check for resting letters during wave updates | 2,527,806 | 1,336.47 |
 
 ## Clean builds at 6761838c
 
@@ -1126,6 +1130,14 @@ Local minified Vite and Node comparisons used simulated events and in-memory res
 | Apple | 6.738 / 5.835 | 1.186 / 1.207 | 2.429 / 1.590 |
 
 - For 850 normal frames restricted to holds, plain words or untimed lines the medians were 16.079 / 14.789, 7.071 / 7.406 and 0.122 / 0.124 ms. No general frame rate claim. Private fields saved 432 raw bytes. An alternating array of properties and values used about as much heap as a Map. Preallocating eight slots used 6.87 MB in normal mode. Lazy records used 6.39 MB. Setup varied and sometimes ran slower until switching to indexed glyph setup. The original lyric and season event APIs still use the same public methods.
+
+## Simple mode, formatting and held letters
+
+- **Method.** Compared minified Vite modules in Node with stand-in elements. Each of the first three revisions matched 609,425 style, attribute and animation writes across 79,360 simulated frames against its predecessor. Included five presets, seeks, pauses, overlaps, reduced motion, Simple, Apple, frame caps and simulated platform differences. Timings are medians in ms across alternating pairs. They exclude layout and painting.
+- **Simple motion.** Against 524e0100, median retained heap after forced collection across seven pairs of 12 animators sharing two 28-syllable rows dropped from 0.510 to 0.323 MB on plain words and from 1.546 to 1.377 MB with 12 letters per syllable. Normal mode used 0.585 vs 0.599 and 6.319 vs 6.323 MB. Across 33 pairs, 1,450 Simple frames took 2.361 vs 2.207 mixed, 6.619 vs 6.543 on holds and 3.063 vs 2.760 on words. Normal mode took 7.699 vs 7.175, 19.649 vs 19.773 and 11.685 vs 11.576. Setup with first frame and disposal x600 took 6.013 vs 5.716 in Simple and 14.265 vs 14.866 in normal mode. An extra wrapper, caching more resting fills and attaching lifts after construction slowed Simple frames.
+- **Decimal prefixes.** Matched 2,374,760 native toFixed outputs at one to five decimals, including adjacent floats at midpoints, overflow, NaN and 374,715 calls from 19,200 frames. Replaying those calls at each precision over 21 pairs took 1.010 vs 1.034, 0.648 vs 0.638, 1.671 vs 1.384, 9.838 vs 7.431 and 1.733 vs 1.511. Four decimals accounted for 219,261 calls. Slicing strings and converting to strings before padding were slower at that precision. Over 17 pairs of 850 mixed frames normal mode took 5.245 vs 4.597 and Simple 1.420 vs 1.338.
+- **Gradient endpoints.** Four values covered 20,040 of 44,847 direct gradient writes. Over 31 pairs of 600 setups normal, Simple, Apple and reduced motion took 14.365 vs 13.497, 5.185 vs 4.254, 5.453 vs 4.814 and 6.435 vs 6.259. Mixed playback over 1,550 frames took 7.799 vs 7.968, 2.400 vs 2.368, 2.933 vs 2.849 and 1.282 vs 1.252. Plain words and holds varied in both directions too. Kept the shared strings for setup. Extra branches and specialized style writers added size without consistent gains.
+- **Settling letters.** Folding both checks for motion into the wave loop matched 1,263,569 writes across 179,200 frames before removing two redundant wave guards. The final revision matched 1,008,956 writes across 79,360 frames with fractional holds against b4a7604a. Across 35 pairs of 2,200 frames, mixed playback took 47.852 vs 44.659, holds 95.227 vs 86.290 and words 31.981 vs 32.593. Avoided stepping finished letters until a rewind.
 
 ## Follow-up measurements
 
