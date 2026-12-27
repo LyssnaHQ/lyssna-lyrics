@@ -450,6 +450,8 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 07b61f92 | Bound trailing comma scans and skip unrelated review text | 2,526,245 | 1,337.28 |
 | 94c7c980 | Share primitive and string array checks | 2,523,281 | 1,336.98 |
 | 3287a1a8 | Group simple morae and reuse complex draft lines | 2,523,660 | 1,337.23 |
+| ce711f0f | Isolate the Genius review dialog from editor renders | 2,523,689 | 1,337.48 |
+| 9a51297f | Reuse Creator undo and redo stacks | 2,523,387 | 1,337.55 |
 
 ## Clean builds at 6761838c
 
@@ -1246,6 +1248,13 @@ Local minified Vite and Node comparisons used simulated events and in-memory res
 - **Input checks.** Sharing checks across 85 files saves 2,964 plugin bytes and 404 companion bytes. The minified predicates matched 5,126 primitive comparisons including boxed and nonfinite inputs and 5,000 sparse arrays for filtering and validation. A wider trial matched 1,200 Genius reviews but showed variable timings. Kept direct checks inside character, timing and token loops. Optional global availability checks are unchanged.
 - **Graphemes.** Checked all 65,536 UTF-16 code units in context against the local Intl segmenter and 22,000 mixed strings against the prior implementation. The broader shortcut covers 41,859 code units. Marks, joiners, surrogate pairs and unfamiliar ranges still go through Intl. Direct mora grouping matched 220,608 comparisons including small kana, length marks, mixed runs and leading tails.
 - **Drafts.** Against 94c7c980, 32,000 text conversions and 6,000 draft imports matched, with independent arrays and 225,901 independent timing units. Caching every word slowed unique kana lines. Reuse complex lines within one import and keep the word cache for Intl results. In 19 alternating pairs of four 130-line imports, medians in ms went from 5.44 to 1.17 for punctuated CJK, 1.44 to 0.74 for kana, 4.68 to 0.59 for Hebrew, 3.29 to 0.86 for Arabic and 0.62 to 0.62 for Han. Mixed emoji and combining marks took 5.13 to 5.38 ms on unique rows and 8.66 to 6.37 ms on 650 rows repeating each line five times. These are local minified Node workloads. The import changes add 379 bytes.
+
+## Creator dialog and history
+
+- **Genius dialog.** Moved the dialog and edit actions out of the word menu and editor. Against 7f10b23e, matched 1,600 React 19 element snapshots and 47,982 button actions, including blocked preference storage, dismissed differences, manual edits, undo, fixes and missing lines. With 500 stored keys, 200 unchanged parent updates avoided 200 dialog rebuilds and 26,200 serializations. Across 17 alternating pairs, 160 simulated updates took 23.43 vs 0.07 ms. The harness simulates hooks and shallow prop comparison and excludes reconciliation and layout.
+- **Ignoring differences.** Rebuilding the key list while changing the ignored entries slowed 60 updates from 7.32 to 9.24 ms in a trial. Reusing serialized keys for unchanged differences gave 11.18 vs 3.39 ms against the old dialog in the final run. Three actual draft changes took 10.45 vs 10.81 ms. Keys remain scoped to the active review and the persisted limit stays at 500.
+- **History.** Replaced five paths that copied both the latest 200 entries and their containing array on every edit. Preserved the 201 available checkpoints. Compared 121,440 generated actions, including 26,813 restores and 16,176 locked attempts, then 63,972 simulated Windows and Mac key events. Draft references, cursor identity, edit locks, redo invalidation and captured key actions matched. Across 17 alternating pairs, seven sequences of 3,800 pushes took 15.94 vs 1.61 ms. For 90 rounds of 190 pushes, undos and redos, 6.52 vs 1.25 ms. These isolate the history operations from draft processing.
+- A clean build of 9a51297f reproduced the main artifact byte for byte. Companion 65,626 bytes, seasonal archive 34,635 bytes. The two changes together saved 273 raw bytes and added about 320 bytes to Vite gzip.
 
 ## Follow-up measurements
 
