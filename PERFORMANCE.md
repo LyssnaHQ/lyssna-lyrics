@@ -538,6 +538,9 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 30675494 | Share backup field mappings and skip missing choices | 2,515,572 | 1,335.61 |
 | 3027aaae | Cache recurring voice names and blend inputs | 2,515,804 | 1,335.69 |
 | bd4aafb8 | Reuse selected word gaps and skip redundant sorting | 2,515,897 | 1,335.61 |
+| 7a4d0666 | Share recording prompts and skip hidden guides | 2,514,834 | 1,335.32 |
+| 52df3ca1 | Memoize stored rows and share playback reads | 2,514,992 | 1,335.37 |
+| 377bb1cd | Extract stored items and defer size formatting | 2,514,842 | 1,335.56 |
 
 ## Clean builds at 6761838c
 
@@ -1541,6 +1544,14 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - Against 8a637f97, compared 26,000 ordered suggestion lists, 26,000 displayed palettes, 26,000 input palettes, 10,000 voice keys, 5,000 edits to returned member lists, all 256 linear channel values and 50,000 blends. Normalize and sort the private list of blend inputs in place. Cache only byte conversions used and up to 64 voice names of at most 200 UTF-16 code units. Suggestions still return new lists. Reuse the new palette from the draft for display. No storage or API changes.
 - Across 13 alternating Vite and Node pairs, 4,500 blends took 5.700 vs 4.594 ms. In 2,500 calls, empty 12-voice inputs took 7.025 vs 0.063 ms, 32 alternating voices 4.122 vs 1.241 and 12 mixed voices 13.831 vs 7.871. Creating 1,200 displayed palettes from 90 lines with 12 mixed voices took 13.510 vs 4.904 ms. For 300 palettes with 20 rows and three colors each, repeated names took 3.355 vs 0.748 ms and all distinct names took 5.230 vs 7.205 ms. Bypassing the cache for simple names cut the cold penalty but raised the 1,200 displayed palette case to 6.039 ms. Kept the bounded cache for recurring singers.
 - Against 3027aaae, compared 9,000 merge decisions and 45,000 gap lookups including skipped units, repeated positions and selections on multiple lines. Reuse gaps only with the same immutable lines and selection. Across 13 alternating pairs, 4,000 adjacency checks with 12 ordered units took 0.686 vs 0.139 ms, 64 ordered units 2.786 vs 0.631, 20 shuffled units 2.103 vs 2.134 and 600 units across 40 lines 137.645 vs 0.064 ms. Kept the full line check so clicks on either end can skip the sort. Building 400 selection indexes with 64 units and reading the menu once took 0.747 vs 0.742 ms, six reads took 2.267 vs 0.771 ms. Excludes React and painting.
+
+## Recording dialogs and stored data lists
+
+- A build probe packing the large literal parts of JavaScript HTML templates saved 2,306 raw bytes but increased direct Node gzip by 37 bytes and depended on parser offsets. Rejected it. Instead share the two recording questions, insert titles and descriptions as text, and move static markup into the existing asset archive. When the guide is disabled, still build the full volume warning with all its controls.
+- Compared with fb59ded2 in minified Vite builds using LinkeDOM 0.18.12 and simulated dialog events, output devices and playback. Matched 520 questions and 336 volume flows covering cancellation, page closure, missing outputs, disconnections and device changes. In 13 alternating pairs, 75 opens and cancels took 8.462 vs 3.458 ms with the guide disabled and 7.613 vs 7.791 ms enabled.
+- Against 7a4d0666, compared 36 snapshots and action sequences per list using production React 19.3.1 in LinkeDOM with simulated data, controls and scrolling. Included album preview results, local tracks, changing playback and export settings, range selection, sorting, export arguments and deletion prompts. Old recordings still reloaded after byte counts arrived. The cover list read once instead of twice. Across 27 selection changes with 72 recordings, row renders fell from 1,944 to 249, playback reads from 1,296 to 27 and export flag reads from 1,971 to 27. Each render shares a playback snapshot. The rows assume immutable entries. Over 13 alternating pairs, 12 toggles took 4.327 vs 1.337 ms at 24 rows and 18.333 vs 2.162 ms at 120. No native Spotify, video, browser layout or paint costs included.
+- Compared with 52df3ca1 on 40,220 byte labels and the budget descriptions using 20 locale choices including the default. In 300 isolated initializations the median fell from 3.537 to 0.098 ms. Including first use took 3.389 vs 3.446 ms. Reading the cached help 20,000 times took 0.162 vs 0.271 ms. Kept the separate row module for readability and the smaller startup path despite about 210 more gzip bytes.
+- A clean archive of 377bb1cd installed 19 packages and produced an identical main bundle. The companion was 65,835 bytes, up 119 bytes with the shared voice code. The compressed seasonal effect remained 34,625 bytes. The isolated DOM and React harnesses add no project dependencies.
 
 ## Follow-up measurements
 
