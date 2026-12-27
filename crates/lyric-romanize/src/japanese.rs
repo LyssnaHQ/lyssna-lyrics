@@ -1,12 +1,12 @@
 //! Japanese readings: IPADIC tokens (the dictionary kuromoji also uses),
 //! split over the syllables they span, spelled in Hepburn.
 
-use std::{borrow::Cow, cell::RefCell};
+use std::borrow::Cow;
 
-use lindera_segmenter::{mode::Mode, segmenter::Segmenter, worker::SegmentWorker};
+use lindera_segmenter::token::Token as Segment;
 
 pub use crate::hepburn::kana_to_romaji;
-use crate::{Cell, is_space};
+use crate::{Cell, ipadic, is_space};
 
 pub struct Token {
     pub surface: String,
@@ -16,45 +16,18 @@ pub struct Token {
     pub pronunciation: Option<String>,
 }
 
-// A worker owns the lattice and scratch space for one dictionary. Reuse
-// them across lines. Lindera shrinks them after unusually large inputs.
-thread_local! {
-    static WORKER: RefCell<Option<SegmentWorker>> = RefCell::new(
-        crate::ipadic::load()
-            .ok()
-            .map(|dict| Segmenter::new(Mode::Normal, dict, None).into_worker())
-    );
-}
-
+/// Owned tokens for callers that need both spellings beyond segmentation.
 pub fn tokenize(text: &str) -> Vec<Token> {
-    WORKER.with_borrow_mut(|worker| {
-        let Some(worker) = worker else {
-            return Vec::new();
-        };
-        let Ok(mut tokens) = worker.segment(text) else {
-            return Vec::new();
-        };
+    ipadic::with_tokens(text, |tokens| {
         tokens
-            .iter_mut()
-            .map(|token| {
-                let surface = token.surface.to_string();
-                if token.word_id.is_system() {
-                    return crate::ipadic::token(surface, token.word_id.id() as usize);
-                }
-                let details = token.details();
-                let field = |index: usize| {
-                    details
-                        .get(index)
-                        .filter(|value| **value != "*" && !value.is_empty())
-                        .map(|value| value.to_string())
-                };
-                Token {
-                    pos: field(0).unwrap_or_default(),
-                    pos_detail: field(1).unwrap_or_default(),
-                    reading: field(7),
-                    pronunciation: field(8),
-                    surface,
-                }
+            .iter()
+            .map(ipadic::entry)
+            .map(|entry| Token {
+                surface: entry.surface.to_owned(),
+                pos: entry.pos.to_owned(),
+                pos_detail: entry.pos_detail.to_owned(),
+                reading: entry.reading.decode().map(Cow::into_owned),
+                pronunciation: entry.pronunciation.decode().map(Cow::into_owned),
             })
             .collect()
     })
@@ -190,7 +163,7 @@ fn mark(c: char) -> Option<&'static str> {
 }
 
 /// Spoken contractions of a te-form helper stay on their verb: てる, てく.
-fn contracted(token: &Token, previous: Option<&str>) -> bool {
+fn contracted(token: &ipadic::Entry, previous: Option<&str>) -> bool {
     token.pos == "動詞"
         && token.pos_detail == "非自立"
         && (token.surface.starts_with(['て', 'で'])
@@ -273,17 +246,37 @@ pub(crate) fn read(cells: &mut [Cell], as_written: bool) {
             respelled = true;
         }
     }
-    let tokens = tokenize(&text);
-    let mut remaining = text.as_str();
+    ipadic::with_tokens(&text, |tokens| {
+        read_tokens(cells, &kept, &text, tokens, respelled, as_written);
+    });
+    for cell in cells.iter_mut() {
+        if let Some(latin) = mark(cell.char)
+            && cell.out.chars().eq([cell.char])
+        {
+            cell.out = latin.to_owned();
+        }
+    }
+}
+
+fn read_tokens(
+    cells: &mut [Cell],
+    kept: &[usize],
+    text: &str,
+    tokens: &[Segment],
+    respelled: bool,
+    as_written: bool,
+) {
+    let mut remaining = text;
     let mut at = 0;
     let mut previous_pos = None;
     let mut previous_surface = None;
     // A small tsu that ends one token doubles the sound starting the next.
     let mut carried = false;
-    for token in &tokens {
+    for segment in tokens {
+        let token = ipadic::entry(segment);
         // The segmenter skips whitespace. Count only the skipped characters
         // and the current token, then borrow that part of the cell map.
-        let Some((skipped, rest)) = remaining.split_once(token.surface.as_str()) else {
+        let Some((skipped, rest)) = remaining.split_once(token.surface) else {
             break;
         };
         remaining = rest;
@@ -291,11 +284,11 @@ pub(crate) fn read(cells: &mut [Cell], as_written: bool) {
         let end = at + token.surface.chars().count();
         let indices = &kept[at..end];
         at = end;
-        let before = previous_pos.replace(token.pos.as_str());
+        let before = previous_pos.replace(token.pos);
         let surface = if respelled {
             Cow::Owned(indices.iter().map(|&i| cells[i].char).collect::<String>())
         } else {
-            Cow::Borrowed(token.surface.as_str())
+            Cow::Borrowed(token.surface)
         };
         if !surface.chars().any(is_japanese) {
             carried = false;
@@ -306,16 +299,16 @@ pub(crate) fn read(cells: &mut [Cell], as_written: bool) {
         let attaches = ((token.pos == "助動詞" || token.pos_detail == "接続助詞")
             && before.is_some_and(|pos| ["動詞", "形容詞", "助動詞"].contains(&pos)))
             || token.pos_detail == "接尾"
-            || contracted(token, previous_surface);
-        previous_surface = Some(token.surface.as_str());
+            || contracted(&token, previous_surface);
+        previous_surface = Some(token.surface);
         let kana = if as_written {
-            token.reading.as_deref()
+            token.reading.decode()
         } else {
-            token.pronunciation.as_deref().or(token.reading.as_deref())
+            token.pronunciation.decode().or_else(|| token.reading.decode())
         };
-        let kana = match kana {
+        let kana = match kana.as_deref() {
             Some(kana) => kana,
-            None if surface.chars().all(is_kana) => token.surface.as_str(),
+            None if surface.chars().all(is_kana) => token.surface,
             None => {
                 carried = false;
                 continue;
@@ -387,13 +380,6 @@ pub(crate) fn read(cells: &mut [Cell], as_written: bool) {
             if Some(index) == second {
                 cells[index].start = true;
             }
-        }
-    }
-    for cell in cells.iter_mut() {
-        if let Some(latin) = mark(cell.char)
-            && cell.out.chars().eq([cell.char])
-        {
-            cell.out = latin.to_owned();
         }
     }
 }

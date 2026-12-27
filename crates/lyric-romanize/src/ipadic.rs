@@ -1,9 +1,13 @@
 //! The segmenter still uses IPADIC's original trie, costs and unknown
 //! word rules. Read the four lyric fields directly by system word ID.
 
-use crate::japanese::Token;
+use std::{borrow::Cow, cell::RefCell};
 use lindera_segmenter::{
     LinderaResult,
+    mode::Mode,
+    segmenter::Segmenter,
+    token::Token,
+    worker::SegmentWorker,
     dictionary::{
         Dictionary, Metadata,
         core::{
@@ -47,7 +51,7 @@ fn prefix_tables() -> (Vec<u8>, Vec<u8>) {
     (offsets, records)
 }
 
-pub(crate) fn load() -> LinderaResult<Dictionary> {
+fn load() -> LinderaResult<Dictionary> {
     let metadata = Metadata::load(data!("metadata.json"))?;
     metadata.validate_format_version()?;
     let (offsets, records) = prefix_tables();
@@ -67,12 +71,74 @@ pub(crate) fn load() -> LinderaResult<Dictionary> {
     })
 }
 
-fn kana(bytes: &[u8]) -> Option<String> {
-    let text: String = bytes.iter().map(|&i| ALPHABET[i as usize]).collect();
-    (!text.is_empty() && text != "*").then_some(text)
+// A worker owns the lattice and scratch space for one dictionary. Reuse
+// them across lines. Lindera shrinks them after unusually large inputs.
+thread_local! {
+    static WORKER: RefCell<Option<SegmentWorker>> = RefCell::new(
+        load()
+            .ok()
+            .map(|dict| Segmenter::new(Mode::Normal, dict, None).into_worker())
+    );
 }
 
-pub(crate) fn token(surface: String, id: usize) -> Token {
+pub(crate) fn with_tokens<T: Default>(text: &str, visit: impl FnOnce(&[Token]) -> T) -> T {
+    WORKER.with_borrow_mut(|worker| {
+        let Some(worker) = worker else {
+            return T::default();
+        };
+        let Ok(tokens) = worker.segment(text) else {
+            return T::default();
+        };
+        visit(&tokens)
+    })
+}
+
+pub(crate) enum Reading<'a> {
+    Packed(&'static [u8]),
+    Text(&'a str),
+}
+
+impl<'a> Reading<'a> {
+    pub fn decode(&self) -> Option<Cow<'a, str>> {
+        let text = match self {
+            Self::Text(text) => Cow::Borrowed(*text),
+            Self::Packed(bytes) => {
+                let mut kana = String::with_capacity(3 * bytes.len());
+                kana.extend(bytes.iter().map(|&i| ALPHABET[i as usize]));
+                Cow::Owned(kana)
+            }
+        };
+        (!text.is_empty() && text != "*").then_some(text)
+    }
+}
+
+/// Borrow the segmenter's surface and tags. The reader only decodes the
+/// chosen spelling, and can skip both spellings for non-Japanese text.
+pub(crate) struct Entry<'a> {
+    pub surface: &'a str,
+    pub pos: &'a str,
+    pub pos_detail: &'a str,
+    pub reading: Reading<'a>,
+    pub pronunciation: Reading<'a>,
+}
+
+pub(crate) fn entry<'a>(token: &'a Token) -> Entry<'a> {
+    let surface = token.surface.as_ref();
+    let id = token.word_id.id() as usize;
+    if token.word_id.is_unknown() {
+        let mut fields = token
+            .dictionary
+            .unknown_word_details_iter(id)
+            .map(|value| if value == "*" { "" } else { value });
+        return Entry {
+            surface,
+            pos: fields.next().unwrap_or_default(),
+            pos_detail: fields.next().unwrap_or_default(),
+            reading: Reading::Text(fields.nth(5).unwrap_or_default()),
+            pronunciation: Reading::Text(fields.next().unwrap_or_default()),
+        };
+    }
+    // Only a system dictionary is installed. There are no user word IDs.
     const TAG_IDS: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/tags.bin"));
     const BLOCKS: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/blocks.bin"));
     const ROWS: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/kana.bin"));
@@ -86,17 +152,17 @@ pub(crate) fn token(surface: String, id: usize) -> Token {
     let context = u16::from_le_bytes([CONTEXTS[id * 2], CONTEXTS[id * 2 + 1]]);
     let (pos, detail) = TAGS[TAG_IDS[context as usize] as usize];
     let end = 2 + row[0] as usize;
-    let reading = kana(&row[2..end]);
+    let reading = &row[2..end];
     let pronunciation = if row[1] == 0 {
-        reading.clone()
+        reading
     } else {
-        kana(&row[end..end + row[1] as usize])
+        &row[end..end + row[1] as usize]
     };
-    Token {
+    Entry {
         surface,
-        pos: pos.to_string(),
-        pos_detail: detail.to_string(),
-        reading,
-        pronunciation,
+        pos,
+        pos_detail: detail,
+        reading: Reading::Packed(reading),
+        pronunciation: Reading::Packed(pronunciation),
     }
 }
