@@ -566,6 +566,9 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 9852665e | Remove desktop-only settings styles | 2,515,549 | 1,335.81 |
 | 75ba4d0b | Remove unused desktop lyrics rules | 2,515,093 | 1,335.61 |
 | 60a516f1 | Pack the device picker markup | 2,514,688 | 1,335.53 |
+| 82caf0c6 | Share row visibility observers by scroll root | 2,514,883 | 1,335.60 |
+| b343e29c | Separate review lists and shared labels | 2,514,891 | 1,335.63 |
+| db49aa88 | Reuse unchanged review row markup | 2,514,946 | 1,335.67 |
 
 ## Clean builds at 6761838c
 
@@ -1637,6 +1640,13 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - Checked class references in the sources and compiled literals and inspected dynamic names. Kept artist, drag, playback, Spotify and generated icon selectors. Compared PostCSS rule lists with scope, declaration order, values and priorities. Against 90efedab, removed 86 selector branches and matched the remaining 981 in source and 980 after compilation in settings and view styles. Against 9852665e, removed 16 branches and one unused cover animation and matched the remaining 491 in source and 490 after compilation in lyrics styles. The compiled "application" literals were MIME types. The packed JSON dropped from 541,503 to 530,104 bytes. Both comparisons matched every other slot and the rest of the JavaScript byte for byte. Browser cascade and external themes remain unmeasured.
 - Shortening generated color variables in a trial build at 9852665e saved 324 module bytes and 100 bytes of Node gzip. Several standalone sheets inherit those variables, so kept their names.
 - Against 75ba4d0b, matched the compiled Connect picker template after omitting inter-element whitespace in block and flex layouts. Compared the eight elements including both links and the device mount in jsdom 26. The asset JSON grew 629 bytes. The module shrank 405 bytes and Node gzip shrank 56 bytes.
+
+## Review and storage lists
+
+- **Visibility.** Minified Vite builds with production React 19.3.1, LinkeDOM 0.18.12 and simulated observers. Against 13cae694, two panels and one viewport started with 239 targets across 239 vs 3 observers. Over 25 batches, created 619 vs 5 observers and ran 4,088 vs 71 callbacks. Matched every snapshot and 227 track lookups through delayed and rejected requests, zero areas, replacements and stale callbacks. No targets remained at close. Separately, a batch containing a zero area followed by a visible entry for the same row now triggers one lookup instead of missing the row. Repeated positive entries still trigger one lookup.
+- Over 15 alternating pairs, eight mounts and unmounts of 24 rows took 1.283 vs 1.426 ms and 200 rows 9.839 vs 9.704 ms. Dispatching 700 prebuilt offscreen batches took 0.106 vs 0.158 and 0.987 vs 0.886 ms. Including simulated entry and batch creation, 150 batches took 0.666 vs 0.582 and 5.466 vs 4.082 ms. Two changing storage lists matched video and playback state across 18 batches, creating 423 object URLs with one observer and 18 callbacks or 190 URLs without observer support. No active URLs or targets remained. Over 13 pairs, 12 mounts and unmounts of 24 thumbnails took 1.227 vs 1.284 ms and 240 took 12.445 vs 12.231. Native observer cost remains unmeasured.
+- **Review rendering.** Moved lists and shared labels out of the panel. Reuse row markup while submissions, tracks and locks keep the same immutable references. Recheck relative times and ownership each render. Compared both commits against 82caf0c6 with the same build setup and simulated services, profile, artwork and menus. Matched 44 queue snapshots with 29 actions and 43 history snapshots with 28 actions on 72 submissions, including filters, ignored rows, account and lock changes, replies, activity, replacements, track loading, menus and opening reviews. No remaining targets. Queue artwork renders fell from 3,044 to 260 and username renders from 3,327 to 487. History fell from 861 to 91 and 2,302 to 317.
+- Over 13 alternating pairs, 15 steady updates on 24 and 200 submissions took 3.556 vs 1.329 and 48.464 vs 15.363 ms for the queue, 1.536 vs 0.736 and 18.951 vs 6.552 ms for history. Eight updates moving the clock by 66 seconds each on 200 submissions took 20.588 vs 6.732 and 14.764 vs 6.296 ms. The queue ignored two entries and history used the default filter. Excludes Spotify and browser painting.
 
 ## Follow-up measurements
 
