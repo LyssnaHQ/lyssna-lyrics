@@ -11,6 +11,7 @@ import { playbarSelectors } from "../playbar-controls";
 import { RecordingDetails } from "./recording-meter";
 import { formatTime } from "./ttml-creator-model";
 import type { Shortcut } from "./creator-shortcuts";
+import { createBarSpans, type BarSpan } from "./creator-selection";
 import type { Track } from "./types";
 
 export function CreatorSpeed({ speed, min, max, disabled, onChange }: {
@@ -191,18 +192,17 @@ export function CreatorSpectrogramToggle({ open, id, onToggle }: { open: boolean
   </button>;
 }
 
-interface BarSpan {
-  start: number;
-  end: number;
-}
-
-export function TtmlBar({ playing, duration, peaks, spans, onSeek, recording, track, speedControl }: {
-  playing: boolean; duration: number; peaks: Uint8Array | null; spans: BarSpan[]; onSeek(ms: number): void;
+export function TtmlBar({ playing, duration, peaks, ranges, picked, active, offset, onSeek, recording, track, speedControl }: {
+  playing: boolean; duration: number; peaks: Uint8Array | null; onSeek(ms: number): void;
+  ranges: (BarSpan | null)[]; picked: ReadonlySet<number>; active: number; offset: number;
   recording?: RecordingStatus;
   track: Track;
   speedControl: ReactNode;
 }) {
   const { view: window, read, capture, manageStoredData } = useCreatorEnvironment();
+  const extra = picked.has(active) ? undefined : active;
+  const select = useMemo(createBarSpans, []);
+  const spans = useMemo(() => select(ranges, picked, extra, offset), [select, ranges, picked, extra, offset]);
   const wave = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const playedFill = useRef<HTMLDivElement>(null);
@@ -253,11 +253,11 @@ export function TtmlBar({ playing, duration, peaks, spans, onSeek, recording, tr
     path.closePath();
     return path;
   }, [width, height, peaks]);
+  const scale = window.devicePixelRatio;
   useLayoutEffect(() => {
     const element = canvas.current;
     const context = element?.getContext("2d");
     if (!element || !context || !envelope) return;
-    const scale = window.devicePixelRatio;
     if (element.width !== Math.round(width * scale))
       element.width = Math.round(width * scale);
     if (element.height !== Math.round(height * scale))
@@ -277,7 +277,7 @@ export function TtmlBar({ playing, duration, peaks, spans, onSeek, recording, tr
       context.fillRect(left, 0, 1, height);
       context.fillRect(right - 1, 0, 1, height);
     }
-  }, [width, height, envelope, spans, duration, window]);
+  }, [width, height, envelope, spans, duration, scale]);
 
   function paintPosition(raw: number) {
     const shown = Math.min(duration, Math.max(0, drag.current?.position ?? raw));

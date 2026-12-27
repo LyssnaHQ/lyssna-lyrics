@@ -6,6 +6,49 @@ export function lineRange(start: number, end: number) {
   return picked;
 }
 
+export interface BarSpan {
+  start: number;
+  end: number;
+}
+
+// Retain the drawn ranges across text edits and changes to unselected
+// lines. The waveform canvas only depends on the ordered timestamps.
+export function createBarSpans() {
+  let previous: BarSpan[] = [];
+  let selection: ReadonlySet<number> | undefined;
+  let indexes: number[] = [];
+  return (spans: (BarSpan | null)[], picked: ReadonlySet<number>, extra: number | undefined, offset: number) => {
+    if (selection !== picked) {
+      selection = picked;
+      indexes = [...picked].sort((a, b) => a - b);
+    }
+    let next: BarSpan[] | undefined;
+    let count = 0;
+    // Merge the cursor into the drawing order without sorting again.
+    let i = 0;
+    while (i < indexes.length || extra !== undefined) {
+      let index: number;
+      if (extra !== undefined && (i === indexes.length || extra < indexes[i])) {
+        index = extra;
+        extra = undefined;
+      } else index = indexes[i++];
+      const span = spans[index];
+      if (!span) continue;
+      const start = span.start - offset;
+      const end = span.end - offset;
+      const shown = previous[count];
+      if (next || shown?.start !== start || shown.end !== end) {
+        next ??= previous.slice(0, count);
+        next.push(offset === 0 ? span : { start, end });
+      }
+      count++;
+    }
+    if (next) previous = next;
+    else if (count < previous.length) previous = previous.slice(0, count);
+    return previous;
+  };
+}
+
 export function selectedLineIndexes(lines: CreatorLine[], picked: ReadonlySet<number>, active: number) {
   const indexes = [...picked].filter((index) => lines[index]).sort((a, b) => a - b);
   return indexes.length ? indexes : lines[active] ? [active] : [];

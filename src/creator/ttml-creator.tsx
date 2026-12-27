@@ -2454,18 +2454,6 @@ export function TtmlCreator({
     setTourSpectrum(false);
     changeToggle("spectrogram", on);
   };
-  const barSpans = useMemo(() => {
-    // Preserve drawing order without visiting every unselected row.
-    const indices = [...picked];
-    if (!picked.has(cursor.line)) indices.push(cursor.line);
-    indices.sort((a, b) => a - b);
-    const selected = [];
-    for (const index of indices) {
-      const span = rowTiming.spans[index];
-      if (span) selected.push({ start: span.start - heard, end: span.end - heard });
-    }
-    return selected;
-  }, [rowTiming, cursor.line, picked, heard]);
   const typingInCreator = () => {
     const box = focused();
     return (
@@ -4260,7 +4248,8 @@ export function TtmlCreator({
       ) : <CreatorAudioFooter showShortcut={showShortcut} uri={here && track.duration_ms > 0 ? track.uri : undefined} canLoadAudio={here} transport={playbar?.transport} />)}
       {barSlot && createPortal(
         <TtmlBar playing={isPlaying} duration={track.duration_ms}
-          peaks={waveformPeaks} spans={barSpans} onSeek={seekTimeline}
+          peaks={waveformPeaks} onSeek={seekTimeline}
+          ranges={rowTiming.spans} picked={picked} active={cursor.line} offset={heard}
           track={playing?.uri === track.uri ? playing : track} recording={here ? recording : undefined}
           speedControl={<CreatorSpeed speed={shownSpeed} min={MIN_SPEED} max={MAX_SPEED}
             disabled={!here || (!state.speedEnabled && !replayAvailable)}
