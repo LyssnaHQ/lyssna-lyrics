@@ -61,7 +61,7 @@ const GravityWord = memo(function GravityWord({
    *  Infinity after it, so only the sung word changes per frame. */
   inkTime: number | "live";
   inkFrames: InkFrames;
-  wordRef: (element: HTMLElement | null) => void;
+  wordRef: (key: string, element: HTMLElement | null) => void;
   onSeek: (position: number) => void;
 }) {
   const element = useRef<HTMLButtonElement | null>(null);
@@ -73,7 +73,10 @@ const GravityWord = memo(function GravityWord({
     text: joinText(entity.words),
     words: entity.words,
   }), [markerLine, entity]);
-  const attach = useCallback((node: HTMLButtonElement | null) => { element.current = node; wordRef(node); }, [wordRef]);
+  const attach = useCallback((node: HTMLButtonElement | null) => {
+    element.current = node;
+    wordRef(entity.key, node);
+  }, [wordRef, entity.key]);
   useLayoutEffect(() => {
     const word = element.current;
     if (word) return rainbow?.observe(word);
@@ -200,7 +203,6 @@ export function SpaceGravityLyrics({
     if (fieldOf.current === signature) return;
     fieldOf.current = signature;
     bodies.clear();
-    refs.clear();
   }, [signature]);
   useEffect(
     () => () => {
@@ -208,26 +210,18 @@ export function SpaceGravityLyrics({
     },
     [],
   );
-  // One stable ref callback per word. An inline callback would be detached
-  // and reattached on every render (every frame while playing), and its
-  // cleanup would respawn the word each time.
-  const [refs] = useState(() => new Map<string, (element: HTMLElement | null) => void>());
-  const refFor = (key: string) => {
-    let callback = refs.get(key);
-    if (!callback) {
-      callback = (element) => {
-        const previous = elements.get(key);
-        if (previous === element) return;
-        if (previous) stageView.current?.remove(previous);
-        if (element) {
-          elements.set(key, element);
-          stageView.current?.add(element);
-        } else elements.delete(key);
-      };
-      refs.set(key, callback);
-    }
-    return callback;
-  };
+  // Each mounted word owns its callback. Rebind on song changes even
+  // when the new lyrics happen to use the same line and word indices.
+  const wordRef = useCallback((key: string, node: HTMLElement | null) => {
+    const previous = elements.get(key);
+    if (previous === node) return;
+    if (previous) stageView.current?.remove(previous);
+    if (node) {
+      elements.set(key, node);
+      stageView.current?.add(node);
+    } else elements.delete(key);
+  }, [elements, signature]);
+  const waitRef = useCallback((node: HTMLElement | null) => wordRef(waitKey, node), [wordRef, waitKey]);
 
   useEffect(() => runGravityScene({
     stage, stageView, elements, bodies, live, links, lastTime, setBaselineCount,
@@ -350,7 +344,7 @@ export function SpaceGravityLyrics({
                           ? "live"
                           : Infinity
                     }
-                    wordRef={refFor(entity.key)}
+                    wordRef={wordRef}
                     onSeek={seek}
                   />
                 );
@@ -361,7 +355,7 @@ export function SpaceGravityLyrics({
         {gap && (
           <LyricCountdown
             key={waitKey}
-            ref={refFor(waitKey)}
+            ref={waitRef}
             rightToLeft={rightToLeft}
             className="gravity-wait"
             gap={gap}
