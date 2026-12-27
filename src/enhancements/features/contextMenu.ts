@@ -1,4 +1,4 @@
-import { Spicetify, kit, type Callback, type Predicate as MenuPredicate, type KitMenuOptions } from "../compat";
+import { Spicetify, kit, type Callback, type Predicate as MenuPredicate, type KitMenuOptions, type KitTarget } from "../compat";
 
 type MenuArguments = Parameters<Callback>;
 type MenuEntry = { register(): void; kitOptions?: KitMenuOptions };
@@ -27,8 +27,18 @@ let nowPlayingContext: MenuArguments | undefined;
 
 export function resetMenuContext() { nowPlayingContext = undefined; }
 
+function kitCallback<T>(callback: (...args: MenuArguments) => T) {
+  return ({ uris, uids, contextUri }: KitTarget) => callback(uris, uids, contextUri ?? undefined);
+}
+
 function kitMenu(kitOptions: KitMenuOptions): MenuEntry {
   return { kitOptions, register: () => kit?.ContextMenu?.add(kitOptions) };
+}
+
+function legacyMenu() {
+  const menu = Spicetify.ContextMenu;
+  if (!menu) throw new Error("Spotify context menu is unavailable");
+  return menu;
 }
 
 function getContextMenuV2() {
@@ -79,13 +89,13 @@ export function createContextMenuItem(
 ): MenuEntry {
   if (kit?.ContextMenu) return kitMenu({
     label: name, icon: icon?.startsWith("<") ? icon : undefined, disabled,
-    when: ({ uris, uids, contextUri }) => shouldAdd(uris, uids, contextUri ?? undefined),
-    onSelect: ({ uris, uids, contextUri }) => onClick(uris, uids, contextUri ?? undefined),
+    when: kitCallback(shouldAdd),
+    onSelect: kitCallback(onClick),
   });
   const api = getContextMenuV2();
   if (!api) {
-    if (!Spicetify.ContextMenu) throw new Error("Spotify context menu is unavailable");
-    return new Spicetify.ContextMenu.Item(name, onClick, shouldAdd, icon, undefined, disabled);
+    const menu = legacyMenu();
+    return new menu.Item(name, onClick, shouldAdd, icon, undefined, disabled);
   }
 
   return new api.Item({
@@ -106,21 +116,18 @@ export function createContextMenuSubMenu(
   shouldAdd: MenuPredicate,
   icon?: string,
 ): MenuEntry {
-  if (kit?.ContextMenu) return kitMenu({
-    label: name, icon: icon?.startsWith("<") ? icon : undefined,
-    items: items.flatMap((item) => item.kitOptions ? [item.kitOptions] : []),
-    when: ({ uris, uids, contextUri }) => shouldAdd(uris, uids, contextUri ?? undefined),
-  });
+  if (kit?.ContextMenu) {
+    const children: KitMenuOptions[] = [];
+    for (const item of items) if (item.kitOptions) children.push(item.kitOptions);
+    return kitMenu({
+      label: name, icon: icon?.startsWith("<") ? icon : undefined,
+      items: children, when: kitCallback(shouldAdd),
+    });
+  }
   const api = getContextMenuV2();
   if (!api) {
-    if (!Spicetify.ContextMenu) throw new Error("Spotify context menu is unavailable");
-    return new Spicetify.ContextMenu.SubMenu(
-      name,
-      items,
-      shouldAdd,
-      false,
-      icon,
-    );
+    const menu = legacyMenu();
+    return new menu.SubMenu(name, items, shouldAdd, false, icon);
   }
 
   return new api.ItemSubMenu({

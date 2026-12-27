@@ -59,7 +59,7 @@ type LegacyHost = {
   showNotification?(message: string, error?: boolean): void;
 };
 
-type KitTarget = { uris: string[]; uids?: string[]; contextUri?: string | null };
+export type KitTarget = { uris: string[]; uids?: string[]; contextUri?: string | null };
 export type KitMenuOptions = {
   label: string; icon?: string; disabled?: boolean;
   when: (target: KitTarget) => boolean;
