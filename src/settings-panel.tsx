@@ -40,10 +40,10 @@ import type { Host, Track } from "./host";
 
 export { channelLabels, type BuildOptions, type Channel } from "./build-channels";
 
-const Firework = createIcon("firework", [
+const Firework = createIcon(["firework", [
   ["path", { d: "M12 22v-8m0-8V2M9 7 6 4m9 3 3-3M8 10Q4 8 2 11m14-1q4-2 6 1M9 13q-3 1-3 4m9-4q3 1 3 4", key: "burst" }],
   ["path", { d: "M12 10h.01M2 6h.01M22 6h.01M2 16h.01M22 16h.01", key: "sparks" }],
-]);
+]]);
 const mainTabs = [
   ["Appearance", Palette], ["Lyrics", AlignLeft], ["Effects", FlaskConical], ["Views", AppWindow],
   ["Spotify Tweaks", WandSparkles], ["Sources", FileText], ["Tools", Wrench], ["Advanced", SlidersHorizontal],

@@ -1,7 +1,6 @@
 import { isString } from "./value-types";
 import { createElement, forwardRef } from "react";
 import type { SVGProps } from "react";
-import type shapes from "../vendor/lucide-react-1.76.0/icons.json";
 import assets from "virtual:lyssna-assets";
 
 type LucideIconNode = string | [string, SVGProps<SVGSVGElement>];
@@ -11,10 +10,10 @@ type LucideProps = SVGProps<SVGSVGElement> & {
   nonScalingStroke?: boolean;
 };
 
-// The asset plugin replaces each literal name in icons.ts with its table slot.
-export function packedIcon(slot: keyof typeof shapes) {
-  const [name, nodes, aliases] = assets[0][slot] as [string, LucideIconNode[], string[]?];
-  return createIcon(name, nodes, aliases);
+type PackedIcon = [name: string, nodes: LucideIconNode[], aliasClasses?: string];
+
+export function createIcons() {
+  return (assets[0] as PackedIcon[]).map(createIcon);
 }
 
 function renderShapes(nodes: LucideIconNode[], fixed: boolean) {
@@ -27,9 +26,10 @@ function renderShapes(nodes: LucideIconNode[], fixed: boolean) {
 
 // The plugin uses a fixed 24-unit icon grid. Reuse the immutable SVG children
 // across rows and renders, changing only the attributes on the outer SVG.
-export function createIcon(name: string, nodes: LucideIconNode[], aliases: string[] = []) {
-  let classes = "lucide lucide-" + name;
-  for (const alias of aliases) classes += " lucide-" + alias;
+export function createIcon(icon: PackedIcon) {
+  const name = icon[0];
+  const nodes = icon[1];
+  const classes = "lucide lucide-" + name + (icon[2] ?? "");
   let shapes: ReturnType<typeof renderShapes> | undefined;
   let fixedShapes: ReturnType<typeof renderShapes> | undefined;
   let lastSize: LucideProps["size"];

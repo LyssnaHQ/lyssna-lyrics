@@ -1,157 +1,164 @@
 // The same import path is used by desktop components synced into the plugin.
-import { packedIcon } from "./icon";
-export type LucideIcon = ReturnType<typeof packedIcon>;
+import type shapes from "../vendor/lucide-react-1.76.0/icons.json";
+import type { createIcon } from "./icon";
 
-export const Activity = packedIcon("activity");
-export const AppWindow = packedIcon("app-window");
-export const Archive = packedIcon("archive");
-export const ArrowDown = packedIcon("arrow-down");
-export const ArrowLeft = packedIcon("arrow-left");
-export const ArrowLeftRight = packedIcon("arrow-left-right");
-export const ArrowRight = packedIcon("arrow-right");
-export const ArrowRightToLine = packedIcon("arrow-right-to-line");
-export const ArrowUp = packedIcon("arrow-up");
-export const ArrowUpDown = packedIcon("arrow-up-down");
-export const ArrowUpRight = packedIcon("arrow-up-right");
-export const UnfoldVertical = packedIcon("arrows-from-axis-dashed-horizontal");
-export const FoldVertical = packedIcon("arrows-to-axis-dashed-horizontal");
-export const AudioLines = packedIcon("audio-lines");
-export const Award = packedIcon("award");
-export const BadgeInfo = packedIcon("badge-info");
-export const Ban = packedIcon("ban");
-export const BetweenHorizontalEnd = packedIcon("between-horizontal-end");
-export const BetweenHorizontalStart = packedIcon("between-horizontal-start");
-export const BookOpen = packedIcon("book-open");
-export const BookmarkCheck = packedIcon("bookmark-check");
-export const BookmarkPlus = packedIcon("bookmark-plus");
-export const Brackets = packedIcon("brackets");
-export const CaseLower = packedIcon("case-lower");
-export const CaseSensitive = packedIcon("case-sensitive");
-export const CaseUpper = packedIcon("case-upper");
-export const ChartNoAxesColumn = packedIcon("chart-no-axes-column");
-export const Check = packedIcon("check");
-export const CheckCheck = packedIcon("check-check");
-export const ChevronDown = packedIcon("chevron-down");
-export const ChevronLeft = packedIcon("chevron-left");
-export const ChevronRight = packedIcon("chevron-right");
-export const ChevronUp = packedIcon("chevron-up");
-export const CircleCheck = packedIcon("circle-check");
-export const CircleAlert = packedIcon("circle-exclamation-point");
-export const CirclePlus = packedIcon("circle-plus");
-export const CircleX = packedIcon("circle-x");
-export const ClipboardCheck = packedIcon("clipboard-check");
-export const ClipboardCopy = packedIcon("clipboard-copy");
-export const ClipboardPaste = packedIcon("clipboard-paste");
-export const Clock = packedIcon("clock");
-export const Copy = packedIcon("copy");
-export const CornerDownLeft = packedIcon("corner-down-left");
-export const Crosshair = packedIcon("crosshair");
-export const Database = packedIcon("database");
-export const Disc3 = packedIcon("disc-3");
-export const Download = packedIcon("download");
-export const Music2 = packedIcon("eighth-note");
-export const Music = packedIcon("eighth-notes");
-export const Ellipsis = packedIcon("ellipsis");
-export const Eraser = packedIcon("eraser");
-export const ExternalLink = packedIcon("external-link");
-export const Eye = packedIcon("eye");
-export const EyeOff = packedIcon("eye-off");
-export const FileInput = packedIcon("file-input");
-export const FilePenLine = packedIcon("file-pen-line");
-export const FileText = packedIcon("file-text");
-export const Files = packedIcon("files");
-export const Film = packedIcon("film");
-export const FlaskConical = packedIcon("flask-conical");
-export const Gauge = packedIcon("gauge");
-export const Globe = packedIcon("globe");
-export const GraduationCap = packedIcon("graduation-cap");
-export const GripVertical = packedIcon("grip-vertical");
-export const Hammer = packedIcon("hammer");
-export const HardDrive = packedIcon("hard-drive");
-export const Headphones = packedIcon("headphones");
-export const Heart = packedIcon("heart");
-export const Highlighter = packedIcon("highlighter");
-export const Image = packedIcon("image");
-export const ImageDown = packedIcon("image-down");
-export const Info = packedIcon("info");
-export const Keyboard = packedIcon("keyboard");
-export const Languages = packedIcon("languages");
-export const Layers = packedIcon("layers");
-export const LayoutTemplate = packedIcon("layout-template");
-export const Link2 = packedIcon("link-2");
-export const ListChecks = packedIcon("list-checks");
-export const ListFilter = packedIcon("list-filter");
-export const ListMusic = packedIcon("list-music");
-export const ListOrdered = packedIcon("list-ordered");
-export const LoaderCircle = packedIcon("loader-circle");
-export const LocateFixed = packedIcon("locate-fixed");
-export const LogOut = packedIcon("log-out");
-export const Maximize = packedIcon("maximize");
-export const Menu = packedIcon("menu");
-export const Merge = packedIcon("merge");
-export const MessageCircle = packedIcon("message-circle");
-export const MessageSquare = packedIcon("message-square");
-export const MessageSquareWarning = packedIcon("message-square-exclamation-point");
-export const MessageSquareText = packedIcon("message-square-text");
-export const MessagesSquare = packedIcon("messages-square");
-export const Mic = packedIcon("mic");
-export const MicVocal = packedIcon("mic-vocal");
-export const Mouse = packedIcon("mouse");
-export const Move = packedIcon("move");
-export const Orbit = packedIcon("orbit");
-export const Palette = packedIcon("palette");
-export const PanelLeftOpen = packedIcon("panel-left-open");
-export const PanelRight = packedIcon("panel-right");
-export const PanelsTopLeft = packedIcon("panels-top-left");
-export const Pause = packedIcon("pause");
-export const PenLine = packedIcon("pen-line");
-export const Pencil = packedIcon("pencil");
-export const Pin = packedIcon("pin");
-export const Pipette = packedIcon("pipette");
-export const Play = packedIcon("play");
-export const Plus = packedIcon("plus");
-export const Redo2 = packedIcon("redo-2");
-export const RefreshCw = packedIcon("refresh-cw");
-export const Replace = packedIcon("replace");
-export const RotateCcw = packedIcon("rotate-ccw");
-export const History = packedIcon("rotate-ccw-clock");
-export const RotateCw = packedIcon("rotate-cw");
-export const Rows2 = packedIcon("rows-2");
-export const Save = packedIcon("save");
-export const Scissors = packedIcon("scissors");
-export const Search = packedIcon("search");
-export const Send = packedIcon("send");
-export const Settings = packedIcon("settings");
-export const Settings2 = packedIcon("settings-2");
-export const Share2 = packedIcon("share-2");
-export const Shield = packedIcon("shield");
-export const Shuffle = packedIcon("shuffle");
-export const SkipForward = packedIcon("skip-forward");
-export const SlidersHorizontal = packedIcon("sliders-horizontal");
-export const Snowflake = packedIcon("snowflake");
-export const Space = packedIcon("space");
-export const Sparkles = packedIcon("sparkles");
-export const SpellCheck = packedIcon("spell-check");
-export const Square = packedIcon("square");
-export const TextSelect = packedIcon("square-dashed-text");
-export const SquarePen = packedIcon("square-pen");
-export const Star = packedIcon("star");
-export const Sun = packedIcon("sun");
-export const Tags = packedIcon("tags");
-export const AlignLeft = packedIcon("text-align-start");
-export const Timer = packedIcon("timer");
-export const TimerOff = packedIcon("timer-off");
-export const Trash2 = packedIcon("trash");
-export const TriangleAlert = packedIcon("triangle-exclamation-point");
-export { TriangleAlert as AlertTriangle };
-export const Type = packedIcon("type");
-export const Undo2 = packedIcon("undo-2");
-export const Upload = packedIcon("upload");
-export const UserRound = packedIcon("user-round");
-export const Users = packedIcon("users");
-export const WandSparkles = packedIcon("wand-sparkles");
-export { WandSparkles as Wand2 };
-export const Wrench = packedIcon("wrench");
-export const X = packedIcon("x");
-export const ZoomIn = packedIcon("zoom-in");
-export const ZoomOut = packedIcon("zoom-out");
+export type LucideIcon = ReturnType<typeof createIcon>;
+
+// packIcons reads this mapping in declaration order. It emits matching
+// array bindings and stores the original names with their SVG paths.
+declare const registry: Record<keyof typeof shapes, LucideIcon>;
+export const {
+  "activity": Activity,
+  "app-window": AppWindow,
+  "archive": Archive,
+  "arrow-down": ArrowDown,
+  "arrow-left": ArrowLeft,
+  "arrow-left-right": ArrowLeftRight,
+  "arrow-right": ArrowRight,
+  "arrow-right-to-line": ArrowRightToLine,
+  "arrow-up": ArrowUp,
+  "arrow-up-down": ArrowUpDown,
+  "arrow-up-right": ArrowUpRight,
+  "arrows-from-axis-dashed-horizontal": UnfoldVertical,
+  "arrows-to-axis-dashed-horizontal": FoldVertical,
+  "audio-lines": AudioLines,
+  "award": Award,
+  "badge-info": BadgeInfo,
+  "ban": Ban,
+  "between-horizontal-end": BetweenHorizontalEnd,
+  "between-horizontal-start": BetweenHorizontalStart,
+  "book-open": BookOpen,
+  "bookmark-check": BookmarkCheck,
+  "bookmark-plus": BookmarkPlus,
+  "brackets": Brackets,
+  "case-lower": CaseLower,
+  "case-sensitive": CaseSensitive,
+  "case-upper": CaseUpper,
+  "chart-no-axes-column": ChartNoAxesColumn,
+  "check": Check,
+  "check-check": CheckCheck,
+  "chevron-down": ChevronDown,
+  "chevron-left": ChevronLeft,
+  "chevron-right": ChevronRight,
+  "chevron-up": ChevronUp,
+  "circle-check": CircleCheck,
+  "circle-exclamation-point": CircleAlert,
+  "circle-plus": CirclePlus,
+  "circle-x": CircleX,
+  "clipboard-check": ClipboardCheck,
+  "clipboard-copy": ClipboardCopy,
+  "clipboard-paste": ClipboardPaste,
+  "clock": Clock,
+  "copy": Copy,
+  "corner-down-left": CornerDownLeft,
+  "crosshair": Crosshair,
+  "database": Database,
+  "disc-3": Disc3,
+  "download": Download,
+  "eighth-note": Music2,
+  "eighth-notes": Music,
+  "ellipsis": Ellipsis,
+  "eraser": Eraser,
+  "external-link": ExternalLink,
+  "eye": Eye,
+  "eye-off": EyeOff,
+  "file-input": FileInput,
+  "file-pen-line": FilePenLine,
+  "file-text": FileText,
+  "files": Files,
+  "film": Film,
+  "flask-conical": FlaskConical,
+  "gauge": Gauge,
+  "globe": Globe,
+  "graduation-cap": GraduationCap,
+  "grip-vertical": GripVertical,
+  "hammer": Hammer,
+  "hard-drive": HardDrive,
+  "headphones": Headphones,
+  "heart": Heart,
+  "highlighter": Highlighter,
+  "image": Image,
+  "image-down": ImageDown,
+  "info": Info,
+  "keyboard": Keyboard,
+  "languages": Languages,
+  "layers": Layers,
+  "layout-template": LayoutTemplate,
+  "link-2": Link2,
+  "list-checks": ListChecks,
+  "list-filter": ListFilter,
+  "list-music": ListMusic,
+  "list-ordered": ListOrdered,
+  "loader-circle": LoaderCircle,
+  "locate-fixed": LocateFixed,
+  "log-out": LogOut,
+  "maximize": Maximize,
+  "menu": Menu,
+  "merge": Merge,
+  "message-circle": MessageCircle,
+  "message-square": MessageSquare,
+  "message-square-exclamation-point": MessageSquareWarning,
+  "message-square-text": MessageSquareText,
+  "messages-square": MessagesSquare,
+  "mic": Mic,
+  "mic-vocal": MicVocal,
+  "mouse": Mouse,
+  "move": Move,
+  "orbit": Orbit,
+  "palette": Palette,
+  "panel-left-open": PanelLeftOpen,
+  "panel-right": PanelRight,
+  "panels-top-left": PanelsTopLeft,
+  "pause": Pause,
+  "pen-line": PenLine,
+  "pencil": Pencil,
+  "pin": Pin,
+  "pipette": Pipette,
+  "play": Play,
+  "plus": Plus,
+  "redo-2": Redo2,
+  "refresh-cw": RefreshCw,
+  "replace": Replace,
+  "rotate-ccw": RotateCcw,
+  "rotate-ccw-clock": History,
+  "rotate-cw": RotateCw,
+  "rows-2": Rows2,
+  "save": Save,
+  "scissors": Scissors,
+  "search": Search,
+  "send": Send,
+  "settings": Settings,
+  "settings-2": Settings2,
+  "share-2": Share2,
+  "shield": Shield,
+  "shuffle": Shuffle,
+  "skip-forward": SkipForward,
+  "sliders-horizontal": SlidersHorizontal,
+  "snowflake": Snowflake,
+  "space": Space,
+  "sparkles": Sparkles,
+  "spell-check": SpellCheck,
+  "square": Square,
+  "square-dashed-text": TextSelect,
+  "square-pen": SquarePen,
+  "star": Star,
+  "sun": Sun,
+  "tags": Tags,
+  "text-align-start": AlignLeft,
+  "timer": Timer,
+  "timer-off": TimerOff,
+  "trash": Trash2,
+  "triangle-exclamation-point": TriangleAlert,
+  "type": Type,
+  "undo-2": Undo2,
+  "upload": Upload,
+  "user-round": UserRound,
+  "users": Users,
+  "wand-sparkles": WandSparkles,
+  "wrench": Wrench,
+  "x": X,
+  "zoom-in": ZoomIn,
+  "zoom-out": ZoomOut,
+} = registry;
+
+export { TriangleAlert as AlertTriangle, WandSparkles as Wand2 };

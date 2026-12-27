@@ -1,5 +1,4 @@
 import { readFile } from "node:fs/promises";
-import { Visitor } from "vite";
 import { packAsset } from "./pack-asset.mjs";
 
 // Store a common start as a single digit. A zero escapes literal digits.
@@ -73,32 +72,37 @@ function assetTable(assets, groups, icons) {
   return { sections, slots };
 }
 
-// The registry type-checks names against the vendored icon data. Store
-// those names once for CSS and displayName, then call packedIcon by slot.
+// Compile the typed icon registry to a single ordered array binding.
+// Build names and payloads in the same loop, leaving export aliases intact.
 async function packIcons(code, ast, icons) {
   const file = new URL("../vendor/lucide-react-1.76.0/icons.json", import.meta.url);
   const shapes = JSON.parse(await readFile(file, "utf8"));
-  const parts = [];
-  let start = 0;
+  const bindings = ast.body.flatMap(node => node.declaration?.declarations ?? [])
+    .filter(node => node.init?.name === "registry");
+  if (bindings.length !== 1 || bindings[0].id.type !== "ObjectPattern")
+    throw new Error("Expected a single destructured icon registry");
+  const { id, init } = bindings[0];
+  const names = [];
   icons.length = 0;
-  new Visitor({
-    CallExpression(node) {
-      if (node.callee.name !== "packedIcon") return;
-      const [key] = node.arguments;
-      if (node.arguments.length !== 1 || key.type !== "Literal" || !Object.hasOwn(shapes, key.value))
-        throw new Error("Expected a literal packed icon name at " + node.start);
-      const [nodes, ...aliases] = shapes[key.value];
-      // A plain path only needs its drawing instructions.
-      const packed = nodes.map(([tag, attrs]) =>
-        tag === "path" && typeof attrs.d === "string" && Object.keys(attrs).length === 1
-          ? attrs.d : [tag, attrs]);
-      parts.push(code.slice(start, key.start), icons.length);
-      icons.push(aliases.length ? [key.value, packed, aliases] : [key.value, packed]);
-      start = key.end;
-    },
-  }).visit(ast);
-  if (!icons.length) throw new Error("Missing icon registry");
-  return { code: parts.join("") + code.slice(start), map: null };
+  for (const field of id.properties) {
+    const key = field.key?.value ?? field.key?.name;
+    if (field.computed || field.value?.type !== "Identifier" || !Object.hasOwn(shapes, key))
+      throw new Error("Invalid packed icon at " + field.start);
+    const [nodes, ...aliases] = shapes[key];
+    // A plain path only needs its drawing instructions.
+    const packed = nodes.map(([tag, attrs]) =>
+      tag === "path" && typeof attrs.d === "string" && Object.keys(attrs).length === 1
+        ? attrs.d : [tag, attrs]);
+    names.push(field.value.name);
+    const classes = aliases.map(alias => " lucide-" + alias).join("");
+    icons.push(classes ? [key, packed, classes] : [key, packed]);
+  }
+  if (!icons.length) throw new Error("Empty icon registry");
+  return {
+    code: 'import { createIcons } from "./icon";\n' + code.slice(0, id.start) +
+      "[" + names.join(", ") + "] = createIcons()" + code.slice(init.end),
+    map: null,
+  };
 }
 
 // The plugin ships as one ES module. Pack its large text assets together
