@@ -116,12 +116,12 @@ function planBlock(input, table, start, end, rounds) {
 
 // Reuse the native gzip header, checksum and size. Keep the
 // original stream if the new block headers or matches cost more.
-export function repack(input, chunks, original, blockSize = 512 * 1024) {
+export function repack(input, chunks, original, blockSize = 512 * 1024, { fragment = false } = {}) {
   if (!Number.isSafeInteger(blockSize) || blockSize <= 0) throw new Error("Invalid block size");
-  if (!input.length || original[3] !== 0) return original;
+  if (!input.length || (!fragment && original[3] !== 0)) return original;
   const output = Buffer.alloc(original.length);
-  original.copy(output, 0, 0, 10);
-  let offset = 10;
+  let offset = fragment ? 0 : 10;
+  if (!fragment) original.copy(output, 0, 0, offset);
   let acc = 0, fill = 0;
   function put(value, width) {
     acc |= value << fill;
@@ -147,10 +147,19 @@ export function repack(input, chunks, original, blockSize = 512 * 1024) {
       const prefix = start - from;
       const matches = matchTable(window, prefix);
       const plan = planBlock(window, matches, prefix, window.length, rounds);
-      writeBlock(put, input, start, end === input.length, plan);
+      writeBlock(put, input, start, !fragment && end === input.length, plan);
       if (offset + 8 >= output.length) return original;
       start = end;
     }
+  }
+  if (fragment) {
+    // Terminate the fragment like Z_FULL_FLUSH. The empty stored block
+    // pads to a byte boundary without ending the DEFLATE stream.
+    put(0, 3);
+    if (fill) put(0, 8 - fill);
+    put(0, 16);
+    put(0xffff, 16);
+    return output.subarray(0, offset);
   }
   if (fill) output[offset++] = acc;
   original.copy(output, offset, original.length - 8);

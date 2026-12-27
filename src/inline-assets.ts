@@ -1,10 +1,5 @@
 import { expandWords } from "./expand-words";
 
-// Spotify versions on older Chromium builds still need the atob fallback.
-const { fromBase64 } = Uint8Array as Uint8ArrayConstructor & {
-  fromBase64?: (input: string) => Uint8Array<ArrayBuffer>;
-};
-
 /** Decode embedded gzip data without fetching a data URL under Spotify's CSP. */
 export function inflate(base64: string): Response {
   return decompress(decodeBase64(base64));
@@ -15,6 +10,10 @@ export async function unpackText(base64: string) {
 }
 
 export function decodeBase64(base64: string) {
+  // Spotify versions on older Chromium builds still need the atob fallback.
+  const { fromBase64 } = Uint8Array as Uint8ArrayConstructor & {
+    fromBase64?: (input: string) => Uint8Array<ArrayBuffer>;
+  };
   if (fromBase64) return fromBase64(base64);
   const binary = atob(base64);
   const bytes = new Uint8Array(binary.length);
@@ -22,12 +21,12 @@ export function decodeBase64(base64: string) {
   return bytes;
 }
 
-// Callers already own the complete compressed buffer. Feed it directly to
-// the stream without making a Blob copy or transferring the source buffer.
-export function decompress(bytes: BufferSource): Response {
+// Feed compressed buffers directly to one stream. The caller keeps
+// ownership of the source bytes and we avoid an intermediate Blob copy.
+export function decompress(...parts: BufferSource[]): Response {
   const input = new ReadableStream<BufferSource>({
     start(controller) {
-      controller.enqueue(bytes);
+      for (const part of parts) controller.enqueue(part);
       controller.close();
     },
   });

@@ -1,3 +1,5 @@
+import { decompress } from "../inline-assets";
+import { engineParts } from "./romanization-parts";
 import asset from "./romanization-asset.json";
 
 type Engine = {
@@ -15,40 +17,43 @@ let standard: Promise<Engine> | undefined;
 async function download(url: string, sha256: string, privateCopy = false) {
   const response = await fetch(url, {
     credentials: "omit", signal: AbortSignal.timeout(20_000),
-    redirect: privateCopy ? "error" : "follow", referrerPolicy: "no-referrer",
+    redirect: specs && privateCopy ? "error" : "follow", referrerPolicy: "no-referrer",
+    // Private names are content-addressed and every response is verified.
+    cache: specs && privateCopy ? "force-cache" : "default",
   });
-  if (!response.ok) throw new Error(`Romanization engine HTTP ${response.status}`);
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
   const bytes = await response.arrayBuffer();
   const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
   if (Array.from(digest, value => value.toString(16).padStart(2, "0")).join("") !== sha256) {
-    throw new Error("Romanization engine integrity check failed");
+    throw new Error("Engine digest mismatch");
   }
-  const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
-  const { instance } = await WebAssembly.instantiateStreaming(
-    new Response(stream, { headers: { "Content-Type": "application/wasm" } }),
-  );
+  return new Uint8Array(bytes);
+}
+
+async function instantiate(...parts: BufferSource[]) {
+  const response = decompress(...parts);
+  response.headers.set("Content-Type", "application/wasm");
+  const { instance } = await WebAssembly.instantiateStreaming(response);
   return instance.exports as Engine;
 }
 
 async function loadStandard() {
   const repo = "LyssnaHQ/lyssna-lyrics";
   let lastError;
-  for (const url of [
-    `https://cdn.jsdelivr.net/gh/${repo}@master/${asset.path}`,
-    `https://cdn.jsdelivr.net/gh/${repo}@canary/${asset.path}`,
-    `https://raw.githubusercontent.com/${repo}/master/${asset.path}`,
-    `https://raw.githubusercontent.com/${repo}/canary/${asset.path}`,
-  ]) {
-    try {
-      return await download(url, asset.sha256);
-    } catch (error) {
-      lastError = error;
+  for (const origin of [`https://cdn.jsdelivr.net/gh/${repo}@`, `https://raw.githubusercontent.com/${repo}/`]) {
+    for (const ref of ["master", "canary"]) {
+      try {
+        return await instantiate(await download(origin + ref + "/" + asset.path, asset.sha256));
+      } catch (error) {
+        lastError = error;
+      }
     }
   }
   throw lastError;
 }
 
-const digests = import.meta.env.LYSSNA_PRIVATE_ENGINE as string[] | undefined;
+type EngineSpec = string | [code: string, dictionary: string, ...sizes: number[]];
+const specs = import.meta.env.LYSSNA_PRIVATE_ENGINE as EngineSpec[] | undefined;
 const engines: Promise<Engine>[] = [];
 let root: string | undefined;
 
@@ -56,17 +61,24 @@ function standardEngine() {
   return standard ??= loadStandard();
 }
 
+async function loadPrivate(root: string, spec: EngineSpec) {
+  const fetchPart = (digest: string, extension = ".bin") =>
+    download(root + "lyric-romanize-" + digest.slice(0, 12) + extension, digest, true);
+  if (typeof spec === "string") return instantiate(await fetchPart(spec, ".wasm.gz"));
+  const [code, dictionary, ...sizes] = spec;
+  const [body, data] = await Promise.all([fetchPart(code), fetchPart(dictionary)]);
+  return instantiate(...engineParts(body, data, sizes));
+}
+
 function privateEngine(root: string, index: number) {
   if (standard) return standard;
-  const digest = digests![index];
-  const name = "lyric-romanize-" + digest.slice(0, 12) + ".wasm.gz";
-  return engines[index] ??= download(root + name, digest, true).catch(standardEngine);
+  return engines[index] ??= loadPrivate(root, specs![index]).catch(standardEngine);
 }
 
 // This hint only affects the first download. Rust checks the actual lyrics
 // and timed words and requests the correct dictionary if the hint was wrong.
 function dictionary(request: string) {
-  if (digests!.length === 1) return 0;
+  if (specs!.length === 1) return 0;
   if (/[\u3041-\u3096\u30a1-\u30fa]/.test(request)) return 2;
   return /\p{Script=Han}/u.test(request) ? 1 : 0;
 }
@@ -82,11 +94,11 @@ function read(wasm: Engine, input: Uint8Array) {
 self.onmessage = async ({ data }: MessageEvent<Request>) => {
   const { id, request } = data;
   try {
-    if (digests) root ??= data.root;
-    const engine = digests && root ? privateEngine(root, dictionary(request)) : standardEngine();
+    if (specs) root ??= data.root;
+    const engine = specs && root ? privateEngine(root, dictionary(request)) : standardEngine();
     const input = encoder.encode(request);
     let lines = read(await engine, input);
-    if (digests && root && typeof lines === "number" && lines < 0) {
+    if (specs && root && typeof lines === "number" && lines < 0) {
       lines = read(await privateEngine(root, -lines), input);
     }
     self.postMessage({ id, lines: typeof lines === "string" ? lines : null });

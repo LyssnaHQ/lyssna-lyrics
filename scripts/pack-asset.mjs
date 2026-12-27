@@ -1,5 +1,5 @@
 import { buffer } from "node:stream/consumers";
-import { constants, createGzip, gunzipSync, gzipSync } from "node:zlib";
+import { constants, createGzip, deflateRawSync, gunzipSync, gzipSync } from "node:zlib";
 import { repack } from "./deflate-plan.mjs";
 
 // Give each section its own Huffman codes without resetting the sliding
@@ -20,6 +20,13 @@ export async function packAsset(sections) {
 export function packFile(source, blockSize) {
   const input = Buffer.isBuffer(source) ? source : Buffer.from(source);
   return checkedGzip(input, [input], gzipSync(input, { level: 9 }), blockSize);
+}
+
+// End at a byte boundary without closing the stream. Fragments never
+// reference earlier input, so unchanged sections can be cached separately.
+export function packFragment(input, blockSize) {
+  const native = deflateRawSync(input, { level: 9, finishFlush: constants.Z_FULL_FLUSH });
+  return repack(input, [input], native, blockSize, { fragment: true });
 }
 
 function checkedGzip(input, chunks, original, blockSize) {

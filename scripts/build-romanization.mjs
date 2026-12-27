@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { packFile } from "./pack-asset.mjs";
 
-const module = buildRomanization();
+const { module } = buildRomanization();
 const gzip = packFile(module, 128 * 1024);
 const sha256 = createHash("sha256").update(gzip).digest("hex");
 const path = `assets/romanization/lyric-romanize-${sha256.slice(0, 12)}.wasm.gz`;

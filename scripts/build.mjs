@@ -42,9 +42,9 @@ function copy(source, target) {
 }
 
 execFileSync(process.execPath, ["node_modules/typescript/bin/tsc"], { stdio: "inherit" });
-const engines = hiddenBuild ? hiddenRomanization(output, process.env.LYSSNA_PACK_HIDDEN_ROMANIZATION) : [];
+const { specs, files } = hiddenRomanization(output, hiddenBuild ? process.env.LYSSNA_PACK_HIDDEN_ROMANIZATION : undefined);
 await build({
-  define: engines.length ? { "import.meta.env.LYSSNA_PRIVATE_ENGINE": JSON.stringify(engines.map(e => e.sha256)) } : {},
+  define: specs.length ? { "import.meta.env.LYSSNA_PRIVATE_ENGINE": JSON.stringify(specs) } : {},
   build: { outDir: join(output, "bundle") },
 });
 
@@ -66,7 +66,7 @@ if (hiddenBuild) {
       throw new Error("No existing hidden build matches the supplied key.");
     }
   }
-  for (const engine of engines) {
+  for (const engine of files) {
     const target = join(folder, engine.filename);
     if (!existsSync(target) || !readFileSync(target).equals(engine.bytes)) write(target, engine.bytes);
   }
