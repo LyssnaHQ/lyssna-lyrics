@@ -586,6 +586,7 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 58a3ffe4 | Add an optional private romanization mirror | 2,509,484 | 1,330.01 |
 | 6ebf1e17 | Compile dictionary-specific romanization modules | 2,509,484 | 1,330.01 |
 | eb0ecc11 | Select a verified private engine per song | 2,509,403 | 1,330.00 |
+| 33fcc9f6 | Precompile the Chinese sentence dictionary | 2,509,404 | 1,330.00 |
 
 ## Clean builds at 6761838c
 
@@ -1714,6 +1715,12 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - **Builds.** Compared with the previous 13,459,998-byte keyed engine, the base module takes 295,793 bytes, Chinese 3,232,001 and Japanese 10,523,494. All three together cost 14,051,288 bytes if needed within one session. One local build and pack with warm Cargo artifacts took 16.82 seconds, then 454 ms with the compression cache. Staged all three and verified SHA-256 and CORS over HTTPS. A clean archive matched the ordinary build byte for byte. Confirmed the compressed ordinary worker excluded the private digests and routing. Companion 60,956 bytes, seasonal 32,251 compressed.
 - **Compatibility.** Matched 4,373,507 output bytes against the published module on 270 generated requests with 10,238 rows and 72,400 timed words. Checked full and applicable smaller builds, 288 requests for a missing dictionary and malformed input. In production Vite output with simulated worker, storage and downloads, checked 24 storage configurations and ten groups of 12 concurrent requests. Seven groups succeeded including retries, three groups failed closed after all mirrors failed. A late response from a failed simulation could cancel a newer request. Ignoring completed IDs fixed it. Checked independent single downloads and a misleading kana hint that switched to Chinese.
 - **Startup.** Nine alternating Node pairs using SHA-256, Blob, streaming WASM instantiation, explicit GC between iterations and 65 generated lines. Median through first output went from 170.44 to 6.72 ms with neither dictionary, 534.20 to 417.25 ms for Chinese and 153.07 to 124.01 ms for Japanese. Through instantiation alone, 168.32 to 3.42, 141.25 to 28.27 and 148.95 to 119.31 ms. After those requests, WASM linear memory fell from 58,523,648 to 2,031,616 bytes, 125,435,904 to 77,791,232 and 59,113,472 to 50,266,112 respectively. These exclude network, browser and Spotify. Chinese initialization remains expensive.
+
+## Chinese sentence dictionary
+
+- **Build.** Replaced the runtime pinyin-converter maps with sorted, longest-first suffix blocks and a table of character readings. Retain all phrase boundaries. A phrase with the default readings needs no syllable row. The table is 2,581,826 bytes in the checkout, generated from the 0.1.0 source dictionaries and patches by scripts/build-pinyin.mjs. Preserved the MIT notice and removed 15 packages from the Rust lockfile including pinyin-converter and clap. All four locked WASM variants compiled. The new keyed Chinese asset is 1,561,302 bytes vs 3,232,001 for the first split build. The ordinary plugin grew one byte from updated attribution. Clean archive matched the working build hash, companion 60,956 bytes and seasonal 32,251 compressed. Verified all three staged downloads and CORS.
+- **Readings.** Compared the Chinese-only and complete WASM builds to the public engine. Matched 18,908,611 bytes of output for 419,466 dictionary entries, 61,923 other Han characters and 42,000 generated mixed lines in 1,191 batches. Included groups of unknown characters, punctuation, supplementary planes, other scripts and whitespace. The smaller build also matched the original generated 270-song comparison with timed words.
+- **Timing.** Nine alternating Node pairs against the previous keyed Chinese module. Median digest and streaming instantiation took 33.11 vs 14.57 ms. Including the first 65 generated lines took 437.68 vs 18.07 ms. Another 22 warm passes took 23.92 vs 18.74 ms. WASM linear memory after first use fell from 77,791,232 to 4,718,592 bytes. Excludes downloads, Spotify and browser layout.
 
 ## Follow-up measurements
 
