@@ -47,9 +47,12 @@ export function startPlaylistRecordings(host: Host) {
         if (main) schedule();
         return;
       }
-      if (records.some(affectsColumn)) schedule();
+      if (!frame && records.some(affectsColumn)) schedule();
     });
-    const markers = new Set<HTMLElement>();
+    // Spotify recycles rows. Mark the rings seen in this paint so we can
+    // remove stale ones without copying the whole set on each frame.
+    const markers = new Map<HTMLElement, number>();
+    let pass = 0;
     const column = document.createElement("div");
     column.className = "lyssna-recorded-header";
     column.setAttribute("role", "columnheader");
@@ -122,7 +125,7 @@ export function startPlaylistRecordings(host: Host) {
       menu?.unmount();
       header.remove();
       detachColumn();
-      markers.forEach(marker => marker.remove());
+      for (const marker of markers.keys()) marker.remove();
     };
     let songs: RecordedPlaylist["tracks"] = [];
     const durations = new Map<string, number | undefined>();
@@ -150,14 +153,15 @@ export function startPlaylistRecordings(host: Host) {
       if (!main) return;
       const actions = main.querySelector('[data-testid="action-bar-row"]');
       if (actions && header.parentElement !== actions) actions.append(header);
-      const stale = new Set(markers);
+      pass++;
       let activeGrid: HTMLElement | null = null;
       let unmatched = 0;
       for (const row of main.querySelectorAll<HTMLElement>(rowSelector)) {
         const track = playlistTrackRow(row, true);
         const uri = (track?.uid && byUid.get(track.uid)) || track?.uri || row.dataset.uri;
         if (!uri || (track?.context && track.context !== playlistUri)) continue;
-        if (!durations.has(uri)) {
+        const duration = durations.get(uri);
+        if (duration === undefined && !durations.has(uri)) {
           if (track?.context === playlistUri) unmatched++;
           continue;
         }
@@ -166,7 +170,7 @@ export function startPlaylistRecordings(host: Host) {
         activeGrid = list;
         const key = recordingKey(uri);
         const entry = saved.get(key);
-        const percent = complete.has(key) ? 100 : recordingPercent(entry, durations.get(uri) || 0, false) ?? 0;
+        const percent = entry?.sealed ? 100 : recordingPercent(entry, duration || 0, false) ?? 0;
         let ring = row.querySelector<HTMLElement>(":scope > .lyssna-recorded-ring");
         if (!ring) {
           const marker = document.createElement("span");
@@ -181,9 +185,8 @@ export function startPlaylistRecordings(host: Host) {
         }
         const index = String(row.querySelectorAll(":scope > [role=gridcell]").length);
         if (ring.getAttribute("aria-colindex") !== index) ring.setAttribute("aria-colindex", index);
-        stale.delete(ring);
-        markers.add(ring);
-        const legacy = previousPercent(entry, durations.get(uri) || 0);
+        markers.set(ring, pass);
+        const legacy = previousPercent(entry, duration || 0);
         const label = legacy === undefined ? (entry ? "V" + entry.version + " " : "") + percent + "% recorded"
           : "V4 " + percent + "% / older " + legacy + "% recorded";
         if (ring.title !== label) {
@@ -218,7 +221,11 @@ export function startPlaylistRecordings(host: Host) {
           stopOrdering = undefined;
         }
       }
-      stale.forEach(marker => { marker.remove(); markers.delete(marker); });
+      markers.forEach((seen, marker) => {
+        if (seen === pass) return;
+        marker.remove();
+        markers.delete(marker);
+      });
       if (reportRows && (markers.size || unmatched)) {
         reportRows = false;
         logDiagnostic?.("creator", "playlist-recording-rows", { visible: markers.size, unmatched, header: !!headings });
