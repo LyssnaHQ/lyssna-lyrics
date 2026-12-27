@@ -1,3 +1,4 @@
+import { codePointCount } from "../code-points";
 import { isEmphasis, type AnimatedWord } from "./lyric-motion";
 import type { Word } from "./types";
 import { joinedWords, joinText } from "./word-groups";
@@ -17,7 +18,7 @@ const dashStart = /^[-‐‑‒–—―]/u;
 function splitWord(pieces: Piece[], word: Word, parts: string[]) {
   const { start_ms: start, end_ms: end } = word;
   const held = isEmphasis(word, word.text.trimStart());
-  const weights = parts.map(part => Array.from(part).length);
+  const weights = parts.map(codePointCount);
   const total = weights.reduce((sum, weight) => sum + weight, 0);
   let used = 0;
   for (const [index, text] of parts.entries()) {

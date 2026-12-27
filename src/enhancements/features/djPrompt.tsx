@@ -1,3 +1,4 @@
+import { codePointCount } from "../../code-points";
 import { focusWithoutScroll } from "../../focus";
 import { cancelEvent, preventDefault, stopPropagation } from "../../listen";
 import { dismissOnBackdrop } from "../../backdrop";
@@ -32,7 +33,7 @@ function DJPrompt({ host, target, close, submit }: {
   const [voiceStage, setVoiceStage] = useState<DJVoiceStage>();
   const [voiceLevel, setVoiceLevel] = useState(0);
   const [voiceSupported] = useState(djVoiceAvailable);
-  const count = Array.from(text.trim()).length;
+  const count = codePointCount(text.trim());
   const playlistUri = "playlistUri" in target ? target.playlistUri : undefined;
   const willStartDJ = playlistUri && !host.djPromptSession(playlistUri);
 

@@ -1,3 +1,4 @@
+import { codePointCount } from "./code-points";
 import { deleteIfCurrent, setBounded } from "./bounded-cache";
 import { cancelImmediateEvent } from "./listen";
 import type { ComponentType, ReactElement, ReactNode } from "react";
@@ -280,7 +281,7 @@ export const maxDJPromptLength = 500;
 
 export function validDJPrompt(text: string) {
   const prompt = text.trim();
-  return !!prompt && Array.from(prompt).length <= maxDJPromptLength &&
+  return !!prompt && codePointCount(prompt) <= maxDJPromptLength &&
     !/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F]/.test(prompt);
 }
 

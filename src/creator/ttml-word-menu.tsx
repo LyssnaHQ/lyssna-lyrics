@@ -1,3 +1,4 @@
+import { codePointCount } from "../code-points";
 import { focusFirstButton, focusWithoutScroll } from "../focus";
 import { readLocalJson, writeLocalJson } from "../local-storage";
 import { listen, preventDefault, stopPropagation } from "../listen";
@@ -443,7 +444,7 @@ export function SplitDialog({
           {canShare && <button type="button" onClick={() => {
             let at = 0;
             const cuts = adjust || end - start === 1 ? suggested ? full : [...offsets].sort((a, b) => a - b)
-              : units.slice(start, end - 1).map(part => at += Array.from(part.text).length);
+              : units.slice(start, end - 1).map(part => at += codePointCount(part.text));
             setShared({ account: moderator, cuts: learnFrom(whole, cuts).offsets });
           }}><BookOpen size={15} /> Shared dictionary</button>}
           <button

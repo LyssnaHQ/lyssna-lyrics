@@ -1,3 +1,4 @@
+import { codePointCount } from "../code-points";
 import { naturalSpline, wordCurves } from "./motion-curves";
 import { preceding } from "../timeline";
 import type { Word, Line } from "./types";
@@ -443,7 +444,7 @@ export function isEmphasis(word: Word, text: string) {
     // Estimated words have no real hold to animate letter by letter.
     !word.estimated &&
     word.end_ms - word.start_ms >= 1000 &&
-    (text.length <= 32 || (text.length <= 64 && Array.from(text).length <= 32)) &&
+    (text.length <= 32 || (text.length <= 64 && codePointCount(text) <= 32)) &&
     !/[\s֐-ࣿ]/u.test(text)
   );
 }

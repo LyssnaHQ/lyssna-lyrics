@@ -1,3 +1,4 @@
+import { codePointCount } from "../code-points";
 import { upperBound } from "../timeline";
 import { vocalEnd, type AnimatedWord } from "./lyric-motion";
 import { gravityPieces } from "./gravity-pieces";
@@ -119,7 +120,7 @@ export function prepareGravity(lyrics: Lyrics) {
       };
       phrase.push(entity);
       byKey.set(entity.key, entity);
-      phraseOffset += Array.from(text).length + 1;
+      phraseOffset += codePointCount(text) + 1;
       previousInPhrase = entity;
       boundaries.add(entity.start);
       boundaries.add(entity.end);
