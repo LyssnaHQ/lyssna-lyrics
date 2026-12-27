@@ -40,15 +40,16 @@ export class GravityLinkTrail {
   #points = pointList();
   #lengths = new Array<number>(segments);
 
-  draw(start: Point, first: Point, second: Point, end: Point, out: number, into: number, dt: number, fraction: number) {
+  draw(start: Point, first: Point, second: Point, end: Point,
+    out: number, into: number, dt: number, fraction: number, span: number) {
     const rest = this.#rest, points = this.#points, lengths = this.#lengths;
-    for (let i = 0; i <= segments; i++) {
+    rest[0] = points[0] = start;
+    rest[segments] = points[segments] = end;
+    for (let i = 1; i < segments; i++) {
       const { a, b, c, d } = weights[i];
       rest[i].x = a * start.x + b * first.x + c * second.x + d * end.x;
       rest[i].y = a * start.y + b * first.y + c * second.y + d * end.y;
     }
-    points[0] = start;
-    points[segments] = end;
     if (!this.#knots) {
       this.#knots = [];
       for (let i = 1; i < segments; i++) {
@@ -59,7 +60,9 @@ export class GravityLinkTrail {
       }
     }
     const knots = this.#knots;
-    const slack = Math.max(4, Math.min(56, distance(start, end) * 0.21));
+    const slack = Math.max(4, Math.min(56, span * 0.21));
+    // Keep the exact distance check near both bounds to avoid rounding changes.
+    const innerLimit = slack * slack * 0.99;
 
     // Read all neighbours from the same frame so the ripple can travel in either direction.
     for (let index = 1; index < segments; index++) {
@@ -69,6 +72,7 @@ export class GravityLinkTrail {
       knot.x.goal = base.x + coupling * (before.x + after.x - previousBase.x - nextBase.x) / 2;
       knot.y.goal = base.y + coupling * (before.y + after.y - previousBase.y - nextBase.y) / 2;
       const x = knot.x.step(dt) - base.x, y = knot.y.step(dt) - base.y;
+      if (x * x + y * y < innerLimit) continue;
       const offset = Math.hypot(x, y);
       if (offset > slack) {
         knot.x.position = base.x + x * slack / offset;
@@ -111,8 +115,13 @@ export class GravityLinkTrail {
     }
     const before = points[index - 1], after = points[index + 1];
     const x = after.x - before.x, y = after.y - before.y;
-    const reach = 0.48 * Math.min(lengths[index - 1], lengths[index]);
-    const gain = Math.min(1 / 6, reach / (Math.hypot(x, y) || 1));
+    const left = lengths[index - 1], right = lengths[index];
+    const reach = 0.48 * Math.min(left, right);
+    // The chord cannot exceed the sum of its two sides. Leave margin
+    // for rounding, including the unit fallback for coincident ends.
+    const gain = reach * (6 * 0.99) > Math.max(1, left + right)
+      ? 1 / 6
+      : Math.min(1 / 6, reach / (Math.hypot(x, y) || 1));
     return { x: x * gain, y: y * gain };
   }
 }

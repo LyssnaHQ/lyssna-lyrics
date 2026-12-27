@@ -89,7 +89,8 @@ function timeLink(from: Entity, to: Entity, a: TrailPose, b: TrailPose): TrailLi
 function trailCurve(link: TrailLink, fraction: number, dt?: number) {
   const { a, b } = link;
   const start = a.exit, end = b.entry;
-  const reach = Math.min(160, Math.hypot(end.x - start.x, end.y - start.y) * 0.45);
+  const span = Math.hypot(end.x - start.x, end.y - start.y);
+  const reach = Math.min(160, span * 0.45);
   const swing = ((link.from.seed % 200) / 100 - 1) * Math.PI / 12;
   const out = a.angle, into = b.angle;
   const first = { x: start.x + Math.cos(out + swing) * reach, y: start.y + Math.sin(out + swing) * reach };
@@ -99,7 +100,7 @@ function trailCurve(link: TrailLink, fraction: number, dt?: number) {
     return cubicCommand(start, first, second, end, fraction);
   }
   const trail = link.trail ??= new GravityLinkTrail();
-  return trail.draw(start, first, second, end, out, into, dt, fraction);
+  return trail.draw(start, first, second, end, out, into, dt, fraction, span);
 }
 
 function samePose(a: TrailPose, b: TrailPose) {
