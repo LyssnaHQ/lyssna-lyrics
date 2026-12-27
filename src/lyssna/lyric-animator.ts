@@ -57,7 +57,7 @@ interface Syllable extends Piece {
   joinedWord?: Piece & { start: number; end: number };
   start: number;
   end: number;
-  letters: Piece[];
+  letters: readonly Piece[];
   letterOffset: number;
   letterCount: number;
   ripple?: { start: number; end: number };
@@ -68,14 +68,29 @@ function inMotion(piece: Piece) {
 
 const wordGlow = { blur: 2, opacity: 35 };
 const letterGlow = { blur: 12, opacity: 185 };
-const piece = (element: HTMLElement, springs?: SyllableSprings, direct = false, voice = false): Piece => ({
-  element,
-  voice,
-  paint: direct && element.firstElementChild?.classList.contains("lyric-paint")
-    ? element.firstElementChild as HTMLElement : undefined,
-  springs,
-  written: undefined,
-});
+function piece(element: HTMLElement, springs?: SyllableSprings, direct = false, voice = false): Piece {
+  const child = direct ? element.firstElementChild : null;
+  return {
+    element,
+    voice,
+    paint: child?.classList.contains("lyric-paint") ? child as HTMLElement : undefined,
+    springs,
+    written: undefined,
+  };
+}
+
+const noLetters: readonly Piece[] = [];
+
+function letterPieces(node: HTMLElement, fullMotion: boolean, direct: boolean, voice: boolean) {
+  const glyphs = node.querySelectorAll<HTMLElement>(".lyric-letter");
+  const letters = new Array<Piece>(glyphs.length);
+  for (let i = 0; i < letters.length; i++) {
+    const springs = fullMotion ? new SyllableSprings(MOTION.letterScale(0), MOTION.letterLift(0)) : undefined;
+    letters[i] = piece(glyphs[i], springs, direct, voice);
+  }
+  return letters;
+}
+
 function write(target: Piece, property: AnimatedProperty, value: string) {
   const written: NonNullable<Piece["written"]> = target.written ??= {};
   if (written[property] === value) return;
@@ -361,13 +376,14 @@ export class LyricAnimator {
     // across floating pieces); otherwise they match the line's words.
     const timed = nodes[0].dataset.start !== undefined;
     if (!timed && nodes.length !== words.length) return undefined;
+    const gravity = element.classList.contains("gravity-line");
     const layers = !this.#reduceMotion && !this.#animateEstimatedWords &&
-      !/Mac/i.test(this.#view.navigator.platform) && !element.classList.contains("gravity-line") &&
+      !/Mac/i.test(this.#view.navigator.platform) && !gravity &&
       !element.closest(".wrapped-captions");
     if (layers && !this.#appleStyle)
       element.setAttribute("data-lyric-animating", "");
     const colored = !!element.style.getPropertyValue("--voice-rgb");
-    const direct = !element.classList.contains("gravity-line") && !element.closest("[data-rainbow-lyrics]") &&
+    const direct = !gravity && !element.closest("[data-rainbow-lyrics]") &&
       !(colored && this.#reduceMotion);
     // Simple mode moves the whole syllable. Apple and reduced motion
     // paint directly from the clock. Only normal motion springs each letter.
@@ -375,19 +391,15 @@ export class LyricAnimator {
     const fullMotion = move && !this.#simple;
     const initialLift = this.#simple ? simpleGoal(1, 2, 0).lift : undefined;
     let joinedWord: Syllable["joinedWord"];
-    return Array.from(nodes, (node, part) => {
+    const syllables = new Array<Syllable>(nodes.length);
+    for (let part = 0; part < syllables.length; part++) {
+      const node = nodes[part];
+      const data = node.dataset;
       const emphasis = node.classList.contains("emphasis");
       const voice = direct && colored && !this.#simple && !!node.closest(".lyric-main");
-      const start = timed ? Number(node.dataset.start) : words[part].start_ms,
-        end = timed ? Number(node.dataset.end) : words[part].end_ms;
-      const letters = emphasis
-        ? Array.from(
-            node.querySelectorAll<HTMLElement>(".lyric-letter"),
-            (letter) => piece(letter, fullMotion
-              ? new SyllableSprings(MOTION.letterScale(0), MOTION.letterLift(0))
-              : undefined, direct, voice),
-          )
-        : [];
+      const start = timed ? Number(data.start) : words[part].start_ms,
+        end = timed ? Number(data.end) : words[part].end_ms;
+      const letters = emphasis ? letterPieces(node, fullMotion, direct, voice) : noLetters;
       const base = piece(node, move ? new SyllableSprings(undefined, initialLift) : undefined, direct, voice);
       // Only the first syllable drives the box. Each syllable still paints
       // its own sweep, even when timings overlap or arrive out of order.
@@ -400,11 +412,11 @@ export class LyricAnimator {
         joinedWord.start = Math.min(joinedWord.start, start);
         joinedWord.end = Math.max(joinedWord.end, end);
       }
-      const word = node.parentElement?.dataset;
-      const ripple = this.#appleStyle && word?.wordStart !== undefined
+      const word = this.#appleStyle ? parent?.dataset : undefined;
+      const ripple = word?.wordStart !== undefined
         ? { start: Number(word.wordStart), end: Number(word.wordEnd) }
         : undefined;
-      return {
+      syllables[part] = {
         ...base,
         wave: layers && !this.#simple && letters.length ? false : undefined,
         joinedWord: first ? joinedWord : undefined,
@@ -412,10 +424,11 @@ export class LyricAnimator {
         end: end - (emphasis && !this.#appleStyle ? MOTION.emphasisTailMs : 0),
         letters,
         ripple,
-        letterOffset: Number(node.dataset.letterOffset ?? 0),
-        letterCount: Number(node.dataset.letterCount ?? letters.length),
+        letterOffset: Number(data.letterOffset ?? 0),
+        letterCount: Number(data.letterCount ?? letters.length),
       };
-    });
+    }
+    return syllables;
   }
   #apply(
     target: Piece,
