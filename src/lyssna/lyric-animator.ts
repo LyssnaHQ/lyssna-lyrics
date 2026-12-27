@@ -114,13 +114,20 @@ function sweep(target: Piece, ratio: number) {
     write(target, "--gradient-ratio", fixed(ratio, 4));
     return;
   }
+  target.paint.style.setProperty("--sweep-start-stop", sweepStops.get(ratio) ?? sweepStop(ratio));
+}
+
+function sweepStop(ratio: number) {
   // Expand the horizontal sweep in lyrics.css once. The paint box includes
   // 0.35em of bleed per side, with extra travel at each end for italics.
   const overrun = (Math.max(0, ratio - 0.95) - Math.max(0, -0.15 - ratio)) * 20;
   const percent = 100 * ratio + 20 * overrun;
   const em = 0.35 * (1 - 2 * ratio + 0.6 * overrun);
-  target.paint.style.setProperty("--sweep-start-stop", `calc(${fixed(percent, 3)}% + ${fixed(em, 5)}em)`);
+  return `calc(${fixed(percent, 3)}% + ${fixed(em, 5)}em)`;
 }
+
+// The three motion modes use different starting positions and one shared end.
+const sweepStops = new Map([1, -0.2, -0.5, -0.36].map(ratio => [ratio, sweepStop(ratio)]));
 
 function shadow(target: Piece, radius: string, opacity: number) {
   if (target.paint) {
