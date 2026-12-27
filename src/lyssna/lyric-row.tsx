@@ -2,7 +2,7 @@ import { preventDefault } from "../listen";
 import { lyricDirection } from "./text-direction";
 import { Fragment, memo, useMemo, type CSSProperties } from "react";
 import { HighlighterWords, type InkFrames } from "./highlighter";
-import { appleWordTiming, LyricWord } from "./lyric-word";
+import { appleWordTiming, renderLyricWord } from "./lyric-word";
 import { wordGroups } from "./word-groups";
 import type { Line } from "./types";
 import { headingArtists, singerInkWeight, type HeadingVoice } from "./voice-colors";
@@ -113,39 +113,28 @@ export const LyricRow = memo(function LyricRow({
   );
 });
 
-// A long hyphenated run can wrap at its hyphens. Most groups need just
-// one box, so keep their original arrays and offsets across rerenders.
-function layoutWords(line: Line, appleStyle: boolean) {
-  const boxes = [];
-  for (const group of wordGroups(line.words)) {
-    const appleTiming = appleStyle ? appleWordTiming(group) : undefined;
-    const total = group.length;
-    let offset = 0;
-    for (let i = 1; i < total; i++) {
-      if (!/[-‐]$/u.test(group[i - 1].text)) continue;
-      boxes.push({ words: group.slice(offset, i), offset, total, appleTiming });
-      offset = i;
-    }
-    boxes.push({ words: offset ? group.slice(offset) : group, offset, total, appleTiming });
-  }
-  return boxes;
-}
-
 const LyricWords = memo(function LyricWords({ line, appleStyle, reviewQuotes, voiceRgbs }: {
   line: Line;
   appleStyle: boolean;
   reviewQuotes?: boolean;
   voiceRgbs?: readonly string[];
 }) {
-  const boxes = useMemo(() => layoutWords(line, appleStyle), [line.words, appleStyle]);
   if (!line.words.length)
     return <span className="lyric-plain">{line.text.split(/(\s+)/u).map((part, index) => part.trim()
       ? <span className={reviewQuotes ? "review-plain-word" : undefined} key={index}>{part}</span> : part)}</span>;
-  return (
-    <>
-      {boxes.map((box, index) => (
-        <LyricWord {...box} key={index} voiceRgbs={voiceRgbs} />
-      ))}
-    </>
-  );
+
+  const boxes = [];
+  for (const group of wordGroups(line.words)) {
+    const timing = appleStyle ? appleWordTiming(group) : undefined;
+    // A hyphenated run may wrap between boxes. Keep the offsets and
+    // animation timing of the entire word on both sides of the break.
+    let offset = 0;
+    for (let end = 1; end <= group.length; end++) {
+      if (end < group.length && !/[-‐]$/u.test(group[end - 1].text)) continue;
+      const words = !offset && end === group.length ? group : group.slice(offset, end);
+      boxes.push(renderLyricWord(words, boxes.length, voiceRgbs, timing, offset, group.length));
+      offset = end;
+    }
+  }
+  return boxes;
 });

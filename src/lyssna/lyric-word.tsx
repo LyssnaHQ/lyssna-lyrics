@@ -1,6 +1,6 @@
 import { joinText } from "./word-groups";
 import { splitGraphemes } from "../segmentation";
-import { memo, type CSSProperties } from "react";
+import type { CSSProperties } from "react";
 import { isEmphasis, type AnimatedWord } from "./lyric-motion";
 import { singerInkWeight, wordVoiceRgb } from "./voice-colors";
 
@@ -29,73 +29,62 @@ export function animatedLetters(word: AnimatedWord, text: string, appleTiming?: 
 }
 
 /** Shared static text; LyricAnimator drives its syllables and held letters. */
-export const LyricWord = memo(function LyricWord({
-  words,
+export function renderLyricWord(
+  words: AnimatedWord[],
+  key: number,
+  voiceRgbs?: readonly string[],
+  appleTiming?: ReturnType<typeof appleWordTiming>,
   offset = 0,
   total = words.length,
-  appleTiming,
-  voiceRgbs,
-}: {
-  words: AnimatedWord[];
-  /** Where these syllables sit in a word split over several boxes. */
-  offset?: number;
-  total?: number;
-  appleTiming?: { start: number; end: number; ripple: boolean };
-  voiceRgbs?: readonly string[];
-}) {
+) {
   const whitespace = words[0]?.text.match(/^\s+/u)?.[0] ?? "";
   const trailing = /\s$/u.test(words.at(-1)?.text ?? "");
-  const joinedScript = words.some(word => /\p{Script=Arabic}/u.test(word.text));
+  let joinedScript = false;
+  const syllables = words.map((word, part) => {
+    joinedScript ||= /\p{Script=Arabic}/u.test(word.text);
+    const content = part === 0 ? word.text.slice(whitespace.length) : word.text;
+    const text = part === words.length - 1 ? content.trimEnd() : content;
+    const voiceRgb = wordVoiceRgb(word, voiceRgbs);
+    const letters = animatedLetters(word, text, appleTiming);
+    // Split syllables scale away from their joints so no seam opens.
+    const at = offset + part;
+    const joined = total === 1 ? "" : at === 0 ? "joined-start"
+      : at === total - 1 ? "joined-end" : "joined-middle";
+    return (
+      <span
+        key={part}
+        className={`lyric-syllable ${letters.length ? "emphasis" : ""} ${joined}`}
+        data-start={word.start_ms}
+        data-end={word.end_ms}
+        style={voiceRgb ? {
+          "--voice-rgb": voiceRgb,
+          "--voice-ink-weight": singerInkWeight(voiceRgb),
+        } as CSSProperties : undefined}
+        data-letter-offset={word.letterOffset}
+        data-letter-count={word.letterCount}
+      >
+        {letters.length ? (
+          letters.map((letter, index) => (
+            <span key={index} className="lyric-letter">
+              <span className="lyric-paint">{letter}</span>
+            </span>
+          ))
+        ) : (
+          <span className="lyric-paint">{text}</span>
+        )}
+      </span>
+    );
+  });
   return (
-    <span className="lyric-word-group">
+    <span className="lyric-word-group" key={key}>
       {whitespace}
       <span className="lyric-word"
         data-joined-script={joinedScript ? "" : undefined}
         data-word-start={appleTiming?.ripple ? appleTiming.start : undefined}
         data-word-end={appleTiming?.ripple ? appleTiming.end : undefined}>
-        {words.map((word, part) => {
-          const content =
-            part === 0 ? word.text.slice(whitespace.length) : word.text;
-          const text = part === words.length - 1 ? content.trimEnd() : content;
-          const voiceRgb = wordVoiceRgb(word, voiceRgbs);
-          const letters = animatedLetters(word, text, appleTiming);
-          // Split syllables scale away from their joints so no seam opens.
-          const at = offset + part;
-          const joined =
-            total === 1
-              ? ""
-              : at === 0
-                ? "joined-start"
-                : at === total - 1
-                  ? "joined-end"
-                  : "joined-middle";
-          return (
-            <span
-              key={part}
-              className={`lyric-syllable ${letters.length ? "emphasis" : ""} ${joined}`}
-              data-start={word.start_ms}
-              data-end={word.end_ms}
-              style={voiceRgb ? {
-                "--voice-rgb": voiceRgb,
-                "--voice-ink-weight": singerInkWeight(voiceRgb),
-              } as CSSProperties : undefined}
-              data-letter-offset={word.letterOffset}
-              data-letter-count={word.letterCount}
-            >
-              {letters.length ? (
-                letters.map((letter, index) => (
-                  <span key={index} className="lyric-letter">
-                    <span className="lyric-paint">{letter}</span>
-                  </span>
-                ))
-              ) : (
-                <span className="lyric-paint">{text}</span>
-              )}
-            </span>
-          );
-        })}
+        {syllables}
       </span>
       {trailing ? " " : null}
     </span>
   );
-});
+}

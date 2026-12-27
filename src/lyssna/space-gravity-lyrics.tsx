@@ -23,7 +23,7 @@ import {
 import type { AnimatorSettings } from "./animator-tuning";
 import { LyricAnimator } from "./lyric-animator";
 import { presetOf } from "./animator-tuning";
-import { LyricWord } from "./lyric-word";
+import { renderLyricWord } from "./lyric-word";
 import { gravityRainbow, rainbowMode } from "./rainbow-text";
 import { LyricCountdown } from "./lyric-countdown";
 import { gravityRole, prepareGravity, type Entity, type Role } from "./gravity-timeline";
@@ -73,6 +73,7 @@ const GravityWord = memo(function GravityWord({
     text: joinText(entity.words),
     words: entity.words,
   }), [markerLine, entity]);
+  const text = useMemo(() => !ink && renderLyricWord(entity.words, 0), [ink, entity.words]);
   const attach = useCallback((node: HTMLButtonElement | null) => {
     element.current = node;
     wordRef(entity.key, node);
@@ -91,9 +92,7 @@ const GravityWord = memo(function GravityWord({
     >
       {ink ? (
         <HighlighterWords line={ink} time={inkTime} frames={inkFrames} followingStart={entity.nextWordStart ?? followingStart} />
-      ) : (
-        <LyricWord words={entity.words} />
-      )}
+      ) : text}
     </button>
   );
 });
