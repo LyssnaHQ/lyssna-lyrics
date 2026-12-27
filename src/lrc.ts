@@ -1,7 +1,8 @@
+import { sortByStart } from "./timeline";
 import { TimeFields } from "./time-fields";
 import type { Line, Lyrics } from "./lyssna/types";
 
-function line(text: string, start_ms = 0): Line {
+export function plainLine(text: string, start_ms = 0): Line {
   return { text, start_ms, end_ms: 0, words: [], translation: "", romanization: "", background: false, opposite: false };
 }
 
@@ -29,7 +30,7 @@ export function fromLrc(source: string, synced: string, plain: string | undefine
       if (start === undefined) continue;
       if (open === prefix) prefix = fields.at;
       if (prefix === raw.length) break;
-      lines.push(line("", Math.max(0, Math.round(start + offset))));
+      lines.push(plainLine("", Math.max(0, Math.round(start + offset))));
     }
     if (lines.length === first) continue;
     // All timestamps on this row share its text. Strip only leading tags.
@@ -43,7 +44,7 @@ export function fromLrc(source: string, synced: string, plain: string | undefine
 
   const timed = lines.length > 0;
   if (timed) {
-    lines.sort((left, right) => left.start_ms - right.start_ms);
+    sortByStart(lines);
     for (let i = 0; i < lines.length; i++) {
       const item = lines[i];
       item.end_ms = lines[i + 1]?.start_ms ?? (duration > item.start_ms ? duration : item.start_ms + 5_000);
@@ -51,7 +52,7 @@ export function fromLrc(source: string, synced: string, plain: string | undefine
   } else {
     for (const raw of (plain ?? plainLrc(synced)).split("\n")) {
       const text = raw.trim();
-      if (text) lines.push(line(text));
+      if (text) lines.push(plainLine(text));
     }
   }
   if (lines.length) return { source, lines, synced: timed, instrumental: false };

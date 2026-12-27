@@ -21,6 +21,18 @@ export function preceding<Entry extends { start: number }>(entries: readonly Ent
   return entries[low - 1];
 }
 
+// Readers own dense arrays of lines and words. Already ordered rows
+// need no sort. Fall back to the stable comparator for invalid clocks.
+export function sortByStart<T extends { start_ms: number }>(rows: T[]) {
+  let previous = -Infinity;
+  for (let i = 0; i < rows.length; i++) {
+    const time = rows[i].start_ms;
+    if (!(time >= previous)) return rows.sort((a, b) => a.start_ms - b.start_ms);
+    previous = time;
+  }
+  return rows;
+}
+
 // Lead and backing starts can cross a few earlier ends. Insert nearby
 // boundaries in order, leaving large inversions for a full sort.
 function orderBoundaries(times: number[]) {

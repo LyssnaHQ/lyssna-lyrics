@@ -1,3 +1,4 @@
+import { sortByStart } from "./timeline";
 import { readTtmlDocument, timestamp, ttmlElements } from "./ttml-document";
 import type { Line, Lyrics, Word } from "./lyssna/types";
 import { normalizeSongPart, voicesOf, voiceStyle } from "./creator/song-parts";
@@ -45,14 +46,7 @@ function timedReadings(words: Word[], pieces: Word[]) {
   // order, skipping only an expired prefix as the reading moves forward.
   const covered = new Uint8Array(words.length);
   let first = 0;
-  const byTime = (a: Word, b: Word) => a.start_ms - b.start_ms;
-  const sorted = pieces.slice();
-  for (let i = 1; i < sorted.length; i++) {
-    if (sorted[i].start_ms < sorted[i - 1].start_ms) {
-      sorted.sort(byTime);
-      break;
-    }
-  }
+  const sorted = sortByStart(pieces.slice());
   for (const { start_ms: time } of sorted) {
     let index = first;
     for (; index < words.length; index++) {
@@ -69,7 +63,7 @@ function timedReadings(words: Word[], pieces: Word[]) {
     if (/(?=[^\x00-\x7f])\p{L}/u.test(words[i].text)) return;
     sorted.push(words[i]);
   }
-  if (sorted.length !== pieces.length) sorted.sort(byTime);
+  if (sorted.length !== pieces.length) sortByStart(sorted);
   sorted[0] = { ...sorted[0], text: sorted[0].text.trimStart() };
   return sorted;
 }

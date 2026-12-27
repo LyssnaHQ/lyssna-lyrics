@@ -1,3 +1,4 @@
+import { sortByStart } from "./timeline";
 import { isNumber } from "./value-types";
 import { ignoreFailure } from "./ignore-failure";
 import { setBounded } from "./bounded-cache";
@@ -71,10 +72,9 @@ export async function prepareWrappedLyricCue(host: Host, song: WrappedSong, dura
   // Estimate the sung end of line-synced lyrics that extend through an interlude.
   const timed = displayLyrics(lyrics, true, duration) ?? lyrics;
   const lastStart = duration > 0 ? duration - 1000 : Infinity;
-  const lines = timed.lines.filter(line => Number.isFinite(line.start_ms) && line.start_ms >= 0 &&
+  const lines = sortByStart(timed.lines.filter(line => Number.isFinite(line.start_ms) && line.start_ms >= 0 &&
     line.start_ms <= lastStart && /[\p{L}\p{N}]/u.test(line.text) &&
-    !/^\s*[[(]\s*(?:instrumental(?: break)?|interlude|music)\s*[)\]]\s*$/i.test(line.text))
-    .sort((a, b) => a.start_ms - b.start_ms);
+    !/^\s*[[(]\s*(?:instrumental(?: break)?|interlude|music)\s*[)\]]\s*$/i.test(line.text)));
   return (position: number) => {
     const gap = vocalGap(lines, position);
     if (!gap) return position;

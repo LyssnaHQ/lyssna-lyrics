@@ -3,7 +3,8 @@ import { setBounded } from "./bounded-cache";
 import type { Track } from "./host";
 import type { Line, Lyrics } from "./lyssna/types";
 import { parseLocalTtml } from "./local-lyrics";
-import { fromLrc } from "./lrc";
+import { fromLrc, plainLine } from "./lrc";
+import { sortByStart } from "./timeline";
 import { normalizeIsrc } from "./spotify-track-metadata";
 import { safeAvatarUrl } from "./avatar-url";
 
@@ -117,18 +118,22 @@ export function parseSpotifyLyrics(response: unknown, duration: number): Lyrics 
   if (!lyrics || !Array.isArray(lyrics.lines)) return;
   const synced = lyrics.syncType === "LINE_SYNCED";
   const lines: Line[] = [];
-  for (const raw of lyrics.lines.slice(0, 2000)) {
-    const row = raw as { words?: unknown; startTimeMs?: unknown } | null;
+  for (let i = 0, count = Math.min(2000, lyrics.lines.length); i < count; i++) {
+    const row = lyrics.lines[i] as { words?: unknown; startTimeMs?: unknown } | null;
     const text = isString(row?.words) ? row.words.trim() : "";
     if (!text || /^[\s♪♫♬]+$/u.test(text)) continue;
-    const time = isString(row?.startTimeMs) || isNumber(row?.startTimeMs) ? Number(row.startTimeMs) : NaN;
-    if (synced && (!Number.isFinite(time) || time < 0)) continue;
-    lines.push({ text, start_ms: synced ? time : 0, end_ms: 0, words: [],
-      translation: "", romanization: "", background: false, opposite: false });
+    let start = 0;
+    if (synced) {
+      const time = row?.startTimeMs;
+      if (!isString(time) && !isNumber(time)) continue;
+      start = Number(time);
+      if (!Number.isFinite(start) || start < 0) continue;
+    }
+    lines.push(plainLine(text, start));
   }
   if (!lines.length) return;
   if (synced) {
-    lines.sort((a, b) => a.start_ms - b.start_ms);
+    sortByStart(lines);
     lines.forEach((line, index) => {
       line.end_ms = Math.max(line.start_ms, lines[index + 1]?.start_ms ?? (duration > line.start_ms ? duration : line.start_ms + 5000));
     });
