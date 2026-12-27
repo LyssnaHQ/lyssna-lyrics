@@ -2,7 +2,8 @@ import { execFileSync } from "node:child_process";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { pathToFileURL } from "node:url";
-import { gunzipSync, gzipSync } from "node:zlib";
+import { gunzipSync } from "node:zlib";
+import { packFile } from "./pack-asset.mjs";
 
 const topics = ["spicetify-extensions", "spicetify-themes", "spicetify-apps"];
 const resources = "https://raw.githubusercontent.com/spicetify/marketplace/main/resources/";
@@ -87,7 +88,7 @@ export async function buildMarketplaceCatalog(output, { maxAge = 0 } = {}) {
   const catalog = { protocol: 1, generatedAt: new Date().toISOString(), repositories, blacklist, snippets };
   await mkdir(dirname(output), { recursive: true });
   const temp = `${output}.${process.pid}.tmp`;
-  const bytes = gzipSync(JSON.stringify(catalog), { level: 9 });
+  const bytes = packFile(JSON.stringify(catalog), 192 * 1024);
   await writeFile(temp, bytes, { flag: "wx" });
   await rename(temp, output);
   console.log(`Published Marketplace catalog with ${[...manifests.values()].filter(list => list.length).length} repositories (${bytes.length} bytes) at ${output}`);

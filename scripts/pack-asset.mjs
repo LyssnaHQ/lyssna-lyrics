@@ -1,5 +1,5 @@
 import { buffer } from "node:stream/consumers";
-import { constants, createGzip, gunzipSync } from "node:zlib";
+import { constants, createGzip, gunzipSync, gzipSync } from "node:zlib";
 import { repack } from "./deflate-plan.mjs";
 
 // Give each section its own Huffman codes without resetting the sliding
@@ -13,10 +13,18 @@ export async function packAsset(sections) {
     gzip.write(chunks[index]);
   }
   gzip.end();
-  const original = await result;
-  const input = Buffer.concat(chunks);
-  const packed = repack(input, chunks, original);
+  return checkedGzip(Buffer.concat(chunks), chunks, await result).toString("base64");
+}
+
+// Standalone downloads keep their binary gzip format and integrity checks.
+export function packFile(source, blockSize) {
+  const input = Buffer.isBuffer(source) ? source : Buffer.from(source);
+  return checkedGzip(input, [input], gzipSync(input, { level: 9 }), blockSize);
+}
+
+function checkedGzip(input, chunks, original, blockSize) {
+  const packed = repack(input, chunks, original, blockSize);
   if (packed !== original && !gunzipSync(packed).equals(input))
     throw new Error("Repacked asset does not match the source");
-  return packed.toString("base64");
+  return packed;
 }

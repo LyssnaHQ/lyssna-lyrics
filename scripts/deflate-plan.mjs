@@ -2,7 +2,7 @@ import { lengths, distances, writeBlock } from "./deflate-block.mjs";
 
 // Store only the nearest occurrence for each match length. Hash chains
 // use four bytes. A separate lookup catches the nearest three-byte match.
-function matchTable(input) {
+function matchTable(input, prefix) {
   const short = new Int32Array(65536).fill(-1);
   const heads = new Int32Array(65536).fill(-1);
   const previous = new Int32Array(32768);
@@ -24,12 +24,18 @@ function matchTable(input) {
     if (i + 2 >= input.length) continue;
     const key = input[i] | input[i + 1] << 8 | input[i + 2] << 16;
     const hash = Math.imul(key, 0x9e3779b1) >>> 16;
+    const long = Math.imul(key ^ input[i + 3] << 24, 0x9e3779b1) >>> 16;
+    if (i < prefix) {
+      short[hash] = i;
+      previous[i & 32767] = heads[long];
+      heads[long] = i;
+      continue;
+    }
     const first = Math.max(0, i - 32768);
     const near = short[hash];
     short[hash] = i;
     if (near >= first && input[i] === input[near] && input[i + 1] === input[near + 1] && input[i + 2] === input[near + 2])
       add(3, i - near);
-    const long = Math.imul(key ^ input[i + 3] << 24, 0x9e3779b1) >>> 16;
     const max = Math.min(258, input.length - i);
     let tried = 3, left = 96;
     for (let j = heads[long]; tried < max && j >= first && left-- > 0; j = previous[j & 32767]) {
@@ -110,28 +116,40 @@ function planBlock(input, table, start, end) {
 
 // Reuse the native gzip header, checksum and size. Keep the
 // original stream if the new block headers or matches cost more.
-export function repack(input, chunks, original) {
+export function repack(input, chunks, original, blockSize = 512 * 1024) {
+  if (!Number.isSafeInteger(blockSize) || blockSize <= 0) throw new Error("Invalid block size");
   if (!input.length || original[3] !== 0) return original;
-  const table = matchTable(input);
-  const bytes = [];
+  const output = Buffer.alloc(original.length);
+  original.copy(output, 0, 0, 10);
+  let offset = 10;
   let acc = 0, fill = 0;
   function put(value, width) {
     acc |= value << fill;
     fill += width;
     while (fill >= 8) {
-      bytes.push(acc & 255);
+      if (offset < output.length) output[offset++] = acc & 255;
       acc >>>= 8;
       fill -= 8;
     }
   }
+  // Limit the working set on large dictionaries. Only the preceding
+  // 32 KiB can be referenced by matches in the next block.
   let start = 0;
   for (const chunk of chunks) {
-    if (!chunk.length) continue;
-    const end = start + chunk.length;
-    writeBlock(put, input, start, end === input.length, planBlock(input, table, start, end));
-    if (bytes.length + 18 >= original.length) return original;
-    start = end;
+    const stop = start + chunk.length;
+    while (start < stop) {
+      const end = Math.min(start + blockSize, stop);
+      const from = Math.max(0, start - 32768);
+      const window = input.subarray(from, end);
+      const prefix = start - from;
+      const matches = matchTable(window, prefix);
+      const plan = planBlock(window, matches, prefix, window.length);
+      writeBlock(put, input, start, end === input.length, plan);
+      if (offset + 8 >= output.length) return original;
+      start = end;
+    }
   }
-  if (fill) bytes.push(acc);
-  return Buffer.concat([original.subarray(0, 10), Buffer.from(bytes), original.subarray(-8)]);
+  if (fill) output[offset++] = acc;
+  original.copy(output, offset, original.length - 8);
+  return output.subarray(0, offset + 8);
 }

@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { gzipSync } from "node:zlib";
+import { packFile } from "./pack-asset.mjs";
 
 const crate = "crates/lyric-romanize";
 const target = "wasm32-unknown-unknown";
@@ -16,7 +16,7 @@ for (const name of ["memory", "prepare_input", "romanize", "output_ptr"]) {
   if (!exports.some((item) => item.name === name)) throw new Error(`Missing romanization WASM export ${name}`);
 }
 
-const gzip = gzipSync(module, { level: 9 });
+const gzip = packFile(module, 128 * 1024);
 const sha256 = createHash("sha256").update(gzip).digest("hex");
 const path = `assets/romanization/lyric-romanize-${sha256.slice(0, 12)}.wasm.gz`;
 mkdirSync("assets/romanization", { recursive: true });
