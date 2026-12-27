@@ -480,6 +480,8 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | e73b7090 | Reuse completed editor timing ranges in TTML | 2,522,732 | 1,337.90 |
 | 3c0fea25 | Write sections without temporary paragraph lists | 2,522,565 | 1,337.86 |
 | dde4ec52 | Reuse palette lookups within one edit | 2,522,551 | 1,337.95 |
+| 5d8e57d5 | Bound Gravity spring and handle distances | 2,522,632 | 1,337.99 |
+| 9d34312e | Reuse Gravity word projections by body | 2,522,922 | 1,338.04 |
 
 ## Clean builds at 6761838c
 
@@ -1351,6 +1353,13 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - **Draft timing**. Creator already reads every word on a changed row. Retain a completed export range alongside its display range, scanning separately only for partly timed lines. Standalone exports still read their own ranges. Section lookahead removes the temporary lists and recovers the 167 bytes of additional timing logic. A trial reusing only isolated lead bounds added 95 bytes and missed lines with backing vocals.
 - **Output**. Compared Vite builds with e0aa509b. The final combination matched 5,040 edits totaling 106,936,545 XML bytes and another 6,120 mixed-timing exports totaling 48,782,519 bytes. The latter covered 122,400 rows including empty lines, partially timed words, incomplete line timing and backing vocals. Timing measurements use the row timing hook with a synchronous memo stub. For 23 alternating samples, 40 edits of 80 lines fell from 1.62 to 1.41 ms and 12 edits of 180 lines with split readings fell from 1.50 to 1.37 ms before palette changes. Four fresh exporters for 80 lines took 1.05 ms either way. With partial timings, 25 edits of 200 lines of 40 words took 5.48 vs 4.75 ms over 21 samples.
 - **Section colors**. Resolve repeated headings once per palette application, copy changed color records independently and skip singer parsing for an empty palette. Compared 162,000 rows with 3c0fea25, including 51,360 replacements, checking content, key order, line and array identity and separate changed records. Median of 17 samples for 450 applications to 240 lines went from 2.79 to 0.48 ms empty, 11.02 to 1.74 ms populated, 11.34 to 2.76 ms unchanged, 3.82 to 0.65 ms clearing and 10.01 to 6.31 ms for unique headings. A variant sharing mutable color objects took 1.32 ms populated. Discarded it to preserve independent edits. Ordered key comparison was faster on cloned objects but added 95 bytes and changed handling of undefined properties. Retained JSON fallback for unequal references. Companion compiled to 65,707 bytes.
+
+## Gravity link geometry and projection reuse
+
+- **Distance bounds.** Reused endpoints and span. The spring still measures the exact offset near its limit, and the handle uses a triangle bound to skip normalizing short chords. Matched 105,596 SVG updates over 8,400 simulated frames against 2fc3eac8. A separate 78,750 generated paths matched all 11,448,715 characters, with coincident endpoints, partial strokes, varied scales and long time steps. Median of 15 alternating pairs of 600 frames, normal 40 and 45 word scenes took 16.792 vs 15.768 and 19.799 vs 19.388 ms, fast 50 words 28.731 vs 27.654 ms and static 40 words 2.336 vs 2.305 ms. The spring shortcut alone was inconsistent. Dropped a separate coordinate formatter that added 98 bytes.
+- **Word positions.** Each sheet now keeps one projection per live body in a weak map. Each body belongs to one word. The painter replaces anchor pairs. Changing either endpoint or projection invalidates reduced-motion geometry. Against 5d8e57d5, two 11,200-frame sequences matched 133,559 and 125,674 SVG updates, including motion switches, resizes, ink replacement, respawning, remounts and changed neighbors. Counting constructions on the first sequence, 244,576 poses fell to 520. Reusing just the moving positions gave mixed reduced-motion results. Caching the inputs as well cost 290 bytes in total.
+- **Timings.** Median of 25 alternating minified Node pairs per 1,000 frames against 5d8e57d5, normal 40 and 45 words took 26.918 vs 26.202 and 35.364 vs 32.753 ms. Fast 50 words took 45.129 vs 40.510 ms. Reduced motion at 40 and 45 words took 3.729 vs 2.907 and 6.388 vs 5.139 ms. Includes simulated SVG writes, excludes browser layout and rendering.
+- **Discarded listener wrappers.** In 29 samples of 1,100 cycles with 25 registrations and removals on five EventTarget subclasses, direct calls took 4.261 ms. Wrapper variants took 4.494 to 4.722 ms. Kept direct calls.
 
 ## Follow-up measurements
 
