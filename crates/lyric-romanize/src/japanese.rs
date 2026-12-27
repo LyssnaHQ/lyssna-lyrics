@@ -182,7 +182,7 @@ fn written_indices(cells: &mut [Cell]) -> Vec<usize> {
         }
         if next > 0 && next < i && is_japanese(cells[next - 1].char) && is_japanese(cells[i].char) {
             for gap in &mut cells[next..i] {
-                gap.out.clear();
+                gap.out = Cow::Borrowed("");
             }
             kept.push(i);
         } else {
@@ -253,7 +253,7 @@ pub(crate) fn read(cells: &mut [Cell], as_written: bool) {
         if let Some(latin) = mark(cell.char)
             && cell.out.chars().eq([cell.char])
         {
-            cell.out = latin.to_owned();
+            cell.out = Cow::Borrowed(latin);
         }
     }
 }
@@ -319,7 +319,7 @@ fn read_tokens(
             _ => kana,
         };
         for &index in indices {
-            cells[index].out.clear();
+            cells[index].out = Cow::Borrowed("");
         }
         if !attaches {
             cells[indices[0]].start = true;
@@ -364,7 +364,7 @@ impl Spelling<'_> {
         // just split the reading and concatenate the same pieces again.
         if indices.iter().all(|&i| cells[i].owner == cells[first].owner) {
             let reading = to_katakana(kana);
-            cells[first].out = if let Some(offset) = split {
+            let romaji = if let Some(offset) = split {
                 let pieces = aligned_pieces(self.surface, kana, indices.len());
                 let head = self.spell(&pieces[..offset].concat());
                 let tail = self.spell(&pieces[offset..].concat());
@@ -377,6 +377,7 @@ impl Spelling<'_> {
                     self.spell(text)
                 }
             };
+            cells[first].out = romaji.into();
             return reading.ends_with('ッ');
         }
 
@@ -392,7 +393,7 @@ impl Spelling<'_> {
         }
         let second = split.map(|offset| indices[offset]);
         for (index, kana) in groups {
-            cells[index].out = self.spell(&kana);
+            cells[index].out = self.spell(&kana).into();
             if Some(index) == second {
                 cells[index].start = true;
             }

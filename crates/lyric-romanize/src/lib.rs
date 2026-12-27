@@ -22,6 +22,8 @@ mod ipadic;
 #[cfg(feature = "japanese")]
 pub mod japanese;
 
+use std::borrow::Cow;
+
 use serde::{Deserialize, Serialize};
 use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
 use unicode_script::{Script, UnicodeScript};
@@ -107,10 +109,11 @@ pub struct Readers {
     pub ukrainian: bool,
 }
 
-pub(crate) struct Cell {
+pub(crate) struct Cell<'a> {
     pub char: char,
     pub owner: usize,
-    pub out: String,
+    /// Borrow unchanged characters and dictionary literals until a reader rewrites them.
+    pub out: Cow<'a, str>,
     /// A new word starts here, so the reading gets a space before it.
     pub start: bool,
 }
@@ -311,7 +314,7 @@ fn read_korean(cells: &mut [Cell]) {
         }
         let run: String = cells[index..end].iter().map(|cell| cell.char).collect();
         for (offset, sound) in korean_syllables(&run).into_iter().enumerate() {
-            cells[index + offset].out = sound;
+            cells[index + offset].out = sound.into();
         }
         index = end;
     }
@@ -477,9 +480,9 @@ fn read_cyrillic(cells: &mut [Cell], is_ukrainian: bool) {
             };
             for (offset, cell) in cells[at..group_end].iter_mut().enumerate() {
                 cell.out = if offset > 0 {
-                    String::new()
+                    Cow::Borrowed("")
                 } else {
-                    before.get(earlier.len()..).unwrap_or_default().to_owned()
+                    Cow::Owned(before.get(earlier.len()..).unwrap_or_default().to_owned())
                 };
             }
             read += length;
@@ -606,13 +609,9 @@ fn read_greek(cells: &mut [Cell]) {
             end += 1;
         }
         let run: String = cells[index..end].iter().map(|cell| cell.char).collect();
-        let text = romanize_greek(&run);
-        for (offset, cell) in cells[index..end].iter_mut().enumerate() {
-            cell.out = if offset > 0 {
-                String::new()
-            } else {
-                text.clone()
-            };
+        cells[index].out = romanize_greek(&run).into();
+        for cell in &mut cells[index + 1..end] {
+            cell.out = Cow::Borrowed("");
         }
         index = end;
     }
@@ -665,11 +664,11 @@ pub fn romanize_pieces(pieces: &[&str], readers: Readers) -> Vec<String> {
     let mut cells: Vec<Cell> = pieces
         .iter()
         .enumerate()
-        .flat_map(|(owner, piece)| {
-            piece.chars().map(move |c| Cell {
+        .flat_map(|(owner, &piece)| {
+            piece.char_indices().map(move |(at, c)| Cell {
                 char: c,
                 owner,
-                out: c.to_string(),
+                out: Cow::Borrowed(&piece[at..at + c.len_utf8()]),
                 start: false,
             })
         })
@@ -689,13 +688,14 @@ pub fn romanize_pieces(pieces: &[&str], readers: Readers) -> Vec<String> {
     let mut emitted_ends_word = false;
     let mut emitted: Option<char> = None;
     for cell in &cells {
-        let mut text = cell.out.clone();
+        let text = cell.out.as_ref();
+        let piece = &mut out[cell.owner];
         if cell.start
             && emitted_ends_word
             && !text.is_empty()
             && !text.chars().next().is_some_and(char::is_whitespace)
         {
-            text.insert(0, ' ');
+            piece.push(' ');
         }
         if let Some(last) = text.chars().last() {
             // No space goes between an opening quote and the word it opens.
@@ -704,11 +704,11 @@ pub fn romanize_pieces(pieces: &[&str], readers: Readers) -> Vec<String> {
             emitted_ends_word = !last.is_whitespace() && !opens;
             emitted = Some(last);
         }
-        out[cell.owner].push_str(&text);
+        piece.push_str(text);
     }
     // A line that starts with a romanized word starts with a capital.
     if let Some(first) = cells.iter().find(|cell| is_letter(cell.char))
-        && first.out != first.char.to_string()
+        && !first.out.chars().eq([first.char])
         && let Some(owner) = out.iter().position(|text| text.chars().any(is_letter))
     {
         let text = &out[owner];

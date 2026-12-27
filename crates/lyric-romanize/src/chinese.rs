@@ -2,6 +2,8 @@
 //! scripts/build-pinyin.mjs compiles the immutable table. Looking up a
 //! phrase does not copy the dictionary or build a hash map at startup.
 
+use std::borrow::Cow;
+
 use crate::{Cell, is_han};
 
 static TABLE: &[u8] = include_bytes!("../pinyin.bin");
@@ -72,11 +74,10 @@ fn longest(head: char, suffix: &str) -> Option<Word> {
     })
 }
 
-fn assign(cells: &mut [Cell], cursor: &mut usize, c: char, reading: &str) {
+fn assign(cells: &mut [Cell], cursor: &mut usize, c: char, reading: Cow<'static, str>) {
     if let Some(found) = cells[*cursor..].iter().position(|cell| cell.char == c) {
         let cell = &mut cells[*cursor + found];
-        cell.out.clear();
-        cell.out.push_str(reading);
+        cell.out = reading;
         cell.start = true;
         *cursor += found + 1;
     }
@@ -87,7 +88,7 @@ fn assign(cells: &mut [Cell], cursor: &mut usize, c: char, reading: &str) {
 fn unmatched(cells: &mut [Cell], cursor: &mut usize, text: &str) {
     let mut han = text.chars().filter(|&c| is_han(c));
     if let (Some(c), None) = (han.next(), han.next()) {
-        assign(cells, cursor, c, text);
+        assign(cells, cursor, c, Cow::Owned(text.to_owned()));
     }
 }
 
@@ -107,7 +108,7 @@ pub(crate) fn read(cells: &mut [Cell]) {
                 if is_han(letter) {
                     let change = word.changes.map_or(0, |p| short(p + 2 * i));
                     let reading = if change == 0 { entry(letter).0 } else { change };
-                    assign(cells, &mut cursor, letter, syllable(reading));
+                    assign(cells, &mut cursor, letter, Cow::Borrowed(syllable(reading)));
                 }
             }
             at += word.bytes;

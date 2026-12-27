@@ -264,7 +264,7 @@ fn read_word(cells: &mut [Cell], start: usize, end: usize) {
     }
     let pointed = (start..end).any(|at| is_mark(cells[at].char));
     for cell in &mut cells[start..end] {
-        cell.out.clear();
+        cell.out = "".into();
     }
     let sounds = if pointed {
         read_pointed(&letters)
@@ -272,7 +272,7 @@ fn read_word(cells: &mut [Cell], start: usize, end: usize) {
         read_unpointed(&letters)
     };
     for (letter, sound) in letters.iter().zip(sounds) {
-        cells[letter.cell].out = sound;
+        cells[letter.cell].out = sound.into();
     }
 }
 
