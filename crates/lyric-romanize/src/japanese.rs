@@ -68,96 +68,63 @@ pub fn is_japanese(c: char) -> bool {
     matches!(c, '\u{3040}'..='\u{30FF}' | '々' | '〆') || crate::is_han(c)
 }
 
-fn to_katakana(text: &str) -> String {
-    text.chars()
-        .map(|c| match c {
-            '\u{3041}'..='\u{3096}' => char::from_u32(c as u32 + 0x60).unwrap_or(c),
-            _ => c,
-        })
-        .collect()
+fn to_katakana(text: &str) -> Cow<'_, str> {
+    let hiragana = |c: char| matches!(c, '\u{3041}'..='\u{3096}');
+    if !text.contains(hiragana) {
+        return Cow::Borrowed(text);
+    }
+    let mut result = String::with_capacity(text.len());
+    for c in text.chars() {
+        result.push(if hiragana(c) {
+            char::from_u32(c as u32 + 0x60).unwrap_or(c)
+        } else {
+            c
+        });
+    }
+    Cow::Owned(result)
 }
 
-/// Splits a token's reading over its characters: kana read as themselves
-/// and each kanji run takes what is left, all on the run's first character.
-/// None when the reading does not fit the written kana.
+/// Kana match themselves. Each kanji run consumes at least one character.
+/// Taking the earliest matching internal kana leaves every later match
+/// available to the next run. Only the final kana must match the suffix.
 pub fn align_reading(surface: &str, reading: &str) -> Option<Vec<String>> {
-    struct Run {
-        kana: bool,
-        text: Vec<char>,
-        from: usize,
-    }
-    let chars: Vec<char> = surface.chars().collect();
-    let mut runs: Vec<Run> = Vec::new();
-    for (index, &c) in chars.iter().enumerate() {
-        let kana = is_kana(c);
-        match runs.last_mut() {
-            Some(last) if last.kana == kana => last.text.push(c),
-            _ => runs.push(Run {
-                kana,
-                text: vec![c],
-                from: index,
-            }),
-        }
-    }
-    let reading: Vec<char> = to_katakana(reading).chars().collect();
-    let patterns: Vec<Option<Vec<char>>> = runs
-        .iter()
-        .map(|run| {
-            run.kana.then(|| {
-                to_katakana(&run.text.iter().collect::<String>())
-                    .chars()
-                    .collect()
-            })
-        })
-        .collect();
-    // Kanji runs take as little as they can, as a lazy pattern would.
-    fn fit(patterns: &[Option<Vec<char>>], reading: &[char], taken: &mut Vec<String>) -> bool {
-        let Some((first, rest)) = patterns.split_first() else {
-            return reading.is_empty();
-        };
-        match first {
-            Some(kana) => reading.starts_with(kana) && fit(rest, &reading[kana.len()..], taken),
-            None => {
-                for length in 1..=reading.len() {
-                    taken.push(reading[..length].iter().collect());
-                    if fit(rest, &reading[length..], taken) {
-                        return true;
-                    }
-                    taken.pop();
-                }
-                false
+    let written = to_katakana(surface);
+    let spoken = to_katakana(reading);
+    let mut surface = written.as_ref();
+    let mut reading = spoken.as_ref();
+    let mut out = Vec::with_capacity(surface.chars().count());
+
+    while !surface.is_empty() {
+        let start = surface.find(is_kana).unwrap_or(surface.len());
+        let (kanji, rest) = surface.split_at(start);
+        let end = rest.find(|c| !is_kana(c)).unwrap_or(rest.len());
+        let (kana, tail) = rest.split_at(end);
+        if !kanji.is_empty() {
+            let first = reading.chars().next()?.len_utf8();
+            let gap = if tail.is_empty() {
+                reading.strip_suffix(kana)?.len()
+            } else {
+                first + reading[first..].find(kana)?
+            };
+            if gap == 0 {
+                return None;
             }
+            split_over_kanji(&reading[..gap], kanji.chars().count(), &mut out);
+            reading = &reading[gap..];
         }
+        reading = reading.strip_prefix(kana)?;
+        out.extend(kana.chars().map(|c| c.to_string()));
+        surface = tail;
     }
-    let mut taken = Vec::new();
-    if !fit(&patterns, &reading, &mut taken) {
-        return None;
-    }
-    let mut out = vec![String::new(); chars.len()];
-    let mut groups = taken.into_iter();
-    for run in &runs {
-        if run.kana {
-            for (offset, c) in run.text.iter().enumerate() {
-                out[run.from + offset] = to_katakana(&c.to_string());
-            }
-        } else {
-            let reading = groups.next().unwrap_or_default();
-            for (offset, piece) in split_over_kanji(&reading, run.text.len())
-                .into_iter()
-                .enumerate()
-            {
-                out[run.from + offset] = piece;
-            }
-        }
-    }
-    Some(out)
+    reading.is_empty().then_some(out)
 }
 
 /// A kanji run's reading shared out over its kanji, syllable by syllable,
 /// so a word sung over several syllables gets a reading on each.
-fn split_over_kanji(reading: &str, kanji: usize) -> Vec<String> {
+fn split_over_kanji(reading: &str, kanji: usize, out: &mut Vec<String>) {
     if kanji == 1 {
-        return vec![reading.to_owned()];
+        out.push(reading.to_owned());
+        return;
     }
     let mut starts = Vec::new();
     for (at, c) in reading.char_indices() {
@@ -174,9 +141,9 @@ fn split_over_kanji(reading: &str, kanji: usize) -> Vec<String> {
     }
     let count = starts.len();
     starts.push(reading.len());
-    (0..kanji)
-        .map(|i| reading[starts[i * count / kanji]..starts[(i + 1) * count / kanji]].to_owned())
-        .collect()
+    for i in 0..kanji {
+        out.push(reading[starts[i * count / kanji]..starts[(i + 1) * count / kanji]].to_owned());
+    }
 }
 
 /// Spellings the dictionary misreads, swapped for ones it knows before
@@ -322,7 +289,7 @@ pub(crate) fn read(cells: &mut [Cell], as_written: bool) {
         };
         let aligned = align_reading(&surface, kana).unwrap_or_else(|| {
             let mut pieces = vec![String::new(); indices.len()];
-            pieces[0] = to_katakana(kana);
+            pieces[0] = to_katakana(kana).into_owned();
             pieces
         });
         // One piece of reading per syllable the token spans.
