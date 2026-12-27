@@ -185,12 +185,10 @@ import {
   lineVoice,
   sectionEnd,
   sectionStart,
-  sectionVoices,
   setLineVoice,
   setSection,
   setSectionSinger,
   setUnitVoice,
-  unitVoice,
   unknownSections,
 } from "./ttml-creator-model";
 import { romanizeLyrics } from "../lyssna/romanization";
@@ -1588,13 +1586,13 @@ export function TtmlCreator({
     return (moving ? " dragging" : "") + dropClass("unit", at.line, at.unit);
   };
   const voiceGroup = (index: number, word?: { at: Cursor; targets: Cursor[] }): MenuAction[][] => {
-    const voices = sectionVoices(lines, index);
+    const voices = sectionSingers[index];
     if (!voices.length) return [];
-    const currentVoice = lineVoice(lines, index);
+    const currentVoice = lineVoice(voices, lines[index]);
     const targets = picked.has(index) ? picked : [index];
     const actions: MenuAction[] = [];
     if (word) {
-      const own = unitVoice(lines, word.at);
+      const own = voices.indexOf(lines[index].units[word.at.unit].sungBy ?? "");
       actions.push({
         icon: Users, label: word.targets.length > 1 ? "Words sung by" : "Word sung by",
         submenu: voices.map((voice, at) => ({
@@ -1613,9 +1611,10 @@ export function TtmlCreator({
     return [actions];
   };
   const commentActions = (index: number, unit?: number): MenuAction[][] => {
+    if (!commentOnQuote) return [];
     const line = lines[index];
-    const text = line && textOf(line);
-    if (!commentOnQuote || !text?.trim()) return [];
+    const text = textOf(line);
+    if (!text.trim()) return [];
     const matches = matchingReviewLines(lines, line, textOf);
     const actions: MenuAction[] = [{
       icon: MessageSquare, label: "Comment on line...",
@@ -1629,7 +1628,8 @@ export function TtmlCreator({
   };
   const moveToPlayhead = (index: number): MenuAction[] => {
     if (!picked.has(index)) return [];
-    const start = Math.min(...Array.from(picked, i => lines[i] ? lineSpan(lines[i])?.start ?? Infinity : Infinity));
+    let start = Infinity;
+    for (const i of picked) start = Math.min(start, rowTiming.spans[i]?.start ?? Infinity);
     return [{
       icon: Play, label: "Move timing to playhead",
       disabled: !here || !Number.isFinite(start),
@@ -1644,7 +1644,7 @@ export function TtmlCreator({
   const lineMenuGroups = (index: number): MenuAction[][] => {
     const line = lines[index];
     if (!line) return [];
-    const span = lineSpan(line);
+    const span = rowTiming.spans[index];
     const timing: MenuAction[] = [
       ...moveToPlayhead(index),
       { icon: Play, label: "Play from this line", disabled: !span, run: () => span && seek(span.start) },
@@ -1672,7 +1672,7 @@ export function TtmlCreator({
           checked: line.background,
           run: () => flagLine(index, "background"),
         },
-        ...(!sectionVoices(lines, index).length ? [{
+        ...(!sectionSingers[index].length ? [{
           icon: Users, label: "Duet",
           checked: line.opposite,
           run: () => flagLine(index, "opposite"),
@@ -1772,7 +1772,7 @@ export function TtmlCreator({
           checked: line.background,
           run: () => setLines(toggleLine(lines, at.line, "background")),
         },
-        ...(!sectionVoices(lines, at.line).length ? [{
+        ...(!sectionSingers[at.line].length ? [{
           icon: Users, label: "Duet line",
           checked: line.opposite,
           run: () => setLines(toggleLine(lines, at.line, "opposite")),
@@ -3591,7 +3591,7 @@ export function TtmlCreator({
               }
               const { span, pillEnd, readings, hasSplitReadings: splitReadings } = rowTiming.rows[lineIndex];
               const voices = sectionSingers[lineIndex];
-              const voice = voices.length ? Math.max(0, voices.indexOf(line.sungBy ?? "")) : -1;
+              const voice = lineVoice(voices, line);
               const wordColor = (singer?: string) => voiceColorStyle(wordRgb(lineIndex, singer));
               const hasSplitReadings = !textLocked && !syncRoman && splitReadings;
               const previewReadings = displayedReadings?.[lineIndex];

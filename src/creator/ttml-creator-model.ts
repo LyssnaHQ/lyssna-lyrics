@@ -1209,17 +1209,8 @@ export function linesFromGenius(styled: string, artists: readonly { name: string
 }
 
 /** Which voice sings a line, by its place in the section's list (0 is the first). */
-export function lineVoice(lines: CreatorLine[], index: number) {
-  const voices = sectionVoices(lines, index);
-  const at = voices.indexOf(lines[index]?.sungBy ?? "");
-  return voices.length ? Math.max(0, at) : -1;
-}
-
-/** Which voice sings a word, or -1 when it follows its line. */
-export function unitVoice(lines: CreatorLine[], at: Cursor) {
-  const voices = sectionVoices(lines, at.line);
-  const sungBy = lines[at.line]?.units[at.unit]?.sungBy;
-  return sungBy ? voices.indexOf(sungBy) : -1;
+export function lineVoice(voices: string[], line: CreatorLine) {
+  return voices.length ? Math.max(0, voices.indexOf(line.sungBy ?? "")) : -1;
 }
 
 // Read a section's voices once, on its first selected line.
