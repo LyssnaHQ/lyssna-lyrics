@@ -422,6 +422,9 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 9e3291f9 | Share committed values across Creator listeners | 2,527,051 | 1,336.21 |
 | a2256986 | Compact Creator word and reading times in place | 2,527,340 | 1,336.30 |
 | 1f35547b | Use Creator timeline intervals for the row clock | 2,527,891 | 1,336.59 |
+| c6243074 | Share joins for temporary and stored lyric text | 2,527,671 | 1,336.58 |
+| 3df13045 | Write timed exports directly from Creator units | 2,527,505 | 1,336.62 |
+| 876fc2af | Parse timed markers and compact imported words in place | 2,527,285 | 1,336.58 |
 
 ## Clean builds at 6761838c
 
@@ -1166,6 +1169,12 @@ Local minified Vite and Node comparisons used simulated events and in-memory res
 - **Repeated edits.** Against a2256986, 1f35547b matched whether the row clock should advance across 7,078,205 position samples on 2,600 drafts. This covered forward and reverse playback, exact boundaries, gaps, seeks, invalid values and sustains. For 120 one-line edits on 500 lines over 17 alternating pairs, median times fell from 2.67 to 1.83 ms for plain lines, 3.19 to 2.09 for backing vocals, 3.61 to 2.39 for split readings, 21.44 to 7.56 for shuffled rows, 12.66 to 2.56 for a moved block and 16.52 to 2.07 for dense overlaps. Nine fresh preparations varied, including 11.77 to 13.06 ms for splits. A second attempt at merging in timeline order still copied every boundary and took 10.11 ms on shuffled edits.
 - **Clock cost.** On 120,000 successive 7 ms lookups, 11-pair medians fell from 2.30 to 1.66 ms plain, 3.14 to 2.16 with backing vocals and 4.80 to 1.96 shuffled. For 28,000 scattered seeks, plain rose from 1.49 to 2.14 ms. With one song-length sustain, an unbounded scan took 60.22 ms. Falling back to the flat index for spans reaching across 64 rows restored 3.13 ms on both builds. Partial drafts with events outside their spans also keep that index.
 - **Retained heap.** For ten 400-row drafts, seven forced-GC pairs at each step measured plain rows at 2.83, 2.29 and 1.91 MB, and split readings at 31.42, 30.94 and 30.18 MB. Untimed rows ended at 1.13 MB versus 1.12 initially. These are heap deltas and exclude external typed-array storage. No browser rendering or audio playback was measured.
+
+## Text assembly and timed lyric formats
+
+- **Display text.** Compared 13,800 generated lines against f28d7f62 in minified Node bundles, matching directions, layout runs, Apple timing, reading requests and LRC output. Across 13 alternating pairs with mixed scripts, 8,000 fresh layouts took 9.48 to 7.13 ms and 50,000 three-piece Apple timings took 7.52 to 4.39 ms. Building stored lyrics from concatenation chains took retained heap from 4.18 to 5.22 MB on 4,000 twelve-unit reading requests. Kept the flat join there, matching 1.79, 4.18 and 12.57 MB over nine forced-GC pairs at 4, 12 and 40 units. Four mixed requests took 3.65 to 3.73 ms. Filling two arrays in parallel also gave no clear speed benefit.
+- **Exports.** Against c6243074, 3df13045 matched 12,027,993 UTF-16 code units across five formats, 26,022 rows and 272,800 source units, including partially timed and malformed lines. Compared 580,034 timestamp strings with the previous formatter. Over 15 alternating pairs of seven exports of 500 twelve-unit rows, LRC took 2.22 to 1.33 ms, QRC 3.96 to 3.25, YRC 3.95 to 3.58, LYS 3.93 to 2.70 and ESLyric 7.38 to 4.19. The same comparisons favored direct writing for mixed scripts and missing timestamps. Joining arrays of fragments regressed QRC, YRC and LYS.
+- **Imports.** Compared 876fc2af to 3df13045 across 109,554 units from generated exports, damaged markers and wrapped QRC. Another 84,613 units matched with Unicode whitespace, surrogate fragments, bracket variants and embedded timestamps. Over 13 alternating pairs of six imports of 400 twelve-unit rows, QRC took 8.59 to 6.18 ms, YRC 8.53 to 5.64, LYS 8.83 to 5.34 and ESLyric 9.47 to 6.66. Six imports of 90 longer rows with 110 units each took 13.23 to 9.52, 13.88 to 9.30, 12.99 to 9.62 and 18.48 to 10.31 ms respectively.
 
 ## Follow-up measurements
 
