@@ -81,9 +81,9 @@ const SEGMENT_OPEN = /[([{]/;
 const BRACKETED_SEGMENT_REGEX = /\[[^[\]]+\]|\([^()]+\)|\{[^{}]+\}/g;
 const BRACKET_CHARACTER_REGEX = /[\[\](){}\uFF08\uFF09【】]/g;
 const OPEN_BRACKET_TEST = /[([\{\uFF08【]/;
-const BRACKET_PAIRS: ReadonlyMap<string, string> = new Map([
-  ["(", ")"], ["[", "]"], ["{", "}"], ["（", "）"], ["【", "】"],
-]);
+const BRACKET_PAIRS: Readonly<Record<string, string>> = {
+  "(": ")", "[": "]", "{": "}", "（": "）", "【": "】",
+};
 const SUSPICIOUS_LINE_END_EPSILON = 0.05;
 function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), max);
@@ -126,6 +126,9 @@ function multilineBackgroundSegments(lines: LineLyricsEntry[]) {
   const segments = new Map<number, Segment[]>();
   if (!/[（(]/.test(lyrics)) return segments;
 
+  const ranges = bracketRanges(lyrics, true);
+  if (!ranges.length) return segments;
+
   let offset = 0;
   const starts = texts.map(text => {
     const start = offset;
@@ -134,7 +137,7 @@ function multilineBackgroundSegments(lines: LineLyricsEntry[]) {
   });
   const ends = new Map<number, number>();
   let first = 0;
-  for (const range of bracketRanges(lyrics)) {
+  for (const range of ranges) {
     if (lyrics[range.start] !== "(" && lyrics[range.start] !== "（") continue;
     while (first + 1 < starts.length && starts[first + 1] <= range.start) first++;
     let last = first;
@@ -1157,19 +1160,24 @@ function splitAppleSyllables(syllables: GeneratedWord[]): {
   return { syllables: splitSyllables ?? syllables, didSplit: splitSyllables !== null };
 }
 
-function bracketRanges(text: string): { start: number; end: number }[] {
+function bracketRanges(text: string, multilineOnly = false): { start: number; end: number }[] {
   const ranges: { start: number; end: number }[] = [];
-  const open: { start: number; close: string }[] = [];
-  for (let index = 0; index < text.length; index++) {
-    const char = text[index];
-    const close = BRACKET_PAIRS.get(char);
+  const pending: string[] = [];
+  let start = 0;
+  // Scan only delimiters. The final failed exec resets the global cursor.
+  for (let match; (match = BRACKET_CHARACTER_REGEX.exec(text));) {
+    const char = match[0];
+    const close = BRACKET_PAIRS[char];
     if (close) {
-      open.push({ start: index, close });
-    } else if (open.at(-1)?.close === char) {
-      const { start } = open.pop()!;
-      if (!open.length && stripBracketCharacters(text.slice(start, index + 1))) {
-        ranges.push({ start, end: index + 1 });
-      }
+      if (!pending.length) start = match.index;
+      pending.push(close);
+    } else if (pending.at(-1) === char) {
+      pending.pop();
+      const end = BRACKET_CHARACTER_REGEX.lastIndex;
+      if (pending.length || end <= start + 2) continue;
+      const body = text.slice(start + 1, end - 1);
+      if (multilineOnly && !body.includes("\n")) continue;
+      if (/[^\s[\](){}\uFF08\uFF09【】]/.test(body)) ranges.push({ start, end });
     }
   }
   return ranges;
