@@ -445,6 +445,8 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | b0d0dd3d | Scan waveform magnitudes and mix common tempo rates | 2,527,866 | 1,337.40 |
 | c38b082b | Cache gravity nodes and compare coordinates before CSS | 2,528,050 | 1,337.50 |
 | 31ded6e3 | Keep gravity refs on mounted components | 2,528,015 | 1,337.50 |
+| 04e2de3f | Share matching JSX link attributes | 2,527,173 | 1,337.36 |
+| 07e6efe9 | Reuse rejection handlers for optional operations | 2,526,083 | 1,337.31 |
 
 ## Clean builds at 6761838c
 
@@ -1228,6 +1230,12 @@ Local minified Vite and Node comparisons used simulated events and in-memory res
 - **Internal state.** Compared 4,400 lyric and section reviews, simulated playbar creation and removal, and ten sequential export worker scenarios including transfer failures, crashes, aborts and cleanup. Native private fields saved 69 bytes. Keeping the worker local to its export saved another 44.
 - **Audio imports.** Matched 1,000 waveform and tempo input buffers against 9456529b in isolated minified builds. Covered 12 rates, up to four channels and nonzero byte offsets. Matched another 120 comparisons with cancellation, channel detachment, NaN and signed or unsigned silence. Benchmarks replace yields and tempo analysis with stubs. Over 13 alternating pairs for 60 s of stereo with 3,600 waveform buckets, 48 kHz waveform CPU time fell from 3.67 to 2.94 ms and tempo preparation from 3.19 to 2.11 ms. At 44.1 kHz the corresponding medians were 3.36 vs 2.71 and 3.48 vs 2.11 ms. Six one-second waveforms at 16,000 buckets took 5.02 vs 5.06 ms. Four-way peak unrolling slowed the 48 kHz run to 5.82 ms. Generic mixing kept the variable loop for less common rates. For 25 seconds at 96 kHz, mixing took 1.95 vs 2.01 ms.
 - **Gravity.** Matched 4,000 frame snapshots against b0d0dd3d with seeded motion, DOM and resize mocks, stage changes, delayed measures, reattachment, links and rotation. A simulated style setter read a character near the end of every transform to include string flattening. Over 15 alternating pairs, 1,000 moving frames with 18 words took 8.63 vs 8.28 ms and 420 with 50 words 10.84 vs 9.86 ms. At reduced motion, 3,600 frames with 50 words took 2.89 vs 0.60 ms. A separate React hook simulation compared 4,917 snapshots with seeks, song changes and 561 countdown renders. At most 35 nodes were mounted. The parent retained up to 3,854 word callbacks for 550 lines. Removed the map, keeping refs in mounted components. Both observers and element maps cleared on teardown. Excludes browser rendering and GPU work.
+
+## External links and optional promises
+
+- The two JSX factories cover 20 anchors in 11 files with identical target and rel values. Other rel values and token orders stay explicit. All 8,200 comparisons matched React 19 production output. Across 21 alternating pairs of 120,000 creations, medians moved from 6.54 to 6.59 ms without a class and 7.00 to 7.04 ms with one. This saves 842 bytes. A source object spread saved 1,099 bytes but raised a separate 65,000 creation median from 5.97 to 7.81 ms, so it was dropped.
+- Checked all 191 replacements across 87 files against their parent sources. In a minified harness calling each site twice, distinct callbacks fell from 382 to 1. Resolved values passed through and rejections still settled with undefined. For 19,100 attachments and settlements per sample, 25 alternating pairs gave Node medians of 1.64 to 1.50 ms resolved and 2.21 to 1.87 ms rejected. These batches isolate callback work from network and host latency.
+- Clean installation and build at 07e6efe9 matched the working bundle byte for byte. The companion was 66,030 bytes and the separate local seasonal archive was 34,635 bytes (8 bytes larger). Full plugin gzip including notices was 1,344,538 bytes. Across 21 alternating pairs, Node module parsing took 50.21 ms on archived master and 35.15 ms here, excluding evaluation.
 
 ## Follow-up measurements
 
