@@ -1,5 +1,5 @@
 import { codePointCount } from "../code-points";
-import { upperBound } from "../timeline";
+import { sortBoundaries, upperBound } from "../timeline";
 import { vocalEnd, type AnimatedWord } from "./lyric-motion";
 import { gravityPieces } from "./gravity-pieces";
 import { GRAVITY, hash, speedMultiplier, wordWindow } from "./space-gravity";
@@ -53,7 +53,8 @@ export function prepareGravity(lyrics: Lyrics) {
   const byKey = new Map<string, Entity>();
   const boundaries = new Set<number>([0]);
   let finalEnd = -Infinity;
-  for (const [lineIndex, line] of lyrics.lines.entries()) {
+  for (let lineIndex = 0; lineIndex < lyrics.lines.length; lineIndex++) {
+    const line = lyrics.lines[lineIndex];
     // Annotations may have line timing without any floating words.
     boundaries.add(line.start_ms);
     boundaries.add(vocalEnd(line));
@@ -93,7 +94,8 @@ export function prepareGravity(lyrics: Lyrics) {
     const lineSeed = hash(`${line.start_ms}:${line.end_ms}:`);
     let previousInPhrase: Entity | undefined;
     let phraseOffset = 0;
-    for (const [slot, piece] of pieces.entries()) {
+    for (let slot = 0; slot < pieces.length; slot++) {
+      const piece = pieces[slot];
       const { text } = piece;
       const background = line.background;
       const entity: Entity = {
@@ -135,7 +137,7 @@ export function prepareGravity(lyrics: Lyrics) {
   // Suffix minima and prefix maxima bound a contiguous slice in display order.
   for (let i = earliestStarts.length - 2; i >= 0; i--)
     earliestStarts[i] = Math.min(earliestStarts[i], earliestStarts[i + 1]);
-  return { phrases, earliestStarts, latestEnds, leadEnds, leads, leadWords, byKey, finalEnd, boundaries: [...boundaries].sort((a, b) => a - b) };
+  return { phrases, earliestStarts, latestEnds, leadEnds, leads, leadWords, byKey, finalEnd, boundaries: sortBoundaries([...boundaries]) };
 }
 
 export type Role = "current" | "next" | "previous";

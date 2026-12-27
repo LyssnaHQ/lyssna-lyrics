@@ -21,7 +21,8 @@ function splitWord(pieces: Piece[], word: Word, parts: string[]) {
   const weights = parts.map(codePointCount);
   const total = weights.reduce((sum, weight) => sum + weight, 0);
   let used = 0;
-  for (const [index, text] of parts.entries()) {
+  for (let index = 0; index < parts.length; index++) {
+    const text = parts[index];
     const from = Math.round(start + ((end - start) * used) / total);
     const offset = used;
     used += weights[index];
@@ -46,7 +47,8 @@ export function gravityPieces(words: Word[]) {
   let start = 0;
   for (let i = 0; i < words.length; i++) {
     const last = words[i], next = words[i + 1];
-    if (next && joinedWords(last, next) && !dashEnd.test(last.text.trim()) && !dashStart.test(next.text.trim())) continue;
+    // joinedWords has already excluded whitespace on both sides of this boundary.
+    if (next && joinedWords(last, next) && !dashEnd.test(last.text) && !dashStart.test(next.text)) continue;
 
     const first = words[start];
     const text = start === i ? first.text.trim() : joinText(words, start, i + 1).trim();
@@ -55,9 +57,11 @@ export function gravityPieces(words: Word[]) {
       if (parts && parts.length > 1) {
         splitWord(pieces, first, parts);
       } else {
-        const group = words.slice(start, i + 1);
-        group[0] = { ...first, text: start === i ? text : first.text.trimStart() };
-        if (start !== i) group[i - start] = { ...last, text: last.text.trimEnd() };
+        const group = start === i ? [{ ...first, text }] : words.slice(start, i + 1);
+        if (start !== i) {
+          group[0] = { ...first, text: first.text.trimStart() };
+          group[i - start] = { ...last, text: last.text.trimEnd() };
+        }
         pieces.push({ text, start: first.start_ms, end: last.end_ms, words: group });
       }
     }
