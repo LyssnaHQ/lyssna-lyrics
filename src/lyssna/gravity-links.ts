@@ -7,6 +7,14 @@ import type { Body } from "./space-gravity";
 
 const SVG = "http://www.w3.org/2000/svg";
 interface TrailPose {
+  frame: number;
+  changed: boolean;
+  x?: number;
+  y?: number;
+  width?: number;
+  height?: number;
+  scale?: number;
+  ink?: { entry: InkAnchor; exit: InkAnchor };
   entry: { x: number; y: number };
   exit: { x: number; y: number };
   angle: number;
@@ -28,7 +36,7 @@ interface TrailLink {
   trim: number;
   size?: string;
   trail?: GravityLinkTrail;
-  still?: { a: TrailPose; b: TrailPose; reveal: number; joined: boolean };
+  still?: { reveal: number; joined: boolean };
   path?: SVGPathElement;
   geometry?: string;
   dash?: string;
@@ -39,31 +47,49 @@ interface TrailLink {
 class LinkSheet {
   links = new Map<string, TrailLink>();
   drawn = new Map<string, TrailLink>();
-  poses = new Map<string, TrailPose>();
+  // Bodies belong to a single word and are discarded when it leaves.
+  poses = new WeakMap<Body, TrailPose>();
+  frame = 0;
   passes: TrailLink[] = [];
   run: TrailLink[] = [];
 }
 
 const sheets = new WeakMap<SVGSVGElement, LinkSheet>();
 
-function wordPose(body: Body, word: HTMLElement): TrailPose {
+function wordPose(body: Body, word: HTMLElement, frame: number, pose: TrailPose = {
+  entry: { x: 0, y: 0 }, exit: { x: 0, y: 0 },
+  frame: 0, changed: true, angle: 0, band: 0, incoming: false, next: -1,
+}): TrailPose {
+  pose.frame = frame;
+  pose.incoming = false;
+  pose.next = -1;
   const angle = body.angle * Math.PI / 180;
-  const cos = Math.cos(angle), sin = Math.sin(angle);
   const ink = highlighterAnchors.get(word);
+  // Anchor pairs are replaced by the painter when the ink changes.
+  pose.changed = pose.x !== body.x || pose.y !== body.y || pose.angle !== angle ||
+    pose.scale !== body.scale || pose.width !== body.width || pose.height !== body.height ||
+    pose.ink !== ink;
+  if (!pose.changed) return pose;
+  pose.x = body.x;
+  pose.y = body.y;
+  pose.scale = body.scale;
+  pose.width = body.width;
+  pose.height = body.height;
+  pose.ink = ink;
+  const cos = Math.cos(angle), sin = Math.sin(angle);
   const reach = body.width / 2 - Math.min(body.width / 4, body.height * 0.2);
-  const project = (anchor: InkAnchor | undefined, side: -1 | 1) => {
+  const project = (point: InkAnchor, anchor: InkAnchor | undefined, side: -1 | 1) => {
     const x = (anchor ? anchor.x - body.width / 2 : side * reach) * body.scale;
     const y = anchor ? (anchor.y - body.height / 2) * body.scale : 0;
-    return { x: body.x + cos * x - sin * y, y: body.y + sin * x + cos * y };
+    point.x = body.x + cos * x - sin * y;
+    point.y = body.y + sin * x + cos * y;
   };
-  return {
-    entry: project(ink?.entry, -1),
-    exit: project(ink?.exit, 1),
-    angle,
-    band: body.height * body.scale * 0.84,
-    incoming: false,
-    next: -1,
-  };
+  project(pose.entry, ink?.entry, -1);
+  project(pose.exit, ink?.exit, 1);
+  pose.center = undefined;
+  pose.angle = angle;
+  pose.band = body.height * body.scale * 0.84;
+  return pose;
 }
 
 // Adjacent passes meet at the same position under the word.
@@ -103,19 +129,13 @@ function trailCurve(link: TrailLink, fraction: number, dt?: number) {
   return trail.draw(start, first, second, end, out, into, dt, fraction, span);
 }
 
-function samePose(a: TrailPose, b: TrailPose) {
-  return a.angle === b.angle && a.entry.x === b.entry.x && a.entry.y === b.entry.y &&
-    a.exit.x === b.exit.x && a.exit.y === b.exit.y;
-}
-
 function passGeometry(link: TrailLink, joined: boolean, dt?: number) {
   const { a, b, reveal, wordAt, still } = link;
   // Reduced motion has no spring state. The tail can retract without
   // changing the path, even as the stroke width and dash offset change.
   if (dt === undefined) {
-    if (still && link.geometry && still.reveal === reveal && still.joined === joined &&
-        samePose(a, still.a) && samePose(b, still.b)) return link.geometry;
-    link.still = { a, b, reveal, joined };
+    if (still && link.geometry && still.reveal === reveal && still.joined === joined) return link.geometry;
+    link.still = { reveal, joined };
   } else link.still = undefined;
 
   let geometry = `M${center(a)}L${coordinates(a.exit)}`;
@@ -177,16 +197,18 @@ export function drawLinks(
   let state = sheets.get(sheet);
   if (!state) sheets.set(sheet, state = new LinkSheet());
   const { poses, passes, drawn, run } = state;
-  poses.clear();
+  const frame = ++state.frame;
   passes.length = 0;
   drawn.clear();
   const pose = (key: string) => {
-    const cached = poses.get(key);
-    if (cached) return cached;
-    const body = bodies.get(key), word = elements.get(key);
-    if (!body?.spawned || !word) return;
-    const next = wordPose(body, word);
-    poses.set(key, next);
+    const body = bodies.get(key);
+    if (!body?.spawned) return;
+    const cached = poses.get(body);
+    if (cached?.frame === frame) return cached;
+    const word = elements.get(key);
+    if (!word) return;
+    const next = wordPose(body, word, frame, cached);
+    if (!cached) poses.set(body, next);
     return next;
   };
 
@@ -203,6 +225,9 @@ export function drawLinks(
       if (link.trim >= 1) continue;
       // Each word has at most one predecessor and one successor.
       // Index this frame's passes on the poses we already share at joins.
+      // Only drawn links survive a frame, so both endpoints must still
+      // match their last projection to reuse the reduced-motion path.
+      if (link.still && (a.changed || b.changed || link.a !== a || link.b !== b)) link.still = undefined;
       link.a = a;
       link.b = b;
       a.next = passes.length;
