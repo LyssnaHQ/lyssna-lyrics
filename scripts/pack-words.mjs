@@ -2,10 +2,45 @@ import { expandWords, singleWords, wordCode } from "../src/expand-words.ts";
 
 // Short codes let repeated identifiers span more of DEFLATE's 32 KiB
 // window. Split camelCase and CSS names so their pieces can be shared.
-const wordPattern = /[a-z]+|[A-Z][a-z]*/g;
+const wordPattern = /var\(--|--|[a-z]+|[A-Z][a-z]*/g;
 // Minified panels repeat operators and short keywords too. All tokens
 // are literal ASCII sequences, so they use the same byte decoder as CSS.
 const scriptPattern = /(?:function|let|var|new|throw|typeof|async|await|else|return) |void 0|(?:if|for|while)\(|\(\)=>|===|!==|=>|&&|\|\||\?\?|\?\.|\(\)|\.{3}|![01]|[a-z]+|[A-Z][a-z]*/g;
+
+// Include neighboring punctuation when it consistently occurs with a
+// name. This learns common selectors, declarations and property accesses
+// while keeping a shared code for names that appear in many contexts.
+function withPunctuation(source, script) {
+  const pattern = script ? scriptPattern : wordPattern;
+  const prefixes = script ? "." : ".:![";
+  const suffixes = script ? " :(" : ":-(";
+  const counts = new Map();
+  const count = name => counts.set(name, (counts.get(name) ?? 0) + 1);
+  for (const match of source.matchAll(pattern)) {
+    const name = match[0];
+    if (name.length < 2 || !/^[a-zA-Z]+$/.test(name)) continue;
+    const before = source[match.index - 1];
+    const after = source[match.index + name.length];
+    count(name);
+    const prefix = prefixes.includes(before);
+    const suffix = suffixes.includes(after);
+    if (prefix) count(before + name);
+    if (suffix) count(name + after);
+    if (prefix && suffix) count(before + name + after);
+  }
+
+  // Leave rare words alone. Match longer tokens before their prefixes.
+  const tokens = [];
+  for (const [token, uses] of counts) {
+    if (uses < 64) continue;
+    const word = token.match(/[a-zA-Z]+/)[0];
+    if (token !== word && uses >= counts.get(word) * 0.8) tokens.push(token);
+  }
+  if (!tokens.length) return pattern;
+  tokens.sort((a, b) => b.length - a.length);
+  const choices = tokens.map(token => token.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  return new RegExp(choices.join("|") + "|" + pattern.source, "g");
+}
 
 // Keep equal-length names together and avoid locale-dependent ordering.
 function compareNames(a, b) {
@@ -13,10 +48,11 @@ function compareNames(a, b) {
 }
 
 function dictionary(source, limit, word) {
+  // Each token costs one or two bytes. Rank by estimated bytes saved.
   const scores = new Map();
   for (const [value] of source.matchAll(word)) {
     if (value.length > 1 && value.length < 256)
-      scores.set(value, (scores.get(value) ?? 0) + value.length - 1);
+      scores.set(value, (scores.get(value) ?? 0) + value.length - 1.5);
   }
   const entries = [...scores].sort((a, b) => b[1] - a[1]).slice(0, limit);
   // Keep the most valuable names in the one-byte tier. Group similar
@@ -38,8 +74,9 @@ export function packWords(sections, { end = sections.length, limit = singleWords
   if (limit > singleWords + 512) throw new Error("Too many word codes");
   const input = sections.map(text => Buffer.from(text));
   const text = input.slice(0, end).map(chunk => chunk.toString("latin1"));
-  const word = script ? scriptPattern : wordPattern;
-  const codes = dictionary(text.join(""), limit, word);
+  const source = text.join("");
+  const word = withPunctuation(source, script);
+  const codes = dictionary(source, limit, word);
   const table = Buffer.from([...codes.keys()].map(name => String.fromCharCode(name.length) + name).join(""), "latin1");
   const body = text.map(section => Buffer.from(section
     .replace(/[\x00-\x1f\x80-\xff]/g, byte => "\0" + byte)
