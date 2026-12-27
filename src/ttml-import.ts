@@ -1,3 +1,4 @@
+import { readTtmlDocument } from "./ttml-document";
 import { collapseWhitespace } from "./whitespace";
 import type { Host, TtmlTrack, Track } from "./host";
 import { loadLocalLyrics, saveLocalLyrics, type LoadMode } from "./local-lyrics";
@@ -22,15 +23,6 @@ export async function importLyricFile(file: File, song: Track, mode: LoadMode, c
   const input = await readFile(file);
   if (mode === "temporary" && currentSong() !== song.id) throw new Error("The song changed before the lyrics loaded.");
   await loadLocalLyrics({ ...input, uri: spotifySongUri(song.id), name: song.title, artists: song.artists, image: song.cover }, mode);
-}
-
-function readTtmlDocument(text: string) {
-  if (/<!DOCTYPE/i.test(text)) throw new Error("TTML document types are unsupported.");
-  const xml = new DOMParser().parseFromString(text, "application/xml");
-  if (xml.documentElement.localName !== "tt" || xml.querySelector("parsererror")) {
-    throw new Error("Choose a valid TTML lyrics file.");
-  }
-  return xml;
 }
 
 function spotifyId(value: string) {
