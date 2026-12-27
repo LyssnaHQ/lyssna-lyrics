@@ -14,6 +14,7 @@ import { within } from "./current-lyrics";
 import { timestamp, type Entry } from "./use-stored-list";
 import { previousPercent, recordingLabel, recordingPercent } from "./captured-replay";
 import { exportSingle } from "./stored-export";
+import { watchVisibility } from "./watch-visibility";
 
 let megabyteFormat: Intl.NumberFormat | undefined;
 export function formatBytes(bytes: number | null | undefined) {
@@ -23,15 +24,6 @@ export function formatBytes(bytes: number | null | undefined) {
   const megabytes = bytes / 1_000_000;
   if (megabytes > 0 && megabytes < 0.1) return `<${megabyteFormat.format(0.1)} MB`;
   return `${megabyteFormat.format(megabytes)} MB`;
-}
-
-// Thumbnails share the viewport and threshold. Drop the observer along
-// with the last thumbnail, including when switching back to saved audio.
-const thumbnails = new Map<Element, (visible: boolean) => void>();
-let visibility: IntersectionObserver | undefined;
-
-function updateThumbnails(entries: IntersectionObserverEntry[]) {
-  for (const { target, isIntersecting } of entries) thumbnails.get(target)?.(isIntersecting);
 }
 
 function StoredMotionThumbnail({ entryKey, reduceMotion }: { entryKey: string; reduceMotion: boolean }) {
@@ -44,14 +36,7 @@ function StoredMotionThumbnail({ entryKey, reduceMotion }: { entryKey: string; r
     const element = frame.current;
     if (!element) return;
     if (typeof IntersectionObserver !== "function") { setVisible(true); return; }
-    const observer = visibility ??= new IntersectionObserver(updateThumbnails);
-    thumbnails.set(element, setVisible);
-    observer.observe(element);
-    return () => {
-      thumbnails.delete(element);
-      observer.unobserve(element);
-      if (!thumbnails.size) visibility = undefined;
-    };
+    return watchVisibility(element, entry => setVisible(entry.isIntersecting));
   }, []);
   useEffect(() => {
     if (!visible) { setReady(false); setSource(undefined); return; }
