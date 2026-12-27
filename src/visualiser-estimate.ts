@@ -1,10 +1,9 @@
+import { clamp01 } from "./unit-interval";
 import type { AudioSegment, Host } from "./host";
 import type { Lyrics } from "./lyssna/types";
 import { preceding } from "./timeline";
 
 type Analysis = Awaited<ReturnType<Host["analysis"]>>;
-const clamp = (n: number) => Math.max(0, Math.min(1, n));
-
 // Reuse the bass rolloff while the display has the same number of bars.
 let rolloff: Float64Array | undefined;
 
@@ -20,8 +19,8 @@ export function estimateBars(bars: Uint8Array, analysis: Analysis, segment: Audi
     const peakAt = segment.loudness_max_time ?? segment.duration * 0.15;
     const edge = elapsed < peakAt ? segment.loudness_start : segment.loudness_end;
     const distance = elapsed < peakAt ? peakAt : segment.duration - peakAt;
-    const db = peak + ((edge ?? peak - 6) - peak) * clamp(Math.abs(elapsed - peakAt) / Math.max(0.01, distance));
-    level = clamp((db + 45) / 41);
+    const db = peak + ((edge ?? peak - 6) - peak) * clamp01(Math.abs(elapsed - peakAt) / Math.max(0.01, distance));
+    level = clamp01((db + 45) / 41);
     attack = Math.exp(-Math.abs(elapsed - peakAt) * 15);
   } else if (analysis?.segments?.length) return bars.fill(0);
 
@@ -45,13 +44,13 @@ export function estimateBars(bars: Uint8Array, analysis: Analysis, segment: Audi
     const shimmer = Math.sin(time * (7 + x * 6) + i * 2.4);
     let tone;
     if (pitches?.length) {
-      const at = clamp(x + drift * 0.016) * (pitches.length - 1);
+      const at = clamp01(x + drift * 0.016) * (pitches.length - 1);
       const low = Math.floor(at);
       tone = pitches[low] + (pitches[Math.ceil(at)] - pitches[low]) * (at - low);
     } else tone = 0.38 + 0.19 * Math.sin(i * 0.32 + time * 1.8);
     const body = (0.19 + 0.58 * tone) * (0.89 + 0.17 * drift + 0.11 * shimmer);
     const pulse = kick * (0.09 + 0.44 * bass) + x * offbeat * 0.26 + emphasis * (1 - bass);
-    bars[i] = Math.round(255 * clamp(level * (body + pulse)));
+    bars[i] = Math.round(255 * clamp01(level * (body + pulse)));
   }
   return bars;
 }

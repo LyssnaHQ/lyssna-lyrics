@@ -1,3 +1,4 @@
+import { clamp01 } from "../unit-interval";
 import { isBoolean, isNumber } from "../value-types";
 import { useCommittedRef, useLatest } from "../component-refs";
 import { setTimeLabel } from "../time-label";
@@ -744,7 +745,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
     const y = (point.y - box.top) / editorScale;
     const left = target.current.scroll;
     const time = ((left + x) / zoom) * 1000;
-    const band = Math.max(0, Math.min(1, 1 - (y - RULER) / Math.max(1, plotAreaHeight - RULER)));
+    const band = clamp01(1 - (y - RULER) / Math.max(1, plotAreaHeight - RULER));
     let text = formatTime(Math.round(time));
     if (y > RULER) {
       if (pitch) text += ` (${NOTES[Math.min(pitchBands - 1, Math.floor(band * pitchBands))]})`;
@@ -923,7 +924,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
                         aria-label={`Exact position of color stop ${index + 1}`} defaultValue={stop.position}
                         onBlur={(event) => {
                           const value = event.currentTarget.valueAsNumber;
-                          const position = Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : stop.position;
+                          const position = Number.isFinite(value) ? clamp01(value) : stop.position;
                           event.currentTarget.value = String(position);
                           updateColorStop(index, { position });
                         }}

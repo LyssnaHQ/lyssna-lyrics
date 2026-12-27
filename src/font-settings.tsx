@@ -1,3 +1,4 @@
+import { clamp01 } from "./unit-interval";
 import { isString } from "./value-types";
 import { useId, useRef, useState, type CSSProperties } from "react";
 import { pageZoom, useDisplayScale } from "./display-scale";
@@ -61,7 +62,7 @@ function lyricScale(view: Window) {
   // Use logical display dimensions so resizing Spotify only reflows the lines.
   // Interpolate from 75% on a 900px display to 100% at 1440px and above.
   const shortSide = Math.min(view.screen.width, view.screen.height);
-  const progress = shortSide > 0 ? Math.max(0, Math.min(1, (shortSide - 900) / 540)) : 1;
+  const progress = shortSide > 0 ? clamp01((shortSide - 900) / 540) : 1;
   return (0.75 + 0.25 * progress) / pageZoom(view);
 }
 

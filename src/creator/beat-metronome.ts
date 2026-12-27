@@ -1,3 +1,4 @@
+import { clamp01 } from "../unit-interval";
 import { ignoreFailure } from "../ignore-failure";
 import { useLatest } from "../component-refs";
 import { useEffect, useRef } from "react";
@@ -49,7 +50,7 @@ export function useBeatMetronome(enabled: boolean, beat: Beat | undefined) {
       const clock = audio.currentTime;
       const position = read();
       const revision = seekRevision();
-      output.gain.value = Math.max(0, Math.min(1, level.current));
+      output.gain.value = clamp01(level.current);
       if (!motion || motion.revision !== revision || position < motion.position) {
         clear();
         motion = { time: clock, position, revision };

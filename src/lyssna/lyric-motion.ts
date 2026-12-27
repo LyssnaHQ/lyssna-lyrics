@@ -1,3 +1,4 @@
+import { clamp01 } from "../unit-interval";
 import { codePointCount } from "../code-points";
 import { naturalSpline, wordCurves } from "./motion-curves";
 import { preceding } from "../timeline";
@@ -77,7 +78,7 @@ export function countdownDots(
   const progress =
     (time - gap.start) / Math.max(1, gap.end - gap.start - COUNTDOWN_TAIL_MS);
   for (let index = 0; index < 3; index++) {
-    const phase = Math.max(0, Math.min(1, progress * 3 - index));
+    const phase = clamp01(progress * 3 - index);
     const opacity = Math.min(1, DOT_MOTION.opacity(phase));
     const dot = dots[index] ??= {} as CountdownDot;
     dot.opacity = opacity;
@@ -200,7 +201,7 @@ export function vocalGap(lines: Line[], time: number) {
 export const GLIDE_MS = 700;
 /** Scroll position `elapsed` ms into a glide, eased in and out. */
 export function glideScroll(from: number, to: number, elapsed: number) {
-  const t = Math.min(1, Math.max(0, elapsed / GLIDE_MS));
+  const t = clamp01(elapsed / GLIDE_MS);
   const x = t < 0.5 ? t : 2 - 2 * t;
   const cube = x * x * x;
   const eased = t < 0.5 ? 4 * cube : 1 - cube / 2;

@@ -1,3 +1,4 @@
+import { clamp01 } from "./unit-interval";
 import { ignoreFailure } from "./ignore-failure";
 
 export const EFFECT_RATE = 44_100;
@@ -14,7 +15,7 @@ export function effectOutput(level: () => number) {
   catch { return { update() {}, play() {}, close() {} }; }
   const gain = audio.createGain();
   gain.connect(audio.destination);
-  const update = () => { gain.gain.value = Math.min(1, Math.max(0, level() || 0)); };
+  const update = () => { gain.gain.value = clamp01(level() || 0); };
   const timer = window.setInterval(update, 50);
   let closed = false;
   const resume = () => { if (audio.state === "suspended") void audio.resume().catch(ignoreFailure); };

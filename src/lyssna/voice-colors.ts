@@ -1,3 +1,4 @@
+import { clamp01 } from "../unit-interval";
 import { artistNames, singerSeparator, voicesOf, voiceStyleIndex } from "../creator/song-parts";
 import { voiceKey, voicePalette } from "../creator/voice-palette";
 import type { Line, Word } from "./types";
@@ -52,7 +53,7 @@ function inGamut([r, g, b]: [number, number, number]): boolean {
 }
 
 function linearToSrgbByte(value: number): number {
-  const clamped = Math.min(1, Math.max(0, value));
+  const clamped = clamp01(value);
   const encoded =
     clamped <= 0.0031308
       ? 12.92 * clamped

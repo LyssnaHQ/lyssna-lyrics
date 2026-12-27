@@ -1,3 +1,4 @@
+import { smoothRamp } from "../unit-interval";
 import { fixed } from "./motion-format";
 import { coordinates, cubicCommand, GravityLinkTrail, interpolatePoint } from "./gravity-link-trail";
 import { LINK_LEAD_MS, MAX_LINK_TRAVEL_MS, type Entity } from "./gravity-timeline";
@@ -130,15 +131,13 @@ const TRAIL_DELAY_MS = 2280;
 const MAX_TRAIL_WORDS = 10;
 
 function linkReveal(link: TrailLink, time: number) {
-  const progress = Math.min(1, Math.max(0, (time - link.begin) / (link.finish - link.begin)));
-  return progress * progress * (3 - 2 * progress);
+  return smoothRamp((time - link.begin) / (link.finish - link.begin));
 }
 
 function tailTrim(link: TrailLink, time: number) {
   const begin = Math.max(link.finish, link.from.start + TRAIL_DELAY_MS);
   const end = Math.max(link.finish, link.to.start) + TRAIL_DELAY_MS;
-  const progress = Math.max(0, Math.min(1, (time - begin) / Math.max(1, end - begin)));
-  return progress * progress * (3 - 2 * progress);
+  return smoothRamp((time - begin) / Math.max(1, end - begin));
 }
 
 /** Split adjacent passes at the same point and tangent under the word.

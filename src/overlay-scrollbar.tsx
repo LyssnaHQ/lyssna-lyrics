@@ -1,3 +1,4 @@
+import { clamp01 } from "./unit-interval";
 import { focusWithoutScroll } from "./focus";
 import { preventDefault } from "./listen";
 import { memo, useLayoutEffect, useRef, useState, type RefObject } from "react";
@@ -151,7 +152,7 @@ export const OverlayScrollbar = memo(function OverlayScrollbar({ scroll, label, 
     };
     const dragTo = (event: PointerEvent) => {
       if (drag?.pointerId !== event.pointerId) return;
-      const ratio = Math.max(0, Math.min(1, (event.clientY - drag.top - drag.grabOffset) / drag.travel));
+      const ratio = clamp01((event.clientY - drag.top - drag.grabOffset) / drag.travel);
       browse?.();
       rail.valueAsNumber = ratio * 100;
       node.scrollTo({ top: ratio * extent, behavior: "instant" });

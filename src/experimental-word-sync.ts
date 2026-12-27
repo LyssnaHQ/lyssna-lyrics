@@ -1,3 +1,5 @@
+import { clamp01 } from "./unit-interval";
+
 // Timing engine from Lyssna Lyrics Legacy, revision c3e02aa. Authored by iPixelGalaxy.
 import { collapseWhitespace } from "./whitespace";
 import type { Line, Word } from "./lyssna/types";
@@ -500,7 +502,7 @@ function getQuietnessScore(loudness: number | undefined): number {
     return 0;
   }
 
-  return Math.max(0, Math.min(1, (-loudness - 10) / 25));
+  return clamp01((-loudness - 10) / 25);
 }
 
 /** Spotify's interval arrays are chronological; find the first inclusive end boundary. */

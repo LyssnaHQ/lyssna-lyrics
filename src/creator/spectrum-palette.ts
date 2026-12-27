@@ -1,3 +1,4 @@
+import { clamp01 } from "../unit-interval";
 import { isString } from "../value-types";
 import { bytesToHex } from "../hex";
 import { readLocalJson } from "../local-storage";
@@ -88,7 +89,7 @@ export function paletteTable(palette: Palette, custom = DEFAULT_STOPS) {
     const high = sorted[right];
     const low = sorted[Math.max(0, right - 1)];
     const spread = high.position - low.position;
-    const mix = spread > 0 ? Math.max(0, Math.min(1, (level - low.position) / spread)) : 1;
+    const mix = spread > 0 ? clamp01((level - low.position) / spread) : 1;
     for (let c = 0; c < 3; c++) {
       const start = low.channels[c];
       table[at + c] = start + mix * (high.channels[c] - start);

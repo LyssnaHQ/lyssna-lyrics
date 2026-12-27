@@ -1,3 +1,4 @@
+import { clamp01 } from "../unit-interval";
 import { fixed } from "./motion-format";
 import { laneMask, laneShade, type Lane, type Layout, type Stretch } from "./highlighter-layout";
 import type { Piece } from "./highlighter-timing";
@@ -245,7 +246,7 @@ function positionStroke(row: InkRow, geometry: ReturnType<typeof prepareStroke>,
   // nothing and ends without a hop.
   const ramp = 0.5 * em;
   const opening = lead * Math.min(1, reveal / ramp),
-    closing = tail * Math.max(0, Math.min(1, (reveal - width + ramp) / ramp));
+    closing = tail * clamp01((reveal - width + ramp) / ramp);
   const end = lead + reveal + closing;
   const start = lead - opening;
   let changed = geometry.reveal !== reveal;

@@ -1,3 +1,4 @@
+import { clamp01 } from "../unit-interval";
 import { useLatest } from "../component-refs";
 import { preventDefault } from "../listen";
 import { useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
@@ -7,8 +8,6 @@ import { validVoiceColor, type StoredVoiceColor, type VoiceSuggestion } from "./
 import { saveVoiceColor, clearVoiceColor } from "./voice-suggestions";
 
 const presets = ["#ff808b", "#ffa567", "#ffda68", "#87e39a", "#54ded6", "#68baff", "#b59bff", "#ff95d3"];
-const clamp = (value: number) => Math.max(0, Math.min(1, value));
-
 function fromHex(hex: string, fallbackHue = 0) {
   const [r, g, b] = hex.slice(1).match(/../g)!.map(channel => parseInt(channel, 16) / 255);
   const v = Math.max(r, g, b);
@@ -21,7 +20,7 @@ function fromHex(hex: string, fallbackHue = 0) {
 function toHex({ h, s, v }: ReturnType<typeof fromHex>) {
   return "#" + [5, 3, 1].map(offset => {
     const k = (offset + h / 60) % 6;
-    return Math.round(255 * v * (1 - s * clamp(Math.min(k, 4 - k)))).toString(16).padStart(2, "0");
+    return Math.round(255 * v * (1 - s * clamp01(Math.min(k, 4 - k)))).toString(16).padStart(2, "0");
   }).join("");
 }
 
@@ -96,7 +95,7 @@ export function SingerColor({ name, color, automatic, suggestion, suggested, art
   };
   const sample = (event: ReactPointerEvent<HTMLDivElement>) => {
     const rect = event.currentTarget.getBoundingClientRect();
-    adjust({ ...hsv, s: clamp((event.clientX - rect.left) / rect.width), v: clamp(1 - (event.clientY - rect.top) / rect.height) });
+    adjust({ ...hsv, s: clamp01((event.clientX - rect.left) / rect.width), v: clamp01(1 - (event.clientY - rect.top) / rect.height) });
   };
   return <div className="ttml-singer-color" role="group" aria-label={`Color for ${name}`} ref={panel}>
     <div className="ttml-color-field" style={{ backgroundColor: `hsl(${hsv.h} 100% 50%)` }}

@@ -1,3 +1,4 @@
+import { clamp01 } from "../../unit-interval";
 import { cancelImmediateEvent } from "../../listen";
 import { playbackIsLocal, watchLocalPlayback } from "../../spotify-connect";
 import { spicetify, type Host } from "../../host";
@@ -71,7 +72,7 @@ export function startVolumeDragController(host: Host) {
       const fraction = vertical
         ? (rect.bottom - pointer.clientY) / rect.height
         : (pointer.clientX - rect.left) / rect.width;
-      level = Math.round(Math.max(0, Math.min(1, fraction)) * 1000) / 1000;
+      level = Math.round(clamp01(fraction) * 1000) / 1000;
       surface.style.setProperty(previewProperty, `${level * 100}%`);
       surface.style.setProperty("--lyssna-volume-thumb", `${level * (vertical ? rect.height : rect.width)}px`);
       writeVolume(now, final);

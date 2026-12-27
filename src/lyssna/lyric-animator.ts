@@ -1,3 +1,4 @@
+import { clamp01, smoothRamp } from "../unit-interval";
 import { motionPreference } from "../motion-preference";
 import { fixed } from "./motion-format";
 import { AnimationSchedule } from "./animation-schedule";
@@ -141,7 +142,7 @@ function shadow(target: Piece, radius: string, opacity: number) {
     if (target.voice) {
       // Same curve as lyrics.css. Keep the singer's color and row fade live
       // even after this glyph has finished and stops receiving frame updates.
-      const amount = Math.min(1, Math.max(0, ((target.ratio ?? -0.2) + 0.15) / 0.55)) * 0.52;
+      const amount = clamp01(((target.ratio ?? -0.2) + 0.15) / 0.55) * 0.52;
       if (amount > 0)
         filter += ` drop-shadow(0 0 11px rgb(var(--voice-rgb) / calc(var(--voice-presence, 0) * var(--lyssna-playback-glow, 1) * ${fixed(amount, 4)})))`;
       else if (!filter) filter = "none";
@@ -156,11 +157,6 @@ function updateWave(syllable: Syllable, active: boolean) {
   if (syllable.wave === undefined || syllable.wave === active) return;
   syllable.wave = active;
   syllable.element.toggleAttribute("data-lyric-wave", active);
-}
-
-function smoothRamp(value: number) {
-  const progress = Math.max(0, Math.min(1, value));
-  return progress * progress * (3 - 2 * progress);
 }
 
 function paintAppleHighlight(target: Piece, progress: number, glow: number) {

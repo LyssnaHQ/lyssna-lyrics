@@ -1,10 +1,11 @@
+import { clamp01 } from "../unit-interval";
 import { workSlice, yieldForInput } from "./work-slice";
 import type { Host } from "../host";
 import { spotifySongKey } from "../spotify-song";
 import { createSpectrumAnalyser, createVoiceSpectrumAnalyser, spectrumLevel } from "./spectrum-analysis.js";
 import { displayWaveformPeaks, encodeWaveformPeak } from "./waveform-peaks";
 
-const analysisLevel = (db = -60) => Math.min(1, Math.max(0, (db + 55) / 55));
+const analysisLevel = (db = -60) => clamp01((db + 55) / 55);
 export const pitchBands = 12;
 
 export async function creatorWaveform(host: Host, uri: string, buckets: number, buffer?: AudioBuffer) {
@@ -76,7 +77,7 @@ export async function creatorPitchSpectrum(host: Host, uri: string, fromMs: numb
     const last = Math.min(columns, Math.ceil((end - from) * rate));
     const level = (65535 / 4) * analysisLevel(segment.loudness_max);
     for (let note = 0; note < pitchBands; note++) {
-      const strength = Math.round(level * Math.min(1, Math.max(0, segment.pitches[note])));
+      const strength = Math.round(level * clamp01(segment.pitches[note]));
       const start = (pitchBands - note - 1) * columns;
       for (let at = first; at < last; at++) data[start + at] = Math.max(data[start + at], strength);
     }

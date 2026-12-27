@@ -1,3 +1,4 @@
+import { clamp01 } from "./unit-interval";
 import { decodeClip, EFFECT_RATE, effectOutput } from "./effect-output";
 import { assetLoader } from "./optional-assets";
 
@@ -96,7 +97,7 @@ function render(buffer: AudioBuffer, hit: number, pan: number) {
 export function fireworkAudio(playerVolume: () => number) {
   let volume = 0;
   const level = () =>
-    Math.min(0.6, Math.min(1, Math.max(0, playerVolume() || 0)) * volume);
+    Math.min(0.6, clamp01(playerVolume() || 0) * volume);
   const output = effectOutput(level);
   return {
     setVolume(percent: number) {

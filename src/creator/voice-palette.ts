@@ -1,3 +1,4 @@
+import { clamp01 } from "../unit-interval";
 import { isString } from "../value-types";
 import { collapseWhitespace } from "../whitespace";
 import { artistNames, voicesOf } from "./song-parts";
@@ -135,7 +136,7 @@ const linearToHex = (linear: Triple) =>
     .map((value) => {
       const channel =
         value <= 0.0031308 ? value * 12.92 : 1.055 * value ** (1 / 2.4) - 0.055;
-      return Math.round(255 * Math.max(0, Math.min(1, channel)))
+      return Math.round(255 * clamp01(channel))
         .toString(16)
         .padStart(2, "0");
     })

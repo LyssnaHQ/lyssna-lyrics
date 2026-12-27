@@ -1,3 +1,4 @@
+import { clamp01 } from "./unit-interval";
 import { ignoreFailure } from "./ignore-failure";
 import { useEffect, type RefObject } from "react";
 import { createSpectrumAnalyser } from "./creator/spectrum-analysis";
@@ -41,7 +42,7 @@ export function useWrappedAudioLevels(
         analyse(left, right, Math.round(element.currentTime * buffer.sampleRate), output);
         for (let i = 0; i < output.length; i++) {
           const db = 20 * Math.log10(output[i] * element.volume);
-          output[i] = Math.max(0, Math.min(1, (db + 76) / 54));
+          output[i] = clamp01((db + 76) / 54);
         }
         return true;
       };

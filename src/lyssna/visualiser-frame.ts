@@ -1,3 +1,4 @@
+import { clamp01 } from "../unit-interval";
 import type { Body, Rect } from "./space-gravity";
 import { spectrumAmplitude, spectrumLevel } from "../creator/spectrum-analysis.js";
 
@@ -37,7 +38,7 @@ export function spectrumBars(bars: Uint8Array, levels: Uint16Array | Float32Arra
   if (scaled) {
     const floor = Math.max(-120, max - 70);
     for (let bar = 0; bar < bars.length; bar++) {
-      bars[bar] = Math.round(Math.max(0, Math.min(1, (db[bar] - floor) / 70)) * 255);
+      bars[bar] = Math.round(clamp01((db[bar] - floor) / 70) * 255);
     }
   }
   return bars;

@@ -1,3 +1,4 @@
+import { clamp01 } from "./unit-interval";
 import { useLatest } from "./component-refs";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import type { Host } from "./host";
@@ -42,7 +43,7 @@ export function WrappedRing({ host, trackId, playing, color, reduceMotion, genre
       const size = Math.round(width * Math.min(1.5, window.devicePixelRatio || 1));
       if (size !== element!.width || size !== element!.height) element!.width = element!.height = size;
       const segment = live.current && segments ? preceding(segments, host.position() / 1000) : undefined;
-      const volume = segment ? Math.max(0, Math.min(1, (segment.loudness_max + 32) / 32)) : 0;
+      const volume = segment ? clamp01((segment.loudness_max + 32) / 32) : 0;
       const mediaPlaying = !reduceMotion && meter?.current?.(media);
       const centre = size / 2;
       const radius = size * .3;
