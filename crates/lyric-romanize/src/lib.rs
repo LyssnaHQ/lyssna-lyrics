@@ -429,9 +429,8 @@ fn romanize_lines(
     options: Options,
 ) -> Result<Vec<Option<RomanizedLine>>, SongScript> {
     // As in the fork, no reader loads when the lyrics bring every reading.
-    let readers = if lines
-        .iter()
-        .all(|line| !line.romanization.trim().is_empty())
+    let readers = if lines.iter().all(|line| !line.romanization_words.is_empty())
+        || lines.iter().all(|line| !line.romanization.trim().is_empty())
     {
         Readers::default()
     } else {

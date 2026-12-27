@@ -1,4 +1,5 @@
 import { decompress } from "../inline-assets";
+import type { ReadingMessage } from "./romanization-client";
 import { engineParts } from "./romanization-parts";
 import asset from "./romanization-asset.json";
 
@@ -8,7 +9,6 @@ type Engine = {
   romanize(): number;
   output_ptr(): number;
 };
-type Request = { id: number; request: string; root?: string };
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -91,11 +91,11 @@ function read(wasm: Engine, input: Uint8Array) {
   return decoder.decode(new Uint8Array(wasm.memory.buffer, wasm.output_ptr(), length));
 }
 
-self.onmessage = async ({ data }: MessageEvent<Request>) => {
+self.onmessage = async ({ data }: MessageEvent<ReadingMessage>) => {
   const { id, request } = data;
   try {
     if (specs) root ??= data.root;
-    const engine = specs && root ? privateEngine(root, dictionary(request)) : standardEngine();
+    const engine = specs && root ? privateEngine(root, data.supplied ? 0 : dictionary(request)) : standardEngine();
     const input = encoder.encode(request);
     let lines = read(await engine, input);
     if (specs && root && typeof lines === "number" && lines < 0) {

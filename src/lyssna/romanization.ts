@@ -1,76 +1,12 @@
-import { hiddenBuildAsset } from "../hidden-builds";
 import { lineFromWords } from "./word-groups";
 import { useEffect, useState } from "react";
 import fallbackSource from "../../vendor/transliteration-2.7.0/readings.json?reading-table";
 import { offlineReader } from "./offline-reader";
-import { inflate, startScriptWorker } from "../inline-assets";
-import workerSource from "./romanization-worker.ts?inline-script";
-import type { Lyrics, Word } from "./types";
-
-type RomanizedWord = Pick<Word, "text" | "start_ms" | "end_ms"> & { from: number | null; estimated: boolean };
-type RomanizedLine = { text: string; words: RomanizedWord[] } | null;
-type Request = {
-  lines: { text: string; romanization: string; words: Word[]; romanization_words?: Word[] }[];
-  options: { romaji_as_written: boolean };
-};
+import { inflate } from "../inline-assets";
+import { requestReadings, type ReadingRequest } from "./romanization-client";
+import type { Line, Lyrics, Word } from "./types";
 
 const needsReading = /(?!\p{Script=Latin})\p{L}/u;
-const pending = new Map<number, (lines: RomanizedLine[] | null) => void>();
-let worker: Worker | undefined;
-let timeout: ReturnType<typeof setTimeout> | undefined;
-let requestId = 0;
-
-function closeWorker() {
-  worker?.terminate();
-  worker = undefined;
-  clearTimeout(timeout);
-  for (const complete of pending.values()) complete(null);
-  pending.clear();
-}
-
-const privateEngine = !!import.meta.env.LYSSNA_PRIVATE_ENGINE;
-
-function requestReadings(request: Request): Promise<RomanizedLine[] | null> {
-  return new Promise(resolve => {
-    try {
-      const starting = !worker;
-      if (!worker) {
-        worker = startScriptWorker(workerSource, "classic");
-        worker.onmessage = ({ data }: MessageEvent<{ id: number; lines: string | null }>) => {
-          const complete = pending.get(data.id);
-          if (!complete) return;
-          if (!data.lines) return closeWorker();
-          try {
-            complete(JSON.parse(data.lines));
-          } catch {
-            return closeWorker();
-          }
-          pending.delete(data.id);
-          if (!pending.size) {
-            clearTimeout(timeout);
-            // Finished readings are cached independently of the WASM dictionary.
-            timeout = setTimeout(closeWorker, 20_000);
-          }
-        };
-        worker.onerror = closeWorker;
-        worker.onmessageerror = closeWorker;
-      }
-      const id = ++requestId;
-      pending.set(id, resolve);
-      clearTimeout(timeout);
-      // Four public mirrors. Split builds may request two dictionary
-      // downloads before fallback. Allow 20 seconds each plus startup.
-      timeout = setTimeout(closeWorker, privateEngine ? 130_000 : 90_000);
-      // The WASM interface uses JSON. Pass it through the worker boundary
-      // without structured-cloning every timed word in both directions.
-      worker.postMessage({ id, request: JSON.stringify(request), root: privateEngine && starting ? hiddenBuildAsset("") : undefined });
-    } catch {
-      closeWorker();
-      resolve(null);
-    }
-  });
-}
-
 let pendingFallback: Promise<ReturnType<typeof offlineReader>> | undefined;
 
 // Decompress only if the primary reader fails. All surfaces share one table.
@@ -92,10 +28,47 @@ function suppliedWord(word: Word, text: string) {
   return reading?.trim() ? reading : text;
 }
 
+function withReading(line: Line, words: Word[], text = ""): Line {
+  if (words.length) text = lineFromWords(words);
+  if (!text.trim() || (text === line.text && words.length === line.words.length &&
+      words.every((word, i) => word.text === line.words[i].text))) return line;
+  return { ...line, text, words, romanization: "", romanization_words: undefined };
+}
+
+function integerTimes({ start_ms, end_ms }: Word) {
+  return Number.isSafeInteger(start_ms) && Number.isSafeInteger(end_ms);
+}
+
+function ordered(words: Word[]) {
+  return words.every((word, i) => integerTimes(word)
+    && (!i || words[i - 1].start_ms <= word.start_ms));
+}
+
+// Only bypass the worker when every line is independent of the song's
+// scripts. A single automatic line still needs the whole song for detection.
+function hasCompleteReading({ words, text, romanization, romanization_words: pieces }: Line) {
+  if (pieces?.length) return ordered(words) && ordered(pieces);
+  if (words.length && words.every(word => word.romanization?.trim() && integerTimes(word))) return true;
+  if (romanization) return !words.length && !!romanization.trim() && !/[^\x00-\x7f]/.test(romanization);
+  return !/[^\x00-\x7f]/.test(text) && (!words.length || lineFromWords(words) === text);
+}
+
+function providedLine(line: Line) {
+  const { words, romanization, romanization_words: pieces } = line;
+  if (!words.length && !pieces?.length) return romanization ? withReading(line, [], romanization.trim()) : line;
+  // Match supplied::timed's last source start within one millisecond.
+  let next = 0;
+  const mapped = pieces?.length ? pieces.map(({ text, start_ms, end_ms }) => {
+    while (next < words.length && words[next].start_ms <= start_ms + 1) next++;
+    return { ...words[Math.max(0, next - 1)], text, start_ms: start_ms || 0, end_ms: end_ms || 0 };
+  }) : words.map(word => ({ ...word, text: suppliedWord(word, word.text) }));
+  return withReading(line, mapped);
+}
+
 // Only automatic readings are independent of timestamps. Keep every distinct
 // line and word split so the engine still selects readers from the whole song.
 function prepareReadings(lyrics: Lyrics) {
-  const lines: Request["lines"] = [];
+  const lines: ReadingRequest["lines"] = [];
   const automatic = new Map<string, number>();
   const plan = lyrics.lines.map(line => {
     const authoredWords = line.words.some(word => word.romanization?.trim());
@@ -107,7 +80,7 @@ function prepareReadings(lyrics: Lyrics) {
         // Keep fractional timestamps on the normal JSON round-trip path.
         const words = lines[prior].words;
         if (words.length === line.words.length && line.words.every((word, i) =>
-          word.text === words[i].text && Number.isSafeInteger(word.start_ms) && Number.isSafeInteger(word.end_ms))) {
+          word.text === words[i].text && integerTimes(word))) {
           return { index: prior, authoredWords, repeated: true };
         }
       }
@@ -124,17 +97,23 @@ function prepareReadings(lyrics: Lyrics) {
   return { lines, plan };
 }
 
+function withLines(lyrics: Lyrics, lines: Line[], estimated = !!lyrics.estimated_words) {
+  return lines.some((line, i) => line !== lyrics.lines[i]) ? { ...lyrics, lines, estimated_words: estimated } : lyrics;
+}
+
 export async function romanizeLyrics(lyrics: Lyrics, romajiAsWritten = true): Promise<Lyrics> {
   if (!lyrics.lines.some(line => line.romanization_words?.length || line.romanization || needsReading.test(line.text) ||
       line.words.some(word => word.romanization || needsReading.test(word.text)))) return lyrics;
 
+  if (lyrics.lines.every(hasCompleteReading)) {
+    return withLines(lyrics, lyrics.lines.map(providedLine));
+  }
   const { lines: requestLines, plan } = prepareReadings(lyrics);
   const readings = await requestReadings({
     lines: requestLines,
     options: { romaji_as_written: romajiAsWritten },
   });
   const fallback = readings ? undefined : await loadFallback();
-  let changed = false;
   let estimated = !!lyrics.estimated_words;
   const lines = lyrics.lines.map((line, index) => {
     const { index: readingIndex, authoredWords, repeated } = plan[index];
@@ -156,14 +135,11 @@ export async function romanizeLyrics(lyrics: Lyrics, romajiAsWritten = true): Pr
       !readings && line.romanization && !authoredWords ? [] :
       line.words.map(word => ({ ...word, text: suppliedWord(word, fallback?.(word.text) ?? word.text) }))
     );
-    const text = words.length ? lineFromWords(words) :
+    const text = words.length ? undefined :
       converted?.text ?? (line.romanization || fallback?.(line.text) || line.text);
-    if (!text.trim() || (text === line.text && words.length === line.words.length &&
-        words.every((word, i) => word.text === line.words[i].text))) return line;
-    changed = true;
-    return { ...line, text, words, romanization: "", romanization_words: undefined };
+    return withReading(line, words, text);
   });
-  return changed ? { ...lyrics, lines, estimated_words: estimated } : lyrics;
+  return withLines(lyrics, lines, estimated);
 }
 
 const cache = [new WeakMap<Lyrics, Promise<Lyrics>>(), new WeakMap<Lyrics, Promise<Lyrics>>()];
