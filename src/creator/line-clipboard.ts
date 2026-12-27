@@ -4,14 +4,9 @@ import { cancelImmediateEvent, captureKeys } from "../listen";
 import { selectedLineIndexes } from "./creator-selection";
 import { textOf } from "./creator-text";
 import { parseText } from "./draft-timings";
-import { IS_MAC } from "./environment";
+import { editorSelection, isEditCommand, shortcutOverlays, shortcutTargets } from "./edit-shortcuts";
 import type { CreatorLine, Cursor } from "./ttml-creator-model";
 
-export const shortcutTargets = {
-  fields: "input, textarea, select, [role='combobox'], [contenteditable]:not([contenteditable='false'])",
-  dialogs: ".lyrics-settings-backdrop, .ttml-recording-popover, .review-panel, .review-resize-handle",
-};
-export const shortcutOverlays = `${shortcutTargets.dialogs}, .ttml-spectrum-menu`;
 const blocked = `${shortcutTargets.fields}, ${shortcutOverlays}`;
 
 interface LineClipboard {
@@ -36,9 +31,7 @@ export function attachLineClipboard({
     copiedOnPress = false;
     pasteShortcut = undefined;
   };
-  const isClipboardShortcut = (event: KeyboardEvent) =>
-    (IS_MAC ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey) &&
-    !event.shiftKey && !event.altKey && !event.isComposing;
+  const isClipboardShortcut = (event: KeyboardEvent) => !event.shiftKey && isEditCommand(event);
   const canUseLineClipboard = (event: Event) => {
     const target = event.composedPath()[0];
     return target instanceof window.Element && root.contains(target) &&
@@ -58,9 +51,7 @@ export function attachLineClipboard({
     }
     if (!isClipboardShortcut(event) || event.repeat) return;
     if (!canUseLineClipboard(event)) return;
-    const tree = root.getRootNode() as Node & { getSelection?(): Selection | null };
-    const selection = tree.getSelection?.() ?? window.getSelection();
-    if (selection?.toString()) return;
+    if (editorSelection(root.getRootNode(), window)?.toString()) return;
 
     const { cursor } = stateRef.current;
     const lines = linesRef.current;
@@ -118,9 +109,9 @@ export function attachLineClipboard({
   };
   const resetPasteAfterClick = () => { if (pasteShortcut === "fallback" || pasteShortcut === "pasted") pasteShortcut = undefined; };
   const onKey = (event: KeyboardEvent) => {
-    const key = event.key.toLowerCase();
-    if (key === "c") onCopyKey(event);
-    else if (key === "v") onPasteKey(event);
+    const { key } = event;
+    if (key === "c" || key === "C") onCopyKey(event);
+    else if (key === "v" || key === "V") onPasteKey(event);
   };
   const removeKeys = captureKeys(window, onKey, resetClipboardKeys);
   window.addEventListener("paste", onPaste, true);

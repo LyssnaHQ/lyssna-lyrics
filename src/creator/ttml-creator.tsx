@@ -5,7 +5,8 @@ import { tryReadLocal } from "../local-storage";
 import { downloadBlob } from "../download";
 import { blurOnEnter, cancelEvent, cancelImmediateEvent, captureKeys, listen, preventDefault, stopPropagation } from "../listen";
 import { indexSelection, selectedLineIndexes, selectRange } from "./creator-selection";
-import { attachLineClipboard, shortcutOverlays, shortcutTargets } from "./line-clipboard";
+import { attachLineClipboard } from "./line-clipboard";
+import { attachEditShortcuts, attachEmDash, editorSelection, shortcutId, shortcutOverlays, shortcutTargets } from "./edit-shortcuts";
 import { problems, progress } from "./timing-progress";
 import { cursorAt, singingUnit } from "./creator-timeline";
 import { createTimePills, renderUnits, rowLayout, useRowTiming } from "./creator-rows";
@@ -199,7 +200,6 @@ import { creatorRomanizationKey, sameCreatorText, useCreatorRomanization } from 
 import { useCreatorColors } from "./use-creator-colors";
 import { MetadataDialog } from "./ttml-metadata";
 import { CreatorAudioFooter, CreatorPlay, CreatorSpectrogramToggle, CreatorSpeed, TtmlBar } from "./ttml-bar";
-import { playbarSelectors } from "../playbar-controls";
 import type { CreatorPlaybarSlots } from "./playbar";
 import { TtmlSpectrogram } from "./ttml-spectrogram";
 import { readSpotifyBeat, snapTime, type Beat } from "./beat-tempo";
@@ -2139,7 +2139,7 @@ export function TtmlCreator({
     if (active instanceof window.HTMLElement && root.contains(active) && active.matches(shortcutTargets.fields)) {
       active.blur();
     }
-    const selection = (tree as { getSelection?(): Selection | null }).getSelection?.() ?? window.getSelection();
+    const selection = editorSelection(tree, window);
     if (selection?.anchorNode && root.contains(selection.anchorNode)) selection.removeAllRanges();
   }, [clearPicks, root, window]);
   const seekTimeline = useCallback((ms: number) => {
@@ -2249,115 +2249,12 @@ export function TtmlCreator({
       window, root, host, notify, insertCopiedLines, copiedLines, linesRef, pickedFrom, pickedRef, stateRef,
     });
   }, [editable, waiting, host, insertCopiedLines, notify, root, window]);
-  useLayoutEffect(() => {
-    const insertEmDash = (event: KeyboardEvent) => {
-      const minus = event.key === "-" || (IS_MAC && event.key === "\u2013");
-      if (!minus || !event.altKey || event.ctrlKey || event.metaKey ||
-        event.shiftKey || event.isComposing) return;
-      const field = event.composedPath()[0];
-      if (!(field instanceof window.HTMLInputElement || field instanceof window.HTMLTextAreaElement) ||
-        field.disabled || field.readOnly || !root.contains(field) ||
-        !field.closest(".ttml-creator") || !field.matches(":focus")) return;
-      const { selectionStart, selectionEnd } = field;
-      if (selectionStart === null || selectionEnd === null) return;
-
-      cancelImmediateEvent(event);
-      const dash = "\u2014";
-      // Native text insertion preserves the field's undo history.
-      if (document.execCommand?.("insertText", false, dash)) return;
-      field.setRangeText(dash, selectionStart, selectionEnd, "end");
-      field.dispatchEvent(new window.InputEvent("input", {
-        bubbles: true, composed: true, inputType: "insertText", data: dash,
-      }));
-    };
-    return listen(window, "keydown", insertEmDash, true);
-  }, [document, root, window]);
+  useLayoutEffect(() => attachEmDash(window, root), [document, root, window]);
   useLayoutEffect(() => {
     if (!track || draftPreview || textMode || previewing || waiting) return;
-    const pressed = new Map<string, "draft" | "text" | "outside">();
-    let lastTextHistory: { target: EventTarget; type: string; timestamp: number } | undefined;
-    const isTextInput = (target: EventTarget | null): target is HTMLInputElement =>
-      target instanceof window.HTMLInputElement && /^(text|search|number|password|email|url|tel)$/.test(target.type);
-    const rememberTextUndo = (event: Event) => {
-      if (!isTextInput(event.target)) return;
-      const type = event instanceof window.InputEvent ? event.inputType : "";
-      textRedoField.current = type === "historyUndo" ? event.target : undefined;
-      lastTextHistory = type === "historyUndo" || type === "historyRedo"
-        ? { target: event.target, type, timestamp: event.timeStamp } : undefined;
-    };
-    const clearTextUndo = (event: FocusEvent) => {
-      if (textRedoField.current === event.target) textRedoField.current = undefined;
-    };
-    const onEditShortcut = (event: KeyboardEvent) => {
-      const key = event.key.toLowerCase();
-      const keyId = event.code && event.code !== "Unidentified" ? event.code : key;
-      const release = event.type === "keyup";
-      const press = pressed.get(keyId);
-      // Focus and modifiers can change between keydown and keyup.
-      if (release && press !== undefined) {
-        pressed.delete(keyId);
-        lastTextHistory = undefined;
-        if (press === "draft") preventDefault(event);
-        if (press !== "outside") event.stopImmediatePropagation();
-        return;
-      }
-      if (key !== "z" && key !== "y" && (key !== "a" || event.shiftKey)) return;
-      if (event.isComposing || event.altKey || !(IS_MAC ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey)) return;
-
-      const path = event.composedPath();
-      const target = path[0] ?? null;
-      const action = key === "a" ? "select-all" : key === "y" || event.shiftKey ? "redo" : "undo";
-      const field = isTextInput(target) ? target : undefined;
-      const emptyAdder = field?.classList.contains("ttml-chip-add") && !field.value;
-      // Native text undo may already have changed the field when only keyup reaches us.
-      const textHistoryRan = release && lastTextHistory?.target === target &&
-        lastTextHistory.type === (action === "undo" ? "historyUndo" : "historyRedo") &&
-        action !== "select-all" && event.timeStamp - lastTextHistory.timestamp < 1_000;
-      lastTextHistory = undefined;
-      const inEditor = target instanceof window.Element &&
-        (path.includes(root) || target === document.body || target === document.documentElement ||
-          path.some(node => node instanceof window.Element && node.matches(playbarSelectors.bar))) &&
-        !target.closest(shortcutTargets.dialogs) &&
-        !root.querySelector(".ttml-dialog, .lyrics-settings-backdrop");
-      const native = target instanceof window.HTMLTextAreaElement ||
-        (target instanceof window.HTMLElement && target.isContentEditable) ||
-        (field && (action === "select-all" ? !emptyAdder
-          : field.value !== field.defaultValue || (action === "redo" && textRedoField.current === field)));
-      const destination = !inEditor ? "outside" : native || textHistoryRan || (event.repeat && press === "text") ? "text" : "draft";
-      if (!release) pressed.set(keyId, destination);
-      if (destination === "outside") return;
-      event.stopImmediatePropagation();
-      if (destination === "text") return;
-      preventDefault(event);
-
-      // Spotify can dispatch only keyup for a shortcut. The paired keyup above never executes it again.
-      if (action === "select-all") {
-        if (event.repeat || !linesRef.current.length) return;
-        const tree = root.getRootNode() as Node & { getSelection?(): Selection | null };
-        (tree.getSelection?.() ?? window.getSelection())?.removeAllRanges();
-        setMenu(null);
-        selectAllLines();
-        focusWithoutScroll(root.querySelector<HTMLElement>(`.ttml-line[data-line="${stateRef.current.cursor.line}"]`));
-        return;
-      }
-      if (!history.current[action === "redo" ? "future" : "past"].length) return;
-      field?.blur();
-      setMenu(null);
-      if (action === "redo") redo();
-      else undo();
-    };
-    const clearPressed = () => {
-      pressed.clear();
-      lastTextHistory = undefined;
-    };
-    root.addEventListener("input", rememberTextUndo, true);
-    root.addEventListener("focusout", clearTextUndo);
-    const removeKeys = captureKeys(window, onEditShortcut, clearPressed);
-    return () => {
-      root.removeEventListener("input", rememberTextUndo, true);
-      root.removeEventListener("focusout", clearTextUndo);
-      removeKeys();
-    };
+    return attachEditShortcuts(window, root, {
+      linesRef, stateRef, history, textRedoField, setMenu, selectAllLines, undo, redo,
+    });
   }, [track, draftPreview, textMode, previewing, waiting, root, window, document, undo, redo, selectAllLines]);
   useEffect(() => {
     if (!editable || waiting || tryReadLocal(TOUR_KEY)) return;
@@ -2384,7 +2281,7 @@ export function TtmlCreator({
       if (event.code === "Space" || event.key === " ") return;
       const release = event.type === "keyup";
       const key = event.key.toLowerCase();
-      const keyId = event.code && event.code !== "Unidentified" ? event.code : key;
+      const keyId = shortcutId(event, key);
       if (release) {
         const handled = pressed.get(keyId);
         if (handled !== undefined) {
