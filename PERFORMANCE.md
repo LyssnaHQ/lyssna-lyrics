@@ -561,6 +561,8 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | ce70170d | Skip redundant normalization and final syllable weights | 2,518,306 | 1,336.75 |
 | 2d7361ba | Scan timed word fields directly | 2,518,790 | 1,336.96 |
 | 054bd703 | Share LRC clock scanning | 2,519,061 | 1,337.16 |
+| 5a6655b4 | Create sized JSX elements in one call | 2,518,307 | 1,337.06 |
+| 40c8bdb5 | Build icon bindings from the ordered registry | 2,517,249 | 1,336.77 |
 
 ## Clean builds at 6761838c
 
@@ -1620,6 +1622,12 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - **Creator imports.** Matched 254,321 units across 53,381 parsed lines against c67eaa57, including damaged markers, QRC wrappers, long fields, CRLF, Unicode breaks and 160,360 additional ESLyric decimal inputs. Keep the header regexes and scan each numeric field with a shared cursor. Reading substrings after scanning the digits twice helped less. In 13 alternating pairs of minified Vite builds in Node at 054bd703, six imports of 400 twelve-word rows took 5.434 vs 3.404 ms QRC, 5.034 vs 3.707 YRC, 4.659 vs 3.319 LYS and 4.834 vs 3.415 ESLyric. At 90 rows with 110 words each the times were 7.830 vs 4.610, 8.269 vs 5.225, 9.981 vs 6.030 and 11.429 vs 5.935 ms.
 - **LRC.** Preserve two-digit whole seconds, adding fractions separately for LRC and combining the decimal for ESLyric. Matched 27,001 existing comparisons plus 12,000 generated ten-row inputs against 2d7361ba. In 13 pairs, 200 imports of 250 rows took 11.805 vs 7.548 ms ordered, 23.991 vs 15.943 multiple stamps, 18.262 vs 13.389 shuffled, 16.035 vs 8.110 empty stamps and 5.903 vs 3.530 plain with metadata. Plain text without metadata took 3.327 vs 3.610 and 2.832 vs 2.837 with a supplied fallback. Both parser changes together added 755 module bytes.
 - **Fonts.** Tried one or two Brotli flushes beside major WOFF2 tables without changing the decoded stream. Small savings did not consistently hold up on decode time. For example the 136-byte smaller Metropolis 400 took 248.9 vs 235.6 microseconds per raw decode over 151 repeated pairs. Kept existing files.
+
+## Sized elements and icon initialization
+
+- Against 3c878f7d, reversing 262 calls across 60 TSX modules matched previous transforms after normalizing whitespace and helper names. Checked 51 React 19.3.1 production cases with variable types, props, effects, child values and fresh element identity. In 25 alternating pairs of Vite builds in Node, 650 passes of the 262 sizes took 7.748 vs 7.622 ms. For 17,000 mixed groups, 7.945 vs 7.716 ms. Caching elements by type and size increased compressed bytes and would require care with React owners. Kept fresh elements.
+- Matched all 153 icon exports and the custom settings icon across nine prop combinations against 5a6655b4, including non-scaling stroke, refs and children. Checked both export aliases, all 41 asset slots after converting alias names to class suffixes, and the other three embedded gzip payloads. The registry has 151 entries. Moving the alias loop to build time added 215 decoded bytes. The module shrank by 1,058 bytes and Node gzip by 303. A nested destructuring loop slowed cold initialization. Reading the typed tuple by index and mapping directly to the factory improved that result.
+- Over 75 alternating pairs of 24 fresh Node SourceTextModule instances of the isolated registry, compilation with linking took 6.726 vs 6.615 ms and evaluation took 3.790 vs 2.227 ms. Total medians were 10.838 vs 8.842 ms with already decoded assets. Over 21 pairs repeatedly recreating all bindings in a warm function, 2,600 calls took 14.619 vs 16.398 ms. The plugin initializes the registry once per module load. These results exclude browser startup and Spotify.
 
 ## Follow-up measurements
 
