@@ -12,6 +12,8 @@
 //! script reads the line as one text so words split over syllables keep their
 //! reading, and the readings go back to the syllable each one starts in.
 
+#[cfg(feature = "chinese")]
+mod chinese;
 mod hebrew;
 #[cfg(feature = "japanese")]
 mod hepburn;
@@ -109,34 +111,6 @@ pub(crate) struct Cell {
     pub out: String,
     /// A new word starts here, so the reading gets a space before it.
     pub start: bool,
-}
-
-#[cfg(feature = "chinese")]
-fn read_chinese(cells: &mut [Cell]) {
-    if !cells.iter().any(|cell| is_han(cell.char)) {
-        return;
-    }
-    // Read as one text so a character with two readings takes the one its
-    // word needs.
-    let text: String = cells.iter().map(|cell| cell.char).collect();
-    let result = pinyin::Pinyin::sentence(&text);
-    let mut cursor = 0;
-    for word in result.words() {
-        let han: Vec<char> = word.text.chars().filter(|&c| is_han(c)).collect();
-        let syllables: Vec<&str> = word.pinyin.split_whitespace().collect();
-        if han.is_empty() || han.len() != syllables.len() {
-            continue;
-        }
-        for (c, syllable) in han.into_iter().zip(syllables) {
-            let Some(found) = cells[cursor..].iter().position(|cell| cell.char == c) else {
-                break;
-            };
-            let cell = &mut cells[cursor + found];
-            cell.out = syllable.to_owned();
-            cell.start = true;
-            cursor += found + 1;
-        }
-    }
 }
 
 /* Korean: Revised Romanization of how the line sounds. Each final consonant
@@ -703,7 +677,7 @@ pub fn romanize_pieces(pieces: &[&str], readers: Readers) -> Vec<String> {
         japanese::read(&mut cells, readers.as_written);
     } else if readers.chinese {
         #[cfg(feature = "chinese")]
-        read_chinese(&mut cells);
+        chinese::read(&mut cells);
     }
     read_korean(&mut cells);
     read_cyrillic(&mut cells, readers.ukrainian);

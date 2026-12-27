@@ -72,7 +72,7 @@ Lyssna also bundles [Vazirmatn Non-Latin v33.003](https://github.com/rastikerdar
 
 The WebAssembly romanizer uses [Lyssna's lyric-romanize crate](https://github.com/LyssLabs/lyssna-app/tree/679211d7b8b3f67649270df13653c232318f0598/crates/lyric-romanize) under AGPL-3.0. The plugin includes its source and a browser adapter in `crates/lyric-romanize`. Run `npm run build:romanization` with Rust's `wasm32-unknown-unknown` target to regenerate the downloadable engine.
 
-The [Lindera IPADIC dictionary](https://github.com/lindera/mecab-ipadic) is embedded in the engine. Its copyright and license are included in `crates/lyric-romanize/licenses` alongside the Rust libraries' notices.
+Japanese uses [Lindera IPADIC](https://github.com/lindera/mecab-ipadic). Chinese uses the pinyin-converter 0.1.0 dictionary, compiled by `scripts/build-pinyin.mjs`. See `crates/lyric-romanize/licenses` for notices.
 
 The lyrics view adapts [Lyssna's lyric-engine algorithms](https://github.com/LyssLabs/lyssna-app/tree/679211d7b8b3f67649270df13653c232318f0598/crates/lyric-engine) under AGPL-3.0. The original Rust source is in `crates/lyric-engine`.
 
