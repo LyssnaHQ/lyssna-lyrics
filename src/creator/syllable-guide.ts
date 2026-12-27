@@ -31,10 +31,14 @@ function compile(guide: Guide, etag?: string) {
       ![rules.min_piece_ms, rules.min_split_ms, rules.initials_max_letters].every(n => Number.isSafeInteger(n) && n > 0) ||
       !Number.isFinite(rules.hyphen_bonus) || !Array.isArray(rules.fallbacks) ||
       !rules.fallbacks.every(f => isString(f.suffix) && f.suffix && isString(f.replace)) ||
-      !count || typeof dictionary !== "object" || Array.isArray(dictionary) || Object.keys(dictionary).length !== count)
+      !count || typeof dictionary !== "object" || Array.isArray(dictionary))
     throw new Error("Unsupported syllable guide");
-  // Other extensions can add enumerable Object.prototype keys, which for...in would visit.
-  for (const [word, value] of Object.entries(dictionary)) {
+  // Reuse the own keys for validation. Object.entries would allocate
+  // another array plus a pair per word before checking the first one.
+  const words = Object.keys(dictionary);
+  if (words.length !== count) throw new Error("Unsupported syllable guide");
+  for (const word of words) {
+    const value = dictionary[word];
     if (Number.isInteger(value) && isNumber(value) && value >= 0 && value < word.length) continue;
     if (!Array.isArray(value) || !value.length || !value.every(n => Number.isInteger(n) && n > 0) ||
         value.reduce((a, b) => a + b, 0) >= word.length) throw new Error("Invalid syllable entry");
