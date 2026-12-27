@@ -530,6 +530,10 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 4000085f | Compare only the edited range for draft history | 2,521,619 | 1,338.38 |
 | 5e931c8a | Pack Creator section names with the main assets | 2,519,499 | 1,336.26 |
 | 30fb8542 | Reuse embedded fonts and pack both loading pages | 2,517,451 | 1,335.87 |
+| 40e28fe7 | Retain empty Creator selections and covered ranges | 2,517,419 | 1,335.79 |
+| 6f104178 | Reuse the selected lines toolbar and check flags together | 2,517,488 | 1,335.82 |
+| b02b20cd | Index compact word selections with row masks | 2,517,751 | 1,335.96 |
+| 8f8d778a | Share selection checks between drag and word classes | 2,517,774 | 1,335.98 |
 
 ## Clean builds at 6761838c
 
@@ -1513,6 +1517,13 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - Against 810cba63, the shared archive preserves all 32 section names and 490 aliases in order. Matched the 36 earlier slots and three other compressed streams. Node gzip of the Vite payload fell from 1,333,299 to 1,331,274 bytes. Median module construction took 31.35 vs 31.01 ms over 41 alternating pairs. Decoding the main archive took 2.120 vs 2.163 ms over 101 pairs. Rejected a direct stream writer that added five bytes with mixed results on the four archives.
 - Against 5e931c8a, moving the markup alone shrank the raw module but added about 50 bytes to Vite gzip. Removed web app rules that never apply to these isolated static pages, shared the shimmer keyframes and used the embedded font name directly with the original family as a fallback. Matched the eight built documents outside styles and whitespace between tags, including the embedded font payloads. Comparing source CSS on the corresponding nodes caught a changed background on the profile panels. After correction, 864 combinations of document, viewport, container sizes and motion matched on active declarations after resolving layout constants, expanding padding, mapping font and animation names and excluding unused custom properties. No browser layout measured.
 - Over 17 alternating Vite and Node pairs, assembling 3,000 documents took 31.001 vs 0.092 ms. With a character read to flatten each result, 600 took 8.696 vs 2.050 ms. A clean install of 30fb8542 used 19 packages, 825 files and 69,781,418 bytes and reproduced the module byte for byte. The Beat Saber build was 65,716 bytes and the seasonal build was 34,625 bytes.
+
+## Creator selection updates
+
+- Against c2169ba0, matched word, space and line selections, anchors and double-click snapshots across 18,000 generated events. The isolated editor logic with simulated hooks requested 13,748 renders vs 15,018 and built 8,577 membership predicates vs 19,806. Initial Ctrl-click results were slower. Combining the callbacks gave 1.767 vs 1.607 ms per 4,200 Ctrl-clicks. Repeating an already covered range 1,500 times took 3.692 vs 0.072 ms. Making 700 fresh 600-line selections took 7.210 vs 7.055 ms. Medians of 13 alternating Vite and Node pairs.
+- Against 40e28fe7, matched production React trees and 26,101 button actions over 4,400 states. Simulating the shallow prop comparison cut toolbar builds from 4,081 to 1,650. With all 1,600 lines marked Background and Duet, 2,500 unchanged updates took 58.310 vs 0.345 ms and 1,200 switches between selections took 27.919 vs 7.365 ms. Checking both flags together gave 1.031 vs 1.054 ms for 12. With both flags clear, 3,500 switches took 2.707 vs 3.099 ms for 1,600 lines. Medians over 13 pairs. Excludes React reconciliation.
+- Against 6f104178, matched 1,585,431 membership queries including gaps, duplicates, reverse order and indices beyond bit 31. Absolute row offsets slowed compact selections late in the draft. Using a bounded relative index and checking the line range first gave 10.657 vs 1.656 ms per 200 builds for 2,400 words starting at row 1,500 and 1.941 vs 1.389 ms per 256,000 queries for 12 words there. The set fallback for 48-unit rows took 9.468 vs 9.533 ms per 200 builds across nine pairs. Matched 400 static waveform renders and 2,022 row comparisons. Across 13 pairs, 200 builds of the index and annotation elements for 2,400 words took 10.785 vs 1.981 ms.
+- Against b02b20cd, matched 13,440 writing and timing class strings. Across nine pairs, generating 500 sets of 320 classes while dragging a group took 4.573 vs 3.491 ms in writing and 5.560 vs 4.542 ms in timing. Unselected idle timings were 1.186 vs 1.222 ms and 1.929 vs 1.993 ms. No browser paint or event dispatch measured.
 
 ## Follow-up measurements
 
