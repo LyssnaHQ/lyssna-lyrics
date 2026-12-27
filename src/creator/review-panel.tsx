@@ -902,8 +902,9 @@ function ReviewDetail({ onParticipation, account, host, editor, active, submissi
     }).catch(() => { if (live) setDiff(null); });
     return () => { live = false; };
   }, [ttml, preview, submission.base_revision_id, submission.kind]);
-  const version = uploads.find(v => v.revision_id === loadingVersion)?.version ??
-    (loadingVersion && loadingVersion === submission.base_revision_id ? 0 : undefined);
+  const version = loadingVersion
+    ? uploads.find(v => v.revision_id === loadingVersion)?.version ?? (loadingVersion === submission.base_revision_id ? 0 : undefined)
+    : undefined;
   useEffect(() => {
     if (!loadingVersion) return;
     if (!uri || restriction || !active || stale || version === undefined || !submission.head_revision_id) {
@@ -932,6 +933,22 @@ function ReviewDetail({ onParticipation, account, host, editor, active, submissi
       lyrics: preview, edit: { submission, uri, ttml }, exact: true }, undefined, true);
   };
   const instrumental = !!submission.instrumental;
+  const versionOptions = useMemo(() => {
+    if (instrumental || stale || !uploads.length) return null;
+    const options = uploads.map(event => {
+      const current = event.revision_id === submission.head_revision_id;
+      const author = event.actor_name || "Deleted user";
+      const restored = event.restored_version != null ? " - restored from v" + event.restored_version : "";
+      return <option key={event.revision_id} value={current ? "" : event.revision_id}
+        title={`${author} - ${new Date(event.at).toLocaleString()}${restored}`}>
+        v{event.version}{current ? " (current)" : ""}
+      </option>;
+    });
+    if (submission.base_revision_id) options.push(
+      <option key="base" value={submission.base_revision_id}>v0 (original)</option>,
+    );
+    return options;
+  }, [instrumental, stale, uploads, submission.head_revision_id, submission.base_revision_id]);
   const canDecide = instrumental || !!ttml;
   const playSubmission = useCallback((positionMs?: number) => {
     if (!uri) return;
@@ -1161,17 +1178,10 @@ function ReviewDetail({ onParticipation, account, host, editor, active, submissi
           <a href={`https://lyssna.org/submission?id=${encodeURIComponent(id)}`} target="_blank" rel="noopener noreferrer">
             <ExternalLink size={14} /> Open on site
           </a>
-          {!instrumental && !stale && !!uploads.length && <Dropdown aria-label="Submission version"
+          {versionOptions && <Dropdown aria-label="Submission version"
             disabled={!uri || !!restriction || !ttml || !preview || busy || opening} aria-busy={!!loadingVersion}
             value={loadingVersion ?? historical?.revision ?? ""} onChange={selectVersion}>
-            {uploads.map(event => {
-              const current = event.revision_id === submission.head_revision_id;
-              return <option key={event.revision_id} value={current ? "" : event.revision_id}
-                title={`${event.actor_name || "Deleted user"} - ${new Date(event.at).toLocaleString()}${event.restored_version != null ? " - restored from v" + event.restored_version : ""}`}>
-                v{event.version}{current ? " (current)" : ""}
-              </option>;
-            })}
-            {submission.base_revision_id && <option value={submission.base_revision_id}>v0 (original)</option>}
+            {versionOptions}
           </Dropdown>}
         </div>
       </div>
