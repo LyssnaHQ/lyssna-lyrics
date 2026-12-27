@@ -475,6 +475,8 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 6feb0ad0 | Bind two common initial ref values | 2,523,415 | 1,338.19 |
 | d9bc8a81 | Reuse ordered timelines for singer fades | 2,523,557 | 1,338.30 |
 | a661f651 | Prepare Gravity groups and boundaries | 2,523,576 | 1,338.31 |
+| 7f94b8a1 | Assemble only needed Settings tabs | 2,522,563 | 1,337.82 |
+| 0fd0fdc9 | Render row badges directly | 2,522,565 | 1,337.83 |
 
 ## Clean builds at 6761838c
 
@@ -1334,6 +1336,12 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - **React refs.** Binding null and undefined in the existing JSX transform saved 914 bytes raw and 65 bytes in Node gzip. Including boolean state initializers increased gzip. Reversing all 247 ref substitutions in 54 files reproduced the original transform against 87030781. Matched 96,000 calls using production React with a simulated dispatcher, including distinct objects and stable identity. 28,000 synthetic renders took 6.77 vs 6.79 ms. Node module construction was 41.22 vs 41.87 ms over 25 pairs and 43.39 vs 43.07 ms over 61 pairs. No speedup attributed to the bindings. Keep the named React import unshadowed in JSX files.
 - **Singers.** Against 6feb0ad0, matched 18,828 simulated fade states and another 180,792 lyric clock samples. The first shared sorter slowed 251 shuffled fade preparations from 98.77 to 104.57 ms. Kept bounded insertion for nearby starts and a Float64Array sort for larger inversions, with a fallback preserving signed zeros and invalid times. In the final comparison 78 preparations on 500 rows took 5.52 vs 2.18 ms in order and 23.45 vs 12.42 ms shuffled. For 196 ordinary lyric timelines mixed times took 52.19 vs 29.25 ms, duets 7.38 vs 7.37 ms and adjacent rows 8.36 vs 8.67 ms.
 - **Gravity.** Matched 17,500 word groups including Unicode whitespace, dash variants and held words. Also matched generated entities, links and 82,182 distinct boundaries across 735 inputs against d9bc8a81. Collecting all timestamps before deduplicating slowed annotated lyrics from 11.23 to 12.46 ms for 12 setups. Kept the Set. For 23 preparations on 200 rows, ordered lyrics took 19.01 vs 15.91 ms, duets 17.81 vs 16.06 ms, mixed 26.72 vs 21.38 ms and annotated 23.68 vs 21.62 ms.
+
+## Settings tabs and badges
+
+- **Reproducibility**. Clean install at 4eb21595 reproduced 2,523,576 bytes exactly (SHA-256 491B4808E773740D0A7780F16660EA19CE3CFE39AB67C361C79C3DD00C0ADDC5). The companion and events builds compiled at 65,710 and 34,639 bytes.
+- **Panel preparation**. Section builders replace duplicate key lists and a per-render map. Searching, restoring hidden controls or collecting unread badges still visits all main tabs. Vite built the old and new section expressions and row preparation with React 19 production, mock host controls and synthetic inputs. Across 1,250 states, 21,966 nonempty rows, 19,550 groups of control callbacks and 5,544 category entries agreed. Comparisons ignore empty JSX slots when dependent controls are off. Median time over 13 alternating samples of 900 preparations went from 19.46 to 3.02 ms for mixed tabs, 19.03 to 3.53 ms for Appearance, 10.44 to 0.65 ms for Creator and 22.79 to 20.78 ms for Hidden Settings. Search varied from 29.76 to 30.43 ms initially, then 60.52 to 56.57 ms over 25 samples of 1,800. With many badges the latter run took 47.36 and 42.41 ms. Reverted three further collection and cloning variants that added 4 to 51 bytes with small or inconsistent gains.
+- **Row rendering**. Read unread state once per row. Leave the standalone badge for sources. React 19.3.1 production server rendering in a temporary build produced identical markup for 16 panels with mock icons and badge state. Median of 17 alternating samples of 200 renders with 35 rows each fell from 15.38 to 11.31 ms without badges, 15.87 to 13.20 ms with badges, 20.51 to 17.83 ms with hiding and badges and 6.77 to 5.15 ms with filtering. Cost was 2 bytes. These synthetic measures exclude Spotify, DOM layout and painting.
 
 ## Follow-up measurements
 
