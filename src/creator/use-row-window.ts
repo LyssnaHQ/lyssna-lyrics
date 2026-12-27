@@ -1,3 +1,4 @@
+import { useInstance } from "../component-refs";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 const WINDOWED_DRAFT_LINES = 24;
@@ -26,9 +27,9 @@ export function useRowWindow(window: Window & typeof globalThis, editable: boole
     }
     if (changed) setNearRows(new Set(near));
   }, [near, count]);
-  const rowHeights = useRef(new Map<number, number>());
+  const rowHeights = useInstance(Map<number, number>);
   useEffect(() => {
-    rowHeights.current.clear();
+    rowHeights.clear();
   }, [uri, windowRows]);
   useEffect(() => {
     if (!windowRows || !lineList) return;
@@ -41,7 +42,7 @@ export function useRowWindow(window: Window & typeof globalThis, editable: boole
         const row = target as HTMLElement;
         const index = Number(row.dataset.line);
         if (row.classList.contains("ttml-card") && boundingClientRect.height > 0) {
-          rowHeights.current.set(index, boundingClientRect.height);
+          rowHeights.set(index, boundingClientRect.height);
         }
         if (isIntersecting === near.has(index)) continue;
         changed = true;

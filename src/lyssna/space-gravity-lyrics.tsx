@@ -1,3 +1,4 @@
+import { useLatest } from "../component-refs";
 import type { PositionFrame } from "../playback";
 import { upperBound } from "../timeline";
 import { lyricDirection, rightToLeftSong } from "./text-direction";
@@ -257,12 +258,10 @@ export function SpaceGravityLyrics({
     maxRotation, rotationSpeed, bounceWords, shownKeys, prepared,
     reduceMotion, waitKey, linkWidth, visualiser,
   };
-  const live = useRef(settings);
-  live.current = settings;
+  const live = useLatest(settings);
   const links = useRef<SVGSVGElement>(null);
   // A stable seek handler, so floating words skip re-rendering.
-  const seekTo = useRef(onSeek);
-  seekTo.current = onSeek;
+  const seekTo = useLatest(onSeek);
   const [seek] = useState(() => (position: number) => seekTo.current(position));
   useEffect(() => {
     // A new song starts every word fresh.

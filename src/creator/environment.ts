@@ -1,3 +1,4 @@
+import { useLatest } from "../component-refs";
 import { upperBound } from "../timeline";
 import { createContext, type RefObject, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { watchPlaybackFrames } from "../playback-frames";
@@ -60,8 +61,7 @@ export const useCreatorEnvironment = () => useContext(CreatorEnvironment);
 export function useCreatorMenuDismiss(open: boolean, close: () => void,
   menu: RefObject<HTMLElement | null>, trigger?: RefObject<HTMLElement | null>) {
   const { view } = useCreatorEnvironment();
-  const latest = useRef(close);
-  latest.current = close;
+  const latest = useLatest(close);
   useLayoutEffect(() => {
     if (!open) return;
     const dismiss = () => latest.current();

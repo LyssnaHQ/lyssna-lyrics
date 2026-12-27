@@ -1,3 +1,4 @@
+import { useLatest } from "../component-refs";
 import { useEffect, useRef, type RefObject } from "react";
 import { VISUALISER_BARS, VISUALISER_BAR_FILL, type VisualiserFrame } from "./visualiser-frame";
 
@@ -41,8 +42,7 @@ export function LyricsVisualiser({
   motion: RefObject<VisualiserFrame | null>;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const source = useRef(spectrum);
-  source.current = spectrum;
+  const source = useLatest(spectrum);
   const live = useRef(playing);
   const resume = useRef<() => void>(undefined);
   live.current = playing;

@@ -1,3 +1,4 @@
+import { useLatest } from "./component-refs";
 import { watchArtwork } from "./watch-artwork";
 import { spotifyHex } from "./spotify-id";
 import { deleteIfCurrent, setBounded } from "./bounded-cache";
@@ -267,8 +268,7 @@ export function useAlbumMotionArtwork(track: Track | null | undefined, enabled: 
   const format = useMemo(() => motionArtworkFormat(view), [view]);
   const album = albumId(track?.albumUri);
   const suppliedUpc = track?.albumUpc;
-  const currentTrack = useRef(track);
-  currentTrack.current = track;
+  const currentTrack = useLatest(track);
   const key = enabled && album && format ? `${album}:${format}` : undefined;
   const [art, setArt] = useState<{ key: string; cover: MotionCover }>();
   useEffect(() => {

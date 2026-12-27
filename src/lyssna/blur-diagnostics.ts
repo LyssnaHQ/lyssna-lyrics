@@ -1,4 +1,5 @@
-import { useEffect, useRef, type RefObject } from "react";
+import { useLatest } from "../component-refs";
+import { useEffect, type RefObject } from "react";
 import { logDiagnostic, registerDiagnosticSampler, type DiagnosticFields } from "../diagnostics";
 import type { Settings } from "../settings";
 import { animatorValues, presetOf } from "./animator-tuning";
@@ -88,8 +89,7 @@ function sample(scroll: HTMLElement, lines: (HTMLElement | null)[], state: Snaps
 }
 
 export function useBlurDiagnostics(scroll: RefObject<HTMLDivElement | null>, lines: RefObject<(HTMLElement | null)[]>, state: Snapshot) {
-  const latest = useRef(state);
-  latest.current = state;
+  const latest = useLatest(state);
   useEffect(() => registerDiagnosticSampler(() => {
     if (scroll.current) sample(scroll.current, lines.current, latest.current);
   }), [scroll, lines]);

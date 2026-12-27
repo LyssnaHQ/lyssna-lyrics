@@ -1,3 +1,4 @@
+import { useLatest } from "../component-refs";
 import { useEffect, useRef } from "react";
 import { gridStep, type Beat } from "./beat-tempo";
 import { useCreatorEnvironment } from "./environment";
@@ -18,8 +19,7 @@ function scheduleMetronomeClick(audio: AudioContext, output: AudioNode, at: numb
 
 export function useBeatMetronome(enabled: boolean, beat: Beat | undefined) {
   const { view, read, seekRevision, capture, playbackRate, transportPlaying, playbackVolume } = useCreatorEnvironment();
-  const level = useRef(playbackVolume);
-  level.current = playbackVolume;
+  const level = useLatest(playbackVolume);
   const context = useRef<AudioContext>(undefined);
   useEffect(() => () => { void context.current?.close().catch(() => {}); }, []);
   useEffect(() => {

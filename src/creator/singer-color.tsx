@@ -1,3 +1,4 @@
+import { useLatest } from "../component-refs";
 import { preventDefault } from "../listen";
 import { useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { Check, Pipette, RotateCcw, X } from "lucide-react";
@@ -56,8 +57,7 @@ export function SingerColor({ name, color, automatic, suggestion, suggested, art
   useLayoutEffect(() => {
     if (!color) setHsv(fromHex(hex));
   }, [hex, color]);
-  const close = useRef(onClose);
-  close.current = onClose;
+  const close = useLatest(onClose);
   useLayoutEffect(() => {
     let startedInside = false;
     const press = (event: PointerEvent) => {

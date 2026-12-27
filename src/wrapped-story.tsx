@@ -1,3 +1,4 @@
+import { useInstance } from "./component-refs";
 import { cancelEvent, preventDefault, stopPropagation } from "./listen";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { ArrowUpRight, Check, Download, Music2, Play, Plus } from "lucide-react";
@@ -442,17 +443,17 @@ function Picks({
     pick.songs.some((song) => song.uri === playingUri),
   );
   const [chosen, setChosen] = useState<number | null>(null);
-  const turns = useRef(new Map<number, number>());
+  const turns = useInstance(Map<number, number>);
   const shown = chosen ?? playing;
   // Every tap plays something new: the genre's next song, never the one
   // already playing.
   const choose = (at: number) => {
     const songs = picks[at].songs;
     if (!songs.length) return;
-    let turn = turns.current.get(at) ?? 0;
+    let turn = turns.get(at) ?? 0;
     if (songs[turn % songs.length].uri === playingUri) turn++;
     const song = songs[turn % songs.length];
-    turns.current.set(at, turn + 1);
+    turns.set(at, turn + 1);
     setChosen(at);
     onPick(song);
   };

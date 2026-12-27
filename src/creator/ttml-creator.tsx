@@ -1,3 +1,4 @@
+import { useLatest, useInstance } from "../component-refs";
 import { dropIndicator, firstHalf, moveDragged, wordTargets, type Drag, type LineDrag } from "./creator-drag";
 import { focusWithoutScroll } from "../focus";
 import { artistLabel } from "../spotify-song";
@@ -460,8 +461,7 @@ export function TtmlCreator({
     };
   }, []);
   // Keep the draft loader stable when preferences change during an edit.
-  const joinEnabled = useRef(automation.hyphens);
-  joinEnabled.current = !automationPaused && automation.hyphens;
+  const joinEnabled = useLatest(!automationPaused && automation.hyphens);
   const joinWords = useCallback((input: CreatorLine[]) => joinEnabled.current ? joinHyphenated(input) : input, []);
   const [learned, setLearned] = useState(readLearnedSplits);
   const [assist, setAssist] = useState<DraftAssist>();
@@ -553,14 +553,12 @@ export function TtmlCreator({
     return mode === "inline" || mode === "replace" ? mode : "off";
   });
   const textLocked = romanizationMode !== "off" && !textMode && lines.length > 0;
-  const lockText = useRef(textLocked);
-  lockText.current = textLocked;
+  const lockText = useLatest(textLocked);
   const displayedReadings = useCreatorRomanization(lines, textLocked, state.settings.romaji_as_written);
   const geniusTextDraft = useRef<{ uri: string; text: string; lines: CreatorLine[] }>(undefined);
   const [cursor, setCursor] = useState<Cursor>({ line: 0, unit: 0 });
   const manualTimingCursor = useRef<Cursor | undefined>(undefined);
-  const stateRef = useRef({ lines, cursor });
-  stateRef.current = { lines, cursor };
+  const stateRef = useLatest({ lines, cursor });
   const scrolledAt = useRef(0);
   const timingScrollFromLine = useRef<number | undefined>(undefined);
   const previewReturn = useRef<"position" | "centering" | undefined>("position");
@@ -1147,8 +1145,7 @@ export function TtmlCreator({
   const showEdit = !classic || tab === "write";
   // The separate Lyrics tab edits words as chips, with no timing in sight.
   const writing = classic && tab === "write";
-  const writingRef = useRef(writing);
-  writingRef.current = writing;
+  const writingRef = useLatest(writing);
   const [wordRoman, setWordRoman] = useState(
     () => tryReadLocal(WORD_ROMAN_KEY) === "1",
   );
@@ -1175,13 +1172,11 @@ export function TtmlCreator({
   );
   // Word starts picked with Ctrl or Shift, dragged as one bunch.
   const [group, setGroup] = useState<Cursor[]>([]);
-  const groupRef = useRef(group);
-  groupRef.current = group;
+  const groupRef = useLatest(group);
   const shiftClickSelection = useRef<{ at: Cursor; lines: CreatorLine[]; group: Cursor[] }>(undefined);
   // Picked Space blocks, each named by the word after it.
   const [spaces, setSpaces] = useState<Cursor[]>([]);
-  const spacesRef = useRef(spaces);
-  spacesRef.current = spaces;
+  const spacesRef = useLatest(spaces);
   useEffect(() => {
     shiftClickSelection.current = undefined;
     setGroup(previous => previous.length ? [] : previous);
@@ -1360,8 +1355,7 @@ export function TtmlCreator({
     });
   };
   const [picked, setPicked] = useState<ReadonlySet<number>>(() => new Set());
-  const pickedRef = useRef(picked);
-  pickedRef.current = picked;
+  const pickedRef = useLatest(picked);
   const clearPicks = useCallback((keepLines = false) => {
     if (!keepLines) setPicked(previous => previous.size ? new Set() : previous);
     setGroup(previous => previous.length ? [] : previous);
@@ -2169,8 +2163,7 @@ export function TtmlCreator({
 
   const [keys, setKeys] = useState<KeyMap>(loadKeys);
   const bindings = useMemo(() => keyBindings(keys), [keys]);
-  const keysRef = useRef(bindings);
-  keysRef.current = bindings;
+  const keysRef = useLatest(bindings);
   const [editingSettings, setEditingSettings] = useState(false);
   const [predictAfterPause, setPredictAfterPause] = useState(() => tryReadLocal(PREDICT_AFTER_PAUSE_KEY) === "1");
   const [replayOnDoubleClick, setReplayOnDoubleClick] = useState(() => tryReadLocal(REPLAY_ON_DOUBLE_CLICK_KEY) !== "0");
@@ -2183,15 +2176,13 @@ export function TtmlCreator({
   const snapTimingKeys = timingAssistance.mode === "beat";
 
   // The list holds still during the walkthrough so its highlights stay put.
-  const touringRef = useRef(touring);
-  touringRef.current = touring;
+  const touringRef = useLatest(touring);
   const changeKeys = useCallback((next: KeyMap) => {
     setKeys(next);
     saveKeys(next);
   }, []);
   // Ctrl+S commits the pending draft and keeps a version now.
-  const saveNow = useRef(() => {});
-  saveNow.current = () => {
+  const saveNow = useLatest(() => {
     if (!current.current.uri) return;
     if (track && failedSave.current === track.uri && !pendingSave.current)
       pendingSave.current = { song: track, timer: 0 };
@@ -2199,7 +2190,7 @@ export function TtmlCreator({
     if (failedSave.current === current.current.uri || (!written && !savedAt)) return;
     snapshot(true);
     setSavedAt(Date.now());
-  };
+  });
   const selectTimingWord = useCallback((at: Cursor) => {
     manualTimingCursor.current = at;
     stateRef.current.cursor = at;
@@ -2253,10 +2244,9 @@ export function TtmlCreator({
   }, []);
   const selectedLine = lines[cursor.line];
   const selectedUnit = selectedLine?.units[cursor.unit];
-  const timingPresses = useRef(new Map<string, boolean>());
+  const pressed = useInstance(Map<string, boolean>);
   const warnedMissingTimingPress = useRef(false);
   useEffect(() => {
-    const pressed = timingPresses.current;
     if (!editable || waiting) {
       pressed.clear();
       return;
@@ -2624,8 +2614,7 @@ export function TtmlCreator({
     group.length > 0 ||
     spaces.length > 0 ||
     drag !== null;
-  const workingRef = useRef(working);
-  workingRef.current = working;
+  const workingRef = useLatest(working);
   // A double-click replays from just before a word, which can start in the
   // line above; the view stays put until playback reaches the word's line.
   const holdLine = useRef<{ line: number; revision: number; uri: string }>(undefined);
@@ -2663,8 +2652,7 @@ export function TtmlCreator({
   const issues = useMemo(() => problems(timingProgress, lineSync), [timingProgress, lineSync]);
   const { done, total, lineTimed, completeLines, totalLines } = timingProgress;
   const ttml = () => (songMetadata ? toTtml(colored, songMetadata, entries) : "");
-  const reviewPlayback = useRef({ onPlayer, uri: playing?.uri });
-  reviewPlayback.current = { onPlayer, uri: playing?.uri };
+  const reviewPlayback = useLatest({ onPlayer, uri: playing?.uri });
   useEffect(() => {
     if (!pendingReview || draftPreview || waiting) return;
     if (reviewPlayback.current.uri !== pendingReview.uri) {
@@ -2844,8 +2832,7 @@ export function TtmlCreator({
   };
   // A lyric file dropped anywhere while the creator is open belongs in the
   // creator, not in the song's saved lyrics, where the app sends drops.
-  const importRef = useRef(importFile);
-  importRef.current = importFile;
+  const importRef = useLatest(importFile);
   useEffect(() => {
     if (draftPreview) return;
     const carriesFile = (event: DragEvent) =>
@@ -2904,16 +2891,16 @@ export function TtmlCreator({
   const explicit = songMetadata?.spotifyFields?.some(field => field.key === "explicit" && field.values.includes("true"));
   // A restored undo snapshot should stay restored. Never apply stale results
   // to a newer draft, or automatically rewrite a disputed submission.
-  const corrected = useRef(new WeakSet<CreatorLine[]>());
-  const correctionPasses = useRef(new WeakMap<CreatorLine[], number>());
+  const corrected = useInstance(WeakSet<CreatorLine[]>);
+  const correctionPasses = useInstance(WeakMap<CreatorLine[], number>);
   const applyFormatting = (report: FormatReport, options: FormatOptions) => {
     if (automationPaused || !track || !songMetadata || lines !== linesRef.current || submitting || draftPreview || resettingSource) return;
     const pick = automation.explicit && report.needs_version && explicit && !options.content_version && !formatChoice;
-    const passes = correctionPasses.current.get(lines) ?? 0;
-    const fixes = automation.format && passes < 3 && !textMode && !textLocked && !options.disputes?.length && !corrected.current.has(lines)
+    const passes = correctionPasses.get(lines) ?? 0;
+    const fixes = automation.format && passes < 3 && !textMode && !textLocked && !options.disputes?.length && !corrected.has(lines)
       ? autoFix(lines, report, !done) : undefined;
     if (fixes) {
-      corrected.current.add(lines);
+      corrected.add(lines);
       setLines(fixes.lines);
       if (linesRef.current !== lines) {
         // Automatic formatting can finish before Genius. Advance only an
@@ -2923,7 +2910,7 @@ export function TtmlCreator({
           sectionSeed.current = { ...seed, lines: linesRef.current, automatic: false };
         }
         record(["auto_format"]);
-        correctionPasses.current.set(linesRef.current, passes + 1);
+        correctionPasses.set(linesRef.current, passes + 1);
         notify(`Fixed ${fixes.fixed} formatting ${fixes.fixed === 1 ? "problem" : "problems"}. ${MODIFIER}+Z to undo.`);
       }
     }
@@ -3707,7 +3694,7 @@ export function TtmlCreator({
               if (windowRows && !nearRows.has(lineIndex) && cursor.line !== lineIndex &&
                 focusLine !== lineIndex && sectionEdit?.line !== lineIndex && inline?.line !== lineIndex &&
                 menu?.at.line !== lineIndex && dragLine !== lineIndex) {
-                const height = rowHeights.current.get(lineIndex) ?? ESTIMATED_ROW_HEIGHT;
+                const height = rowHeights.get(lineIndex) ?? ESTIMATED_ROW_HEIGHT;
                 return rowSlot(lineIndex, height, sectionHeader, drag?.kind === "heading" || drop ? {
                   className: dropClass("line", lineIndex),
                   onDragOver: event => { if (drag?.kind === "heading") overHeadingRow(event, lineIndex); },

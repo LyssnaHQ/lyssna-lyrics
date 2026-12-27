@@ -1,3 +1,4 @@
+import { useLatest } from "./component-refs";
 import { cancelEvent, stopPropagation } from "./listen";
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react";
 import { ChevronLeft, ChevronRight, Mouse, Music2, Play } from "lucide-react";
@@ -74,8 +75,7 @@ export function WrappedPlaceScene({ story, entries, playingUri, panorama, backgr
     delete event.currentTarget.dataset.dragging;
   }
 
-  const pan = useRef(moveCamera);
-  pan.current = moveCamera;
+  const pan = useLatest(moveCamera);
   useLayoutEffect(() => {
     const surface = scene.current;
     if (!surface) return;

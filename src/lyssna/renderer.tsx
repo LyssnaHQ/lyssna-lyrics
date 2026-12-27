@@ -1,3 +1,4 @@
+import { useLatest } from "../component-refs";
 import { preventDefault } from "../listen";
 import { useVoiceFade } from "./use-voice-fade";
 import { upperBound } from "../timeline";
@@ -176,8 +177,7 @@ export function LyricsDisplay({
   const lines = useRef<(HTMLElement | null)[]>([]);
   const [pausedLine, setPausedLine] = useState<{ line: Line; index: number; from: number; target: number }>();
   const lineSeekUntil = useRef(0);
-  const transport = useRef({ playing, positionMs, onSeek });
-  transport.current = { playing, positionMs, onSeek };
+  const transport = useLatest({ playing, positionMs, onSeek });
   const selected = !playing && pausedLine && lyrics.lines[pausedLine.index] === pausedLine.line &&
     (positionMs === pausedLine.from || Math.abs(positionMs - pausedLine.target) <= 25) ? pausedLine.index : undefined;
   const cueLine = selected === undefined ? undefined : lyrics.lines[selected];

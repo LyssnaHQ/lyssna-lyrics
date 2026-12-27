@@ -1,3 +1,4 @@
+import { useLatest } from "../component-refs";
 import { setTimeLabel } from "../time-label";
 import { bytesToHex } from "../hex";
 import { blurOnEnter, cancelEvent, preventDefault, stopPropagation } from "../listen";
@@ -277,8 +278,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
   const hoverPoint = useRef<{ x: number; y: number }>(undefined);
   const hoverFrame = useRef(0);
   const target = useRef({ zoom, scroll });
-  const live = useRef({ zoom, scroll, width, duration, centered, offset, onSeek });
-  live.current = { zoom, scroll, width, duration, centered, offset, onSeek };
+  const live = useLatest({ zoom, scroll, width, duration, centered, offset, onSeek });
   const panTimer = useRef<number>(undefined);
   const saveTimer = useRef<number>(undefined);
 
@@ -614,8 +614,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
   // Playback moves the playhead every frame; reading it through refs keeps
   // the drag listeners, and the edit in progress, alive while it plays.
   const dragState = { lines, zoom, read, offset, onLines, beat, snap, divide, duration, timingAssistance, visible, tileMs, voice, pitch };
-  const dragging = useRef(dragState);
-  dragging.current = dragState;
+  const dragging = useLatest(dragState);
   useEffect(() => {
     if (!drag) return;
     let lastX = drag.x;

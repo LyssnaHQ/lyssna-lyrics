@@ -1,3 +1,4 @@
+import { useLatest } from "./component-refs";
 import { focusWithoutScroll } from "./focus";
 import { cancelEvent, preventDefault } from "./listen";
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
@@ -133,8 +134,7 @@ export function WrappedDeck({ kind, entries, songs, pack, packArt, style, onPick
     }, reduceMotion ? 0 : swipeMs);
   }
 
-  const swipeCard = useRef(moveDeck);
-  swipeCard.current = moveDeck;
+  const swipeCard = useLatest(moveDeck);
 
   function moveDeck(x: number, y: number) {
     if (stacked) {

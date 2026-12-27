@@ -1,3 +1,4 @@
+import { useLatest } from "../component-refs";
 import { watchLyssnaEvents } from "../lyssna-events";
 import { useEffect, useRef, useState } from "react";
 import { cachedLyssnaProfile, readLyssnaProfile } from "../lyssna-account";
@@ -22,8 +23,7 @@ export const holderName = (holder: LockHolder) => holder.username ? `@${holder.u
  *  decided or withdrawn elsewhere are reported so the queue can drop them. */
 export function useQueueLocks(enabled: boolean, onClosed: (id: string) => void) {
   const [locks, setLocks] = useState<Record<string, ReviewLock> | null>(null);
-  const closed = useRef(onClosed);
-  closed.current = onClosed;
+  const closed = useLatest(onClosed);
   useEffect(() => {
     if (!enabled) return;
     const stop = watchLyssnaEvents("/v1/queue/events", (event, data) => {
@@ -82,10 +82,8 @@ export function useReviewLock(submission: ReviewSubmission | undefined, enabled:
   const held = useRef(false);
   // The submission on screen, so an answer about one the reviewer has left is not applied to the next.
   const open = useRef<string | undefined>(undefined);
-  const mineRef = useRef(mine);
-  mineRef.current = mine;
-  const closed = useRef(onClosed);
-  closed.current = onClosed;
+  const mineRef = useLatest(mine);
+  const closed = useLatest(onClosed);
   const ours = !!lock && !!mine && lock.user.id === mine;
   held.current = ours;
 

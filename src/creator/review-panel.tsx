@@ -1,3 +1,4 @@
+import { useLatest } from "../component-refs";
 import { popoverClosed } from "../anchored-popover";
 import { focusFirstButton, focusWithoutScroll } from "../focus";
 import { cancelEvent, preventDefault, stopPropagation } from "../listen";
@@ -845,8 +846,7 @@ function ReviewDetail({ onParticipation, account, host, editor, active, submissi
   const stale = !!uploads.length && uploads[0].revision_id !== submission.head_revision_id;
   const reviewBlocked = !lock?.free || stale || !!historical || !!loadingVersion;
   const canQuote = submission.status === "pending" && !busy && !reviewBlocked;
-  const quotingAllowed = useRef(canQuote);
-  quotingAllowed.current = canQuote;
+  const quotingAllowed = useLatest(canQuote);
   const id = submission.id;
   useEffect(() => {
     let live = true;

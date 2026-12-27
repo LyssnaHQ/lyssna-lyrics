@@ -1,3 +1,4 @@
+import { useLatest } from "./component-refs";
 import { useEffect, useRef, useState } from "react";
 import { LoaderCircle, RotateCcw } from "lucide-react";
 import type { Host } from "./host";
@@ -28,8 +29,7 @@ export function WrappedVideo({ clip, host, backdrop = false, sceneAudio = false,
   const softwareRunning = useRef(false);
   const replaySoftware = useRef<(() => void) | undefined>(undefined);
   const replaying = useRef(false);
-  const pausedRef = useRef(paused);
-  pausedRef.current = paused;
+  const pausedRef = useLatest(paused);
   const withVoice = !backdrop || sceneAudio;
 
   useEffect(() => {

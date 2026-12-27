@@ -1,3 +1,4 @@
+import { useLatest } from "./component-refs";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import type { Host } from "./host";
 import { cappedFps } from "./lyssna/frame-cap";
@@ -13,8 +14,7 @@ export function WrappedRing({ host, trackId, playing, color, reduceMotion, genre
   place?: boolean;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const live = useRef(playing);
-  live.current = playing;
+  const live = useLatest(playing);
   const [track, setTrack] = useState<{ id: string; analysis: Awaited<ReturnType<Host["analysis"]>> }>();
   useEffect(() => {
     if (!trackId || reduceMotion) return;

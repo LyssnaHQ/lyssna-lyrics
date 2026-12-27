@@ -1,3 +1,4 @@
+import { useLatest } from "../component-refs";
 import { preventDefault, stopPropagation } from "../listen";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, Check, LoaderCircle, ChevronDown, ExternalLink, LocateFixed, Send, X } from "lucide-react";
@@ -15,9 +16,9 @@ export function useLiveFormatting(uri: string | undefined, revision: string | un
   { spotify, isrc, submission, title, artists }: Context, options: FormatOptions | undefined, paused: boolean) {
   // Live, manual and submission checks share one upload slot. Superseded
   // requests drop out while waiting for the preceding upload to finish.
-  const flight = useRef(Promise.resolve());
+  const flight = useRef<Promise<void>>(undefined);
   const run = useCallback((xml: string, context: Context, choice: FormatOptions, live: () => boolean) => {
-    const result = flight.current.then(() => live() ? checkFormatting(xml, context, choice) : undefined);
+    const result = (flight.current ?? Promise.resolve()).then(() => live() ? checkFormatting(xml, context, choice) : undefined);
     flight.current = result.then(() => {}, () => {});
     return result;
   }, []);
@@ -88,8 +89,7 @@ export function FormatReview({ uploadCheck, credit, syncComparison, run, invalid
   const [checked, setChecked] = useState(options);
   const targets = useMemo(() => report ? formatTargets(lines, report, coverage === "untimed") : [], [report, lines, coverage]);
   const { spotify, isrc, submission, title, artists } = context;
-  const checkedCallback = useRef(onChecked);
-  checkedCallback.current = onChecked;
+  const checkedCallback = useLatest(onChecked);
   useEffect(() => {
     if (!request) return;
     let live = true;

@@ -1,3 +1,4 @@
+import { useLatest } from "../component-refs";
 import { preventDefault } from "../listen";
 import { playbarSelectors } from "../playbar-controls";
 import { IS_MAC, MODIFIER, useCreatorEnvironment } from "./environment";
@@ -331,8 +332,7 @@ export function TtmlTour({
   // One listener for the whole tour: the creator re-renders between
   // listeners of the same key press, and a listener swapped out mid-event
   // would never hear it.
-  const passes = useRef(step.passes);
-  passes.current = done ? undefined : step.passes;
+  const passes = useLatest(done ? undefined : step.passes);
   useEffect(() => {
     const check = (event: Event) => {
       if (passes.current?.(event)) setDone(true);
