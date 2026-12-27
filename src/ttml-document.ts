@@ -15,13 +15,30 @@ export function ttmlElements(root: Document | Element, name: string, namespace =
   return elements;
 }
 
+// For short, already validated digit runs, avoid copying a substring.
+function digits(text: string, start: number, end: number) {
+  let value = 0;
+  for (let i = start; i < end; i++) value = value * 10 + text.charCodeAt(i) - 48;
+  return value;
+}
+
 export function timestamp(value: string | null): number | undefined {
   value = value?.trim() || null;
   if (!value) return;
+  // Integer milliseconds and the m:ss.mmm or mm:ss.mmm clocks are exact.
+  const end = value.length;
+  if (end >= 3 && end <= 11 && value[end - 2] === "m" && /^\d+ms$/.test(value)) {
+    const time = digits(value, 0, end - 2);
+    return time <= 604_800_000 ? time : undefined;
+  }
+  if ((end === 8 || end === 9) && value[end - 7] === ":" && /^\d{1,2}:\d\d\.\d{3}$/.test(value)) {
+    return digits(value, 0, end - 7) * 60_000 + digits(value, end - 6, end - 4) * 1000 + digits(value, end - 3, end);
+  }
   const unit = /^(\d+(?:\.\d+)?)(ms|s|m|h)?$/.exec(value);
   if (unit) {
-    const factors = { ms: 1, s: 1000, m: 60_000, h: 3_600_000 };
-    const time = Number(unit[1]) * factors[(unit[2] as keyof typeof factors) || "s"];
+    const suffix = unit[2];
+    const scale = suffix === "ms" ? 1 : suffix === "m" ? 60_000 : suffix === "h" ? 3_600_000 : 1000;
+    const time = Number(unit[1]) * scale;
     return time <= 604_800_000 ? Math.round(time) : undefined;
   }
   const clock = /^(?:(\d+):)?(\d{1,2}):(\d{2}(?:\.\d+)?)$/.exec(value);
