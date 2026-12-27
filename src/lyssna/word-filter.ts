@@ -35,6 +35,44 @@ function gibberish(line: Line): Line {
   };
 }
 
+function filteredLines(lines: Line[], filter: WordFilter) {
+  if (filter !== "sentence" && filter !== "gibberish") {
+    const change = (text: string) => filter === "lower" ? text.toLocaleLowerCase() : text.toLocaleUpperCase();
+    return lines.map(line => ({
+      ...line,
+      text: change(line.text),
+      words: line.words.map(word => ({ ...word, text: change(word.text) })),
+    }));
+  }
+
+  const transform = filter === "sentence" ? sentenceCaseLine : gibberish;
+  const seen = new Map<string, number>();
+  const result = new Array<Line>(lines.length);
+  for (let row = 0; row < lines.length; row++) {
+    const line = lines[row];
+    const index = seen.get(line.text);
+    if (index !== undefined && sameSpellingInput(lines[index], line)) {
+      // Repeated lines can share spelling, but keep their own syllable timings.
+      const source = lines[index];
+      const styled = result[index];
+      const words = line.words.map((word, i) => source.words[i] === styled.words[i]
+        ? word : { ...word, text: styled.words[i].text });
+      const copy = { ...line, words, text: styled.text };
+      if (filter === "sentence") copy.section = styled.section;
+      result[row] = copy;
+    } else {
+      seen.set(line.text, row);
+      result[row] = transform(line);
+    }
+  }
+  return result;
+}
+
+function sameSpellingInput(a: Line, b: Line) {
+  return a.section === b.section && a.words.length === b.words.length &&
+    a.words.every((word, i) => word.text === b.words[i].text);
+}
+
 /** The lyrics with the filter applied. The same lyrics give the same
  *  object back, so animators keyed on them are not rebuilt each frame. */
 export function filterWords<T extends Lyrics | null | undefined>(
@@ -49,23 +87,7 @@ export function filterWords<T extends Lyrics | null | undefined>(
       cache.set(lyrics, lyrics);
       return lyrics;
     }
-    const change = (text: string) =>
-      filter === "lower" ? text.toLocaleLowerCase() : text.toLocaleUpperCase();
-    result = {
-      ...lyrics,
-      lines: filter === "sentence" ? lyrics.lines.map(sentenceCaseLine) : lyrics.lines.map((line) =>
-        filter === "gibberish"
-          ? gibberish(line)
-          : {
-              ...line,
-              text: change(line.text),
-              words: line.words.map((word) => ({
-                ...word,
-                text: change(word.text),
-              })),
-            },
-      ),
-    };
+    result = { ...lyrics, lines: filteredLines(lyrics.lines, filter) };
     cache.set(lyrics, result);
   }
   return result as T;
