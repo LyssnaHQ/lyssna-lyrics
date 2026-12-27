@@ -507,6 +507,9 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 07f2e3a0 | Coalesce playlist sort observer work | 2,520,920 | 1,337.82 |
 | 63551e06 | Skip inactive local playlist mutation scans | 2,521,007 | 1,337.89 |
 | 52f90b6b | Share playlist playback checks and filter input events | 2,520,984 | 1,337.89 |
+| 6e5da8f4 | Traverse playlist label siblings directly | 2,520,963 | 1,337.89 |
+| d98c7919 | Index recording coverage and sort legacy candidates only | 2,521,139 | 1,337.97 |
+| 6e0aaa50 | Reuse recording markers between paints | 2,521,150 | 1,337.97 |
 
 ## Clean builds at 6761838c
 
@@ -1441,6 +1444,12 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - Each observer matched its prior scheduling decisions on 50,100 simulated mutation batches. Minified Vite builds used DOM and Spotify substitutes. Compared with 92a9bd07, the sort observer reduced ancestor searches from 40,583 to 27,861 on 28,500 mixed batches and 57,422 to 3,600 on 3,600 attribute batches with repeated targets. With a refresh pending, 28,697 ancestor searches and 7,200 location reads fell to zero.
 - Against 07f2e3a0, the local playlist observer reduced ancestor searches from 72,270 to 32,588 on the mixed batches. Outside a playlist, 3,600 batches replaced 28,713 ancestor searches with 3,600 location and 3,600 playback context reads. In 13 alternating pairs of 10,800 batches, medians fell from 5.108 to 0.424 ms outside a playlist, 4.234 to 0.184 with work pending and 2.730 to 1.527 mixed. On distinct unrelated targets inside a playlist the extra location checks took 7.056 vs 7.642 ms. Browser selector and host costs remain unmeasured.
 - Against 63551e06, shared watchers matched 112,000 playback updates with 22,227 local and 25,063 sort refreshes, preserving distinct UID sources. For 82,000 updates with state changes every ten calls, the median fell from 11.171 to 3.576 ms across 13 alternating pairs. All 75,200 simulated input events matched including cancellation, toggle, play and rescan behavior. Across 18,800 events with neither header nor local playlist context, ancestor searches fell from 24,975 to zero.
+
+## Playlist labels and recording progress
+
+- Against 53a9c08e, minified Vite builds agreed on labels, order, titles and colours for 47,520 simulated row visits over 180 playlists with conflicting, absent and invalid counts. Artist lookups fell from 23,891 to 12,058 and 9,990 copies of child collections disappeared. Both removed 13,051 labels and inserted 3,746.
+- Against 6e5da8f4, 490 simulated loads, 4,791 legacy completion checks and 39,200 subsequent actions agreed on check order, counts, coverage membership, duration and UID maps, retry decisions and diagnostics. Over 19 alternating pairs, nine loads of 5,000 current recordings and a 200-song playlist took 15.137 vs 3.632 ms, and 18 count updates took 2.172 vs 0.132 ms. At 5,000 songs loads took 24.783 vs 11.324 ms. With 2,000 recordings including 20% older versions and 1,300 songs, loads took 8.414 vs 3.690 ms. For 200 older recordings and 5,000 songs the load medians were close at 7.374 vs 7.427 ms. Measurements start from an in-memory inventory, with mocked identity, database and host operations.
+- Against d98c7919, marker content and removal matched on 172,685 row visits across 4,200 simulated paints. On 32,000 mutation batches both queued 13,556 frames, while containment checks fell from 101,597 to 50,951. Over 13 alternating pairs, 2,100 static paints with 10, 40 and 83 rows took 3.734 vs 3.081, 14.030 vs 12.370 and 28.601 vs 25.602 ms. Synthetic DOM timings exclude browser layout, selectors and real React renders.
 
 ## Follow-up measurements
 
