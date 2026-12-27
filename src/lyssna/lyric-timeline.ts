@@ -36,28 +36,55 @@ export function activeLines(lines: Line[], time: number) {
   return active;
 }
 
+// Lead and backing starts can cross a few earlier ends. Insert nearby
+// boundaries in order, leaving large inversions for a full sort.
+function orderBoundaries(times: number[]) {
+  for (let i = 1; i < times.length; i++) {
+    const time = times[i];
+    if (time >= times[i - 1]) continue;
+    if (i >= 12 && time < times[i - 12]) return false;
+    let at = i;
+    while (at && time < times[at - 1]) {
+      times[at] = times[at - 1];
+      at--;
+    }
+    times[at] = time;
+  }
+  return true;
+}
+
 function buildTimeline(lines: Line[]) {
-  const ends: number[] = [];
+  const ends = new Array<number>(lines.length);
+  let finite = true;
   const boundaries = [0]; // Intro countdown starts before the first vocal.
   let introLead: number | undefined;
   let lastLead: number | undefined;
-  const order: number[] = [];
+  const order = new Array<number>(lines.length);
   let hasDuet = false;
-  lines.forEach((line, index) => {
+  for (let index = 0; index < lines.length; index++) {
+    const line = lines[index];
     const end = vocalEnd(line);
-    ends.push(end);
-    boundaries.push(line.start_ms, line.end_ms, end);
-    order.push(index);
+    ends[index] = end;
+    finite &&= Number.isFinite(line.start_ms) && Number.isFinite(line.end_ms) && Number.isFinite(end);
+    boundaries.push(line.start_ms, line.end_ms);
+    // The clock crosses equal endpoints together.
+    if (!Object.is(line.end_ms, end)) boundaries.push(end);
+    order[index] = index;
     hasDuet ||= line.opposite;
     // The intro and credits follow display order.
     if (!line.background) {
       introLead ??= index;
       lastLead = index;
     }
-  });
+  }
   const { starts, latestEnds, leads, lastEnd } = indexVocals(lines, order,
     index => lines[index].start_ms, index => ends[index]);
-  boundaries.sort((a, b) => a - b);
+  if (!finite) {
+    // Invalid times need the original insertion order for Array.sort.
+    boundaries.length = 1;
+    lines.forEach((line, index) => boundaries.push(line.start_ms, line.end_ms, ends[index]));
+  }
+  if (!finite || !orderBoundaries(boundaries)) boundaries.sort((a, b) => a - b);
   const leadAt = (time: number) => leads[upperBound(starts, time) - 1];
   return { order, starts, latestEnds, ends, boundaries, lastEnd, hasDuet, introLead: introLead ?? 0, lastLead, leadAt };
 }
