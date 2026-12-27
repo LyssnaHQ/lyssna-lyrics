@@ -6,28 +6,26 @@ import { createIcon } from "./icon";
 import { previewSeason, useNewYear } from "./new-year";
 import { Dropdown } from "./dropdown";
 import { dismissOnBackdrop } from "./backdrop";
-import { isValidElement, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject, type UIEventHandler } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject, type UIEventHandler } from "react";
 import {
-  Activity, AlignLeft, AppWindow, Archive, AudioLines, BadgeInfo, ChevronLeft, ChevronUp, FileText, Film,
-  FlaskConical, Gauge, Hammer, HardDrive, Highlighter, Image, Keyboard, Languages, LayoutTemplate, ListFilter, ListMusic, ListOrdered,
-  Maximize, Orbit, Palette, PanelRight, PanelsTopLeft, PenLine, Pin, RefreshCw, RotateCcw, Search, Settings2,
-  SlidersHorizontal, Snowflake, Sparkles, Timer, Trash2, Type, UserRound, WandSparkles, Wrench, X, type LucideIcon,
+  Activity, AlignLeft, AppWindow, Archive, ChevronLeft, ChevronUp, FileText, FlaskConical, Hammer,
+  HardDrive, Keyboard, ListMusic, ListOrdered, Palette, PenLine, Pin, RefreshCw, RotateCcw, Search,
+  Settings2, SlidersHorizontal, Snowflake, Trash2, UserRound, WandSparkles, Wrench, X, type LucideIcon,
 } from "lucide-react";
 import EnhancementsSection, { PerformanceSettings, performanceSettingsEntry } from "./enhancements/section";
 import { getSettings as readSpotifyTweaks, useStarryNightInstalled } from "./enhancements/config";
 import { diagnosticLoggingEnabled, exportDiagnosticLog, subscribeDiagnosticLogging } from "./diagnostics";
 import { AnimatorPanel } from "./lyssna/animator-settings";
-import { appFontStyles, FontControl } from "./font-settings";
+import { appFontStyles } from "./font-settings";
 import { HiddenSettings, matchesSetting, SettingRow, SettingsQuery, SettingsSection, Toggle, UnreadSettings } from "./lyssna/setting-row";
 import { dismissSettingsBadges, readSettingsBadges, startSettingsBadgeCountdown, submenuBadgeIds, subscribeSettingsBadges } from "./settings-badges";
 import { SettingsRange } from "./lyssna/settings-range";
-import { visualRows } from "./lyssna/visual-settings";
+import { visualSections } from "./lyssna/visual-settings";
 import { lyricSources, refreshLyrics, sourceIds } from "./lyric-sources";
-import { defaults, maxBackgroundBrightness, maxSavedAudioGainDb, type Settings } from "./settings";
+import { maxSavedAudioGainDb, type Settings } from "./settings";
 import { LyricsLibrary, SourcesManager } from "./settings-library";
 import { exportSettings, importSettings } from "./settings-transfer";
 import { queueSettingsReset, type SettingsReset } from "./settings-reset";
-import { pictureInPicture } from "./popout";
 import { prepareSettingsRows } from "./settings-rows";
 import { AccountSettings, useSettingsAccount } from "./account-settings";
 import { StoredDataSettings } from "./creator/stored-data-settings";
@@ -117,9 +115,6 @@ function writePlace(place: Place) {
 }
 
 const sourceSearch = Object.values(lyricSources).flatMap(({ name, help }) => [name, help]).join(" ");
-function visualRowKey(row: ReactNode) {
-  return isValidElement(row) && row.key !== null ? String(row.key) : "";
-}
 
 function SettingsScrollArea({ scroll, label, contentKey, onScroll, children }: {
   scroll: RefObject<HTMLDivElement | null>;
@@ -229,7 +224,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
   const [failedAvatar, setFailedAvatar] = useState<string>();
   const avatar = profile?.avatarUrl;
   const includeDependentRows = searching || submenu === "hidden";
-  const visuals = visualRows(settings, change, () => setTuning(true), includeDependentRows);
+  const visuals = visualSections(settings, change, () => setTuning(true), includeDependentRows);
   const fonts = appFontStyles(settings);
   const { flag, range } = visuals;
   const version = options.hiddenVersion ?? options.channels[options.channel];
@@ -434,18 +429,6 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
     }
   }
 
-  const emptyTrack = trackId ? undefined : "Play a song first.";
-  const offset = trackId ? settings.lyric_song_offsets[trackId] ?? 0 : 0;
-  function changeSongOffset(value: number) {
-    if (!trackId) return;
-    const lyric_song_offsets = { ...settings.lyric_song_offsets };
-    if (value === 0) delete lyric_song_offsets[trackId];
-    else lyric_song_offsets[trackId] = value;
-    change({ lyric_song_offsets });
-  }
-  const visualRowsByKey = new Map([...visuals.Look, ...visuals.Display, ...visuals.Effects, ...visuals.Layout]
-    .map((row) => [visualRowKey(row), row]));
-  const rowsFor = (...keys: string[]) => keys.map((key) => visualRowsByKey.get(key));
   const sections: Section[] = creatorSections?.map((section): Section => {
     if (!section[5] || searching || submenu === section[5]) return section;
     return ["Settings", "Editor", section[2], [
@@ -454,64 +437,16 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
         {submenuButton("automation", "Manage")}
       </SettingRow>,
     ]];
-  }) ?? [
-    ["Appearance", "Fonts", Type, [
-      <SettingRow key="lyric-font" label="Lyrics font" help="Choose a font or type an installed family name."
-        keywords="font typeface spotify mix installed">
-        <FontControl field="lyric_font" settings={settings} change={change} view={view} />
-      </SettingRow>,
-      <SettingRow key="custom_fonts_enabled" label="App font" help="Used in Lyssna menus and controls."
-        keywords="font typeface spotify mix installed">
-        <FontControl field="ui_font" settings={settings} change={change} view={view} />
-      </SettingRow>,
-      ...rowsFor("size"),
-    ]],
-    ["Appearance", "Background", Palette, [
-      ...rowsFor("background"),
-      range("lyrics_background_brightness", "Dynamic background brightness", "Adjust the brightness of animated and still artwork backgrounds.",
-        "background brightness ambience dynamic animated artwork dim", [0, maxBackgroundBrightness, 1], "%",
-        !["animated", "static"].includes(settings.lyrics_background)),
-      ...rowsFor("lyrics_background_blur"),
-    ]],
-    ["Appearance", "Artwork", Image, rowsFor("animated_covers", "cover_animation"), true],
-    ["Appearance", "Canvas", Film, [
-      ...rowsFor("canvas_lyrics"),
-      <CanvasFrameSlider key={`canvas-frame:${trackId ?? "none"}`} control={canvasFrame} />,
-    ]],
-    ["Appearance", "Interface", PanelsTopLeft, [
-      flag("liquid_glass", "Liquid Glass", "Use translucent glass for the lyrics toolbar and dialogs.", "theme glass blur translucent"),
-      flag("reduce_motion", "Reduce motion", "Turn off animated backgrounds and word animations.", "animation accessibility"),
-    ], true],
-    ["Appearance", "Animation performance", Gauge, [
-      flag("animation_fps_cap_enabled", "Limit animation frame rate", "Cap how often lyrics, scrolling and the moving background redraw, to save power.", "fps frame rate"),
-      range("animation_fps_cap", "Animation frame rate", "The most frames per second animations draw while the limit is on.",
-        "fps frame rate", [15, 240, 1], " fps", !settings.animation_fps_cap_enabled),
-    ]],
-    ["Lyrics", "Language", Languages, rowsFor("word-filter", "romanized", "lyrics_translations", "lyrics_translate", "romaji_as_written")],
-    ["Lyrics", "Credits", BadgeInfo, rowsFor("pinned-footer", "lyrics_credits_follow")],
-    ["Lyrics", "Timing and scrolling", Timer, [
-      <SettingRow key="global-offset" label="Lyric timing offset" help="Positive values show lyrics earlier." keywords="delay timing offset">
-        <SettingsRange label="Lyric timing offset" value={settings.lyric_offset_ms} min={-10_000} max={10_000} unit=" ms" signed
-          canReset={settings.lyric_offset_ms !== defaults.lyric_offset_ms} onChange={(lyric_offset_ms) => change({ lyric_offset_ms })}
-          onReset={() => change({ lyric_offset_ms: defaults.lyric_offset_ms })} />
-      </SettingRow>,
-      <SettingRow key="song-offset" label="This song's offset" help="Added to the global lyric timing offset." unavailable={emptyTrack}>
-        <SettingsRange key={trackId} label="This song's offset" value={offset} min={-10_000} max={10_000} unit=" ms" signed
-          disabled={!trackId} canReset={offset !== 0} onChange={changeSongOffset} onReset={() => changeSongOffset(0)} />
-      </SettingRow>,
-      ...rowsFor("experimental_word_sync", "split_existing_words", "lyrics_early_scroll", "lyrics_early_scroll_ms", "lyrics_smooth_scroll", "lyrics_compact_snap", "lyrics_follow_button"),
-    ]],
-    ["Lyrics", "Line layout", LayoutTemplate, rowsFor("lyrics_right_align", "lyrics_flip_duet", "lyrics_wide_duet", "lyrics_line_hover", "lyrics_sections"), true],
-    ["Lyrics", "Loading and missing lyrics", ListFilter, rowsFor("lyrics_skeleton", "lyrics_no_lyrics_notice"), true],
-    ["Effects", "Animation and text effects", Sparkles, rowsFor("animator", "lyrics_rainbow")],
-    ["Effects", "Lyric modes", AlignLeft, rowsFor("lyrics_simple", "lyrics_minimal", "lyrics_keep_overlaps"), true],
-    ["Effects", "Space Gravity", Orbit, [
-      ...rowsFor("space_gravity", "gravity_max_rotation", "gravity_rotation_speed",
-        "gravity_bounce", "gravity_current_line", "gravity_word_density"),
-      (settings.space_gravity || includeDependentRows) && visualRowsByKey.get("lyrics_seek_compensation"),
-    ]],
-    ["Effects", "Highlighter", Highlighter, rowsFor("lyrics_highlighter", "highlighter-colour", "gravity_links", "gravity_link_width")],
-    ["Effects", "Music effects", AudioLines, rowsFor("lyrics_visualiser", "lyrics_visualiser_opacity")],
+  }) ?? [];
+  // Search, hidden controls and unread badges can span multiple tabs.
+  const wants = (category: Tab) => !creatorSections && (
+    badges.size || submenu === "hidden" || (!tuning && !submenu && (searching || category === tab))
+  );
+  if (wants("Appearance")) sections.push(...visuals.appearance(view,
+    <CanvasFrameSlider key={`canvas-frame:${trackId ?? "none"}`} control={canvasFrame} />));
+  if (wants("Lyrics")) sections.push(...visuals.lyrics(trackId));
+  if (wants("Effects")) sections.push(...visuals.effects());
+  if (wants("Seasonal effects")) sections.push(
     ["Seasonal effects", "Admin", FlaskConical, admin ? [
       <SettingRow key="seasonal-preview" stacked label="Preview seasonal events"
         help={preview ? `${previews.find(([mode]) => mode === preview)?.[1]} is running on this Spotify instance only.`
@@ -554,18 +489,9 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
       flag("lyrics_new_year_every_midnight", "Full celebration in every time zone",
         "Show the ten-second countdown, New Year greeting and 12-second fireworks finale at every midnight. Uses your countdown and fireworks settings.", "seasonal stream friends world"),
     ] : []],
-    ["Views", "Artwork and layout", LayoutTemplate, rowsFor("lyrics_compact", "lyrics_hide_artwork", "lyrics_artwork_right", "lyrics_up_next"), true],
-    ["Views", "Controls and details", SlidersHorizontal, rowsFor("toolbar-position", "year")],
-    ["Views", "Full screen", Maximize, rowsFor("always-show", "fullscreen-volume", "escape", "fullscreen_animate_close", "glass_seek")],
-    ["Views", "Separate windows", AppWindow, [
-      flag("cinema_lyrics", "Enable lyrics pop-out", "Show the Picture-in-Picture button in the playbar.",
-        "cinema window external popup", pictureInPicture ? undefined : "This Spotify client does not support Picture-in-Picture windows."),
-      flag("cinema_window", "Enable Cinema Lyrics Window", developerMode === true
-        ? "Add a playbar button that opens the full lyrics view in a separate window."
-        : "The separate lyrics window requires Spotify DevTools. Enable it with spicetify enable-devtools.",
-      "cinema window external popup devtools"),
-    ]],
-    ["Views", "Now Playing sidebar", PanelRight, rowsFor("lyrics_hide_npv", "lyrics_hide_npv_empty", "npv_ambience"), true],
+  );
+  if (wants("Views")) sections.push(...visuals.views(developerMode));
+  if (wants("Sources")) sections.push(
     ["Sources", "Providers and imports", ListMusic, [
       flag("lyrics_display_uncurated", "Display uncurated lyrics",
         "Show Lyssna syncs that are still awaiting review when available.", "lyssna community pending approval review"),
@@ -612,6 +538,8 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
       matchesSetting(query, "Manage sources order priority availability Allow AI Syncs", sourceSearch) &&
         <SourcesManager key="sources" settings={settings} change={change} />,
     ]],
+  );
+  if (wants("Tools")) sections.push(
     ["Tools", "Creator and recording", PenLine, [
       flag("ttml_creator", "TTML Creator", "Add an editor button beside fullscreen in the playbar to write and time lyrics for the playing song.",
         "ttml creator maker editor sync timing word by word karaoke amll make lyrics"),
@@ -670,6 +598,8 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
         </div>
       </SettingRow>,
     ]],
+  );
+  if (wants("Advanced")) sections.push(
     ["Advanced", "Backups", Archive, [
       <SettingRow key="settings-transfer" label="Import and export settings" help="Transfer Lyssna preferences, animator presets, per-song offsets and imported TTML." keywords="backup restore transfer">
         <div className="settings-actions">
@@ -711,7 +641,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
         <button type="button" className="pill outline" aria-haspopup="dialog" disabled={transferring} onClick={openReset}>Reset</button>
       </SettingRow>,
     ]],
-  ];
+  );
   const unreadByCategory = new Map<Tab, string[]>();
   const badgeMenuFor = (category: Tab) => unreadByCategory.has(category) ? (event: React.MouseEvent<HTMLButtonElement>) => {
     cancelEvent(event);

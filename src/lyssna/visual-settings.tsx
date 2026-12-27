@@ -1,3 +1,12 @@
+import type { ReactNode } from "react";
+import {
+  AlignLeft, AppWindow, AudioLines, BadgeInfo, Film, Gauge, Highlighter, Image, Languages, LayoutTemplate,
+  ListFilter, Maximize, Orbit, Palette, PanelRight, PanelsTopLeft, SlidersHorizontal, Sparkles, Timer,
+  Type,
+} from "lucide-react";
+import type { Section } from "../settings-panel";
+import { FontControl } from "../font-settings";
+import { pictureInPicture } from "../popout";
 import { Dropdown } from "../dropdown";
 import { AnimatorPresetControl } from "./animator-settings";
 import { ANIMATOR_PARAMETERS } from "./animator-tuning";
@@ -5,12 +14,14 @@ import { WORD_FILTER_OPTIONS } from "./word-filter";
 import { DEFAULT_MARKER, MARKER_COLOURS } from "./highlighter";
 import { SettingRow, Toggle } from "./setting-row";
 import { SettingsRange } from "./settings-range";
-import { defaults, escapeDestination, gravityDensityRange, type Settings } from "../settings";
+import { defaults, escapeDestination, gravityDensityRange, maxBackgroundBrightness, type Settings } from "../settings";
 import { languageMode, languageModes, languageModePatch, type LanguageMode, type LanguageSetting } from "./language-mode";
+
 type KeysOf<T> = { [K in keyof Settings]: Settings[K] extends T ? K : never }[keyof Settings];
 type Flag = KeysOf<boolean>;
 type Amount = KeysOf<number>;
-export function visualRows(settings: Settings, onSettings: (patch: Partial<Settings>) => void, onManageAnimator: () => void, searching: boolean) {
+
+export function visualSections(settings: Settings, onSettings: (patch: Partial<Settings>) => void, onManageAnimator: () => void, includeDependentRows: boolean) {
   const flag = (
     key: Flag,
     label: string,
@@ -42,7 +53,7 @@ export function visualRows(settings: Settings, onSettings: (patch: Partial<Setti
     unit = "",
     off = false,
   ) => {
-    if (off && !searching) return null;
+    if (off && !includeDependentRows) return null;
     const value = settings[key] ?? defaults[key];
     return (
       <SettingRow key={key} label={label} help={help} keywords={keywords}>
@@ -52,17 +63,20 @@ export function visualRows(settings: Settings, onSettings: (patch: Partial<Setti
       </SettingRow>
     );
   };
-  const lyricSize = settings.lyric_size || defaults.lyric_size;
-  const languageRow = (key: LanguageSetting, label: string, help: string, keywords: string) => (
-    <SettingRow key={key} label={label} help={help} keywords={keywords}>
-      <Dropdown className="settings-select" aria-label={label} value={languageMode(settings, key)}
-        onChange={choice => onSettings(languageModePatch(key, choice as LanguageMode))}>
-        {languageModes.map(([value, name]) => <option value={value} key={value}>{name}</option>)}
-      </Dropdown>
-    </SettingRow>
-  );
-  const changeLyricSize = (lyric_size: number) => onSettings({ lyric_size });
-  return { flag, range, Look: [
+
+  function appearance(view: Window, canvas: ReactNode): Section[] {
+    const lyricSize = settings.lyric_size || defaults.lyric_size;
+    const changeLyricSize = (lyric_size: number) => onSettings({ lyric_size });
+    return [
+      ["Appearance", "Fonts", Type, [
+        <SettingRow key="lyric-font" label="Lyrics font" help="Choose a font or type an installed family name."
+          keywords="font typeface spotify mix installed">
+          <FontControl field="lyric_font" settings={settings} change={onSettings} view={view} />
+        </SettingRow>,
+        <SettingRow key="custom_fonts_enabled" label="App font" help="Used in Lyssna menus and controls."
+          keywords="font typeface spotify mix installed">
+          <FontControl field="ui_font" settings={settings} change={onSettings} view={view} />
+        </SettingRow>,
         <SettingRow
           key="size"
           label="Lyric text size"
@@ -73,6 +87,8 @@ export function visualRows(settings: Settings, onSettings: (patch: Partial<Setti
             canReset={lyricSize !== defaults.lyric_size} onChange={changeLyricSize}
             onReset={() => changeLyricSize(defaults.lyric_size)} />
         </SettingRow>,
+      ]],
+      ["Appearance", "Background", Palette, [
         <SettingRow
           key="background"
           label="Background"
@@ -97,6 +113,9 @@ export function visualRows(settings: Settings, onSettings: (patch: Partial<Setti
             <option value="none">None</option>
           </Dropdown>
         </SettingRow>,
+        range("lyrics_background_brightness", "Dynamic background brightness", "Adjust the brightness of animated and still artwork backgrounds.",
+          "background brightness ambience dynamic animated artwork dim", [0, maxBackgroundBrightness, 1], "%",
+          !["animated", "static"].includes(settings.lyrics_background)),
         range(
           "lyrics_background_blur",
           "Background blur",
@@ -106,6 +125,113 @@ export function visualRows(settings: Settings, onSettings: (patch: Partial<Setti
           " px",
           !["cover", "artist"].includes(settings.lyrics_background ?? ""),
         ),
+      ]],
+      ["Appearance", "Artwork", Image, [
+        <SettingRow key="animated_covers" label="Animated Artwork"
+          keywords="motion artwork animated album cover video apple music canvas">
+          <Dropdown className="settings-select" aria-label="Animated Artwork"
+            value={settings.apple_animated_artwork}
+            onChange={choice => onSettings({ apple_animated_artwork: choice as Settings["apple_animated_artwork"] })}>
+            <option value="off">Off</option>
+            <option value="canvas">Canvas</option>
+            <option value="cover">Cover</option>
+          </Dropdown>
+        </SettingRow>,
+        flag(
+          "cover_animation",
+          "Cover art animation",
+          "Crossfade the artwork beside the lyrics when the song changes.",
+          "cover artwork album fade transition",
+        ),
+      ], true],
+      ["Appearance", "Canvas", Film, [
+        flag(
+          "canvas_lyrics",
+          "Canvas in lyrics",
+          "Show Spotify Canvas or Apple Music animated artwork. Choose Animated artwork as the background to blur the video around the edges.",
+          "video background ambient blur",
+        ),
+        canvas,
+      ]],
+      ["Appearance", "Interface", PanelsTopLeft, [
+        flag("liquid_glass", "Liquid Glass", "Use translucent glass for the lyrics toolbar and dialogs.", "theme glass blur translucent"),
+        flag("reduce_motion", "Reduce motion", "Turn off animated backgrounds and word animations.", "animation accessibility"),
+      ], true],
+      ["Appearance", "Animation performance", Gauge, [
+        flag("animation_fps_cap_enabled", "Limit animation frame rate", "Cap how often lyrics, scrolling and the moving background redraw, to save power.", "fps frame rate"),
+        range("animation_fps_cap", "Animation frame rate", "The most frames per second animations draw while the limit is on.",
+          "fps frame rate", [15, 240, 1], " fps", !settings.animation_fps_cap_enabled),
+      ]],
+    ];
+  }
+
+  function lyrics(trackId?: string): Section[] {
+    const emptyTrack = trackId ? undefined : "Play a song first.";
+    const offset = trackId ? settings.lyric_song_offsets[trackId] ?? 0 : 0;
+    function changeSongOffset(value: number) {
+      if (!trackId) return;
+      const lyric_song_offsets = { ...settings.lyric_song_offsets };
+      if (value === 0) delete lyric_song_offsets[trackId];
+      else lyric_song_offsets[trackId] = value;
+      onSettings({ lyric_song_offsets });
+    }
+    const languageRow = (key: LanguageSetting, label: string, help: string, keywords: string) => (
+      <SettingRow key={key} label={label} help={help} keywords={keywords}>
+        <Dropdown className="settings-select" aria-label={label} value={languageMode(settings, key)}
+          onChange={choice => onSettings(languageModePatch(key, choice as LanguageMode))}>
+          {languageModes.map(([value, name]) => <option value={value} key={value}>{name}</option>)}
+        </Dropdown>
+      </SettingRow>
+    );
+    return [
+      ["Lyrics", "Language", Languages, [
+        <SettingRow
+          key="word-filter"
+          label="Lyric styling"
+          help="Change how lyrics appear during playback. Sentence case preserves existing sentence casing and styles lowercase lyrics, quotes and familiar names."
+          keywords="unique word filters lowercase uppercase sentence case proper nouns brands meme gibberish wenomechainsama"
+        >
+          <Dropdown
+            className="settings-select"
+            aria-label="Lyric styling"
+            value={settings.lyrics_word_filter ?? "off"}
+            onChange={choice =>
+              onSettings({
+                lyrics_word_filter: choice as Settings["lyrics_word_filter"],
+              })
+            }
+          >
+            {WORD_FILTER_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </Dropdown>
+        </SettingRow>,
+        languageRow(
+          "romanized",
+          "Show romanized lyrics",
+          "Inline shows the reading below each lyric. Replace puts the reading in place of the lyric.",
+          "romanization transliteration below line reading",
+        ),
+        languageRow(
+          "lyrics_translations",
+          "Show translations",
+          "Inline shows translations below the lyrics. Replace shows the translation as the main line. Online lyrics can use Google Translate.",
+          "translation translate language",
+        ),
+        flag(
+          "lyrics_translate",
+          "Auto translate",
+          "Send online lyric lines without translations to Google Translate. Supplied translations always stay available.",
+          "automatic translate google language",
+          settings.lyrics_translations ? undefined : "Turn on Show translations first",
+        ),
+        flag(
+          "romaji_as_written",
+          "Romaji as written",
+          "Spell Japanese the way romanized lyrics usually are, such as kyou, koohii, and wa.",
+          "japanese romanization romaji",
+          settings.romanized ? undefined : "Turn on Show romanized lyrics first",
+        ),
+      ]],
+      ["Lyrics", "Credits", BadgeInfo, [
         <SettingRow
           key="pinned-footer"
           label="Pinned Lyrics Footer"
@@ -127,61 +253,23 @@ export function visualRows(settings: Settings, onSettings: (patch: Partial<Setti
             <option value="full">Full</option>
           </Dropdown>
         </SettingRow>,
-        <SettingRow
-          key="year"
-          label="Release year position"
-          help="Show the year before or after the artists beside the lyrics, or leave it out."
-          keywords="year date metadata release hide"
-        >
-          <Dropdown
-            className="settings-select"
-            aria-label="Release year position"
-            value={settings.lyrics_year_position ?? "left"}
-            onChange={choice =>
-              onSettings({
-                lyrics_year_position: choice as Settings["lyrics_year_position"],
-              })
-            }
-          >
-            <option value="off">Off</option>
-            <option value="left">Left</option>
-            <option value="right">Right</option>
-          </Dropdown>
+        flag(
+          "lyrics_credits_follow",
+          "Credits follow the last singer",
+          "Put the credits on the side of the song's last line, so a duet ending on the right keeps them there.",
+          "credits duet side align right",
+        ),
+      ]],
+      ["Lyrics", "Timing and scrolling", Timer, [
+        <SettingRow key="global-offset" label="Lyric timing offset" help="Positive values show lyrics earlier." keywords="delay timing offset">
+          <SettingsRange label="Lyric timing offset" value={settings.lyric_offset_ms} min={-10_000} max={10_000} unit=" ms" signed
+            canReset={settings.lyric_offset_ms !== defaults.lyric_offset_ms} onChange={(lyric_offset_ms) => onSettings({ lyric_offset_ms })}
+            onReset={() => onSettings({ lyric_offset_ms: defaults.lyric_offset_ms })} />
         </SettingRow>,
-], Display: [
-        flag(
-          "lyrics_seek_compensation",
-          "Space Gravity seek fade-in compensation",
-          "Clicking a floating word during playback seeks 300 ms early to give speakers time to fade in.",
-          "seek fade in compensation click lyric early volume",
-          settings.space_gravity ? undefined : "Turn on Space Gravity first.",
-        ),
-        languageRow(
-          "romanized",
-          "Show romanized lyrics",
-          "Inline shows the reading below each lyric. Replace puts the reading in place of the lyric.",
-          "romanization transliteration below line reading",
-        ),
-        flag(
-          "romaji_as_written",
-          "Romaji as written",
-          "Spell Japanese the way romanized lyrics usually are, such as kyou, koohii, and wa.",
-          "japanese romanization romaji",
-          settings.romanized ? undefined : "Turn on Show romanized lyrics first",
-        ),
-        languageRow(
-          "lyrics_translations",
-          "Show translations",
-          "Inline shows translations below the lyrics. Replace shows the translation as the main line. Online lyrics can use Google Translate.",
-          "translation translate language",
-        ),
-        flag(
-          "lyrics_translate",
-          "Auto translate",
-          "Send online lyric lines without translations to Google Translate. Supplied translations always stay available.",
-          "automatic translate google language",
-          settings.lyrics_translations ? undefined : "Turn on Show translations first",
-        ),
+        <SettingRow key="song-offset" label="This song's offset" help="Added to the global lyric timing offset." unavailable={emptyTrack}>
+          <SettingsRange key={trackId} label="This song's offset" value={offset} min={-10_000} max={10_000} unit=" ms" signed
+            disabled={!trackId} canReset={offset !== 0} onChange={changeSongOffset} onReset={() => changeSongOffset(0)} />
+        </SettingRow>,
         <SettingRow key="experimental_word_sync" label="Experimental word sync"
           help="Estimate timing for line-synced or plain lyrics. Syllables uses TTML Creator's split guide for Spotify, LRCLIB, Apple Music and lrc.red."
           keywords="word timing estimate split syllables">
@@ -197,45 +285,12 @@ export function visualRows(settings: Settings, onSettings: (patch: Partial<Setti
             <option value="syllables">Syllables</option>
           </Dropdown>
         </SettingRow>,
-        (settings.experimental_word_sync && settings.estimate_syllables || searching) ? flag(
+        (settings.experimental_word_sync && settings.estimate_syllables || includeDependentRows) ? flag(
           "split_existing_words",
           "Auto split syllables on existing word syncs",
           "Split whole or partially split words and correct misplaced syllable breaks during playback for Apple Music, lrc.red and LRCLIB. Lyssna and Unison syncs keep their original syllables.",
           "experimental word sync syllables",
         ) : null,
-        flag(
-          "lyrics_simple",
-          "Simple lyrics mode",
-          "Words fill with a softer gradient and rise gently, without the bounce and glow, and resting lines are dimmer.",
-          "simple minimal animation",
-        ),
-        flag(
-          "lyrics_minimal",
-          "Minimal lyrics mode",
-          "In full screen, sung lines fade away and the lines still to come stay dim.",
-          "minimal fullscreen full screen hide sung",
-        ),
-        flag(
-          "lyrics_visualiser",
-          "Visualiser",
-          "Show bars coloured by the album cover. When audio is unavailable, motion is estimated from song timing, beats and lyrics.",
-          "visualiser visualizer bars spectrum equalizer audio",
-        ),
-        range(
-          "lyrics_visualiser_opacity",
-          "Visualiser opacity",
-          "How strongly the visualiser bars show behind the lyrics.",
-          "visualiser visualizer opacity transparency bars",
-          [5, 100, 1],
-          "%",
-          !settings.lyrics_visualiser,
-        ),
-        flag(
-          "lyrics_keep_overlaps",
-          "Keep overlapping lines",
-          "In Minimal lyrics mode, a line sung over an earlier one stays dimmed instead of fading away.",
-          "minimal overlapping lines background vocals keep",
-        ),
         flag(
           "lyrics_early_scroll",
           "Early scroll",
@@ -269,6 +324,8 @@ export function visualRows(settings: Settings, onSettings: (patch: Partial<Setti
           "While you scroll through lyrics, show a button that returns to the current line.",
           "scroll return follow current line button arrow",
         ),
+      ]],
+      ["Lyrics", "Line layout", LayoutTemplate, [
         flag(
           "lyrics_right_align",
           "Right align lyrics",
@@ -288,12 +345,6 @@ export function visualRows(settings: Settings, onSettings: (patch: Partial<Setti
           "duet padding",
         ),
         flag(
-          "lyrics_credits_follow",
-          "Credits follow the last singer",
-          "Put the credits on the side of the song's last line, so a duet ending on the right keeps them there.",
-          "credits duet side align right",
-        ),
-        flag(
           "lyrics_line_hover",
           "Line hover background",
           "Highlight a line when you point at it.",
@@ -310,6 +361,8 @@ export function visualRows(settings: Settings, onSettings: (patch: Partial<Setti
             <option value="on">On</option>
           </Dropdown>
         </SettingRow>,
+      ], true],
+      ["Lyrics", "Loading and missing lyrics", ListFilter, [
         flag(
           "lyrics_skeleton",
           "Lyrics loading skeleton",
@@ -322,20 +375,60 @@ export function visualRows(settings: Settings, onSettings: (patch: Partial<Setti
           "Say when a song has no lyrics. Off shows only the song; problems reaching a source still show.",
           "no lyrics notice message unavailable missing",
         ),
-], Effects: [
+      ], true],
+    ];
+  }
+
+  function effects(): Section[] {
+    return [
+      ["Effects", "Animation and text effects", Sparkles, [
+        <SettingRow
+          key="animator"
+          label="Animator Presets"
+          help="Apple Music Style sweeps a soft highlight through each word and adds a glow to held notes. Custom stores live tuning."
+          keywords={`animator preset default custom tuning spring ${ANIMATOR_PARAMETERS.map(({ label }) => label).join(" ")}`}
+        >
+          <AnimatorPresetControl
+            animator={settings.lyrics_animator}
+            onChange={(lyrics_animator) => onSettings({ lyrics_animator })}
+            onManage={onManageAnimator}
+          />
+        </SettingRow>,
         flag(
           "lyrics_rainbow",
           "Rainbow lyrics",
           "Flow a rainbow gradient across lyrics, song details, and credits, even while playback is paused.",
           "rainbow colors colour gradient text",
         ),
+      ]],
+      ["Effects", "Lyric modes", AlignLeft, [
+        flag(
+          "lyrics_simple",
+          "Simple lyrics mode",
+          "Words fill with a softer gradient and rise gently, without the bounce and glow, and resting lines are dimmer.",
+          "simple minimal animation",
+        ),
+        flag(
+          "lyrics_minimal",
+          "Minimal lyrics mode",
+          "In full screen, sung lines fade away and the lines still to come stay dim.",
+          "minimal fullscreen full screen hide sung",
+        ),
+        flag(
+          "lyrics_keep_overlaps",
+          "Keep overlapping lines",
+          "In Minimal lyrics mode, a line sung over an earlier one stays dimmed instead of fading away.",
+          "minimal overlapping lines background vocals keep",
+        ),
+      ], true],
+      ["Effects", "Space Gravity", Orbit, [
         flag(
           "space_gravity",
           "Space Gravity",
           "Words float in zero gravity, drift as they're sung and react when you move the window.",
           "gravity float",
         ),
-        ...((settings.space_gravity || searching) ? [
+        ...((settings.space_gravity || includeDependentRows) ? [
           range("gravity_max_rotation", "Maximum rotation",
             "Limit how far words tilt in either direction. Set 0° for upright text or 180° for full spins.",
             "space gravity tilt angle", [0, 180, 1], "°"),
@@ -358,13 +451,22 @@ export function visualRows(settings: Settings, onSettings: (patch: Partial<Setti
           "%",
           !settings.space_gravity || settings.gravity_current_line,
         ),
+        (settings.space_gravity || includeDependentRows) && flag(
+          "lyrics_seek_compensation",
+          "Space Gravity seek fade-in compensation",
+          "Clicking a floating word during playback seeks 300 ms early to give speakers time to fade in.",
+          "seek fade in compensation click lyric early volume",
+          settings.space_gravity ? undefined : "Turn on Space Gravity first.",
+        ),
+      ]],
+      ["Effects", "Highlighter", Highlighter, [
         flag(
           "lyrics_highlighter",
           "Highlighter",
           "A marker pen sweeps behind each line as it's sung, row by row, and over each floating word in Space Gravity.",
           "highlighter marker highlight pen lyrics player style",
         ),
-        (settings.lyrics_highlighter || searching) ? (
+        (settings.lyrics_highlighter || includeDependentRows) ? (
           <MarkerColourRow
             key="highlighter-colour"
             value={settings.lyrics_highlighter_color ?? DEFAULT_MARKER}
@@ -373,7 +475,7 @@ export function visualRows(settings: Settings, onSettings: (patch: Partial<Setti
             }
           />
         ) : null,
-        ...((settings.lyrics_highlighter && settings.space_gravity) || searching
+        ...((settings.lyrics_highlighter && settings.space_gravity) || includeDependentRows
           ? [
               flag(
                 "gravity_links",
@@ -393,72 +495,30 @@ export function visualRows(settings: Settings, onSettings: (patch: Partial<Setti
               ),
             ]
           : []),
-        <SettingRow
-          key="animator"
-          label="Animator Presets"
-          help="Apple Music Style sweeps a soft highlight through each word and adds a glow to held notes. Custom stores live tuning."
-          keywords={`animator preset default custom tuning spring ${ANIMATOR_PARAMETERS.map(({ label }) => label).join(" ")}`}
-        >
-          <AnimatorPresetControl
-            animator={settings.lyrics_animator}
-            onChange={(lyrics_animator) => onSettings({ lyrics_animator })}
-            onManage={onManageAnimator}
-          />
-        </SettingRow>,
-        <SettingRow
-          key="word-filter"
-          label="Lyric styling"
-          help="Change how lyrics appear during playback. Sentence case preserves existing sentence casing and styles lowercase lyrics, quotes and familiar names."
-          keywords="unique word filters lowercase uppercase sentence case proper nouns brands meme gibberish wenomechainsama"
-        >
-          <Dropdown
-            className="settings-select"
-            aria-label="Lyric styling"
-            value={settings.lyrics_word_filter ?? "off"}
-            onChange={choice =>
-              onSettings({
-                lyrics_word_filter: choice as Settings["lyrics_word_filter"],
-              })
-            }
-          >
-            {WORD_FILTER_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-          </Dropdown>
-        </SettingRow>,
+      ]],
+      ["Effects", "Music effects", AudioLines, [
         flag(
-          "canvas_lyrics",
-          "Canvas in lyrics",
-          "Show Spotify Canvas or Apple Music animated artwork. Choose Animated artwork as the background to blur the video around the edges.",
-          "video background ambient blur",
+          "lyrics_visualiser",
+          "Visualiser",
+          "Show bars coloured by the album cover. When audio is unavailable, motion is estimated from song timing, beats and lyrics.",
+          "visualiser visualizer bars spectrum equalizer audio",
         ),
-        <SettingRow key="animated_covers" label="Animated Artwork"
-          keywords="motion artwork animated album cover video apple music canvas">
-          <Dropdown className="settings-select" aria-label="Animated Artwork"
-            value={settings.apple_animated_artwork}
-            onChange={choice => onSettings({ apple_animated_artwork: choice as Settings["apple_animated_artwork"] })}>
-            <option value="off">Off</option>
-            <option value="canvas">Canvas</option>
-            <option value="cover">Cover</option>
-          </Dropdown>
-        </SettingRow>,
-        flag(
-          "npv_ambience",
-          "Dynamic background in Now playing",
-          "Draw the moving artwork, or the Canvas, behind the Now playing panel.",
-          "now playing sidebar ambience background dynamic",
+        range(
+          "lyrics_visualiser_opacity",
+          "Visualiser opacity",
+          "How strongly the visualiser bars show behind the lyrics.",
+          "visualiser visualizer opacity transparency bars",
+          [5, 100, 1],
+          "%",
+          !settings.lyrics_visualiser,
         ),
-        flag(
-          "glass_seek",
-          "Glass seek bar",
-          "Give the full screen seek bar a frosted glass track and a glowing fill.",
-          "seek bar slider progress glass styling fullscreen full screen",
-        ),
-        flag(
-          "cover_animation",
-          "Cover art animation",
-          "Crossfade the artwork beside the lyrics when the song changes.",
-          "cover artwork album fade transition",
-        ),
-], Layout: [
+      ]],
+    ];
+  }
+
+  function views(developerMode?: boolean): Section[] {
+    return [
+      ["Views", "Artwork and layout", LayoutTemplate, [
         flag(
           "lyrics_compact",
           "Compact lyrics",
@@ -483,6 +543,8 @@ export function visualRows(settings: Settings, onSettings: (patch: Partial<Setti
           "Show the next song beside the lyric credits during the last 30 seconds. Click it to skip to that song.",
           "queue next song upcoming",
         ),
+      ], true],
+      ["Views", "Controls and details", SlidersHorizontal, [
         <SettingRow
           key="toolbar-position"
           label="View controls position"
@@ -503,6 +565,29 @@ export function visualRows(settings: Settings, onSettings: (patch: Partial<Setti
             <option value="bottom">Bottom</option>
           </Dropdown>
         </SettingRow>,
+        <SettingRow
+          key="year"
+          label="Release year position"
+          help="Show the year before or after the artists beside the lyrics, or leave it out."
+          keywords="year date metadata release hide"
+        >
+          <Dropdown
+            className="settings-select"
+            aria-label="Release year position"
+            value={settings.lyrics_year_position ?? "left"}
+            onChange={choice =>
+              onSettings({
+                lyrics_year_position: choice as Settings["lyrics_year_position"],
+              })
+            }
+          >
+            <option value="off">Off</option>
+            <option value="left">Left</option>
+            <option value="right">Right</option>
+          </Dropdown>
+        </SettingRow>,
+      ]],
+      ["Views", "Full screen", Maximize, [
         <SettingRow
           key="always-show"
           label="Always show in full screen"
@@ -576,6 +661,22 @@ export function visualRows(settings: Settings, onSettings: (patch: Partial<Setti
           "fullscreen full screen close exit animation slide",
         ),
         flag(
+          "glass_seek",
+          "Glass seek bar",
+          "Give the full screen seek bar a frosted glass track and a glowing fill.",
+          "seek bar slider progress glass styling fullscreen full screen",
+        ),
+      ]],
+      ["Views", "Separate windows", AppWindow, [
+        flag("cinema_lyrics", "Enable lyrics pop-out", "Show the Picture-in-Picture button in the playbar.",
+          "cinema window external popup", pictureInPicture ? undefined : "This Spotify client does not support Picture-in-Picture windows."),
+        flag("cinema_window", "Enable Cinema Lyrics Window", developerMode === true
+          ? "Add a playbar button that opens the full lyrics view in a separate window."
+          : "The separate lyrics window requires Spotify DevTools. Enable it with spicetify enable-devtools.",
+        "cinema window external popup devtools"),
+      ]],
+      ["Views", "Now Playing sidebar", PanelRight, [
+        flag(
           "lyrics_hide_npv",
           "Hide lyrics in Now playing",
           "Never show the lyrics card in the Now playing panel.",
@@ -587,8 +688,19 @@ export function visualRows(settings: Settings, onSettings: (patch: Partial<Setti
           "Remove the lyrics card when the current song has no lyrics.",
           "now playing card empty",
         ),
-  ] };
+        flag(
+          "npv_ambience",
+          "Dynamic background in Now playing",
+          "Draw the moving artwork, or the Canvas, behind the Now playing panel.",
+          "now playing sidebar ambience background dynamic",
+        ),
+      ], true],
+    ];
+  }
+
+  return { flag, range, appearance, lyrics, effects, views };
 }
+
 function MarkerColourRow({
   value,
   onChange,
