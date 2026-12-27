@@ -51,11 +51,11 @@ function matchMasks(ours: string[], first: number) {
   };
 }
 
-/** Longest common subsequence. Map source positions to draft positions. */
+/** Longest common subsequence. Draft position for each source word, or -1. */
 export function alignWords(ours: string[], theirs: string[]) {
-  const pairs = new Map<number, number>();
+  const pairs = new Int32Array(theirs.length).fill(-1);
   let i = 0, j = 0;
-  while (i < ours.length && j < theirs.length && sameWord(ours[i], theirs[j])) pairs.set(j++, i++);
+  while (i < ours.length && j < theirs.length && sameWord(ours[i], theirs[j])) pairs[j++] = i++;
   if (i === ours.length || j === theirs.length) return pairs;
 
   const skipSource = suffixChoices(ours.length, theirs, j, matchMasks(ours, i));
@@ -63,7 +63,7 @@ export function alignWords(ours: string[], theirs: string[]) {
   // Prefer a match, then skip a draft word on ties. This order selects the
   // same occurrences when lyrics contain repeated lines.
   while (i < ours.length && j < theirs.length) {
-    if (sameWord(ours[i], theirs[j])) pairs.set(j++, i++);
+    if (sameWord(ours[i], theirs[j])) pairs[j++] = i++;
     else if (skipSource(i, j)) j++;
     else i++;
   }

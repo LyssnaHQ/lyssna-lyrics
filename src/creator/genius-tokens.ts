@@ -56,7 +56,23 @@ export function headerStyles(raw: string, voices: string[]) {
 export const plain = (text: string) =>
   text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
 
+export type GeniusWord = {
+  /** Matched draft line, if any. */
+  draftLine?: number;
+  sourceLine: number;
+  word: string;
+  voices: string[];
+  voice?: string;
+  group: number;
+  /** Starts its Genius line with a capital. */
+  capital: boolean;
+  /** Which Genius section it is in, counting headers. */
+  section: number;
+};
+
 export interface Token {
+  /** Present only on draft tokens after alignment. */
+  match?: GeniusWord;
   word: string;
   /** As written. */
   text: string;
@@ -86,8 +102,9 @@ const TWINS: Record<string, string> = {
   ԁ: "d",
   ӏ: "l",
 };
+const simpleWord = /^[a-zA-Z0-9]+$/;
 export const wordOf = (text: string) => {
-  if (/^[a-zA-Z0-9]+$/.test(text)) return text.toLowerCase();
+  if (simpleWord.test(text)) return text.toLowerCase();
   const word = plain(text);
   return /[a-z]/.test(word)
     ? word.replace(/[аеорсухіјѕԁӏ]/g, (twin) => TWINS[twin])
@@ -107,21 +124,28 @@ export function tokenize(input: string | CreatorLine, count = { groups: 0 }): To
   const end = () => {
     if (!current) return;
     const word = wordOf(current);
-    if (word) tokens.push({ word, text: current, style, group: inGroup, units });
+    if (word) tokens.push({ word, text: current, style, group: inGroup, units, match: undefined });
     current = "";
     units = [];
   };
+  function append(text: string, unit: number) {
+    if (!current) {
+      style = bold ? 2 : italic ? 1 : 0;
+      inGroup = depth > 0 ? group : -1;
+    }
+    current += text;
+    if (unit >= 0 && units[units.length - 1] !== unit) units.push(unit);
+  }
   function scan(text: string, unit: number) {
+    if (unit >= 0 && simpleWord.test(text)) {
+      append(text, unit);
+      return;
+    }
     for (const char of text) {
       if (WORD_CHAR.test(char)) {
         const own = char.charCodeAt(0) >= 128 && OWN_WORD.test(char);
         if (own) end();
-        if (!current) {
-          style = bold ? 2 : italic ? 1 : 0;
-          inGroup = depth > 0 ? group : -1;
-        }
-        current += char;
-        if (unit >= 0 && units[units.length - 1] !== unit) units.push(unit);
+        append(char, unit);
         if (own) end();
         continue;
       }

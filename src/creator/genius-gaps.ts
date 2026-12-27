@@ -1,5 +1,5 @@
-import type { CreatorLine, GeniusAlignment, GeniusWord } from "./ttml-creator-model";
-import { tokenize, unmark, type Token } from "./genius-tokens";
+import type { CreatorLine, GeniusAlignment } from "./ttml-creator-model";
+import { tokenize, unmark, type Token, type GeniusWord } from "./genius-tokens";
 import { fixFromGenius, looseWord } from "./genius-fixes";
 import { sameWord } from "./word-alignment";
 

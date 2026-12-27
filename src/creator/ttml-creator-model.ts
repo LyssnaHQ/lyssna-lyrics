@@ -27,7 +27,7 @@ export { hasWordRoman, hasWordTiming, lineReading, lineSpan, lineTimingOnly, rea
 import { selectedUnitsByLine } from "./creator-selection";
 import { dropEndComma, inheritOpeningCase, withoutPickedUnits } from "./word-placement";
 export { breakLine, moveSpace, moveWord, moveWords, removeSpaces, toggleJoin, wordBounds } from "./word-placement";
-import { balanceStyles, headerStyles, plain, styleVoice, tokenize, unmark, type Token } from "./genius-tokens";
+import { balanceStyles, headerStyles, plain, styleVoice, tokenize, unmark, type Token, type GeniusWord } from "./genius-tokens";
 import { geniusGaps, type MissingLine } from "./genius-gaps";
 export type { MissingLine } from "./genius-gaps";
 export { fixFromGenius } from "./genius-fixes";
@@ -176,15 +176,15 @@ export function applySections(
   const parts = new Map<number, SongSection>();
   for (const { section, from, to } of sections) {
     let j = from;
-    while (j < to && !pairs.has(j)) j++;
+    while (j < to && pairs[j] < 0) j++;
     if (j === to) continue;
     // Step back over words of that Genius line the draft left out, then
     // round to the nearest line start.
     let before = j - 1;
-    while (before >= 0 && !pairs.has(before)) before--;
+    while (before >= 0 && pairs[before] < 0) before--;
     const word = Math.max(
-      before < 0 ? 0 : pairs.get(before)! + 1,
-      pairs.get(j)! - (j - lineStart[j]),
+      before < 0 ? 0 : pairs[before] + 1,
+      pairs[j] - (j - lineStart[j]),
     );
     const lead = leadOf[word];
     const start = firstWord[lead];
@@ -206,7 +206,7 @@ export function applySections(
 export function fillSectionSingers(lines: CreatorLine[], genius: string,
   artists: readonly { name: string }[], suggest: boolean, primaryShare: number) {
   const text = namedVerses(genius);
-  const { tokensOf, match } = alignGenius(lines, styledSource(text));
+  const { tokensOf } = alignGenius(lines, styledSource(text));
   const merged = [...lines];
   const filled = new Set<number>();
   for (let start = 0; start < lines.length;) {
@@ -224,7 +224,7 @@ export function fillSectionSingers(lines: CreatorLine[], genius: string,
       let lead = line.sungBy;
       const units = new Map<number, string>();
       for (const token of tokensOf[i]) {
-        const word = match.get(token);
+        const word = token.match;
         if (!word?.voices.length) continue;
         for (const name of word.voices) names.add(name);
         const voice = word.voice ?? word.voices[0];
@@ -291,20 +291,6 @@ function namedVerses(text: string) {
   );
 }
 
-export type GeniusWord = {
-  /** Matched draft line, if any. */
-  draftLine?: number;
-  sourceLine: number;
-  word: string;
-  voices: string[];
-  voice?: string;
-  group: number;
-  /** Starts its Genius line with a capital. */
-  capital: boolean;
-  /** Which Genius section it is in, counting headers. */
-  section: number;
-};
-
 /**
  * The draft words that sit in one of Genius's bracketed runs, as
  * [from, to) unit ranges. A run counts when it holds at least half of
@@ -313,13 +299,12 @@ export type GeniusWord = {
 function bracketRuns(
   line: CreatorLine,
   tokens: Token[],
-  match: Map<Token, GeniusWord>,
   groupSize: Map<number, number>,
 ): [number, number][] {
   const status: (number | undefined)[] = line.units.map(() => undefined);
   const lettered: number[] = [];
   for (const token of tokens) {
-    const found = match.get(token);
+    const found = token.match;
     for (const unit of token.units) {
       if (lettered[lettered.length - 1] !== unit) lettered.push(unit);
       if (found && status[unit] === undefined) status[unit] = found.group;
@@ -351,7 +336,7 @@ function bracketRuns(
     if (group >= 0) {
       const hits = tokens.filter(
         (token) =>
-          match.get(token)?.group === group &&
+          token.match?.group === group &&
           token.units.every((unit) => unit >= from && unit < to),
       ).length;
       if (hits * 2 >= (groupSize.get(group) ?? 1)) runs.push([from, to]);
@@ -403,6 +388,7 @@ function alignGenius(
     for (const [at, token] of tokens.entries()) {
       theirs.push({
         sourceLine,
+        draftLine: undefined,
         word: token.word,
         voices,
         voice: styleVoice(token.style, voices, styled),
@@ -414,21 +400,24 @@ function alignGenius(
         groupSize.set(token.group, (groupSize.get(token.group) ?? 0) + 1);
     }
   }
-  const tokensOf = lines.map(line => tokenize(line));
-  const ours = tokensOf.flat();
-  const match = new Map<Token, GeniusWord>();
-  // Alignment visits draft tokens in order, skipping any empty lines.
-  let line = 0;
-  let end = tokensOf[0]?.length ?? 0;
-  for (const [j, i] of alignWords(
-    ours.map((token) => token.word),
-    theirs.map((word) => word.word),
-  )) {
-    while (i >= end) end += tokensOf[++line].length;
+  const ours: string[] = [];
+  const tokensOf = lines.map(line => {
+    const tokens = tokenize(line);
+    for (const token of tokens) ours.push(token.word);
+    return tokens;
+  });
+  const pairs = alignWords(ours, theirs.map(word => word.word));
+  // Matches visit draft words in order. Keep both directions directly
+  // on the alignment's own tokens, leaving the timed draft untouched.
+  let line = 0, start = 0;
+  for (let j = 0; j < pairs.length; j++) {
+    const i = pairs[j];
+    if (i < 0) continue;
+    while (i >= start + tokensOf[line].length) start += tokensOf[line++].length;
     theirs[j].draftLine = line;
-    match.set(ours[i], theirs[j]);
+    tokensOf[line][i - start].match = theirs[j];
   }
-  return { tokensOf, match, groupSize, theirs, lyrics };
+  return { tokensOf, groupSize, theirs, lyrics };
 }
 
 // Genius translations have no timestamps. Only pair complete lines with a single destination.
@@ -436,13 +425,13 @@ export function fillGeniusTranslations(lines: CreatorLine[], original: string, e
   const verses = (text: string) => text.split(/\r?\n/).map(line => line.trim()).filter(line => line && !isSectionLine(line));
   const translated = verses(english);
   if (!translated.length || translated.length !== verses(original).length) return lines;
-  const { tokensOf, match, lyrics } = alignGenius(lines, { rows: balanceStyles(original), headers: new Map() });
+  const { tokensOf, lyrics } = alignGenius(lines, { rows: balanceStyles(original), headers: new Map() });
   return lines.map((line, index) => {
     const tokens = tokensOf[index];
     if (!tokens.length || line.translation?.trim()) return line;
-    const source = match.get(tokens[0])?.sourceLine;
+    const source = tokens[0].match?.sourceLine;
     if (source === undefined || lyrics[source].size !== tokens.length ||
-        !tokens.every(token => match.get(token)?.sourceLine === source && match.get(token)?.word === token.word)) return line;
+        !tokens.every(token => token.match?.sourceLine === source && token.match?.word === token.word)) return line;
     return { ...line, translation: translated[source] };
   });
 }
@@ -494,21 +483,25 @@ export function addMissing(
  * sings outside any bracket, and lead lines it has all in brackets. A
  * draft may set either apart on purpose, so they are only pointed out.
  */
-function geniusDisputes(lines: CreatorLine[], { tokensOf, match }: ReturnType<typeof alignGenius>) {
+function geniusDisputes(lines: CreatorLine[], { tokensOf }: ReturnType<typeof alignGenius>) {
   const first = lines.findIndex((line) => line.units.length);
   const leads: number[] = [];
   const echoes: number[] = [];
   lines.forEach((line, index) => {
-    const found = tokensOf[index].map((token) => match.get(token));
-    const lead = found.filter((word) => word?.group === -1).length;
-    const bracketed = found.filter((word) => word && word.group >= 0).length;
+    const tokens = tokensOf[index];
+    let lead = 0, bracketed = 0;
+    for (const { match } of tokens) {
+      if (!match) continue;
+      if (match.group === -1) lead++;
+      else bracketed++;
+    }
     if (line.background) {
-      if (lead && lead * 2 >= found.length && !bracketed) leads.push(index);
+      if (lead && lead * 2 >= tokens.length && !bracketed) leads.push(index);
     } else if (
       // A song's opening ad-libs are its lead.
       index !== first &&
       bracketed &&
-      bracketed * 2 >= found.length &&
+      bracketed * 2 >= tokens.length &&
       !lead
     )
       echoes.push(index);
@@ -527,7 +520,7 @@ function geniusVoices(
   source: ReturnType<typeof styledSource>,
   kind: GeniusKind,
 ): CreatorLine[] {
-  const { tokensOf, match, groupSize } = alignGenius(placed, source);
+  const { tokensOf, groupSize } = alignGenius(placed, source);
   const sections = kind === "sections";
 
   const tagged = sections ? [...placed] : placed;
@@ -537,7 +530,7 @@ function geniusVoices(
     // started late. It moves back over lead lines Genius has in it.
     const sectionOfLine = tokensOf.map(
       (tokens) =>
-        tokens.map((token) => match.get(token)).find(Boolean)?.section,
+        tokens.find(token => token.match)?.match?.section,
     );
     tagged.forEach((line, index) => {
       const at = sectionOfLine[index];
@@ -572,7 +565,7 @@ function geniusVoices(
       const opening = tokensOf[index][0];
       return !original.background &&
         opening?.units[0] === 0 &&
-        match.get(opening)?.capital
+        opening.match?.capital
         ? {
             ...original,
             units: [capitalFirst(original.units[0]), ...original.units.slice(1)],
@@ -585,7 +578,7 @@ function geniusVoices(
     let lineVoice: string | undefined;
     const unitVoices = new Map<number, string>();
     for (const token of tokensOf[index]) {
-      const voice = match.get(token)?.voice;
+      const voice = token.match?.voice;
       if (!voice || !voices.includes(voice)) continue;
       lineVoice ??= voice;
       for (const unit of token.units)
@@ -608,7 +601,7 @@ function geniusVoices(
   if (sections) return voicedLines;
   return voicedLines.flatMap((line, index) => {
     if (line.part) voices = sectionVoices(voicedLines, index);
-    const runs = bracketRuns(line, tokensOf[index], match, groupSize);
+    const runs = bracketRuns(line, tokensOf[index], groupSize);
     if (!runs.length) return [line];
     // A background line Genius brackets only part of holds a lead too
     // ("この刻が say my name"): the rest goes back to the lead, when
@@ -619,7 +612,7 @@ function geniusVoices(
       const lead = tokensOf[index].filter(
         (token) => !token.units.some(inRun),
       );
-      const sung = lead.filter((token) => match.get(token)?.group === -1);
+      const sung = lead.filter((token) => token.match?.group === -1);
       if (sung.length < 2 || sung.length * 2 < lead.length) return [line];
     }
     const units = [...line.units];
