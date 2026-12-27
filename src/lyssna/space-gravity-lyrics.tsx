@@ -1,3 +1,4 @@
+import { joinText } from "./word-groups";
 import { useLatest } from "../component-refs";
 import type { PositionFrame } from "../playback";
 import { upperBound } from "../timeline";
@@ -82,7 +83,7 @@ const GravityWord = memo(function GravityWord({
     ...markerLine,
     start_ms: entity.start,
     end_ms: entity.end,
-    text: entity.words.map(word => word.text).join(""),
+    text: joinText(entity.words),
     words: entity.words,
   }), [markerLine, entity]);
   const attach = useCallback((node: HTMLButtonElement | null) => { element.current = node; wordRef(node); }, [wordRef]);

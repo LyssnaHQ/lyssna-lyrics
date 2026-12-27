@@ -2,7 +2,7 @@ import { showContextMenu, popoverClosed } from "../anchored-popover";
 import { stopPropagation } from "../listen";
 import { useLayoutEffect, useRef, type MouseEvent } from "react";
 import { ClipboardCopy, Copy, MessageSquare, MessageSquareText } from "lucide-react";
-import { wordGroups } from "../lyssna/word-groups";
+import { joinText, wordGroups } from "../lyssna/word-groups";
 import type { Line, Lyrics } from "../lyssna/types";
 import { matchingReviewLines, matchingWordQuote, type ReviewQuote } from "./review-quotes";
 
@@ -15,12 +15,6 @@ export type ReviewQuoteTarget = {
 
 const wordSelector = ".lyric-main :is(.lyric-word-group, .highlighter-word, .review-plain-word), .gravity-word";
 
-function groupText(parts: Line["words"]) {
-  let text = "";
-  for (const part of parts) text += part.text;
-  return text.trim();
-}
-
 function previewWord(line: Line, synced: boolean, index: number, groups = wordGroups(line.words)) {
   if (!groups.length) {
     const words = line.text.trim().split(/\s+/u);
@@ -31,10 +25,10 @@ function previewWord(line: Line, synced: boolean, index: number, groups = wordGr
   let prefix = "";
   for (let i = 0; i < index; i++) {
     if (i) prefix += " ";
-    prefix += groupText(groups[i]);
+    prefix += joinText(groups[i]).trim();
   }
   return {
-    text: groupText(groups[index]),
+    text: joinText(groups[index]).trim(),
     prefix,
     startMs: synced ? groups[index][0].start_ms : undefined,
   };

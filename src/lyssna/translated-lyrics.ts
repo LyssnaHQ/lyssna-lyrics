@@ -3,7 +3,7 @@ import type { Settings } from "../settings";
 import { languageMode, type LanguageMode } from "./language-mode";
 import { lineText, missingTranslations, readTranslation } from "./translation";
 import { vocalEnd } from "./lyric-motion";
-import { wordGroups } from "./word-groups";
+import { joinText, wordGroups } from "./word-groups";
 import { useRomanizedLyrics } from "./romanization";
 import type { Line, Lyrics, Word } from "./types";
 
@@ -46,7 +46,7 @@ let segmenter: Intl.Segmenter | undefined;
 function translatedWords(text: string, original: Line): Word[] {
   const authored = original.translation_words;
   if (authored?.some(word => word.end_ms > word.start_ms) &&
-      lineText(authored.map(word => word.text).join("")) === lineText(text)) return authored;
+      lineText(joinText(authored)) === lineText(text)) return authored;
   const source = original.words.filter(word => word.end_ms > word.start_ms);
   if (!source.length) return [];
   const tokens: string[] = [];

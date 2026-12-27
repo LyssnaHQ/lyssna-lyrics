@@ -1,3 +1,4 @@
+import { joinText } from "./word-groups";
 import type { Line } from "./types";
 import { capitalGuide } from "./capital-guide";
 
@@ -99,7 +100,7 @@ function sentenceCase(text: string) {
 export function sentenceCaseLine(line: Line): Line {
   const section = line.section?.replace(/(^|[\s-])\p{L}/gu, letter => letter.toUpperCase());
   if (!line.words.length) return { ...line, section, text: sentenceCase(line.text) };
-  const raw = line.words.map(word => word.text).join("");
+  const raw = joinText(line.words);
   const styled = sentenceCase(raw);
   let at = 0;
   const words = line.words.map(word => {

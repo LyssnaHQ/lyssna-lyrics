@@ -1,3 +1,4 @@
+import { lineFromWords } from "../lyssna/word-groups";
 import { closestReading } from "./reading-alignment";
 import type { Lyrics, Word } from "./types";
 import { isSectionLine, type CreatorLine } from "./ttml-creator-model";
@@ -14,7 +15,7 @@ export function romanizeRequest(lines: CreatorLine[], suppliedReadings = false):
       return {
         start_ms: 0,
         end_ms: 0,
-        text: words.map((word) => word.text).join(""),
+        text: lineFromWords(words),
         translation: "",
         romanization: suppliedReadings ? line.romanization ?? "" : "",
         words,
@@ -133,7 +134,7 @@ export function readingsFrom(
       if (!reading) return word;
       return { ...word, text: /^\s/.test(word.text) ? ` ${reading}` : reading };
     });
-    return { ...line, words, text: words.map((word) => word.text).join("") };
+    return { ...line, words, text: lineFromWords(words) };
   });
   return { ...romanized, lines: out };
 }

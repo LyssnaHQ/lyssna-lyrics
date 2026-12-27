@@ -1,3 +1,4 @@
+import { joinText } from "../lyssna/word-groups";
 import { createRowClock, orderedTimes } from "./row-clock";
 import { creatorTimeline } from "./creator-timeline";
 import { useMemo, type ReactNode } from "react";
@@ -113,7 +114,7 @@ function layoutLine(line: CreatorLine) {
   for (let start = 0; start < line.units.length;) {
     const { end } = wordBounds(line.units, start);
     if (end > start + 1) {
-      const text = line.units.slice(start, end).map(unit => unit.text).join("");
+      const text = joinText(line.units, start, end);
       if (wordDirection(text) !== direction) (runs ??= new Map()).set(start, end);
     }
     start = end;

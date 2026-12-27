@@ -1,3 +1,4 @@
+import { joinText } from "./word-groups";
 import { splitGraphemes } from "../segmentation";
 import { memo, type CSSProperties } from "react";
 import { isEmphasis, type AnimatedWord } from "./lyric-motion";
@@ -15,7 +16,7 @@ export function appleWordTiming(group: AnimatedWord[]) {
   // Keep scripts with contextual shaping in a single text run.
   const ripple = end - start >= 1000 && !estimated &&
     /^[\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Greek}\p{M}\p{N}\p{P}]{3,32}$/u.test(
-      (group.length === 1 ? group[0].text : group.map(word => word.text).join("")).trim(),
+      joinText(group).trim(),
     );
   return { start, end, ripple };
 }

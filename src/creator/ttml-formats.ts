@@ -1,3 +1,4 @@
+import { joinText } from "../lyssna/word-groups";
 import {
   type CreatorLine,
   type CreatorUnit,
@@ -189,7 +190,7 @@ export function exportLyrics(
       if (!words.length) return null;
       const length = span.end - span.start;
       if (format === "lrc")
-        return `[${lrcStamp(span.start)}]${words.map((word) => word.text).join("")}`;
+        return `[${lrcStamp(span.start)}]${joinText(words)}`;
       if (format === "qrc")
         return `[${span.start},${length}]${words.map((word) => `${word.text}(${word.start},${word.end - word.start})`).join("")}`;
       if (format === "yrc")

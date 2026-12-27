@@ -1,3 +1,4 @@
+import { lineFromWords } from "./word-groups";
 import { useEffect, useState } from "react";
 import fallbackSource from "../../vendor/transliteration-2.7.0/readings.json?reading-table";
 import { offlineReader } from "./offline-reader";
@@ -149,7 +150,7 @@ export async function romanizeLyrics(lyrics: Lyrics, romajiAsWritten = true): Pr
       !readings && line.romanization && !authoredWords ? [] :
       line.words.map(word => ({ ...word, text: suppliedWord(word, fallback?.(word.text) ?? word.text) }))
     );
-    const text = words.length ? words.map(word => word.text).join("") :
+    const text = words.length ? lineFromWords(words) :
       converted?.text ?? (line.romanization || fallback?.(line.text) || line.text);
     if (!text.trim() || (text === line.text && words.length === line.words.length &&
         words.every((word, i) => word.text === line.words[i].text))) return line;

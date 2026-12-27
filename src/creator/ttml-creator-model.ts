@@ -1,3 +1,4 @@
+import { joinText } from "../lyssna/word-groups";
 export {
   AUTHOR_KEYS, META_KEYS, RESERVED_META_KEYS, defaultMetadata, filled, metaProblem,
   songwriterNames, withSongwriters, withTrackMetadata, type MetaEntry, type SongMeta,
@@ -73,7 +74,7 @@ export function wordDirection(text: string) {
 }
 
 export function lineDirection(line?: CreatorLine): "ltr" | "rtl" {
-  return line?.direction ?? lyricDirection(line?.units.map(unit => unit.text).join("") ?? "");
+  return line?.direction ?? lyricDirection(line ? joinText(line.units) : "");
 }
 
 export interface CreatorLine {
@@ -103,12 +104,7 @@ export interface Cursor {
 }
 const words = (text: string) =>
   text.split(/[^\p{L}\p{N}']+/u).map(plain).filter(Boolean);
-const lineWords = (line: CreatorLine) =>
-  words(
-    line.units
-      .map((unit, index) => (index && !unit.joined ? " " : "") + unit.text)
-      .join(""),
-  );
+const lineWords = (line: CreatorLine) => words(textOf(line));
 
 /**
  * Puts the sections named in `text` ("[Chorus]" lines, as Genius writes
@@ -514,7 +510,7 @@ function swapWords(
       .join("");
   if (
     ours.length !== theirs.length ||
-    own(line.units.map((unit) => unit.text).join("")) !== own(unmark(genius))
+    own(joinText(line.units)) !== own(unmark(genius))
   )
     return;
   const units = [...line.units];
