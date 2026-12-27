@@ -612,6 +612,8 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 4d6f9e5d | Scope editor packaging to the Spotify entry | 1,573,089 | 718.92 |
 | d239f4cf | Isolate optional download sources by entry | 1,572,953 | 718.88 |
 | 9c532f0d | Compact word tables and editor imports | 1,571,279 | 717.84 |
+| 16dd1d2e | Resolve unsorted reading times in place | 1,571,279 | 717.84 |
+| 985739ce | Cache private dictionaries across engine updates | 1,571,372 | 717.93 |
 
 ## Clean builds at 6761838c
 
@@ -1797,6 +1799,14 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - **Size.** Compared d239f4cf to 9c532f0d. Used 29 more single-byte word codes, ordered the two tiers by length and spelling, and compressed the editor header in its own DEFLATE block. Four pricing passes for multi-section streams and ordering the editor aliases saved additional space. Single-file downloads retain the two-pass planner. Including notices, raw bytes fell by 1,674, Node gzip from 728,083 to 726,375, and Brotli quality 5 from 682,407 to 681,292.
 - **Tradeoffs.** Increasing the match hash from 16 to 19 bits saved around 60 compressed bytes for an extra 3.5 MiB of build memory per pair of tables. Kept 16 bits. Among nine unpacking approaches, the chosen direct table took 2.942 ms cold vs 3.013 in 37 fresh Node contexts. Across 63 paired VM imports, startup medians were 43.248 and 43.373 ms, first editor loads 9.703 and 9.430 ms. No clear startup change.
 - **Integrity.** Compared the full expanded JSON, editor body and 581 local import names. Only the order and minified names of the external bindings differed. Verified native module loading, live bindings, error recovery and unmount behavior on the production output.
+
+### Unsorted reading times and dictionary reuse
+
+- In 16dd1d2e, reverse suffix minima preserve the last eligible original word even when timestamps go backwards. For a 4,096-word source with one inversion, median WASM time including JSON fell from 6.883 to 3.201 ms. Early readings went from 10.629 to 3.031 ms and scrambled readings from 6.907 to 3.304 ms. The sorted case stayed close at 2.218 to 2.223 ms. Seven passes over 60 lines of eight ordered words took 3.267 to 3.260 ms and scrambled words took 3.048 to 3.059 ms. These are 37 paired rounds after three warmups. A separate index grew the raw module by 343 bytes. Reusing input storage saved 24 bytes instead.
+- In 985739ce, private builds fetch code and dictionary fragments concurrently, verify each digest and stream their views into the same gzip decoder. Chinese now needs 291,211 bytes of code and 1,260,162 of data, down from 1,553,877 combined. Japanese needs 364,493 plus 5,257,320, down from 5,623,899. There is one extra request on a cold cache. Both data files were byte-identical across the timestamp change. When the cache retains them, subsequent code changes transfer only the smaller files. Base WASM is 290,592 bytes. The private plugin grew 441 bytes to 1,572,295. The standard build still uses the pinned single module.
+- Local prototype medians including digest verification and streaming WASM startup, 19 alternating rounds after three warmups, were 20.385 to 19.986 ms for Chinese and 67.321 to 68.912 ms for Japanese. Rebuilding from uncompressed Blobs took 21.857 and 77.389 ms respectively. These figures exclude network time.
+- Built all four locked WASM configurations. Compared 14,010 generated lines with 159,089 words against the pinned module. Through the production worker, 590 generated requests with 29,486 lines and 254,472 words matched 17,826,625 output bytes. Sixteen concurrent requests shared five reads. Corruption and a simulated private origin outage each selected the pinned fallback. All five hosted responses matched the expected digests, allowed cross-origin access and advertised a 14,400 second cache lifetime. Spotify cache retention remains unmeasured.
+- A clean install reproduced the 1,571,372-byte regular build including notices. Beat Saber built to 60,956 bytes and the standalone event module to 32,245 bytes.
 
 ## Follow-up measurements
 
