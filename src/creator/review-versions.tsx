@@ -1,12 +1,13 @@
 import { Dropdown, type DropdownOption } from "../dropdown";
 import { useMemo, useState } from "react";
+import { ttmlElements } from "../ttml-document";
 import { type RestoreLine } from "./review-api";
 
 // Restore indices count XML paragraphs, including background parts in document order.
 function paragraphs(ttml: string) {
   const doc = new DOMParser().parseFromString(ttml, "application/xml");
   if (doc.querySelector("parsererror")) return [];
-  return Array.from(doc.getElementsByTagNameNS("*", "p"), (p, index) => {
+  return ttmlElements(doc, "p").map((p, index) => {
     const time = p.getAttribute("begin") || p.querySelector("[begin]")?.getAttribute("begin");
     return `${index + 1}. ${time ? time + " " : ""}${p.textContent?.trim().replace(/\s+/g, " ")}`;
   });
