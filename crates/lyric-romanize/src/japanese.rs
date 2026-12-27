@@ -1,9 +1,9 @@
 //! Japanese readings: IPADIC tokens (the dictionary kuromoji also uses),
 //! split over the syllables they span, spelled in Hepburn.
 
-use std::{borrow::Cow, collections::HashMap, sync::OnceLock};
+use std::{cell::RefCell, collections::HashMap, sync::OnceLock};
 
-use lindera_segmenter::{mode::Mode, segmenter::Segmenter};
+use lindera_segmenter::{mode::Mode, segmenter::Segmenter, worker::SegmentWorker};
 
 use crate::{Cell, hepburn::HEPBURN, is_space};
 
@@ -15,47 +15,48 @@ pub struct Token {
     pub pronunciation: Option<String>,
 }
 
-fn segmenter() -> Option<&'static Segmenter> {
-    static SEGMENTER: OnceLock<Option<Segmenter>> = OnceLock::new();
-    SEGMENTER
-        .get_or_init(|| {
-            crate::ipadic::load()
-                .ok()
-                .map(|dictionary| Segmenter::new(Mode::Normal, dictionary, None))
-        })
-        .as_ref()
+// A worker owns the lattice and scratch space for one dictionary. Reuse
+// them across lines. Lindera shrinks them after unusually large inputs.
+thread_local! {
+    static WORKER: RefCell<Option<SegmentWorker>> = RefCell::new(
+        crate::ipadic::load()
+            .ok()
+            .map(|dict| Segmenter::new(Mode::Normal, dict, None).into_worker())
+    );
 }
 
 pub fn tokenize(text: &str) -> Vec<Token> {
-    let Some(segmenter) = segmenter() else {
-        return Vec::new();
-    };
-    let Ok(mut tokens) = segmenter.segment(Cow::Borrowed(text)) else {
-        return Vec::new();
-    };
-    tokens
-        .iter_mut()
-        .map(|token| {
-            let surface = token.surface.to_string();
-            if token.word_id.is_system() {
-                return crate::ipadic::token(surface, token.word_id.id() as usize);
-            }
-            let details = token.details();
-            let field = |index: usize| {
-                details
-                    .get(index)
-                    .filter(|value| **value != "*" && !value.is_empty())
-                    .map(|value| value.to_string())
-            };
-            Token {
-                pos: field(0).unwrap_or_default(),
-                pos_detail: field(1).unwrap_or_default(),
-                reading: field(7),
-                pronunciation: field(8),
-                surface,
-            }
-        })
-        .collect()
+    WORKER.with_borrow_mut(|worker| {
+        let Some(worker) = worker else {
+            return Vec::new();
+        };
+        let Ok(mut tokens) = worker.segment(text) else {
+            return Vec::new();
+        };
+        tokens
+            .iter_mut()
+            .map(|token| {
+                let surface = token.surface.to_string();
+                if token.word_id.is_system() {
+                    return crate::ipadic::token(surface, token.word_id.id() as usize);
+                }
+                let details = token.details();
+                let field = |index: usize| {
+                    details
+                        .get(index)
+                        .filter(|value| **value != "*" && !value.is_empty())
+                        .map(|value| value.to_string())
+                };
+                Token {
+                    pos: field(0).unwrap_or_default(),
+                    pos_detail: field(1).unwrap_or_default(),
+                    reading: field(7),
+                    pronunciation: field(8),
+                    surface,
+                }
+            })
+            .collect()
+    })
 }
 
 pub fn is_kana(c: char) -> bool {
