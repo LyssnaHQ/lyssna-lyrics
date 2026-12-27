@@ -269,15 +269,22 @@ export function moveSpace(
   return result;
 }
 
+/** Index of the first trailing comma, or the length when there are none. */
+export function trailingCommaStart(text: string) {
+  let end = text.length;
+  while (end && ",，、".includes(text[end - 1])) end--;
+  return end;
+}
+
 /** Remove commas stranded at a line ending, including separate punctuation units. */
 export function dropEndComma(units: CreatorUnit[]): CreatorUnit[] {
-  let end = units.length;
-  while (end > 0 && /^[,，、]+$/u.test(units[end - 1].text)) end--;
-  if (!end) return units;
-  const last = units[end - 1];
-  const text = last.text.replace(/[,，、]+$/u, "");
-  if (text !== last.text) return [...units.slice(0, end - 1), { ...last, text }];
-  return end === units.length ? units : units.slice(0, end);
+  for (let end = units.length; end; end--) {
+    const last = units[end - 1];
+    const cut = trailingCommaStart(last.text);
+    if (cut === last.text.length) return end === units.length ? units : units.slice(0, end);
+    if (cut) return [...units.slice(0, end - 1), { ...last, text: last.text.slice(0, cut) }];
+  }
+  return units;
 }
 
 export function breakLine(

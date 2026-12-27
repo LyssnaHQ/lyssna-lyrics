@@ -1,5 +1,6 @@
 import type { CreatorLine, MissingLine } from "./ttml-creator-model";
 import { textOf } from "./creator-text";
+import { trailingCommaStart } from "./word-placement";
 
 /** Which half of Genius's help a draft took: sections and who sings
  *  them, or the lyrics' brackets, capitals and missing lines. */
@@ -46,20 +47,24 @@ class Occurrences {
 
 export function reviewLyrics(before: CreatorLine[], after: CreatorLine[], changes: GeniusChanges) {
   const backgrounds = new Occurrences();
-  const trimmed = new Occurrences();
+  let trimmed: Occurrences | undefined;
   for (const line of before) {
+    // An empty joined unit can leave a comma from the preceding unit at the end.
+    const last = line.units[line.units.length - 1]?.text;
+    if (!line.background && last && trailingCommaStart(last) === last.length) continue;
     const text = textOf(line);
     if (line.background) backgrounds.add(text);
-    const bare = text.replace(/[,，、]+$/u, "");
-    if (bare !== text) trimmed.add(bare);
+    const end = trailingCommaStart(text);
+    if (end < text.length) (trimmed ??= new Occurrences()).add(text.slice(0, end));
   }
   after.forEach((line, index) => {
+    if (!line.background && !trimmed) return;
     const text = textOf(line);
     if (line.background) {
       if (backgrounds.take(text)) changes.earlier.push({ line: index, label: `(${text})` });
       else changes.backgrounds.push({ line: index, text });
     }
-    if (trimmed.take(text)) changes.commas.push(index);
+    if (trimmed?.take(text)) changes.commas.push(index);
   });
 }
 
