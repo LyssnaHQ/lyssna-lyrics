@@ -465,6 +465,11 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 617ed78c | Defer collecting fallback clock boundaries | 2,524,482 | 1,338.16 |
 | 687fcb67 | Resolve typed icon names to numeric slots at build time | 2,523,022 | 1,337.74 |
 | c18d7e86 | Reuse the last decorative SVG per icon | 2,523,263 | 1,337.86 |
+| 402882c9 | Join hyphenated units only in changed lines | 2,523,384 | 1,337.95 |
+| 3e7e29d3 | Reuse romanization requests and displayed readings | 2,523,660 | 1,338.06 |
+| 670dc205 | Apply Creator edits through selected indexes | 2,523,704 | 1,338.01 |
+| 2f330958 | Share draft and preview imports | 2,523,697 | 1,338.11 |
+| 7fb39dc7 | Compare preview timings directly | 2,523,885 | 1,338.05 |
 
 ## Clean builds at 6761838c
 
@@ -1303,6 +1308,17 @@ Local minified Vite and Node comparisons used simulated events and in-memory res
 - Rejected reindexing the rows of partial drafts by their outer taps (10.58 to 23.33 ms for out-of-order edits), always using a Float64Array (1.81 to 3.33 ms partial) and wrapping the entire clock lazily (slower ticks). Matched 1,766,037 decisions on whether the clock interval changed with the flat fallback alone deferred. On 500 lines, 240 setups without ticks took 18.624 to 0.007 ms mixed, 3.934 to 0.007 ms partial and 20.416 to 0.007 ms dense. The work moves to the first tick. Setup plus one tick across 120 dense drafts took 10.09 versus 10.48 ms.
 - Packed icon names alongside the paths, with alias arrays only when needed. Compared the names and SVG trees of all 153 exports across nine prop sets. Median of 21 pairs for 200 parses of the isolated table went from 13.331 to 11.506 ms and 200 initializations of its 151 components from 1.130 to 1.045 ms. Removed 1,460 uncompressed bytes.
 - Reused one decorative outer SVG per icon. Matched the 1,377 trees and 9,080 more prop combinations including refs, handlers, children, ARIA overrides and exceptional sizes. Replayed 297 static JSX calls from the project across 93 icons using production React in Node. Five passes created 1,485 versus 973 distinct SVGs. Across 21 alternating pairs, 170 passes took 13.162 to 9.542 ms, 30,600 mixed calls 9.886 to 9.505 ms and constantly alternating sizes 7.328 to 7.597 ms. Node heap retained across 120 registry copies averaged 33,797 to 65,535 extra bytes per registry after use and 34,171 to 65,683 bytes after 14 more sizes. The cache costs about 31 KiB at this coverage. Excludes DOM updates.
+
+## Editing a long draft
+
+Compared successive minified Vite builds in Node. Medians use alternating pairs. The measurements isolate the relevant functions, excluding Spotify, browser layout and real romanization work. This group added 622 bytes to the main bundle.
+
+- **Hyphens.** Matched 8,800 inputs and object reuse decisions including undo, reordered lines, explicit spaces, Unicode and line timing. Copy changed units and lines once. Remember only normalized rows in a weak set owned by the editor. Against 86e91a5d, 200 edits on 500 lines fell from 31.22 to 1.81 ms, and 200 clean passes without caching fell from 21.63 to 14.25 ms.
+- **Readings.** A simulated hook with generated readings matched request contents, request identity changes and displayed words across 13,440 renders, plus 6,720 text-lock comparisons. Against 402882c9, 20 timing edits on 500 lines fell from 12.88 to 0.047 ms. With fresh copies of all rows it took 19.66 vs 8.48 ms, and changing the reading request took 37.35 vs 13.87 ms. Keep the last committed lines and readings while enabled. Both this and hyphen reuse rely on immutable Creator edits.
+- **Selection.** Moved line edits into the selection module. Matched 5,400 actions including out-of-range indexes and partial timings. Against 3e7e29d3, 1,200 shifts of three selected lines out of 500 fell from 6.74 to 1.94 ms. Twenty shifts of all 500 lines took 4.67 vs 4.50 ms.
+- **Initial import.** Matched 1,100 seeded drafts and 5,500 preview states using the editor's source, seeding and comparison expressions. Against 670dc205, seven 500-line imports without automatic splitting fell from 9.62 to 4.54 ms. Seventy last-row comparisons against both the original draft and source fell from 21.64 to 0.84 ms when both share the initial import.
+- **Saved drafts.** Matched 10,484 preview comparisons against 2f330958, including independently loaded copies, nulls, sparse reading starts and nonfinite values. Retained JSON fallback for differences. A first pass only sped up copies consistently. With indexed scans as well, 84 equivalent 260-line copies fell from 15.73 to 9.69 ms, 2,400 late changes from 7.89 to 5.14 ms and 450 section changes from 10.57 to 9.47 ms.
+- **Baseline check.** Clean installation at 86e91a5d reproduced the working bundle. The companion was 65,710 bytes and seasonal module 34,639 bytes. Compared with archived master 3aa73f57, the whole plugin including notices took 1,622,209 vs 1,344,308 bytes in Node gzip. Median Node module construction took 51.06 vs 36.17 ms over 21 pairs.
 
 ## Follow-up measurements
 
