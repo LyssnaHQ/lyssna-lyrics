@@ -77,8 +77,8 @@ type PreparedStaticLine = {
   blankLinesBefore: number;
 };
 
-const BRACKETED_SEGMENT_REGEX = /(\[[^[\]]+\]|\([^()]+\)|\{[^{}]+\})/g;
-const BRACKETED_SEGMENT_TEST = /^(\[[^[\]]+\]|\([^()]+\)|\{[^{}]+\})$/;
+const SEGMENT_OPEN = /[([{]/;
+const BRACKETED_SEGMENT_REGEX = /\[[^[\]]+\]|\([^()]+\)|\{[^{}]+\}/g;
 const BRACKET_CHARACTER_REGEX = /[\[\](){}\uFF08\uFF09【】]/g;
 const OPEN_BRACKET_TEST = /[([\{\uFF08【]/;
 const BRACKET_PAIRS: ReadonlyMap<string, string> = new Map([
@@ -103,39 +103,20 @@ function parseSegments(text: string | undefined): Segment[] {
   const normalized = collapseWhitespace(text);
   if (!normalized) return [];
 
-  if (!/[([{]/.test(normalized)) return [{ kind: "lead", text: normalized }];
+  if (!SEGMENT_OPEN.test(normalized)) return [{ kind: "lead", text: normalized }];
   const segments: Segment[] = [];
-  const parts = normalized.split(BRACKETED_SEGMENT_REGEX);
+  let start = 0;
+  for (let match; (match = BRACKETED_SEGMENT_REGEX.exec(normalized));) {
+    const lead = normalized.slice(start, match.index).trim();
+    if (lead) segments.push({ kind: "lead", text: lead });
+    const backing = match[0].slice(1, -1).trim();
+    if (backing) segments.push({ kind: "background", text: backing });
+    start = BRACKETED_SEGMENT_REGEX.lastIndex;
+  }
 
-  parts.forEach((part) => {
-    const piece = part.trim();
-    if (!piece) return;
-
-    if (BRACKETED_SEGMENT_TEST.test(piece)) {
-      const inner = piece.slice(1, -1).trim();
-      if (inner) {
-        segments.push({
-          kind: "background",
-          text: inner,
-        });
-      }
-      return;
-    }
-
-    segments.push({
-      kind: "lead",
-      text: piece,
-    });
-  });
-
-  return segments.length > 0
-    ? segments
-    : [
-        {
-          kind: "lead",
-          text: normalized,
-        },
-      ];
+  const tail = normalized.slice(start).trim();
+  if (tail) segments.push({ kind: "lead", text: tail });
+  return segments.length ? segments : [{ kind: "lead", text: normalized }];
 }
 
 /** Identify one backing phrase across timed rows without collapsing their timestamps. */
@@ -318,31 +299,26 @@ function getAlignedSegmentTexts(
   return transformedSegments.map((segment) => segment.text);
 }
 
-function createFallbackLead(
+function vocalLine(
   line: LineLyricsEntry,
-  TransliteratedText?: string,
-): GeneratedLine | null {
-  const lineStart = Number.isFinite(line.StartTime) ? (line.StartTime as number) : 0;
-  const lineEnd = Number.isFinite(line.EndTime)
-    ? Math.max(lineStart, line.EndTime as number)
-    : lineStart;
-  const leadWords = buildWords(splitWords(line.Text), lineStart, lineEnd);
-
-  if (!leadWords.length) return null;
-
-  assignTransliteration(leadWords, TransliteratedText);
-
-  return {
+  start: number,
+  end: number,
+  words: GeneratedWord[],
+  background?: GeneratedBackground[],
+): GeneratedLine {
+  const vocal: GeneratedLine = {
     Type: "Vocal",
     OppositeAligned: line.OppositeAligned ?? false,
     Lead: {
-      StartTime: lineStart,
-      EndTime: lineEnd,
-      Syllables: leadWords,
+      StartTime: start,
+      EndTime: end,
+      Syllables: words,
       TranslatedText: line.TranslatedText,
       original: line.original,
     },
   };
+  if (background?.length) vocal.Background = background;
+  return vocal;
 }
 
 function isBackgroundOnlySegments(segments: Segment[]): boolean {
@@ -397,19 +373,11 @@ function shouldKeepBackgroundOnlyLineAsLead(
     return false;
   }
 
-  const previousSegments = index > 0 ? parseSegments(lines[index - 1]?.Text) : [];
-  const nextSegments =
-    index < lines.length - 1 ? parseSegments(lines[index + 1]?.Text) : [];
-
-  const repeatedBackgroundOnly =
-    isBackgroundOnlySegments(previousSegments) ||
-    isBackgroundOnlySegments(nextSegments);
-
-  if (repeatedBackgroundOnly) {
-    return true;
-  }
-
-  return hasMeaningfulGap(lines[index - 1], lines[index], lines[index + 1]);
+  const previous = lines[index - 1];
+  const next = lines[index + 1];
+  return hasMeaningfulGap(previous, lines[index], next) ||
+    isBackgroundOnlySegments(parseSegments(previous?.Text)) ||
+    isBackgroundOnlySegments(parseSegments(next?.Text));
 }
 
 function joinGeneratedWords(words: GeneratedWord[]): string {
@@ -702,12 +670,12 @@ function getBestAudioBoundary(
 function getEffectiveLineEnd(
   lines: LineLyricsEntry[],
   index: number,
-  line: LineLyricsEntry,
+  lineStart: number,
   split: SplitWords,
   hasBackgroundSegments: boolean,
   analysis?: AudioAnalysisData
 ): number {
-  const lineStart = Number.isFinite(line.StartTime) ? (line.StartTime as number) : 0;
+  const line = lines[index];
   const rawLineEnd = Number.isFinite(line.EndTime)
     ? Math.max(lineStart, line.EndTime as number)
     : lineStart;
@@ -997,35 +965,33 @@ function convertLines(lyrics: any, split: SplitWords, analysis?: AudioAnalysisDa
     }
 
     const lineStart = Number.isFinite(line.StartTime) ? (line.StartTime as number) : 0;
-    const multilineSegments = multiline.get(lineIndex);
-    if (multilineSegments?.length === 0) continue;
-    const baseSegments = multilineSegments ?? parseSegments(line.Text);
-    const hasMultilinePhrase = baseSegments.some(segment => segment.phrase);
-    const wholeLineIsBacking = baseSegments.length === 1 && hasMultilinePhrase;
-    const hasBackgroundSegments = baseSegments.some(
-      (segment) => segment.kind === "background"
-    );
+    const baseSegments = multiline.get(lineIndex) ?? parseSegments(line.Text);
+    if (!baseSegments.length) continue;
+    const singleLead = baseSegments.length === 1 && baseSegments[0].kind === "lead";
+    const hasBackgroundSegments = !singleLead && baseSegments.some(segment => segment.kind === "background");
     const lineEnd = getEffectiveLineEnd(
       sourceLines,
       lineIndex,
-      line,
+      lineStart,
       split,
       hasBackgroundSegments,
       analysis ?? undefined
     );
 
-    if (!baseSegments.length) {
-      const fallback = createFallbackLead(
-        {
-          ...line,
-          EndTime: lineEnd,
-        },
-        line.TransliteratedText,
-      );
-      if (fallback) convertedContent.push(fallback);
+    // Single leads need no backing track, subranges or merged word list.
+    if (singleLead) {
+      const words = buildWords(split(baseSegments[0].text), lineStart, lineEnd);
+      if (line.TransliteratedText) {
+        const text = line.TransliteratedText;
+        const reading = SEGMENT_OPEN.test(text) ? getAlignedSegmentTexts(baseSegments, text)?.[0] ?? text : text;
+        assignTransliteration(words, reading);
+      }
+      if (words.length) convertedContent.push(vocalLine(line, lineStart, lineEnd, words));
       continue;
     }
 
+    const hasMultilinePhrase = baseSegments.some(segment => segment.phrase);
+    const wholeLineIsBacking = baseSegments.length === 1 && hasMultilinePhrase;
     const romanizedSegments = wholeLineIsBacking ? [stripBracketCharacters(line.TransliteratedText)]
       : getAlignedSegmentTexts(baseSegments, line.TransliteratedText);
 
@@ -1075,74 +1041,41 @@ function convertLines(lyrics: any, split: SplitWords, analysis?: AudioAnalysisDa
       leadWords.push(...generatedWords);
     });
 
-    if (!romanizedSegments && leadWords.length > 0) {
-      assignTransliteration(leadWords, line.TransliteratedText);
-    }
-
-    if (leadWords.length > 0) {
-      convertedContent.push({
-        Type: "Vocal",
-        OppositeAligned: line.OppositeAligned ?? false,
-        Lead: {
-          StartTime: lineStart,
-          EndTime: lineEnd,
-          Syllables: leadWords,
-          TranslatedText: line.TranslatedText,
-          original: line.original,
-        },
-        ...(background.length > 0 ? { Background: background } : {}),
-      });
+    if (leadWords.length) {
+      if (!romanizedSegments) assignTransliteration(leadWords, line.TransliteratedText);
+      convertedContent.push(vocalLine(line, lineStart, lineEnd, leadWords, background));
       continue;
     }
 
-    if (!hasMultilinePhrase && shouldKeepBackgroundOnlyLineAsLead(sourceLines, lineIndex, baseSegments)) {
-      const fallbackLead = createFallbackLead(
-        {
-          ...line,
-          Text: background.map((entry) => joinGeneratedWords(entry.Syllables)).join(" "),
-          EndTime: lineEnd,
-        },
-        romanizedSegments?.join(" "),
-      );
-
-      if (fallbackLead) {
-        convertedContent.push(fallbackLead);
+    if (!background.length) continue;
+    const standalone = !hasMultilinePhrase && shouldKeepBackgroundOnlyLineAsLead(sourceLines, lineIndex, baseSegments);
+    if (!standalone) {
+      background[0].original = line.original;
+      const previous = convertedContent.at(-1);
+      if (previous && (previous.OppositeAligned ?? false) === (line.OppositeAligned ?? false)) {
+        if (!hasMultilinePhrase) background[0].TranslatedText = line.TranslatedText;
+        if (previous.Background) {
+          for (const part of background) previous.Background.push(part);
+        } else previous.Background = background;
+        continue;
       }
-      continue;
+
+      if (hasMultilinePhrase) {
+        for (const vocal of background) convertedContent.push({
+          Type: "Vocal", OppositeAligned: line.OppositeAligned, BackgroundOnly: true, Lead: vocal,
+        });
+        continue;
+      }
     }
 
-    if (background.length) background[0].original = line.original;
-    const previousLine = convertedContent[convertedContent.length - 1];
-    if (
-      previousLine &&
-      (previousLine.OppositeAligned ?? false) === (line.OppositeAligned ?? false) &&
-      background.length > 0
-    ) {
-      if (!hasMultilinePhrase) background[0].TranslatedText = line.TranslatedText;
-      previousLine.Background = [...(previousLine.Background ?? []), ...background];
-      continue;
-    }
-
-    if (hasMultilinePhrase) {
-      for (const vocal of background) convertedContent.push({
-        Type: "Vocal", OppositeAligned: line.OppositeAligned, BackgroundOnly: true, Lead: vocal,
-      });
-      continue;
-    }
-
-    const fallbackLead = createFallbackLead(
-      {
-        ...line,
-        Text: background
-          .map((entry) => joinGeneratedWords(entry.Syllables))
-          .join(" "),
-        EndTime: lineEnd,
-      },
-      romanizedSegments?.join(" ") ?? line.TransliteratedText,
-    );
-
-    if (fallbackLead) {
-      convertedContent.push(fallbackLead);
+    // A standalone backing line, or one without a matching previous
+    // lead, becomes a lead with its own word timings.
+    const text = background.map(entry => joinGeneratedWords(entry.Syllables)).join(" ");
+    const end = Number.isFinite(lineEnd) ? Math.max(lineStart, lineEnd) : lineStart;
+    const words = buildWords(split(text), lineStart, end);
+    if (words.length) {
+      assignTransliteration(words, romanizedSegments?.join(" ") ?? (standalone ? undefined : line.TransliteratedText));
+      convertedContent.push(vocalLine(line, lineStart, end, words));
     }
   }
 
