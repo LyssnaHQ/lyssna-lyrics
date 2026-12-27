@@ -19,13 +19,16 @@ export {
   adjacentLine, clampCursor, clearTiming, markEnd, markLine, markNext, markStart,
   nextCursor, previousCursor, timingCursor,
 } from "./timing-input";
-import { divided } from "./unit-splits";
+export {
+  appendWords, deletePicked, duplicateLine, editUnit, insertBlankLine,
+  insertLineCopies, removeLine, removeLines, replaceMatching,
+} from "./text-edits";
 export { adjustSplit, mergeNext, mergeSegments, splitDetails, splitMatching, splitUnit } from "./unit-splits";
 export { romajiSyllables, sameReadings, setUnitRoman, splitReadings } from "./reading-edits";
 export { lyricsDifferForPreview, toLyrics } from "./preview-lyrics";
 export { hasWordRoman, hasWordTiming, lineReading, lineSpan, lineTimingOnly, readingSpaced, romanParts, romanPieces, timed } from "./line-timing";
 import { selectedUnitsByLine } from "./creator-selection";
-import { dropEndComma, inheritOpeningCase, withoutPickedUnits } from "./word-placement";
+import { dropEndComma } from "./word-placement";
 export { breakLine, moveSpace, moveWord, moveWords, removeSpaces, toggleJoin, wordBounds } from "./word-placement";
 import { balanceStyles, headerStyles, plain, styleVoice, tokenize, unmark, type Token, type GeniusWord } from "./genius-tokens";
 import { geniusGaps, type MissingLine } from "./genius-gaps";
@@ -820,64 +823,6 @@ export function clearLines(
   );
 }
 
-export function removeLines(
-  lines: CreatorLine[],
-  picked: ReadonlySet<number>,
-): CreatorLine[] {
-  const remaining: CreatorLine[] = [];
-  let heading: SongSection | undefined;
-  for (const [index, line] of lines.entries()) {
-    if (line.part && heading) {
-      remaining.push(emptySection(heading));
-      heading = undefined;
-    }
-    if (picked.has(index)) {
-      heading = sectionFrom(line) ?? heading;
-      continue;
-    }
-    remaining.push(heading ? { ...withoutSection(line), ...heading } : line);
-    heading = undefined;
-  }
-  if (heading) remaining.push(emptySection(heading));
-  return remaining;
-}
-
-export function editUnit(
-  lines: CreatorLine[],
-  at: Cursor,
-  text: string,
-): CreatorLine[] {
-  const line = lines[at.line];
-  const unit = line?.units[at.unit];
-  if (!unit) return lines;
-  const parts = unit.text && text.trimEnd() === unit.text
-    ? [unit] : parseText(text.replace(/[()]/g, ""))[0]?.units ?? [];
-  const sameText = parts.length === 1 && parts[0].text === unit.text;
-  const spaceAfter = parts.length > 0 && /\s$/u.test(text);
-  const following = line.units.at(at.unit + 1);
-  const separateNext = spaceAfter && following && (following.joined ||
-    (!following.explicitSpace && runsOn(parts.at(-1)?.text ?? "")));
-  const trailingSpace = spaceAfter && !following && !line.spaceAfter;
-  if (sameText && !separateNext && !trailingSpace) return lines;
-  const punctuationOnly = parts.length === 1 &&
-    parts[0].text.replace(/\p{P}/gu, "") === unit.text.replace(/\p{P}/gu, "");
-  const replaced = sameText ? [unit] : punctuationOnly ? [{ ...unit, text: parts[0].text }]
-    : divided(unit, parts);
-  const after = line.units.slice(at.unit + 1);
-  // Deleting a word's first syllable makes the next syllable start the word.
-  const removedWordStart = !replaced.length && !unit.joined;
-  const replacedHyphenWithComma = unit.text.endsWith("-") && replaced.at(-1)?.text.endsWith(",");
-  if (separateNext) after[0] = { ...after[0], joined: false, explicitSpace: true };
-  else if (after[0]?.joined && (removedWordStart || replacedHyphenWithComma))
-    after[0] = { ...after[0], joined: false };
-  const units = [...line.units.slice(0, at.unit), ...replaced, ...after];
-  if (units[0]?.joined) units[0] = { ...units[0], joined: false };
-  if (at.unit === 0 && !replaced.length) inheritOpeningCase(line.units, units);
-  return units.length
-    ? lines.with(at.line, { ...line, units, ...(trailingSpace && { spaceAfter: true }) })
-    : removeLine(lines, at.line);
-}
-
 /** Text-only review edits can keep the original TTML structure and timecodes. */
 export function timedTextEdits(before: CreatorLine[], after: CreatorLine[]) {
   if (before.length !== after.length) return;
@@ -1000,100 +945,6 @@ export function panUnit(
   if (sharedAfter) next[at.unit + 1] = { ...after, start: start + length };
   return lines.with(at.line, { ...lines[at.line], units: next });
 }
-
-export function replaceMatching(
-  lines: CreatorLine[],
-  text: string,
-  value: string,
-  matchCase: boolean,
-): CreatorLine[] {
-  const same = (other: string) =>
-    matchCase ? other === text : other.toLowerCase() === text.toLowerCase();
-  let next = lines;
-  for (let line = lines.length - 1; line >= 0; line--)
-    for (let unit = lines[line].units.length - 1; unit >= 0; unit--)
-      if (same(lines[line].units[unit].text))
-        next = editUnit(next, { line, unit }, value);
-  return next;
-}
-
-export function appendWords(
-  lines: CreatorLine[],
-  lineIndex: number,
-  text: string,
-): CreatorLine[] {
-  const line = lines[lineIndex];
-  const clean = text.replace(/[()]/g, "");
-  const added = parseText(clean)[0]?.units ?? [];
-  const spaceAfter = /\s$/.test(clean);
-  if (!line || (!added.length && (!spaceAfter || line.spaceAfter)))
-    return lines;
-  // A leading | continues the last word as a syllable, as does anything
-  // after a word left open with a hyphen.
-  const last = line.units[line.units.length - 1];
-  if (added.length)
-    added[0] = {
-      ...added[0],
-      joined:
-        !!last && !line.spaceAfter && (/^\|/.test(clean) || runsOn(last.text)),
-      ...(last && line.spaceAfter && runsOn(last.text) && { explicitSpace: true }),
-    };
-  const { spaceAfter: _, ...rest } = line;
-  const next: CreatorLine = { ...rest, units: [...line.units, ...added] };
-  if (spaceAfter || (!added.length && line.spaceAfter)) next.spaceAfter = true;
-  return lines.with(lineIndex, next);
-}
-
-// Picked words are found by identity, so the copy needs its own words or
-// an edit to either line would land on both.
-export const insertLineCopies = (lines: CreatorLine[], after: number, copies: readonly CreatorLine[], keepSections = true) => [
-  ...lines.slice(0, after + 1),
-  ...copies.map((line) => ({ ...(keepSections ? line : withoutSection(line)), units: line.units.map((unit) => ({ ...unit })) })),
-  ...lines.slice(after + 1),
-];
-
-export const duplicateLine = (lines: CreatorLine[], index: number) =>
-  lines[index] ? insertLineCopies(lines, index, [lines[index]], false) : lines;
-
-/** Deletes the picked words and Space blocks in one go. */
-export function deletePicked(
-  lines: CreatorLine[],
-  words: Cursor[],
-  gaps: Cursor[],
-): CreatorLine[] {
-  const gone = new Set<CreatorUnit>();
-  const joins = new Set<CreatorUnit>();
-  const trailing = new Set<number>();
-  for (const { line, unit } of words) {
-    const word = lines[line]?.units[unit];
-    if (word) gone.add(word);
-  }
-  for (const { line, unit } of gaps) {
-    const units = lines[line]?.units;
-    if (units?.[unit]) joins.add(units[unit]);
-    else if (units?.length === unit) trailing.add(line);
-  }
-  const removed = new Set<number>();
-  const edited = lines.map((line, index): CreatorLine => {
-    const units = withoutPickedUnits(line.units, gone, joins);
-    const keepSpace = line.spaceAfter && !trailing.has(index);
-    if (units === line.units && (keepSpace || !("spaceAfter" in line))) return line;
-    if (gone.has(line.units[0])) inheritOpeningCase(line.units, units);
-    if (!units.length && line.units.length) removed.add(index);
-    const { spaceAfter, ...rest } = line;
-    return keepSpace ? { ...rest, units, spaceAfter: true } : { ...rest, units };
-  });
-  return removed.size ? removeLines(edited, removed) : edited;
-}
-
-export const insertBlankLine = (lines: CreatorLine[], after: number) => [
-  ...lines.slice(0, after + 1),
-  { units: [], background: false, opposite: false },
-  ...lines.slice(after + 1),
-];
-
-export const removeLine = (lines: CreatorLine[], index: number) =>
-  removeLines(lines, new Set([index]));
 
 /** Move the heading to the boundary before a lyric line without moving any lyrics. */
 export function moveSectionHeading(lines: CreatorLine[], from: number, before: number) {
