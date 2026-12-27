@@ -27,7 +27,9 @@ export { hasWordRoman, hasWordTiming, lineReading, lineSpan, lineTimingOnly, rea
 import { selectedUnitsByLine } from "./creator-selection";
 import { dropEndComma, inheritOpeningCase, withoutPickedUnits } from "./word-placement";
 export { breakLine, moveSpace, moveWord, moveWords, removeSpaces, toggleJoin, wordBounds } from "./word-placement";
-import { balanceStyles, headerStyles, OWN_WORD, plain, styleVoice, tokenize, unmark, wordOf, type Token } from "./genius-tokens";
+import { balanceStyles, headerStyles, plain, styleVoice, tokenize, unmark, type Token } from "./genius-tokens";
+import { fixFromGenius, looseWord } from "./genius-fixes";
+export { fixFromGenius } from "./genius-fixes";
 import { alignWords, sameWord } from "./word-alignment";
 import { lyricDirection } from "../lyssna/text-direction";
 import { capitalFirst, splitBrackets } from "./import-lyrics";
@@ -449,130 +451,6 @@ export interface MissingLine {
  * rest of a Genius line with none of its words in the draft. Each goes
  * after the draft line holding the Genius words just before it.
  */
-const NUMBERS = [
-  "zero",
-  "one",
-  "two",
-  "three",
-  "four",
-  "five",
-  "six",
-  "seven",
-  "eight",
-  "nine",
-  "ten",
-];
-// Numbers written either way ("4", "four") aren't a real difference.
-const asNumber = (word: string) => {
-  const number = NUMBERS.indexOf(word);
-  return number >= 0 ? String(number) : word;
-};
-const looseWord = (a: string, b: string) =>
-  sameWord(a, b) || asNumber(a) === asNumber(b);
-
-/**
- * The line brought in line with Genius without touching its timings:
- * characters it lacks put into their word ("パレー" to "パレード"), or
- * whole words swapped for Genius's where both have as many words. A word
- * split into syllables is left alone, since there's no telling where its
- * new spelling would split. Undefined when nothing can be fixed.
- */
-export function fixFromGenius(
-  line: CreatorLine,
-  genius: string,
-): CreatorLine | undefined {
-  return addCharacters(line, genius) ?? swapWords(line, genius);
-}
-
-function swapWords(
-  line: CreatorLine,
-  genius: string,
-): CreatorLine | undefined {
-  const core = (text: string) =>
-    text.match(/[\p{L}\p{N}][\p{L}\p{N}\p{M}'’-]*/u)?.[0] ?? "";
-  const words: number[][] = [];
-  line.units.forEach((unit, index) => {
-    if (unit.joined && words.length) words[words.length - 1].push(index);
-    else words.push([index]);
-  });
-  const latin = (text: string) => !!text && !OWN_WORD.test(text);
-  const ours = words.filter((units) =>
-    latin(core(units.map((index) => line.units[index].text).join(""))),
-  );
-  const theirs = unmark(genius)
-    .split(/\s+/)
-    .map(core)
-    .filter(latin);
-  // Japanese and the like must already match; only Latin words swap.
-  const own = (text: string) =>
-    Array.from(text)
-      .filter((char) => OWN_WORD.test(char))
-      .join("");
-  if (
-    ours.length !== theirs.length ||
-    own(joinText(line.units)) !== own(unmark(genius))
-  )
-    return;
-  const units = [...line.units];
-  let changed = false;
-  ours.forEach((group, at) => {
-    const text = group.map((index) => line.units[index].text).join("");
-    const mine = core(text);
-    let wanted = theirs[at];
-    if (looseWord(wordOf(mine), wordOf(wanted)) || group.length > 1) return;
-    // Keep the draft's capitalisation of the word's first letter.
-    if (mine[0] !== mine[0].toLowerCase())
-      wanted = wanted[0].toUpperCase() + wanted.slice(1);
-    else if (wanted[0] !== wanted[0].toLowerCase() && at > 0)
-      wanted = wanted[0].toLowerCase() + wanted.slice(1);
-    const unit = units[group[0]];
-    units[group[0]] = { ...unit, text: unit.text.replace(mine, wanted) };
-    changed = true;
-  });
-  return changed ? { ...line, units } : undefined;
-}
-
-function addCharacters(
-  line: CreatorLine,
-  genius: string,
-): CreatorLine | undefined {
-  const isLetter = (char: string) => /[\p{L}\p{N}]/u.test(char);
-  const ours: { unit: number; at: number; char: string }[] = [];
-  line.units.forEach((unit, index) =>
-    Array.from(unit.text).forEach((char, at) => {
-      if (isLetter(char)) ours.push({ unit: index, at, char });
-    }),
-  );
-  const added = new Map<string, string>();
-  let next = 0;
-  for (const char of Array.from(unmark(genius))) {
-    if (!isLetter(char)) continue;
-    if (next < ours.length && ours[next].char.toLowerCase() === char.toLowerCase()) {
-      next++;
-      continue;
-    }
-    if (!OWN_WORD.test(char)) return;
-    const before = ours[next - 1];
-    const key = before ? `${before.unit}:${before.at + 1}` : "0:0";
-    added.set(key, (added.get(key) ?? "") + char);
-  }
-  if (next < ours.length || !added.size) return;
-  return {
-    ...line,
-    units: line.units.map((unit, index) => {
-      const chars = Array.from(unit.text);
-      let changed = false;
-      for (let at = chars.length; at >= 0; at--) {
-        const extra = added.get(`${index}:${at}`);
-        if (!extra) continue;
-        chars.splice(at, 0, extra);
-        changed = true;
-      }
-      return changed ? { ...unit, text: chars.join("") } : unit;
-    }),
-  };
-}
-
 function vocalParts(raw: string) {
   if (!/[(（]/.test(raw)) return [{ text: raw, background: false }];
   // Bracketed parts and the words between them, as Genius sets them.
