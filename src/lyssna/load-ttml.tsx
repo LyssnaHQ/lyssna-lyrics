@@ -2,7 +2,7 @@ import { ignoreFailure } from "../ignore-failure";
 import { preventDefault, stopPropagation } from "../listen";
 import { Dropdown } from "../dropdown";
 import { dismissOnBackdrop } from "../backdrop";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { BulkTtml } from "./bulk-ttml";
 import type { Host, Track, TtmlTrack } from "../host";
 import type { LoadMode } from "../local-lyrics";
@@ -12,19 +12,15 @@ import type { Settings } from "../settings";
 import { hasLyssnaSession, subscribeLyssnaAccount } from "../lyssna-account";
 import { importError, type BulkFile, type BulkLyric } from "../ttml-import";
 import type { TransferLyrics } from "./transfer-format";
-import { isSongUri } from "../spotify-song";
+import { SavedLyrics } from "./saved-lyrics";
 import {
   BookOpen,
   Files,
   ChevronLeft,
   Database,
-  Download,
-  Music2,
-  Play,
   RotateCcw,
   Search,
   Send,
-  Trash2,
   Upload,
   X,
 } from "lucide-react";
@@ -192,14 +188,6 @@ export function LoadTtml({
   const [error, setError] = useState("");
   const batch = useRef<AbortController>(null);
   const [filter, setFilter] = useState("");
-  const shown = useMemo(() => {
-    const words = filter.trim().toLocaleLowerCase();
-    return (saved ?? []).filter(
-      (item) =>
-        !words ||
-        `${item.name} ${item.artists}`.toLocaleLowerCase().includes(words),
-    );
-  }, [saved, filter]);
   const input = useRef<HTMLInputElement>(null);
   const submitInput = useRef<HTMLInputElement>(null);
   const pendingSubmit = useRef<(file: File) => Promise<void>>(undefined);
@@ -215,11 +203,15 @@ export function LoadTtml({
     };
   }, [view, listSaved]);
   useEffect(() => () => batch.current?.abort(), []);
-  const act = (action: () => Promise<void>) => {
+  const act = useCallback((action: () => Promise<void>) => {
     setError("");
     setBusy(true);
     void action().catch((why) => setError(importError(why))).finally(() => setBusy(false));
-  };
+  }, []);
+  const remove = useCallback(async (uri: string) => {
+    await deleteSaved(uri);
+    setSaved((items) => (items ?? []).filter((entry) => entry.uri !== uri));
+  }, [deleteSaved]);
   const back = () => {
     batch.current?.abort();
     setError("");
@@ -409,66 +401,8 @@ export function LoadTtml({
                 Reset TTML
               </button>
             </div>
-            {saved === null ? (
-              <p className="load-ttml-empty">Loading saved lyrics…</p>
-            ) : saved.length === 0 ? (
-              <p className="load-ttml-empty">
-                No saved lyrics yet. Persistent loads appear here.
-              </p>
-            ) : shown.length === 0 ? (
-              <p className="load-ttml-empty">No saved lyrics match.</p>
-            ) : (
-              <ul className="load-ttml-saved">
-                {shown.map((item) => {
-                  const name = item.name || "Unknown song";
-                  return (
-                    <li key={item.uri}>
-                      {item.image ? (
-                        <img src={item.image} alt="" loading="lazy" />
-                      ) : (
-                        <span className="load-ttml-art" aria-hidden="true">
-                          <Music2 size={18} />
-                        </span>
-                      )}
-                      <span className="load-ttml-song">
-                        <strong title={name}>{name}</strong>
-                        {item.artists && (
-                          <small title={item.artists}>{item.artists}</small>
-                        )}
-                      </span>
-                      <span className="load-ttml-row-actions">
-                        <button
-                          aria-label={`Play ${name}`}
-                          title="Play"
-                          disabled={busy || !isSongUri(item.uri)}
-                          onClick={() => act(() => onPlay(item.uri))}
-                        >
-                          <Play size={14} fill="currentColor" />
-                        </button>
-                        <button
-                          aria-label={`Download lyrics for ${name}`}
-                          title={`Download ${item.kind.toUpperCase()}`}
-                          onClick={() => onDownload(item)}
-                        >
-                          <Download size={14} />
-                        </button>
-                        <button
-                          aria-label={`Delete saved lyrics for ${name}`}
-                          title="Delete"
-                          disabled={busy}
-                          onClick={() => act(async () => {
-                            await deleteSaved(item.uri);
-                            setSaved((items) => (items ?? []).filter((entry) => entry.uri !== item.uri));
-                          })}
-                        >
-                          <Trash2 size={14} />
-                        </button>
-                      </span>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
+            <SavedLyrics saved={saved} filter={filter} busy={busy} act={act}
+              remove={remove} onPlay={onPlay} onDownload={onDownload} />
           </div>
         )}
       </section>
