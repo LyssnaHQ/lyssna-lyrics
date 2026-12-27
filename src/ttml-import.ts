@@ -25,50 +25,70 @@ export async function importLyricFile(file: File, song: Track, mode: LoadMode, c
   await loadLocalLyrics({ ...input, uri: spotifySongUri(song.id), name: song.title, artists: song.artists, image: song.cover }, mode);
 }
 
-function spotifyId(value: string) {
-  const id = value.trim().split(":").at(-1) ?? "";
-  return catalogueId.test(id) ? id : undefined;
+type LyricFile = Awaited<ReturnType<typeof readFile>>;
+
+function bulkMetadata(input: LyricFile) {
+  const xml = input.kind === "ttml" ? readTtmlDocument(input.text) : undefined;
+  let embeddedId: string | undefined;
+  let title: string | undefined;
+  let rawIsrc: string | undefined;
+  const artists: string[] = [];
+  for (const meta of xml?.getElementsByTagNameNS("*", "meta") ?? []) {
+    const value = meta.getAttribute("value")?.trim();
+    if (!value) continue;
+    switch (meta.getAttribute("key")) {
+      case "musicName": title ??= value; break;
+      case "artists": artists.push(value); break;
+      case "isrc": rawIsrc ??= value.replace(/-/g, "").toUpperCase(); break;
+      case "spotifyId": {
+        const id = value.slice(value.lastIndexOf(":") + 1);
+        if (catalogueId.test(id)) embeddedId ??= id;
+      }
+    }
+  }
+  // Keep a valid embedded ID untouched, including the original XML formatting.
+  return { embeddedId, title, rawIsrc, artists, unstamped: embeddedId ? undefined : xml };
 }
 
-function songHint(filename: string, xml?: Document) {
+function songHint(filename: string, input: LyricFile) {
+  const { embeddedId, title, rawIsrc, artists, unstamped } = bulkMetadata(input);
   const stem = filename.replace(/\.[^.]+$/, "");
   const filenameId = stem.split(/[^a-z0-9]+/i).find((word) => catalogueId.test(word) && /[a-z]/i.test(word) && /\d/.test(word));
-  const metadata = Array.from(xml?.getElementsByTagNameNS("*", "meta") ?? []);
-  const values = (key: string) => metadata.filter((meta) => meta.getAttribute("key") === key)
-    .map((meta) => meta.getAttribute("value")?.trim() ?? "").filter(Boolean);
-  const title = values("musicName")[0];
-  const rawIsrc = values("isrc")[0]?.replace(/-/g, "").toUpperCase();
   const isrc = rawIsrc && /^[A-Z]{2}[A-Z0-9]{3}\d{7}$/.test(rawIsrc) ? rawIsrc : undefined;
-  const words = title ? [title, ...values("artists")].join(" ")
+  const words = title ? [title, ...artists].join(" ")
     : (filenameId ? stem.replace(filenameId, " ") : stem).replace(/ - |[_.]/g, " ");
-  return { id: values("spotifyId").map(spotifyId).find(Boolean) ?? filenameId, isrc, query: collapseWhitespace(words) };
+  return { id: embeddedId ?? filenameId, isrc, query: collapseWhitespace(words), unstamped };
 }
 
-function withSpotifyId(text: string, id: string) {
-  const xml = readTtmlDocument(text);
+// All selected releases of a file share the same tree. Only the new ID changes.
+function spotifyIdWriter(xml: Document) {
   const root = xml.documentElement;
-  if (Array.from(root.getElementsByTagNameNS("*", "meta"))
-    .some((meta) => meta.getAttribute("key") === "spotifyId" && spotifyId(meta.getAttribute("value") ?? ""))) return text;
   const head = Array.from(root.children).find((child) => child.localName === "head") ?? xml.createElementNS(root.namespaceURI, "head");
   if (!head.parentNode) root.prepend(head);
   const metadata = Array.from(head.children).find((child) => child.localName === "metadata") ?? xml.createElementNS(root.namespaceURI, "metadata");
   if (!metadata.parentNode) head.prepend(metadata);
   const meta = xml.createElementNS(amll, "amll:meta");
   meta.setAttribute("key", "spotifyId");
-  meta.setAttribute("value", id);
   metadata.append(meta);
-  return new XMLSerializer().serializeToString(xml);
+  const serializer = new XMLSerializer();
+  return (id: string) => {
+    meta.setAttribute("value", id);
+    return serializer.serializeToString(xml);
+  };
 }
 
-function savedFile(input: Awaited<ReturnType<typeof readFile>>, song: TtmlTrack): TransferLyrics {
-  return { ...input, uri: song.uri, name: song.name, artists: artistLabel(song.artists),
+function saveMatches(input: LyricFile, songs: TtmlTrack[], unstamped?: Document) {
+  const writeId = unstamped && spotifyIdWriter(unstamped);
+  return saveLocalLyrics(songs.map((song): TransferLyrics => ({
+    ...input, uri: song.uri, name: song.name, artists: artistLabel(song.artists),
     image: song.album?.images?.at(-1)?.url,
-    text: input.kind === "ttml" ? withSpotifyId(input.text, song.uri.slice("spotify:track:".length)) : input.text };
+    text: writeId ? writeId(song.uri.slice("spotify:track:".length)) : input.text,
+  })));
 }
 
 export async function attachBulkLyrics(file: BulkFile, songs: TtmlTrack[]) {
   const input = await readFile(file.file);
-  await saveLocalLyrics(songs.map((song) => savedFile(input, song)));
+  await saveMatches(input, songs, songs.length ? bulkMetadata(input).unstamped : undefined);
 }
 
 export async function loadBulkLyrics(files: BulkFile[], host: Host, signal: AbortSignal) {
@@ -80,7 +100,7 @@ export async function loadBulkLyrics(files: BulkFile[], host: Host, signal: Abor
     let hint;
     try {
       input = await readFile(file);
-      hint = songHint(filename, input.kind === "ttml" ? readTtmlDocument(input.text) : undefined);
+      hint = songHint(filename, input);
     } catch (error) {
       results.push({ filename, song: null, query: "", error: importError(error), invalid: true });
       continue;
@@ -98,7 +118,7 @@ export async function loadBulkLyrics(files: BulkFile[], host: Host, signal: Abor
       const track = matches.get(key);
       if (!track) result.error = "Spotify didn’t find the song this file names.";
       else {
-        await saveLocalLyrics([savedFile(input, track)]);
+        await saveMatches(input, [track], hint.unstamped);
         result.song = track;
       }
     } catch (error) {
