@@ -63,7 +63,20 @@ function rowDetails(tracks: Tracks) {
   return { resolve, label };
 }
 
+// The two stores already return newest first. Filtering and local deletion
+// preserve that order. Missing dates have timestamp zero and belong last.
+function newestFirst(rows: Entry[]) {
+  let last = Infinity;
+  for (const row of rows) {
+    const time = timestamp(row);
+    if (!Number.isFinite(time) || time < 0 || time > last) return false;
+    last = time;
+  }
+  return true;
+}
+
 function sortRows(rows: Entry[], sort: string, positions: Map<string, number>) {
+  if (sort === "recent" && newestFirst(rows)) return rows;
   const sign = sort === "old" || sort === "small" || sort === "partial" ? 1 : -1;
   return rankedOrder(rows, row => {
     if (sort === "playlist") return positions.get(row.key);
@@ -104,7 +117,7 @@ export function useStoredList({ entries, playlist, songs, audio, sort, query, li
   const details = useMemo(() => rowDetails(tracks), [tracks]);
   const needsDuration = sort === "complete" || sort === "partial";
   const base = useMemo(() => {
-    const rows = (entries ?? []).filter(item => !playlist || positions.has(item.key));
+    const rows = playlist && entries ? entries.filter(item => positions.has(item.key)) : entries ?? [];
     return needsDuration ? rows : sortRows(rows, sort, positions);
   }, [entries, playlist, positions, needsDuration, sort]);
 
