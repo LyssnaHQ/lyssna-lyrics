@@ -947,7 +947,7 @@ function ReviewDetail({ onParticipation, account, host, editor, active, submissi
   };
   const instrumental = !!submission.instrumental;
   const canDecide = instrumental || !!ttml;
-  const playSubmission = (positionMs?: number) => {
+  const playSubmission = useCallback((positionMs?: number) => {
     if (!uri) return;
     if (displayed?.exact) return onPlay(uri, displayed, positionMs);
     const revision = submission.head_revision_id;
@@ -955,7 +955,7 @@ function ReviewDetail({ onParticipation, account, host, editor, active, submissi
       ? { uri, submission: { id, revision }, lyrics: preview, edit: { submission, uri, ttml } }
       : undefined;
     onPlay(uri, submissionPreview, positionMs);
-  };
+  }, [uri, displayed, onPlay, submission, preview, ttml, editorOpen, id]);
   const seek = uri && !restriction ? playSubmission : undefined;
   const refreshPublished = (published: ReviewSubmission) => {
     const trackId = uri?.split(":").at(-1);

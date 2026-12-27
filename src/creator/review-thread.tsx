@@ -1,6 +1,6 @@
 import { hideBrokenImage } from "../listen";
 import { dateAndTime } from "../local-date";
-import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { lyssnaProfileUrl, openCreditSheet, SongSheetContext } from "../song-sheet";
 import { UserRound } from "lucide-react";
 import { currentReviewLinkPolicy, watchReviewLinkPolicy } from "../review-link-policy";
@@ -19,6 +19,7 @@ type Message = {
   key: string;
   body: string;
   at?: string;
+  millis: number;
   authorId?: string;
   author?: string;
   avatar?: string | null;
@@ -27,40 +28,41 @@ type Message = {
 };
 
 type Uploads = ReturnType<typeof reviewVersions>;
-const messageOrder = (at?: string) => at ? Date.parse(at) || 0 : 0;
+const messageTime = (at?: string) => at ? Date.parse(at) : NaN;
 const profilePicture = (url?: string | null) => url?.startsWith("https://") ? url : undefined;
 
 function threadMessages(comments: ReviewComment[] | undefined, notes: ReviewTimelineEvent[], uploads: Uploads, submission: ReviewSubmission) {
   const result: Message[] = notes.map((note, index) => ({
-    key: `decision:${note.at}:${index}`, body: note.note ?? "", at: note.at,
+    key: `decision:${note.at}:${index}`, body: note.note ?? "", at: note.at, millis: messageTime(note.at),
     authorId: note.actor_id, author: note.actor_name, avatar: note.avatar_url ?? null, decision: note.kind,
   }));
   if (!result.length && submission.decision_note?.trim()) result.push({
-    key: "decision", body: submission.decision_note, at: submission.decided_at,
+    key: "decision", body: submission.decision_note, at: submission.decided_at, millis: messageTime(submission.decided_at),
     authorId: submission.decided_by, decision: submission.status,
   });
   // The picker orders uploads newest first. Keep equal timestamps in version order here.
-  for (const event of [...uploads].reverse()) {
+  for (let i = uploads.length - 1; i >= 0; i--) {
+    const event = uploads[i];
     const from = event.restored_version;
     const count = event.restored_lines;
     const action = event.kind === "submitted" || event.actor_id === submission.submitter_id
       ? "Submitted" : "Saved";
     result.push({
-      key: `upload:${event.revision_id}`, at: event.at,
+      key: `upload:${event.revision_id}`, at: event.at, millis: messageTime(event.at),
       authorId: event.actor_id, author: event.actor_name, avatar: event.avatar_url ?? null,
       upload: `${action} Version ${event.version}`,
       body: from == null ? "" : `Restored ${count ? count + " " : ""}${count === 1 ? "line" : "lines"} from ${from === 0 ? "the original lyrics" : "Version " + from}.`,
     });
   }
   for (const comment of comments ?? []) result.push({
-    key: `comment:${comment.id}`, body: comment.body, at: comment.created_at,
+    key: `comment:${comment.id}`, body: comment.body, at: comment.created_at, millis: messageTime(comment.created_at),
     authorId: comment.author_id, author: comment.author_name,
     avatar: comment.author_name ? comment.avatar_url : null,
   });
-  return result.sort((a, b) => messageOrder(a.at) - messageOrder(b.at));
+  return result.sort((a, b) => (a.millis || 0) - (b.millis || 0));
 }
 
-export function ReviewThread({ comments, notes, uploads, submission, failed, sentId, seek }: {
+export const ReviewThread = memo(function ReviewThread({ comments, notes, uploads, submission, failed, sentId, seek }: {
   comments?: ReviewComment[];
   notes: ReviewTimelineEvent[];
   uploads: Uploads;
@@ -82,8 +84,10 @@ export function ReviewThread({ comments, notes, uploads, submission, failed, sen
   const sentMessage = useRef<HTMLLIElement>(null);
 
   useEffect(() => {
-    const missing = new Set(messages.flatMap(({ authorId, avatar }) =>
-      authorId && avatar === undefined && !provided.has(authorId) && !profiles.has(authorId) ? [authorId] : []));
+    const missing = new Set<string>();
+    for (const { authorId, avatar } of messages) {
+      if (authorId && avatar === undefined && !provided.has(authorId) && !profiles.has(authorId)) missing.add(authorId);
+    }
     if (!missing.size) return;
     const controller = new AbortController();
     // Older comment responses and a just-posted comment may lack the author's avatar.
@@ -100,11 +104,10 @@ export function ReviewThread({ comments, notes, uploads, submission, failed, sen
 
   return <>
     {messages.length > 0 && <ol className="review-thread" aria-label="Review summary">
-      {messages.map(({ key, body, at, author, authorId, avatar, decision, upload }) => {
+      {messages.map(({ key, body, at, millis, author, authorId, avatar, decision, upload }) => {
         const profile = authorId ? profiles.get(authorId) : undefined;
         const image = profilePicture(avatar ?? (authorId ? provided.get(authorId) : undefined) ?? profile?.avatar);
         const username = author ?? profile?.username;
-        const millis = at ? Date.parse(at) : NaN;
         return <li key={key} className="review-thread-message" ref={key === `comment:${sentId}` ? sentMessage : undefined}>
           <span className="review-thread-avatar" aria-hidden="true">
             <UserRound size={15} strokeWidth={1.8} />
@@ -127,4 +130,4 @@ export function ReviewThread({ comments, notes, uploads, submission, failed, sen
       comments === undefined ? <p className="review-empty" role="status">Loading summary...</p> :
         !messages.length && <p className="review-empty">No activity yet.</p>}
   </>;
-}
+});

@@ -94,10 +94,15 @@ export type ReviewTimelineEvent = {
 };
 
 export function timelineComments(events: ReviewTimelineEvent[]): ReviewComment[] {
-  return events.flatMap(event => event.kind === "comment" && event.comment_id && event.note ? [{
-    id: event.comment_id, author_id: event.actor_id ?? "", author_name: event.actor_name,
-    avatar_url: event.avatar_url ?? null, body: event.note, created_at: event.at,
-  }] : []);
+  const comments: ReviewComment[] = [];
+  for (const event of events) {
+    if (event.kind !== "comment" || !event.comment_id || !event.note) continue;
+    comments.push({
+      id: event.comment_id, author_id: event.actor_id ?? "", author_name: event.actor_name,
+      avatar_url: event.avatar_url ?? null, body: event.note, created_at: event.at,
+    });
+  }
+  return comments;
 }
 
 export const isReviewDecision = (event: ReviewTimelineEvent) =>
