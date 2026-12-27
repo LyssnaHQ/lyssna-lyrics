@@ -1,20 +1,13 @@
 import { ignoreFailure } from "../ignore-failure";
 import { hideBrokenImage } from "../listen";
 import { dateAndTime } from "../local-date";
-import { memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { lyssnaProfileUrl, openCreditSheet, SongSheetContext } from "../song-sheet";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { ReviewUsername } from "./review-labels";
 import { UserRound } from "lucide-react";
 import { currentReviewLinkPolicy, watchReviewLinkPolicy } from "../review-link-policy";
 import { reviewDecisionLabel, type ReviewComment, type ReviewSubmission, type ReviewTimelineEvent, type reviewVersions } from "./review-api";
 import { TimestampText } from "./review-timestamps";
 import { readFeedbackReviewer } from "./submission-feedback";
-
-export function ReviewUsername({ username, fallback = "Deleted user" }: { username?: string | null; fallback?: string }) {
-  const open = useContext(SongSheetContext);
-  if (!username) return <>{fallback}</>;
-  return <a className="review-username" href={lyssnaProfileUrl(username)} target="_blank" rel="noopener noreferrer"
-    aria-haspopup={open ? "dialog" : undefined} onClick={event => openCreditSheet(event, open)}>@{username}</a>;
-}
 
 type Message = {
   key: string;
