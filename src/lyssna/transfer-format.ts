@@ -108,30 +108,57 @@ export function parseTransfer(text: string): SettingsTransfer {
   return value as SettingsTransfer;
 }
 
-// Each pair names the same preference in the two storage schemas.
-const DIRECT_FIELDS = [
-  ["playbackOffset", "lyric_offset_ms"], ["animationFpsCap", "animation_fps_cap"],
-  ["animationFpsCapEnabled", "animation_fps_cap_enabled"], ["coverArtAnimation", "cover_animation"],
-  ["liquidGlassDialogs", "liquid_glass"], ["motionArtwork", "animated_covers"],
-  ["showNpvDynamicBg", "npv_ambience"], ["spaceGravityMode", "space_gravity"],
-  ["enableExperimentalWordSync", "experimental_word_sync"], ["rightAlignLyrics", "lyrics_right_align"],
-  ["duetLinePadding", "lyrics_wide_duet"], ["creditsFollowLastLine", "lyrics_credits_follow"],
-  ["minimalLyricsMode", "lyrics_minimal"], ["lineHoverBackground", "lyrics_line_hover"],
-  ["showNoLyricsNotice", "lyrics_no_lyrics_notice"], ["showLyricsCacheActionButton", "lyrics_cache_button"],
-  ["scrollLeadEnabled", "lyrics_early_scroll"], ["scrollLeadMs", "lyrics_early_scroll_ms"],
-  ["smoothScrolling", "lyrics_smooth_scroll"], ["seekFadeCompensation", "lyrics_seek_compensation"],
-  ["showScrollToActiveButton", "lyrics_follow_button"],
-  ["releaseYearPosition", "lyrics_year_position"], ["disableNpvLyrics", "lyrics_hide_npv"],
-  ["hideNpvLyricsWhenUnavailable", "lyrics_hide_npv_empty"], ["staticBackgroundBlur", "lyrics_background_blur"],
-  ["animateFullscreenClose", "fullscreen_animate_close"], ["ignoreMusixmatchWordSync", "lyrics_musixmatch_lines_only"],
-  ["rememberSettingsMenuLocation", "settings_remember_place"],
-  ["developerMode", "developer_mode"], ["allowHidingSettings", "settings_allow_hiding"],
-  ["externalCinemaLyricsAllowed", "cinema_lyrics"], ["ttmlMakerMode", "ttml_creator"],
-  ["experiment:lyricsSkeleton", "lyrics_skeleton"], ["experiment:canvasImmersive", "canvas_lyrics"],
-  ["experiment:newProgressBarStyling", "glass_seek"], ["experiment:keepOverlappingLines", "lyrics_keep_overlaps"],
-  ["experiment:romajiAsWritten", "romaji_as_written"],
+// Names in the plugin wire format mapped to the standalone settings keys.
+const DIRECT_FIELDS: Record<string, string> = {
+  playbackOffset: "lyric_offset_ms",
+  animationFpsCap: "animation_fps_cap",
+  animationFpsCapEnabled: "animation_fps_cap_enabled",
+  coverArtAnimation: "cover_animation",
+  liquidGlassDialogs: "liquid_glass",
+  motionArtwork: "animated_covers",
+  showNpvDynamicBg: "npv_ambience",
+  spaceGravityMode: "space_gravity",
+  enableExperimentalWordSync: "experimental_word_sync",
+  rightAlignLyrics: "lyrics_right_align",
+  duetLinePadding: "lyrics_wide_duet",
+  creditsFollowLastLine: "lyrics_credits_follow",
+  minimalLyricsMode: "lyrics_minimal",
+  lineHoverBackground: "lyrics_line_hover",
+  showNoLyricsNotice: "lyrics_no_lyrics_notice",
+  showLyricsCacheActionButton: "lyrics_cache_button",
+  scrollLeadEnabled: "lyrics_early_scroll",
+  scrollLeadMs: "lyrics_early_scroll_ms",
+  smoothScrolling: "lyrics_smooth_scroll",
+  seekFadeCompensation: "lyrics_seek_compensation",
+  showScrollToActiveButton: "lyrics_follow_button",
+  releaseYearPosition: "lyrics_year_position",
+  disableNpvLyrics: "lyrics_hide_npv",
+  hideNpvLyricsWhenUnavailable: "lyrics_hide_npv_empty",
+  staticBackgroundBlur: "lyrics_background_blur",
+  animateFullscreenClose: "fullscreen_animate_close",
+  ignoreMusixmatchWordSync: "lyrics_musixmatch_lines_only",
+  rememberSettingsMenuLocation: "settings_remember_place",
+  developerMode: "developer_mode",
+  allowHidingSettings: "settings_allow_hiding",
+  externalCinemaLyricsAllowed: "cinema_lyrics",
+  ttmlMakerMode: "ttml_creator",
+  "experiment:lyricsSkeleton": "lyrics_skeleton",
+  "experiment:canvasImmersive": "canvas_lyrics",
+  "experiment:newProgressBarStyling": "glass_seek",
+  "experiment:keepOverlappingLines": "lyrics_keep_overlaps",
+  "experiment:romajiAsWritten": "romaji_as_written",
+};
+
+// Materialize the pairs on the first import or export.
+let directFields: [string, string][] | undefined;
+
+const UI_FIELDS = [
+  ["romanization", "romanized"],
+  ["isNowBarOpen", "now_playing_open"],
+  ["forceCompactMode", "lyrics_compact"],
 ] as const;
-const CHOICES = [
+
+const CHOICES: readonly [string, string, SettingsRecord][] = [
   ["romanizationDisplay", "romanization_below", { underLine: true, replace: false }],
   ["rendererVisualStyle", "lyrics_simple", { bloom: true, spring: false }],
   ["viewControlsPosition", "lyrics_toolbar_bottom", { Top: false, Bottom: true }],
@@ -143,18 +170,28 @@ const CHOICES = [
   ["showVolumeSliderFullscreen", "fullscreen_volume", { Off: "off", Left: "left", Right: "right", Below: "below" }],
   ["lyricsCacheAction", "lyrics_cache_action", { "all-current": "song", "current-state": "reload", "stored-cache": "all" }],
   ["staticBackgroundMode", "lyrics_background", { off: "animated", artistHeader: "artist", coverArt: "cover", color: "color", none: "none", legacy: "static", default: "animated", auto: "artist" }],
-] as const;
+];
 
 function mapped(input: SettingsRecord, toStandalone: boolean): SettingsRecord {
   const output: SettingsRecord = {};
-  for (const [plugin, standalone] of DIRECT_FIELDS) {
+  for (const [plugin, standalone] of (directFields ??= Object.entries(DIRECT_FIELDS))) {
     const from = toStandalone ? plugin : standalone;
     if (Object.hasOwn(input, from)) output[toStandalone ? standalone : plugin] = input[from];
   }
   for (const [plugin, standalone, choices] of CHOICES) {
     const value = input[toStandalone ? plugin : standalone];
-    const match = Object.entries(choices).find(([key, item]) => toStandalone ? key === String(value) : item === value);
-    if (match) output[toStandalone ? standalone : plugin] = toStandalone ? match[1] : plugin === "hideHidingIcon" ? match[0] === "true" : match[0];
+    if (value === undefined) continue;
+    if (toStandalone) {
+      const key = String(value);
+      if (Object.hasOwn(choices, key)) output[standalone] = choices[key];
+    } else {
+      // Aliases can share a value. Export the first matching plugin name.
+      for (const key of Object.keys(choices)) {
+        if (choices[key] !== value) continue;
+        output[plugin] = plugin === "hideHidingIcon" ? key === "true" : key;
+        break;
+      }
+    }
   }
   const size = input[toStandalone ? "lyricsSize" : "lyric_size"];
   if (isNumber(size) && Number.isFinite(size)) output[toStandalone ? "lyric_size" : "lyricsSize"] = toStandalone ? Math.min(72, Math.max(18, size * 36 / 100)) : Math.min(200, Math.max(60, size * 100 / 36));
@@ -193,7 +230,7 @@ export function pluginPreferences(file: SettingsTransfer): PluginPreferences {
   if (file.source === "plugin" || !file.standalone) return own;
   const standalone = file.standalone.settings;
   const uiState = { ...own.uiState };
-  for (const [plugin, key] of [["romanization", "romanized"], ["isNowBarOpen", "now_playing_open"], ["forceCompactMode", "lyrics_compact"]]) if (isBoolean(standalone[key])) uiState[plugin] = standalone[key];
+  for (const [plugin, key] of UI_FIELDS) if (isBoolean(standalone[key])) uiState[plugin] = standalone[key];
   const songOffsets = isRecord(standalone.lyric_song_offsets) ? standalone.lyric_song_offsets as Record<string, number> : own.songOffsets;
   const enhancements = { ...own.enhancements };
   if (isRecord(standalone.spotify_plus) && Array.isArray(standalone.spotify_plus.playlist_folders)) enhancements.playlistOverrideFolderIds = standalone.spotify_plus.playlist_folders;
@@ -207,7 +244,7 @@ export function standalonePreferences(file: SettingsTransfer): SettingsRecord {
   const result = { ...own, ...mapped(plugin.settings, true) };
   const savedFontToggle = own.lyrics_font_enabled ?? own.custom_fonts_enabled;
   if (isBoolean(savedFontToggle)) result.lyrics_font_enabled = savedFontToggle;
-  for (const [key, standalone] of [["romanization", "romanized"], ["isNowBarOpen", "now_playing_open"], ["forceCompactMode", "lyrics_compact"]]) if (isBoolean(plugin.uiState[key])) result[standalone] = plugin.uiState[key];
+  for (const [key, standalone] of UI_FIELDS) if (isBoolean(plugin.uiState[key])) result[standalone] = plugin.uiState[key];
   result.lyric_song_offsets = plugin.songOffsets;
   if (Array.isArray(plugin.enhancements.playlistOverrideFolderIds)) result.spotify_plus = { playlist_folders: plugin.enhancements.playlistOverrideFolderIds };
   return result;
