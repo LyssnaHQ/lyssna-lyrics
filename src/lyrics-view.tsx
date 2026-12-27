@@ -15,7 +15,8 @@ import { CinemaModeIcon, CompactIcon, FullScreenIcon, HideArtworkIcon, RetryIcon
 import type { Lyrics } from "./lyssna/types";
 import { setWindowPosition } from "./lyssna/window-activity";
 import { escapeDestination, readSettings, saveSettings, type Settings } from "./settings";
-import { SettingsPanel, type BuildOptions } from "./settings-panel";
+import type { BuildOptions } from "./build-channels";
+import { CreatorSurface, SettingsPanel } from "./lazy-panels";
 import { appFontStyles, useLyricSizeStyles } from "./font-settings";
 import { downloadTtml, listLocalLyrics, removeLocalLyrics } from "./local-lyrics";
 import { LoadTtml } from "./lyssna/load-ttml";
@@ -37,7 +38,7 @@ import { SubmissionNotice, useSubmissionNotice } from "./submission-notice";
 import { FeedbackNotice } from "./feedback-notice";
 import { useLocalTrackIsrc } from "./local-track-isrc";
 import { useFirstUploadNotice } from "./first-upload-notice";
-import { CreatorSurface, type CreatorPlayback } from "./creator/lazy-surface";
+import type { CreatorPlayback } from "./creator/surface";
 import { useReviewComments, type ReviewEditor, type ReviewPreview } from "./creator/review-editor";
 import { IS_MAC } from "./creator/environment";
 import { useCreatorRepeat } from "./creator/repeat";

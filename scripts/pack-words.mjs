@@ -2,14 +2,17 @@ import { expandWords, singleWords, wordCode } from "../src/expand-words.ts";
 
 // Short codes let repeated identifiers span more of DEFLATE's 32 KiB
 // window. Split camelCase and CSS names so their pieces can be shared.
-const word = /[a-z]+|[A-Z][a-z]*/g;
+const wordPattern = /[a-z]+|[A-Z][a-z]*/g;
+// Minified panels repeat operators and short keywords too. All tokens
+// are literal ASCII sequences, so they use the same byte decoder as CSS.
+const scriptPattern = /(?:function|let|var|new|throw|typeof|async|await|else|return) |void 0|(?:if|for|while)\(|\(\)=>|===|!==|=>|&&|\|\||\?\?|\?\.|\(\)|\.{3}|![01]|[a-z]+|[A-Z][a-z]*/g;
 
 // Keep equal-length names together and avoid locale-dependent ordering.
-export function compareNames(a, b) {
+function compareNames(a, b) {
   return a.length - b.length || (a < b ? -1 : a > b ? 1 : 0);
 }
 
-function dictionary(source, limit) {
+function dictionary(source, limit, word) {
   const scores = new Map();
   for (const [value] of source.matchAll(word)) {
     if (value.length > 1 && value.length < 256)
@@ -31,11 +34,12 @@ function dictionary(source, limit) {
 
 // Work on bytes to retain the original UTF-8. Preserve compression block
 // boundaries and allow an uncoded tail after the text.
-export function packWords(sections, { end = sections.length, limit = singleWords + 512 } = {}) {
+export function packWords(sections, { end = sections.length, limit = singleWords + 512, script = false } = {}) {
   if (limit > singleWords + 512) throw new Error("Too many word codes");
   const input = sections.map(text => Buffer.from(text));
   const text = input.slice(0, end).map(chunk => chunk.toString("latin1"));
-  const codes = dictionary(text.join(""), limit);
+  const word = script ? scriptPattern : wordPattern;
+  const codes = dictionary(text.join(""), limit, word);
   const table = Buffer.from([...codes.keys()].map(name => String.fromCharCode(name.length) + name).join(""), "latin1");
   const body = text.map(section => Buffer.from(section
     .replace(/[\x00-\x1f\x80-\xff]/g, byte => "\0" + byte)
