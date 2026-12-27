@@ -6,9 +6,19 @@ use crate::{Readers, RomanizedLine, RomanizedWord, Word, romanize_item, word_gro
 /// A reading can have several timed pieces for one source word. Advance
 /// through chronological inputs once. Keep the last qualifying source in
 /// original order when a provider supplies overlapping or unsorted times.
-pub(crate) fn timed(words: &[Word], pieces: Vec<Word>) -> RomanizedLine {
-    let ordered = words.is_sorted_by(|a, b| a.start_ms <= b.start_ms);
-    let forward = ordered && pieces.is_sorted_by(|a, b| a.start_ms <= b.start_ms);
+pub(crate) fn timed(mut words: Vec<Word>, pieces: Vec<Word>) -> RomanizedLine {
+    // Each suffix qualifies exactly when its earliest start qualifies.
+    // Its last qualifying index is the original last match. Reuse the
+    // consumed source words to make these times monotonic without sorting.
+    let mut earliest = f64::INFINITY;
+    for word in words.iter_mut().rev() {
+        if word.start_ms > earliest {
+            word.start_ms = earliest;
+        } else {
+            earliest = word.start_ms;
+        }
+    }
+    let forward = pieces.is_sorted_by(|a, b| a.start_ms <= b.start_ms);
     let mut next = 0;
     let readings = pieces
         .into_iter()
@@ -21,16 +31,9 @@ pub(crate) fn timed(words: &[Word], pieces: Vec<Word>) -> RomanizedLine {
                     next += 1;
                 }
                 Some(next.saturating_sub(1))
-            } else if ordered {
+            } else {
                 let end = words.partition_point(|word| word.start_ms <= limit);
                 Some(end.saturating_sub(1))
-            } else {
-                Some(
-                    words
-                        .iter()
-                        .rposition(|word| word.start_ms <= limit)
-                        .unwrap_or(0),
-                )
             };
             RomanizedWord {
                 text: piece.text,

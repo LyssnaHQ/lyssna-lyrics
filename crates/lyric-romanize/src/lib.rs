@@ -380,7 +380,7 @@ fn matches_words(mut text: &str, words: &[Word]) -> bool {
 
 fn romanize_line(line: Line, readers: Readers) -> Option<RomanizedLine> {
     if !line.romanization_words.is_empty() {
-        return Some(supplied::timed(&line.words, line.romanization_words));
+        return Some(supplied::timed(line.words, line.romanization_words));
     }
     if !line.romanization.trim().is_empty() {
         return Some(supplied::read(&line.words, line.romanization, readers));
