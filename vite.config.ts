@@ -1,6 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
-import { inlinePanels, pluginGroup } from "./scripts/inline-panels.mjs";
+import { inlinePanels } from "./scripts/inline-panels.mjs";
 import { inlineAssets } from "./scripts/inline-assets.mjs";
 import { shareElements } from "./scripts/share-elements.mjs";
 import { shareBuiltins } from "./scripts/share-builtins.mjs";
@@ -30,7 +30,6 @@ export default defineConfig({
       output: {
         minify: true,
         comments: false,
-        codeSplitting: { groups: [{ name: pluginGroup, includeDependenciesRecursively: true }] },
       },
     },
     lib: { entry: "src/plugin.tsx", formats: ["es"], fileName: () => "plugin.mjs" },

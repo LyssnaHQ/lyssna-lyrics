@@ -4,7 +4,7 @@ import { packWords } from "./pack-words.mjs";
 
 // Keep static imports and modules shared by several lazy panels in the
 // plugin. Each panel then imports from one stable module URL.
-export function pluginGroup(id, context) {
+function pluginGroup(id, context) {
   const pending = [id];
   const visited = new Set();
   let panel;
@@ -115,6 +115,12 @@ export function inlinePanels() {
       return command === "build" && config.build?.lib?.entry === "src/plugin.tsx";
     },
     enforce: "post",
+    // Only the main plugin has panels. Keep alternate Vite entries (Beat
+    // Saber, seasonal effects and workers) as standalone modules.
+    config() {
+      const groups = [{ name: pluginGroup, debugName: "panels", includeDependenciesRecursively: true }];
+      return { build: { rolldownOptions: { output: { codeSplitting: { groups } } } } };
+    },
     async generateBundle(_, bundle) {
       const { entry, main, panels } = pluginChunks(bundle);
       const exports = this.parse(main.code).body.at(-1);
