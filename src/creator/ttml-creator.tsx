@@ -79,9 +79,8 @@ import type { Host } from "../host";
 import { diagnosticLoggingEnabled, logCreatorTiming, type DiagnosticFields } from "../diagnostics";
 import type { CreatorState, Lyrics, PlayerRequest, Track } from "./types";
 import { readCreatorSongwriters } from "./current-lyrics";
-import { type GeniusLink, geniusMatch, GeniusLookupError, TemporaryGeniusError } from "./genius-match";
-import { normalizeIsrc } from "../spotify-track-metadata";
-import { within } from "../remote-lyrics";
+import { GeniusLookupError, TemporaryGeniusError } from "./genius-match";
+import { useGeniusRequests, type GeniusEditor } from "./use-genius-requests";
 import { creatorSpotifyTrack, creatorTrackMeta, readCreatorTrackMetadata } from "./track-metadata";
 import { parseLocalTtml } from "../local-lyrics";
 import { useUploadReview } from "../first-upload-notice";
@@ -458,29 +457,7 @@ export function TtmlCreator({
   const splitSyllables = useCallback((draft: CreatorLine[]) =>
     splitAllWords(draft, learned),
   [learned]);
-  const matchRef = useRef<{ uri: string; code?: string; match: Promise<ReturnType<typeof geniusMatch>> }>(undefined);
-  const matchFor = useCallback((song: Track) => {
-    const code = normalizeIsrc(song.spotify?.isrc) ?? (song.is_local && song.uri === playing?.uri ? normalizeIsrc(localIsrc) : undefined);
-    if (matchRef.current?.uri === song.uri && matchRef.current.code === code) return matchRef.current.match;
-    const match = (async () => {
-      const isrc = code ?? (song.is_local ? undefined : await within(host.lookupIsrc(song.id), 4500));
-      return geniusMatch(song, isrc);
-    })();
-    matchRef.current = { uri: song.uri, code, match };
-    return match;
-  }, [host, localIsrc, playing?.uri]);
-  const geniusRequest = useRef<{ match: Promise<ReturnType<typeof geniusMatch>>; text: Promise<{ found: string; page?: DraftAssist["genius"] }> }>(undefined);
-  const fetchGenius = useCallback((song: Track) => {
-    const cached = geniusRequest.current;
-    const matchPromise = matchFor(song);
-    if (cached?.match === matchPromise) return cached.text;
-    // Share in-flight work, but let the next pull see corrections made elsewhere.
-    const request = matchPromise.then(match => match.lookup("lyrics")).then(answer => ({ found: answer.text!, page: answer.song })).finally(() => {
-      if (geniusRequest.current?.text === request) geniusRequest.current = undefined;
-    });
-    geniusRequest.current = { match: matchPromise, text: request };
-    return request;
-  }, [matchFor]);
+  const { matchFor, fetchGenius, clearLyrics } = useGeniusRequests(host, playing?.uri, localIsrc);
   useEffect(() => {
     if (!track && playing) setTrack(playing);
   }, [track, playing]);
@@ -936,7 +913,7 @@ export function TtmlCreator({
     setGeniusReview(undefined);
     scrolledAt.current = Date.now();
   }, []);
-  const [linkEditor, setLinkEditor] = useState<GeniusLink & { uri: string; match: ReturnType<typeof geniusMatch> }>();
+  const [linkEditor, setLinkEditor] = useState<GeniusEditor>();
   const [linkBusy, setLinkBusy] = useState(false);
   const editLink = async () => {
     if (!track || linkBusy) return;
@@ -954,7 +931,7 @@ export function TtmlCreator({
     setLinkBusy(true);
     try {
       await linkEditor.match.update(linkEditor, value);
-      geniusRequest.current = undefined;
+      clearLyrics();
       if (current.current.uri !== linkEditor.uri) return;
       setLinkEditor(undefined);
       setGeniusOpen(false);
