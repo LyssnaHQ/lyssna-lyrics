@@ -19,11 +19,10 @@ import dictionary from "./gibberish-dictionary.txt?raw&gibberish";
 /** Lower case, accents dropped, curly apostrophes made straight. */
 function plain(text: string) {
   if (!/[^\x00-\x7f]|\x60/.test(text)) return text.toLowerCase();
-  return text
-    .normalize("NFD")
-    .replace(/\p{M}/gu, "")
-    .replace(/[‘’ʼ`]/g, "'")
-    .toLowerCase();
+  const decomposed = text.normalize("NFD").toLowerCase();
+  if (!/[a-z]/.test(decomposed)) return "";
+  const base = decomposed.replace(/\p{M}/gu, "");
+  return base.replace(/[‘’ʼ`]/g, "'");
 }
 
 // The build follows replacement chains in dictionary order.
@@ -34,9 +33,8 @@ function lookUp(word: string): string | null {
 
 /** One hyphen-free part of a word: the dictionary, then phonetic rules. */
 function respellPart(part: string) {
-  const word = /^[a-z]+ ?$/.test(part)
-    ? (part.endsWith(" ") ? part.slice(0, -1) : part)
-    : part.replace(/[^a-z0-9']/g, "").replace(/^'+|'+$/g, "");
+  let word = part.replace(/[^a-z0-9']/g, "");
+  if (word.startsWith("'") || word.endsWith("'")) word = word.replace(/^'+|'+$/g, "");
   const known = lookUp(word);
   if (known !== null) return known;
   // The fork's entries also matched words inside apostrophes ("nothin'").
@@ -53,6 +51,11 @@ function respellPart(part: string) {
 
 /** A word's respelling, or null when it has no Latin letters to respell. */
 function respellWord(text: string): string | null {
+  // The common unpunctuated form needs neither splitting nor cleanup.
+  if (/^[a-z]+ ?$/.test(text)) {
+    const word = text.endsWith(" ") ? text.slice(0, -1) : text;
+    return lookUp(word) ?? phoneticSpelling(word);
+  }
   if (!/[a-z]/.test(text)) return null;
   if (!/[-‐-―]/.test(text)) return respellPart(text);
   return text
@@ -122,17 +125,24 @@ export function gibberishSyllables(syllables: string[]): string[] {
   return out;
 }
 
+function weight(text: string) {
+  if (text.length <= 1) return 1;
+  return text.replace(/[^\p{L}\p{N}]/gu, "").length || 1;
+}
+
 function distribute(text: string, syllables: string[], start: number, end: number, out: string[]) {
   const weights: number[] = [];
   let total = 0;
-  for (let i = start; i < end; i++) {
-    total += syllables[i].replace(/[^\p{L}\p{N}]/gu, "").length || 1;
+  for (let i = start; i < end - 1; i++) {
+    total += weight(syllables[i]);
     weights.push(total);
   }
+  total += weight(syllables[end - 1]);
   let used = 0;
-  for (const weight of weights) {
-    const next = Math.round(text.length * weight / total);
+  for (const endWeight of weights) {
+    const next = Math.round(text.length * endWeight / total);
     out.push(text.slice(used, next));
     used = next;
   }
+  out.push(text.slice(used));
 }

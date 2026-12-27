@@ -75,7 +75,8 @@ export function withoutDoubles(text: string) {
 export function phoneticSpelling(text: string) {
   text = substituteSounds(text);
   if (text.endsWith("mb")) text = text.slice(0, -1);
-  text = text.replaceAll("mn", "n").replaceAll("th", "t");
+  if (text.includes("mn")) text = text.replaceAll("mn", "n");
+  if (text.includes("th")) text = text.replaceAll("th", "t");
   const ending = ENDING.exec(text);
   if (ending) text = text.slice(0, ending.index) + ENDINGS[ending[0]];
   // An earlier past-tense rule can expose a later ending.
