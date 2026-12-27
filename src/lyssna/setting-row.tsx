@@ -9,7 +9,10 @@ export const UnreadSettings = createContext<ReadonlySet<string>>(new Set());
 const SettingLocation = createContext("");
 
 export function SettingBadge({ id, name }: { id: string; name?: string }) {
-  const badges = useContext(UnreadSettings);
+  return settingBadge(useContext(UnreadSettings), id, name);
+}
+
+function settingBadge(badges: ReadonlySet<string>, id: string, name?: string) {
   if (!badges.has(id)) return null;
   const badge = settingsBadgeLabel(id);
   const label = `Mark ${name || "this setting"} as seen`;
@@ -19,8 +22,7 @@ export function SettingBadge({ id, name }: { id: string; name?: string }) {
     onClick={() => dismissSettingsBadges([id])}>{badge}{expiry && <Clock size={10} aria-hidden="true" />}</button>;
 }
 
-function SubmenuBadge({ id }: { id: string }) {
-  const unread = useContext(UnreadSettings);
+function submenuBadge(unread: ReadonlySet<string>, id: string) {
   if (!unread.size) return null;
   let label: string | undefined;
   for (const child of submenuBadgeIds(id)) {
@@ -117,6 +119,7 @@ export function SettingRow({
   const query = useContext(SettingsQuery);
   const location = useContext(SettingLocation);
   const hiding = useContext(HiddenSettings);
+  const unread = useContext(UnreadSettings);
   if (hideId && hiding.allow && hiding.hidden.has(hideId)) return null;
   const labelText = isString(label) ? label : undefined;
   if (query && !matchesSetting(query,
@@ -124,9 +127,10 @@ export function SettingRow({
     isString(help) ? help : undefined,
     keywords, location,
   )) return null;
+  const badge = settingId && settingBadge(unread, settingId, labelText);
   if (tile) return <div className="setting-row setting-tile">
     {children}
-    {settingId && <SettingBadge id={settingId} name={labelText} />}
+    {badge}
   </div>;
   const hideLabel = `Hide ${labelText ?? "this setting"}`;
   return (
@@ -136,10 +140,8 @@ export function SettingRow({
       <div className="setting-text">
         <span className="setting-label">
           {label}
-          {settingId && <>
-            <SettingBadge id={settingId} name={labelText} />
-            <SubmenuBadge id={settingId} />
-          </>}
+          {badge}
+          {settingId && submenuBadge(unread, settingId)}
           {labelAction}
           {hideId && hiding.allow && hiding.buttons && (
             <button
