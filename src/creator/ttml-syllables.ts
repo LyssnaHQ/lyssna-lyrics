@@ -100,7 +100,8 @@ export function readLearnedSplits(): LearnedSplits {
   }
 }
 
-const normalizedKey = (word: string) => word.normalize("NFC").toLowerCase();
+// ASCII is already NFC. Normalize before case conversion for every other token.
+const normalizedKey = (word: string) => (/[^\x00-\x7f]/.test(word) ? word.normalize("NFC") : word).toLowerCase();
 export const learnedKey = (text: string) => normalizedKey(core(text).word);
 
 // Speech guesses are weaker than saved or dictionary splits. Only take
@@ -238,19 +239,23 @@ export function fitSplitToTiming(text: string, offsets: number[], timing: Timing
   return kept;
 }
 
+// Keep the learned status with the offsets. An empty custom rule
+// protects an unsplit word even when there are no cuts to apply.
+export function splitSuggestion(text: string, learned: LearnedSplits) {
+  const { start, end, word } = core(text);
+  const remembered = learned[normalizedKey(word)];
+  const custom = Array.isArray(remembered);
+  const inner = !word ? [] : custom
+    ? remembered.filter(at => at > 0 && at < end - start)
+    : HYPHENATED.test(word) ? hyphenSplit(word) : syllableSplit(word);
+  return { cuts: inner.map(at => at + start), custom };
+}
+
 /** Split offsets for `text`, counted in characters of the whole token. */
 export function suggestSplit(text: string, learned: LearnedSplits, timing?: Timing): number[] {
   if (pieceLimit(timing) < 2) return [];
-  const { start, end, word } = core(text);
-  if (!word) return [];
-  const remembered = learned[normalizedKey(word)];
-  const inner = Array.isArray(remembered)
-    ? remembered.filter((at) => at > 0 && at < end - start)
-    : HYPHENATED.test(word)
-      ? hyphenSplit(word)
-      : syllableSplit(word);
-  const offsets = inner.map((at) => at + start);
-  return timing ? fitSplitToTiming(text, offsets, timing) : offsets;
+  const { cuts } = splitSuggestion(text, learned);
+  return timing ? fitSplitToTiming(text, cuts, timing) : cuts;
 }
 
 /** Assign whole-word syllables to existing beats before subdividing each beat.
