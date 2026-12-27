@@ -17,6 +17,7 @@ const sidebarSelectors = {
   close: '[data-testid="PanelHeader_CloseButton"] button',
   lyrics: ".lyssna-lyrics-view, #LyssnaLyricsPage, #SpicyLyricsPage",
 } as const;
+const QUEUE_TARGET_SELECTOR = playbarSelectors.queue + ", " + sidebarSelectors.close;
 const PANEL_SELECTOR = `#Desktop_PanelContainer_Id, ${sidebarSelectors.view}`;
 const HIDE_BUTTON_SELECTOR =
   `button.main-nowPlayingView-headerCloseButton, button[aria-label="Hide Now Playing view" i], ${sidebarSelectors.close}`;
@@ -308,15 +309,14 @@ export function closeSpotifyRightSidebar(readPanel: () => string | undefined) {
 }
 
 function onQueueClick(event: MouseEvent) {
-  if (!isEnabled() || !(event.target instanceof Element)) return;
-
-  const button = event.target.closest<HTMLButtonElement>('button');
-  if (!button || !isNativeButtonAvailable(button)) return;
+  // Check storage first while inactive, otherwise only for possible Queue clicks.
+  if (!bodyObserver && !isEnabled()) return;
+  if (!(event.target instanceof Element)) return;
+  const button = event.target.closest<HTMLButtonElement>("button");
+  if (!button?.matches(QUEUE_TARGET_SELECTOR)) return;
+  if ((bodyObserver && !isEnabled()) || !isNativeButtonAvailable(button)) return;
   const queueOpen = isQueueOpen();
-  const queueButton = button.matches(playbarSelectors.queue);
-  const queueCloseButton = queueOpen && button.matches(sidebarSelectors.close) &&
-    findSidebar()?.contains(button);
-  if (!queueButton && !queueCloseButton) return;
+  if (!button.matches(playbarSelectors.queue) && !(queueOpen && findSidebar()?.contains(button))) return;
 
   cancelTransition();
   setProxyOpenState(false);

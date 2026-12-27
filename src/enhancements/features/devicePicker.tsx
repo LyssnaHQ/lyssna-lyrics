@@ -14,6 +14,9 @@ const CONNECT_SIDEBAR_SELECTOR = 'aside[aria-label="Connect to a device"]';
 const CONNECT_TOOLTIP_LABEL = "Connect to a device";
 const CONNECT_PROXY_SELECTOR = 'button[data-spotify-plus-device-picker-proxy="true"]';
 
+const CONNECT_TARGET_SELECTOR = CONNECT_PROXY_SELECTOR + ", " + CONNECT_BAR_TEXT_SELECTOR;
+
+let watching = false;
 let popupRoot: HTMLDivElement | null = null;
 let popupContents: Root | null = null;
 let popupButton: HTMLElement | null = null;
@@ -278,7 +281,8 @@ export function closeDevicePicker() {
 
 function syncDevicePickerMode(host: Host, observer: MutationObserver) {
   observer.disconnect();
-  if (isEnabled()) {
+  watching = isEnabled();
+  if (watching) {
     hideConnectSidebar();
     installManagedButtons(document, host);
     observer.observe(document.body, { childList: true, subtree: true });
@@ -401,35 +405,20 @@ async function openDevicePicker(button: HTMLElement, host: Host) {
 }
 
 function onDocumentClick(event: MouseEvent, host: Host) {
-  if (!isEnabled()) return;
-
+  // Settings can change outside this controller. Avoid selectors while disabled
+  // and avoid a storage read on ordinary clicks while watching.
+  if (!watching && !isEnabled()) return;
   const target = event.target;
   if (!(target instanceof Node)) return;
+  const hit = target instanceof Element && target.closest(CONNECT_TARGET_SELECTOR);
+  if (!hit && !popupRoot) return;
+  if (watching && !isEnabled()) return;
 
-  const button = target instanceof Element
-    ? target.closest<HTMLElement>(CONNECT_PROXY_SELECTOR)
-    : null;
-
+  const button = hit && (hit.closest<HTMLElement>(CONNECT_PROXY_SELECTOR) ?? document.querySelector<HTMLElement>(CONNECT_PROXY_SELECTOR));
   if (button) {
     cancelEvent(event);
     void openDevicePicker(button, host);
-    return;
-  }
-
-  const connectBarText = target instanceof Element
-    ? target.closest<HTMLElement>(CONNECT_BAR_TEXT_SELECTOR)
-    : null;
-  const managedButton = connectBarText
-    ? document.querySelector<HTMLElement>(CONNECT_PROXY_SELECTOR)
-    : null;
-
-  if (managedButton) {
-    cancelEvent(event);
-    void openDevicePicker(managedButton, host);
-    return;
-  }
-
-  if (popupRoot && !popupRoot.contains(target)) {
+  } else if (popupRoot && !popupRoot.contains(target)) {
     closeDevicePicker();
   }
 }
