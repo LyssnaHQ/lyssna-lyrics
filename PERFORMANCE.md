@@ -425,6 +425,9 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | c6243074 | Share joins for temporary and stored lyric text | 2,527,671 | 1,336.58 |
 | 3df13045 | Write timed exports directly from Creator units | 2,527,505 | 1,336.62 |
 | 876fc2af | Parse timed markers and compact imported words in place | 2,527,285 | 1,336.58 |
+| d25cdcad | Batch Space Gravity rainbow measurements per stage | 2,527,461 | 1,336.47 |
+| c770b3e8 | Collect visible text layers and reuse window width | 2,527,602 | 1,336.56 |
+| 6da607c7 | Skip untouched rows on visibility changes and cleanup | 2,527,605 | 1,336.58 |
 
 ## Clean builds at 6761838c
 
@@ -1175,6 +1178,13 @@ Local minified Vite and Node comparisons used simulated events and in-memory res
 - **Display text.** Compared 13,800 generated lines against f28d7f62 in minified Node bundles, matching directions, layout runs, Apple timing, reading requests and LRC output. Across 13 alternating pairs with mixed scripts, 8,000 fresh layouts took 9.48 to 7.13 ms and 50,000 three-piece Apple timings took 7.52 to 4.39 ms. Building stored lyrics from concatenation chains took retained heap from 4.18 to 5.22 MB on 4,000 twelve-unit reading requests. Kept the flat join there, matching 1.79, 4.18 and 12.57 MB over nine forced-GC pairs at 4, 12 and 40 units. Four mixed requests took 3.65 to 3.73 ms. Filling two arrays in parallel also gave no clear speed benefit.
 - **Exports.** Against c6243074, 3df13045 matched 12,027,993 UTF-16 code units across five formats, 26,022 rows and 272,800 source units, including partially timed and malformed lines. Compared 580,034 timestamp strings with the previous formatter. Over 15 alternating pairs of seven exports of 500 twelve-unit rows, LRC took 2.22 to 1.33 ms, QRC 3.96 to 3.25, YRC 3.95 to 3.58, LYS 3.93 to 2.70 and ESLyric 7.38 to 4.19. The same comparisons favored direct writing for mixed scripts and missing timestamps. Joining arrays of fragments regressed QRC, YRC and LYS.
 - **Imports.** Compared 876fc2af to 3df13045 across 109,554 units from generated exports, damaged markers and wrapped QRC. Another 84,613 units matched with Unicode whitespace, surrogate fragments, bracket variants and embedded timestamps. Over 13 alternating pairs of six imports of 400 twelve-unit rows, QRC took 8.59 to 6.18 ms, YRC 8.53 to 5.64, LYS 8.83 to 5.34 and ESLyric 9.47 to 6.66. Six imports of 90 longer rows with 110 units each took 13.23 to 9.52, 13.88 to 9.30, 12.99 to 9.62 and 18.48 to 10.31 ms respectively.
+
+## Rainbow measurements and row visibility
+
+- **Space Gravity.** Minified Vite workloads simulated 250 stages with 1 to 65 words, initial layouts, partial resizes, removal, reattachment and cleanup. Matched 251,973 style writes, final properties and 373,889 geometry reads. Resize observers fell from 12,977 to 250 and callbacks from 14,251 to 735. Reads following writes fell from 26,232 to 239, a proxy for forced layout risk. No targets remained observed. Median time over 17 alternating pairs of 36 sessions of 36 words was 17.472 to 15.587 ms. After the next alignment change, the same comparison against d31765ea measured 17.071 to 15.718 ms.
+- **Other layouts.** Matched 1,400 property snapshots across row visibility, font changes, resizing, disabled effects and teardown. Reusing width per batch cut window reads from 74,205 to 1,100. Selector checks fell from 334,513 to 232,421. Over 15 alternating pairs, 1,300 single-row callbacks took 5.806 to 5.026 ms, 216 six-row callbacks 4.467 to 4.091 ms and 50 callbacks with 26 rows 4.429 to 3.905 ms.
+- **Scrolling.** After tracking near rows for cleanup, all 1,400 snapshots still matched. Also compared near attributes, observed lines and delays while scrolling forward and back. With 500 rows and 145 deliveries, attribute calls fell from 1,288 to 304. Inline delay reads fell from 1,136 to zero with rainbow enabled and clock reads from 145 to zero with it off. Medians for 150 sessions over 19 pairs were 2.384 to 1.737 ms off and 5.636 to 3.524 ms on. At 60 rows the extra set operations cost 0.862 to 1.036 ms off and the enabled case took 2.690 to 2.485 ms. These are simulated JS costs in Node. Actual Spotify layout and paint times remain unmeasured.
+- **Clean archive at 6da607c7.** Reinstalled 19 packages. Plugin matched the working build byte for byte. Companion and seasonal builds produced 66,061 and 34,627 bytes respectively in the temporary archive.
 
 ## Follow-up measurements
 
