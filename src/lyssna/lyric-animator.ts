@@ -547,6 +547,30 @@ export class LyricAnimator {
     return awake;
   }
 
+  #stepLetters(syllable: Syllable, ahead: number, seconds: number) {
+    const { start, end, letters, letterCount, letterOffset } = syllable;
+    const finished = ahead >= end;
+    const goals = letterGoals(start, end, ahead, letterCount, this.#waveGoals);
+    let moving = false;
+    let waving = ahead < end;
+    for (let i = 0; i < letters.length; i++) {
+      const letter = letters[i];
+      if (finished) {
+        if (letter.finished) continue;
+        letter.springs?.settle();
+      }
+      const index = letterOffset + i;
+      const goal = index < letterCount ? goals[index] : undefined;
+      if (goal) this.#apply(letter, goal, seconds, finished, letterGlow);
+      if (!letter.springs) continue;
+      moving ||= !letter.springs.asleep;
+      waving ||= !letter.springs.transformAsleep;
+    }
+    // Letter layers follow the wave independently of the word's glow.
+    updateWave(syllable, ahead >= start - 100 && waving);
+    return moving;
+  }
+
   #stepSprings(syllables: Syllable[], time: number, seconds: number) {
     // Springs trail their goals, so aim slightly ahead of the voice.
     const ahead = time + MOTION.leadMs;
@@ -559,11 +583,11 @@ export class LyricAnimator {
         : ahead >= (word?.end ?? syllable.end) ? "after" : undefined;
       // Resting waves still need the lead-in when the clock approaches.
       if (rest && syllable.rest === rest) {
-        if (rest === "before" && syllable.wave !== undefined)
+        if (rest === "before")
           updateWave(syllable, ahead >= syllable.start - 100);
         continue;
       }
-      if (word && !this.#reduceMotion) {
+      if (word) {
         this.#apply(word, wordGoal(word.start, word.end, ahead, this.#goal), seconds, ahead >= word.end, undefined);
       }
       // Held words move as a block while their letters carry the fill and
@@ -575,22 +599,8 @@ export class LyricAnimator {
         ahead >= syllable.end,
         syllable.letters.length ? undefined : wordGlow,
       );
-      if (syllable.letters.length) {
-        const goals = letterGoals(syllable.start, syllable.end, ahead, syllable.letterCount, this.#waveGoals);
-        for (let i = 0; i < syllable.letters.length; i++) {
-          const letter = syllable.letters[i];
-          if (ahead >= syllable.end) letter.springs?.settle();
-          const index = syllable.letterOffset + i;
-          const letterGoal = index < syllable.letterCount ? goals[index] : undefined;
-          if (letterGoal) this.#apply(letter, letterGoal, seconds, ahead >= syllable.end, letterGlow);
-        }
-      }
-      // Letter layers follow the wave independently of the word's glow.
-      if (syllable.wave !== undefined)
-        updateWave(syllable, ahead >= syllable.start - 100 && (ahead < syllable.end ||
-          syllable.letters.some(letter => letter.springs && !letter.springs.transformAsleep)));
-      const animating = !this.#reduceMotion &&
-        (inMotion(syllable) || (word && inMotion(word)) || syllable.letters.some(inMotion));
+      const lettersMoving = syllable.letters.length > 0 && this.#stepLetters(syllable, ahead, seconds);
+      const animating = inMotion(syllable) || (word && inMotion(word)) || lettersMoving;
       syllable.rest = animating ? undefined : rest;
       awake ||= animating;
     }
