@@ -117,13 +117,11 @@ export function startLocalPlaylistPlayback(host: Host) {
     header = undefined;
   }
 
-  function activeSession() {
-    return session && host.playbackContextUri() === session.uri ? session : undefined;
-  }
-
   function activePlaylist() {
-    const id = playlistContext.exec(host.playbackContextUri() ?? "")?.[1];
-    return activeSession()?.playlist ?? (id ? `spotify:playlist:${id}` : undefined);
+    const uri = host.playbackContextUri();
+    if (session && session.uri === uri) return session.playlist;
+    const id = playlistContext.exec(uri ?? "")?.[1];
+    return id && `spotify:playlist:${id}`;
   }
 
   function paintLibrary(playlist?: string) {
@@ -147,8 +145,8 @@ export function startLocalPlaylistPlayback(host: Host) {
   }
 
   function paint(view?: HTMLElement | null, playlist?: string, rows: PlaylistRow[] = []) {
-    const active = activeSession();
-    const activeUri = activePlaylist();
+    const active = session && session.uri === host.playbackContextUri() ? session : undefined;
+    const activeUri = active?.playlist ?? activePlaylist();
     const inPlaylist = !!playlist && activeUri === playlist;
     const current = player!._state?.item;
     const original = inPlaylist && current?.uid
@@ -238,8 +236,13 @@ export function startLocalPlaylistPlayback(host: Host) {
     paint(view, uri, latestRows);
   }
 
-  function schedule() {
-    if (!frame && (playlistUri() || context || header || libraryTile || activePlaylist())) frame = requestAnimationFrame(() => {
+  function schedule(records?: MutationRecord[]) {
+    if (frame) return;
+    // Check whether there is anything to paint or clear before searching
+    // through a batch of unrelated changes outside a playlist.
+    if (!context && !header && !libraryTile && !playlistPath.test(host.viewLocation() ?? "") && !activePlaylist()) return;
+    if (records && !affectsPlaylist(records)) return;
+    frame = requestAnimationFrame(() => {
       frame = 0;
       void scan();
     });
@@ -302,14 +305,22 @@ export function startLocalPlaylistPlayback(host: Host) {
   const observed = `${rowSelector}, ${headerButton}, ${libraryRow}, .x-sortBox-sortDropdown`;
   const ownControls = `${control}, [${librarySpeaker}]`;
   const external = (node: Node) => !(node instanceof Element && node.matches(ownControls));
-  function affectsPlaylist(record: MutationRecord) {
-    return (record.target instanceof Element && record.target.closest(observed) && (record.type === "attributes" ||
-      someNode(record.addedNodes, external) || someNode(record.removedNodes, external))) ||
-      changedTreeMatches(record, observed);
+  function affectsPlaylist(records: MutationRecord[]) {
+    let previous: Node | undefined;
+    let inside = false;
+    for (const record of records) {
+      const target = record.target;
+      if (target !== previous) {
+        previous = target;
+        inside = target instanceof Element && !!target.closest(observed);
+      }
+      if (inside && (record.type === "attributes" || someNode(record.addedNodes, external) ||
+        someNode(record.removedNodes, external))) return true;
+      if (changedTreeMatches(record, observed)) return true;
+    }
+    return false;
   }
-  const observer = new MutationObserver(records => {
-    if (records.some(affectsPlaylist)) schedule();
-  });
+  const observer = new MutationObserver(schedule);
   observer.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["aria-rowindex", "aria-disabled", "aria-sort", "data-uri"] });
   const signal = listeners.signal;
   for (const name of ["click", "dblclick", "keydown"] as const) document.addEventListener(name, activate, { signal, capture: true });
