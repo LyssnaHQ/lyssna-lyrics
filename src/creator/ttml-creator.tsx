@@ -20,6 +20,7 @@ import { ESTIMATED_ROW_HEIGHT, useRowWindow } from "./use-row-window";
 import { createDraftExporter, fileName, toTtml, untimedFormatTtml } from "./ttml-export";
 import { applyRomanized, romanizeRequest, readingsFrom } from "./ttml-readings";
 import { lineText, missingTranslations, readTranslation } from "../lyssna/translation";
+import { readCreatorToggles, saveCreatorToggle, type CreatorToggle } from "./creator-toggles";
 import { saveCreatorPreference } from "./preference-event";
 import { createDraftHistory, type HistoryAction } from "./draft-history";
 import { assistHints, recordAssist, type DraftAssist, type AssistHints } from "./assist";
@@ -204,7 +205,7 @@ import type { CreatorPlaybarSlots } from "./playbar";
 import { TtmlSpectrogram } from "./ttml-spectrogram";
 import { readSpotifyBeat, snapTime, type Beat } from "./beat-tempo";
 import { minimumTempoMs } from "./beat-analysis";
-import { autoDetectBpmKey, maximumBeatOffset, readTimingView, saveTimingView } from "./ttml-timing-view";
+import { maximumBeatOffset, readTimingView, saveTimingView } from "./ttml-timing-view";
 import { readTimingAssistance, timingAssistanceKey, type TimingAssistance } from "./timing-assistance";
 import { useCreatorWaveform } from "./recorded-waveform";
 import { createPortal } from "../host-dom";
@@ -262,17 +263,8 @@ const MIN_SPEED = 0.25;
 const MAX_SPEED = 1.5;
 const clampSpeed = (value: number) =>
   Math.min(MAX_SPEED, Math.max(MIN_SPEED, Math.round(value * 20) / 20));
-const AUTO_SPLIT_KEY = "lyssna.ttml-auto-split-new-drafts";
-const SPECTROGRAM_KEY = "lyssna.ttml-spectrogram";
-const SYNC_ROMAN_KEY = "lyssna.ttml-sync-roman";
 const OFFSET_KEY = "lyssna.ttml-offset";
-const CLASSIC_KEY = "lyssna.ttml-classic-tabs";
-const PREDICT_AFTER_PAUSE_KEY = "lyssna.ttml-predict-after-pause";
-const SUGGEST_DUET_KEY = "lyssna.ttml-suggest-duet";
 const PRIMARY_SHARE_KEY = "lyssna.ttml-duet-primary-share";
-const REPLAY_ON_DOUBLE_CLICK_KEY = "lyssna.ttml-replay-on-double-click";
-const WORD_ROMAN_KEY = "lyssna.ttml-word-roman";
-const SHOW_FIX_SPLITS_KEY = "lyssna.ttml-show-fix-ing-splits";
 type Tab = "write" | "sync" | "preview";
 const VOICE_CLASS = ["", " sung-second", " sung-third"];
 const WORD_VOICE_CLASS = [" sung-first", " sung-second", " sung-third"];
@@ -393,7 +385,15 @@ export function TtmlCreator({
   const automate = automationAllowed || (!!manualSong && manualSong === trackUri);
   const trackId = track?.id;
   const trackDuration = track?.duration_ms ?? 0;
-  const [autoDetectBpm, setAutoDetectBpm] = useState(() => tryReadLocal(autoDetectBpmKey) !== "0");
+  const [tab, setTab] = useState<Tab>("write");
+  const [toggles, setToggles] = useState(readCreatorToggles);
+  const { autoDetectBpm, suggestDuet, autoSplit, classic, wordRoman, showFixSplits,
+    timeReadings, predictAfterPause, replayOnDoubleClick, spectrogram } = toggles;
+  const changeToggle = (name: CreatorToggle, on: boolean) => {
+    setToggles(previous => previous[name] === on ? previous : { ...previous, [name]: on });
+    if (name === "classic") setTab("write");
+    saveCreatorToggle(name, on);
+  };
   const savedBeat = useMemo(() => trackUri ? readTimingView(trackUri).beat : undefined, [trackUri]);
   const [beatEdit, setBeatEdit] = useState<{ uri: string; beat?: Beat }>();
   const [detectedBeat, setDetectedBeat] = useState<{ uri: string; beat: Beat; audioSource?: string }>();
@@ -424,12 +424,10 @@ export function TtmlCreator({
   const revisionToResend = draftReview?.submitterId ? draftReview : undefined;
   const commentOnQuote = useReviewComments(reviewEditor, track?.uri, activeReview);
   const reviewing = !!activeReview || !!pendingReview;
-  const [suggestDuet, setSuggestDuet] = useState(() => tryReadLocal(SUGGEST_DUET_KEY) !== "0");
   const [primaryShare, setPrimaryShare] = useState(() => {
     const value = Number(tryReadLocal(PRIMARY_SHARE_KEY) ?? defaultPrimaryShare);
     return Number.isInteger(value) && value >= 0 && value <= 100 ? value : defaultPrimaryShare;
   });
-  const [autoSplit, setAutoSplit] = useState(() => tryReadLocal(AUTO_SPLIT_KEY) !== "0");
   const [automation, setAutomation] = useState(() => Object.fromEntries(creatorAutomations.map(([key]) =>
     [key, tryReadLocal(automationKey(key)) !== "0"])) as Record<Automation, boolean>);
   // Reset belongs to this draft. Keep the user's automation preferences intact.
@@ -1105,18 +1103,11 @@ export function TtmlCreator({
       Show preview
     </button>
   );
-  const [classic, setClassic] = useState(
-    () => tryReadLocal(CLASSIC_KEY) === "1",
-  );
-  const [tab, setTab] = useState<Tab>("write");
   const showSync = !classic || tab === "sync";
   const showEdit = !classic || tab === "write";
   // The separate Lyrics tab edits words as chips, with no timing in sight.
   const writing = classic && tab === "write";
   const writingRef = useLatest(writing);
-  const [wordRoman, setWordRoman] = useState(
-    () => tryReadLocal(WORD_ROMAN_KEY) === "1",
-  );
   const songMetadata = useMemo(() => track ? {
     ...creatorTrackMeta(track), ...(!reviewing && catalogueMetadata?.uri === track.uri ? catalogueMetadata.fields : {}),
   } : undefined, [track, catalogueMetadata, reviewing]);
@@ -1422,7 +1413,6 @@ export function TtmlCreator({
     restructure(next);
     notify(japanese ? "Split Japanese words per symbol." : "Split words into syllables.");
   };
-  const [showFixSplits, setShowFixSplits] = useState(() => tryReadLocal(SHOW_FIX_SPLITS_KEY) === "1");
   const fixDraftSplits = () => {
     const { lines: fixed, count } = fixSplits(lines, learned);
     if (!count) {
@@ -1434,9 +1424,6 @@ export function TtmlCreator({
     notify(`Fixed splits in ${count} ${count === 1 ? "word" : "words"}.`);
   };
   const [romanNote, setRomanNote] = useState("");
-  const [timeReadings, setTimeReadings] = useState(
-    () => tryReadLocal(SYNC_ROMAN_KEY) === "1",
-  );
   const syncRoman = timeReadings && !textLocked && !lineSync;
   const [translatePrompt, setTranslatePrompt] = useState(false);
   useEffect(() => { setTranslatePrompt(false); }, [track?.uri]);
@@ -2126,8 +2113,6 @@ export function TtmlCreator({
   const bindings = useMemo(() => keyBindings(keys), [keys]);
   const keysRef = useLatest(bindings);
   const [editingSettings, setEditingSettings] = useState(false);
-  const [predictAfterPause, setPredictAfterPause] = useState(() => tryReadLocal(PREDICT_AFTER_PAUSE_KEY) === "1");
-  const [replayOnDoubleClick, setReplayOnDoubleClick] = useState(() => tryReadLocal(REPLAY_ON_DOUBLE_CLICK_KEY) !== "0");
   const wordTitle = `Double-click to edit${replayOnDoubleClick ? ", or to replay while playing" : ""}, right-click for word options, ${IS_MAC ? "Cmd+E" : "F2"} to edit, drag to move`;
   const [timingAssistance, setTimingAssistance] = useState(() => readTimingAssistance(tryReadLocal(timingAssistanceKey)));
   const changeTimingAssistance = useCallback((next: TimingAssistance) => {
@@ -2515,16 +2500,12 @@ export function TtmlCreator({
   }, [lines, cursor, centre, window]);
 
   const waveformPeaks = useCreatorWaveform(barSlot, track, environment);
-  const [spectrogram, setSpectrogram] = useState(
-    () => tryReadLocal(SPECTROGRAM_KEY) === "1",
-  );
   const spectrogramId = useId();
   const [tourSpectrum, setTourSpectrum] = useState(false);
   const spectrumOpen = spectrogram || tourSpectrum;
   const showSpectrogram = (on: boolean) => {
     setTourSpectrum(false);
-    setSpectrogram(on);
-    saveCreatorPreference(SPECTROGRAM_KEY, on ? "1" : null);
+    changeToggle("spectrogram", on);
   };
   const barSpans = useMemo(() => {
     // Preserve drawing order without visiting every unselected row.
@@ -3079,10 +3060,7 @@ export function TtmlCreator({
       {writing && showShortcut("wordRoman") && <button
         className={wordRoman ? "active" : ""}
         aria-pressed={wordRoman}
-        onClick={() => {
-          setWordRoman(!wordRoman);
-          saveCreatorPreference(WORD_ROMAN_KEY, wordRoman ? null : "1");
-        }}
+        onClick={() => changeToggle("wordRoman", !wordRoman)}
         title="Show a reading under each word"
       >
         Word romanization
@@ -3434,10 +3412,7 @@ export function TtmlCreator({
                 className={`ttml-roman-toggle${syncRoman ? " active" : ""}`}
                 aria-pressed={syncRoman}
                 disabled={textLocked || !hasReadings}
-                onClick={() => {
-                  setTimeReadings(!syncRoman);
-                  saveCreatorPreference(SYNC_ROMAN_KEY, syncRoman ? null : "1");
-                }}
+                onClick={() => changeToggle("timeReadings", !syncRoman)}
                 title={
                   hasReadings
                     ? "Show each word's romanization instead of its text"
@@ -4261,6 +4236,8 @@ export function TtmlCreator({
       />}
       {editingSettings && createPortal(
         <CreatorSettingsDialog
+          toggles={toggles}
+          onToggle={changeToggle}
           pins={{ hidden: hiddenShortcuts, change: next => {
             setShowAll(false);
             setHiddenShortcuts(next);
@@ -4273,62 +4250,26 @@ export function TtmlCreator({
             setTab("write");
             setTouring(true);
           }}
-          classic={classic}
           romanizationMode={romanizationMode}
           onRomanizationMode={changeRomanizationMode}
           romanizationDisabled={textMode || !lines.length}
-          onClassic={(on) => {
-            setClassic(on);
-            setTab("write");
-            saveCreatorPreference(CLASSIC_KEY, on ? "1" : null);
-          }}
-          autoDetectBpm={autoDetectBpm}
           automation={automation}
           onAutomation={(key, on) => {
             setAutomation(previous => ({ ...previous, [key]: on }));
             saveCreatorPreference(automationKey(key), on ? null : "0");
           }}
-          onAutoDetectBpm={(on) => {
-            setAutoDetectBpm(on);
-            saveCreatorPreference(autoDetectBpmKey, on ? null : "0");
-          }}
-          predictAfterPause={predictAfterPause}
-          suggestDuet={suggestDuet}
           primaryShare={primaryShare}
           onPrimaryShare={value => {
             setPrimaryShare(value);
             saveCreatorPreference(PRIMARY_SHARE_KEY, value === defaultPrimaryShare ? null : String(value));
           }}
-          autoSplit={autoSplit}
           learnedCount={Object.keys(learned).length}
           onForgetSplits={() => {
             saveCreatorPreference(SPLITS_KEY, null);
             setLearned({});
           }}
-          onAutoSplit={on => {
-            setAutoSplit(on);
-            saveCreatorPreference(AUTO_SPLIT_KEY, on ? null : "0");
-          }}
-          onSuggestDuet={(on) => {
-            setSuggestDuet(on);
-            saveCreatorPreference(SUGGEST_DUET_KEY, on ? null : "0");
-          }}
-          onPredictAfterPause={(on) => {
-            setPredictAfterPause(on);
-            saveCreatorPreference(PREDICT_AFTER_PAUSE_KEY, on ? "1" : null);
-          }}
-          replayOnDoubleClick={replayOnDoubleClick}
-          onReplayOnDoubleClick={(on) => {
-            setReplayOnDoubleClick(on);
-            saveCreatorPreference(REPLAY_ON_DOUBLE_CLICK_KEY, on ? null : "0");
-          }}
           timingAssistance={timingAssistance}
           onTimingAssistance={changeTimingAssistance}
-          showFixSplits={showFixSplits}
-          onShowFixSplits={on => {
-            setShowFixSplits(on);
-            saveCreatorPreference(SHOW_FIX_SPLITS_KEY, on ? "1" : null);
-          }}
           keys={keys}
           onChange={changeKeys}
           onClose={() => setEditingSettings(false)}

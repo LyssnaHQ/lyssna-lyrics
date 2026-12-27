@@ -1,3 +1,4 @@
+import type { CreatorToggle, CreatorToggles } from "./creator-toggles";
 import { cancelEvent, listen } from "../listen";
 import { Dropdown } from "../dropdown";
 import { automationBadge, creatorAutomations, readAutomationStart, saveAutomationStart, type Automation, type AutomationStart } from "./automations";
@@ -129,71 +130,49 @@ export function CreatorRomanizationSelect({ mode, onChange, disabled }: {
 }
 
 export function CreatorSettingsDialog({
+  toggles,
+  onToggle,
   automation,
   onAutomation,
   renderSettings,
   pins,
   onTour,
-  classic,
-  onClassic,
   romanizationMode,
   onRomanizationMode,
   romanizationDisabled,
-  autoDetectBpm,
-  onAutoDetectBpm,
-  predictAfterPause,
-  suggestDuet,
-  onSuggestDuet,
   primaryShare,
   onPrimaryShare,
-  autoSplit,
-  onAutoSplit,
   learnedCount,
   onForgetSplits,
-  onPredictAfterPause,
-  replayOnDoubleClick,
-  onReplayOnDoubleClick,
   timingAssistance,
   onTimingAssistance,
-  showFixSplits,
-  onShowFixSplits,
   keys,
   onChange,
   onClose,
 }: {
+  toggles: CreatorToggles;
+  onToggle: (name: CreatorToggle, on: boolean) => void;
   pins: ShortcutPins;
   automation: Record<Automation, boolean>;
   onAutomation: (key: Automation, on: boolean) => void;
   renderSettings: RenderCreatorSettings;
   onTour: () => void;
-  classic: boolean;
-  onClassic: (on: boolean) => void;
   romanizationMode: LanguageMode;
   onRomanizationMode: (mode: LanguageMode) => void;
   romanizationDisabled: boolean;
-  autoDetectBpm: boolean;
-  onAutoDetectBpm: (on: boolean) => void;
-  predictAfterPause: boolean;
-  suggestDuet: boolean;
-  onSuggestDuet: (on: boolean) => void;
   primaryShare: number;
   onPrimaryShare: (share: number) => void;
-  autoSplit: boolean;
-  onAutoSplit: (on: boolean) => void;
   learnedCount: number;
   onForgetSplits: () => void;
-  onPredictAfterPause: (on: boolean) => void;
-  replayOnDoubleClick: boolean;
-  onReplayOnDoubleClick: (on: boolean) => void;
   timingAssistance: TimingAssistance;
   onTimingAssistance: (next: TimingAssistance) => void;
-  showFixSplits: boolean;
-  onShowFixSplits: (on: boolean) => void;
   keys: KeyMap;
   onChange: (keys: KeyMap) => void;
   onClose: () => void;
 }) {
   const { view: window } = useCreatorEnvironment();
+  const toggle = (name: CreatorToggle, label: string) =>
+    <Toggle label={label} checked={toggles[name]} onChange={on => onToggle(name, on)} />;
   const [start, setStart] = useState(readAutomationStart);
   const [listening, setListening] = useState<KeyAction | null>(null);
   const [confirmForget, setConfirmForget] = useState(false);
@@ -277,7 +256,7 @@ export function CreatorSettingsDialog({
       )),
       <SettingRow key="creator-suggest-duet" label="Use suggested Duet" keywords="singers Genius Spotify artists"
         help="Switch sides when the lead singer changes. Background vocals follow the lead.">
-        <Toggle label="Use suggested Duet" checked={suggestDuet} onChange={onSuggestDuet} />
+        {toggle("suggestDuet", "Use suggested Duet")}
       </SettingRow>,
       <SettingRow key="creator-duet-primary-share" label="Minimum lead share for primary artist" keywords="singers Genius Spotify duet threshold"
         help="If the first Spotify artist sings less than this share of named lead lines, the most frequent lead takes the main side. Set to 0% to always favor the first artist.">
@@ -286,15 +265,15 @@ export function CreatorSettingsDialog({
       </SettingRow>,
       <SettingRow key="creator-auto-split" label="Auto-split new drafts" keywords="syllables automatic segment words"
         help="Separate words that share one timing, then split them into syllables when time allows. Opening a saved draft keeps existing splits.">
-        <Toggle label="Auto-split new drafts" checked={autoSplit} onChange={onAutoSplit} />
+        {toggle("autoSplit", "Auto-split new drafts")}
       </SettingRow>,
       <SettingRow key="auto-detect-bpm" label={autoDetectBpmLabel}
         help="Show a beat grid when Creator finds a tempo for the song.">
-        <Toggle label={autoDetectBpmLabel} checked={autoDetectBpm} onChange={onAutoDetectBpm} />
+        {toggle("autoDetectBpm", autoDetectBpmLabel)}
       </SettingRow>,
       <SettingRow key="predictive" label={predictiveWordLabel}
         help="Start word begins up to 50 ms before your tap when there is a gap in the lead or background vocals you are timing.">
-        <Toggle label={predictiveWordLabel} checked={predictAfterPause} onChange={onPredictAfterPause} />
+        {toggle("predictAfterPause", predictiveWordLabel)}
       </SettingRow>,
     ], false, "automation"],
     ["Settings", "Timing", Timer, [
@@ -313,7 +292,7 @@ export function CreatorSettingsDialog({
       </SettingRow>,
       <SettingRow key="replay-on-double-click" label={replayOnDoubleClickLabel}
         help="While audio is playing, double-click a timed word to replay from one second before it. Turn this off to edit the word while audio keeps playing.">
-        <Toggle label={replayOnDoubleClickLabel} checked={replayOnDoubleClick} onChange={onReplayOnDoubleClick} />
+        {toggle("replayOnDoubleClick", replayOnDoubleClickLabel)}
       </SettingRow>,
     ]],
     ["Settings", "Experimental", FlaskConical, [
@@ -338,12 +317,12 @@ export function CreatorSettingsDialog({
       )) : []),
       <SettingRow key="fix-ing-splits" label={fixSplitsLabel}
         help={'Correct existing splits using saved splits and the dictionary. Speech suggestions can move consonants onto vowel-led syllables without changing timing. The fallback for "ing" can shift the last split up to 50 ms earlier.'}>
-        <Toggle label={fixSplitsLabel} checked={showFixSplits} onChange={onShowFixSplits} />
+        {toggle("showFixSplits", fixSplitsLabel)}
       </SettingRow>,
     ]],
     ["Settings", "Layout", LayoutTemplate, [
       <SettingRow key="classic" label="Separate Lyrics, Sync and Preview tabs">
-        <Toggle label="Separate Lyrics, Sync and Preview tabs" checked={classic} onChange={onClassic} />
+        {toggle("classic", "Separate Lyrics, Sync and Preview tabs")}
       </SettingRow>,
     ]],
     ["Settings", "Help", GraduationCap, [
@@ -355,7 +334,7 @@ export function CreatorSettingsDialog({
     ["Controls", "Always", Keyboard, comboRows(FIXED_KEYS)],
     ["Controls", "Moving", Move, keyRows("Moving")],
     ["Controls", "Speed", Gauge, keyRows("Speed")],
-    ["Controls", "Editing", Keyboard, comboRows(editTips(replayOnDoubleClick)), true],
+    ["Controls", "Editing", Keyboard, comboRows(editTips(toggles.replayOnDoubleClick)), true],
   ];
   return renderSettings(sections, onClose,
     <button type="button" className="pill outline ttml-reset-keys" disabled={!changed} onClick={() => onChange({ ...DEFAULT_KEYS })}

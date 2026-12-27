@@ -4,7 +4,7 @@ import { shortcutKey } from "./creator/creator-shortcuts";
 import { automationKey, automationStartKey, creatorAutomations } from "./creator/automations";
 import { pitchScaleKey, volumeScaleKey } from "./creator/spectrum-display";
 import { timingAssistanceKey } from "./creator/timing-assistance";
-import { autoDetectBpmKey } from "./creator/ttml-timing-view";
+import { creatorToggleKeys } from "./creator/creator-toggles";
 import { creatorRomanizationKey } from "./creator/romanization-view";
 import { defaults, readSettings, saveSettings } from "./settings";
 
@@ -24,25 +24,18 @@ const preferenceKeys = new Set([
   "lyssna.ttml-author",
   automationStartKey,
   ...creatorAutomations.map(([key]) => automationKey(key)),
-  "lyssna.ttml-auto-split-new-drafts",
-  "lyssna.ttml-suggest-duet",
+  ...creatorToggleKeys,
   "lyssna.ttml-duet-primary-share",
-  autoDetectBpmKey,
   creatorRomanizationKey,
   shortcutKey,
   pitchScaleKey,
   volumeScaleKey,
-  "lyssna.ttml-classic-tabs",
   "lyssna.ttml-keys",
   "lyssna.ttml-offset",
   "lyssna.ttml-pitch-gain",
-  "lyssna.ttml-predict-after-pause",
   "lyssna.ttml-recording-export",
-  "lyssna.ttml-replay-on-double-click",
   "lyssna.ttml-replace-options",
-  "lyssna.ttml-show-fix-ing-splits",
   "lyssna.ttml-show-preview",
-  "lyssna.ttml-spectrogram",
   "lyssna.ttml-spectrum-centered",
   "lyssna.ttml-spectrum-color-stops",
   "lyssna.ttml-spectrum-division",
@@ -56,10 +49,8 @@ const preferenceKeys = new Set([
   "lyssna.ttml-spectrum-zoom",
   "lyssna.ttml-split-options",
   "lyssna.ttml-splits",
-  "lyssna.ttml-sync-roman",
   timingAssistanceKey,
   "lyssna.ttml-timing-view",
-  "lyssna.ttml-word-roman",
 ]);
 
 const loaderKeys = new Set(["lyssna-lyrics.v1.channel", "lyssna-lyrics.v1.hidden-build"]);
