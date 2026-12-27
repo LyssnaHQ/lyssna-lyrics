@@ -46,3 +46,69 @@ export function selectRange(lines: CreatorLine[], from: Cursor, to: Cursor) {
   }
   return { words, spaces };
 }
+
+function mapPickedLines(
+  lines: CreatorLine[],
+  picked: ReadonlySet<number>,
+  edit: (line: CreatorLine) => CreatorLine,
+) {
+  const next = lines.slice();
+  for (const index of picked) {
+    const line = lines[index];
+    if (line) next[index] = edit(line);
+  }
+  return next;
+}
+
+export function toggleLine(
+  lines: CreatorLine[],
+  index: number,
+  key: "background" | "opposite",
+): CreatorLine[] {
+  const line = lines[index];
+  return line ? lines.with(index, { ...line, [key]: !line[key] }) : lines.slice();
+}
+
+export function setLineFlag(
+  lines: CreatorLine[],
+  picked: ReadonlySet<number>,
+  key: "background" | "opposite",
+  on: boolean,
+): CreatorLine[] {
+  return mapPickedLines(lines, picked, line => ({ ...line, [key]: on }));
+}
+
+export function shiftLines(
+  lines: CreatorLine[],
+  picked: ReadonlySet<number>,
+  ms: number,
+): CreatorLine[] {
+  const move = (time: number) => Math.max(0, time + ms);
+  return mapPickedLines(lines, picked, line => ({
+    ...line,
+    ...(line.lineTiming && {
+      lineTiming: { start: move(line.lineTiming.start), end: line.lineTiming.end === undefined ? undefined : move(line.lineTiming.end) },
+    }),
+    units: line.units.map((unit) => ({
+      ...unit,
+      start: unit.start === undefined ? undefined : move(unit.start),
+      end: unit.end === undefined ? undefined : move(unit.end),
+      ...(unit.romanStarts && { romanStarts: unit.romanStarts.map(at => at === null ? null : move(at)) }),
+    })),
+  }));
+}
+
+export function clearLines(
+  lines: CreatorLine[],
+  picked: ReadonlySet<number>,
+): CreatorLine[] {
+  return mapPickedLines(lines, picked, line => ({
+    ...line,
+    lineTiming: undefined,
+    units: line.units.map((unit) => ({
+      ...unit,
+      start: undefined,
+      end: undefined,
+    })),
+  }));
+}

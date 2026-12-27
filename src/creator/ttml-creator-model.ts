@@ -28,6 +28,7 @@ export { romajiSyllables, sameReadings, setUnitRoman, splitReadings } from "./re
 export { lyricsDifferForPreview, toLyrics } from "./preview-lyrics";
 export { hasWordRoman, hasWordTiming, lineReading, lineSpan, lineTimingOnly, readingSpaced, romanParts, romanPieces, timed } from "./line-timing";
 import { selectedUnitsByLine } from "./creator-selection";
+export { clearLines, setLineFlag, shiftLines, toggleLine } from "./creator-selection";
 import { dropEndComma } from "./word-placement";
 export { breakLine, moveSpace, moveWord, moveWords, removeSpaces, toggleJoin, wordBounds } from "./word-placement";
 import { balanceStyles, headerStyles, plain, styleVoice, tokenize, unmark, type Token, type GeniusWord } from "./genius-tokens";
@@ -764,69 +765,6 @@ export function clearAll(lines: CreatorLine[], preserveReadings = false): Creato
       ? { ...unit, start: undefined, end: undefined, romanStarts: undefined }
       : { text: unit.text, joined: unit.joined }),
   }));
-}
-
-export function toggleLine(
-  lines: CreatorLine[],
-  index: number,
-  key: "background" | "opposite",
-): CreatorLine[] {
-  const line = lines[index];
-  return line ? lines.with(index, { ...line, [key]: !line[key] }) : lines.slice();
-}
-
-export function setLineFlag(
-  lines: CreatorLine[],
-  picked: ReadonlySet<number>,
-  key: "background" | "opposite",
-  on: boolean,
-): CreatorLine[] {
-  return lines.map((line, index) =>
-    picked.has(index) ? { ...line, [key]: on } : line,
-  );
-}
-
-export function shiftLines(
-  lines: CreatorLine[],
-  picked: ReadonlySet<number>,
-  ms: number,
-): CreatorLine[] {
-  const move = (time: number) => Math.max(0, time + ms);
-  return lines.map((line, index) =>
-    picked.has(index)
-      ? {
-          ...line,
-          ...(line.lineTiming && {
-            lineTiming: { start: move(line.lineTiming.start), end: line.lineTiming.end === undefined ? undefined : move(line.lineTiming.end) },
-          }),
-          units: line.units.map((unit) => ({
-            ...unit,
-            start: unit.start === undefined ? undefined : move(unit.start),
-            end: unit.end === undefined ? undefined : move(unit.end),
-            ...(unit.romanStarts && { romanStarts: unit.romanStarts.map(at => at === null ? null : move(at)) }),
-          })),
-        }
-      : line,
-  );
-}
-
-export function clearLines(
-  lines: CreatorLine[],
-  picked: ReadonlySet<number>,
-): CreatorLine[] {
-  return lines.map((line, index) =>
-    picked.has(index)
-      ? {
-          ...line,
-          lineTiming: undefined,
-          units: line.units.map((unit) => ({
-            ...unit,
-            start: undefined,
-            end: undefined,
-          })),
-        }
-      : line,
-  );
 }
 
 /** Text-only review edits can keep the original TTML structure and timecodes. */
