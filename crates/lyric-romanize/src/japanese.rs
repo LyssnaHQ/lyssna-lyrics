@@ -1,11 +1,12 @@
 //! Japanese readings: IPADIC tokens (the dictionary kuromoji also uses),
 //! split over the syllables they span, spelled in Hepburn.
 
-use std::{borrow::Cow, cell::RefCell, collections::HashMap, sync::OnceLock};
+use std::{borrow::Cow, cell::RefCell};
 
 use lindera_segmenter::{mode::Mode, segmenter::Segmenter, worker::SegmentWorker};
 
-use crate::{Cell, hepburn::HEPBURN, is_space};
+pub use crate::hepburn::kana_to_romaji;
+use crate::{Cell, is_space};
 
 pub struct Token {
     pub surface: String,
@@ -155,102 +156,27 @@ pub fn align_reading(surface: &str, reading: &str) -> Option<Vec<String>> {
 /// A kanji run's reading shared out over its kanji, syllable by syllable,
 /// so a word sung over several syllables gets a reading on each.
 fn split_over_kanji(reading: &str, kanji: usize) -> Vec<String> {
-    let mut syllables: Vec<String> = Vec::new();
-    for c in reading.chars() {
-        let joins = match syllables.last() {
-            None => false,
-            Some(last) => {
-                let vowel = kana_to_romaji(last).chars().last();
-                "ャュョァィゥェォヮーンッ".contains(c)
-                    || (c == 'イ' && !last.ends_with(['ン', 'ッ']))
-                    || (c == 'ウ' && matches!(vowel, Some('o' | 'u')))
-            }
-        };
-        match syllables.last_mut() {
-            Some(last) if joins => last.push(c),
-            _ => syllables.push(c.to_string()),
-        }
+    if kanji == 1 {
+        return vec![reading.to_owned()];
     }
-    let count = syllables.len();
-    (0..kanji)
-        .map(|index| syllables[index * count / kanji..(index + 1) * count / kanji].concat())
-        .collect()
-}
-
-fn hepburn() -> &'static HashMap<&'static str, &'static str> {
-    static TABLE: OnceLock<HashMap<&'static str, &'static str>> = OnceLock::new();
-    TABLE.get_or_init(|| HEPBURN.iter().copied().collect())
-}
-
-fn replace_pairs(text: &str, pairs: &[(&str, &str)]) -> String {
-    pairs
-        .iter()
-        .fold(text.to_owned(), |text, (from, to)| text.replace(from, to))
-}
-
-/// Kana to Hepburn romaji, as kuroshiro's `kanaToRomaji(kana, "hepburn")`.
-pub fn kana_to_romaji(kana: &str) -> String {
-    let table = hepburn();
-    let chars: Vec<char> = kana.chars().collect();
-    // A syllabic n before a vowel or y sound is marked off: kin'en.
-    let mut marked: Vec<char> = Vec::with_capacity(chars.len());
-    for (index, &c) in chars.iter().enumerate() {
-        marked.push(c);
-        if matches!(c, 'ん' | 'ン')
-            && chars.get(index + 1).is_some_and(|next| {
-                "あいうえおアイウエオぁぃぅぇぉァィゥェォやゆよヤユヨゃゅょャュョ".contains(*next)
-            })
-        {
-            marked.push('\'');
-        }
-    }
-    let mut result = String::new();
-    let mut at = 0;
-    while at < marked.len() {
-        if at + 1 < marked.len() {
-            let pair: String = marked[at..at + 2].iter().collect();
-            if let Some(latin) = table.get(pair.as_str()) {
-                result.push_str(latin);
-                at += 2;
+    let mut starts = Vec::new();
+    for (at, c) in reading.char_indices() {
+        if let Some(&start) = starts.last() {
+            let last = &reading[start..at];
+            if "ャュョァィゥェォヮーンッ".contains(c)
+                || (c == 'イ' && !last.ends_with(['ン', 'ッ']))
+                || (c == 'ウ' && kana_to_romaji(last).ends_with(['o', 'u']))
+            {
                 continue;
             }
         }
-        let single = marked[at].to_string();
-        result.push_str(table.get(single.as_str()).copied().unwrap_or(&single));
-        at += 1;
+        starts.push(at);
     }
-    // A small tsu doubles the consonant after it.
-    let out: Vec<char> = result.chars().collect();
-    let mut doubled = String::new();
-    let mut index = 0;
-    while index < out.len() {
-        if matches!(out[index], 'っ' | 'ッ')
-            && out
-                .get(index + 1)
-                .is_some_and(|next| "bcdfghijklmnopqrstuvwyz".contains(*next))
-        {
-            doubled.push(out[index + 1]);
-            doubled.push(out[index + 1]);
-            index += 2;
-        } else {
-            doubled.push(out[index]);
-            index += 1;
-        }
-    }
-    let result = doubled.replace("cc", "tc").replace(['っ', 'ッ'], "tsu");
-    replace_pairs(
-        &result,
-        &[
-            ("nm", "mm"),
-            ("nb", "mb"),
-            ("np", "mp"),
-            ("aー", "ā"),
-            ("iー", "ī"),
-            ("uー", "ū"),
-            ("eー", "ē"),
-            ("oー", "ō"),
-        ],
-    )
+    let count = starts.len();
+    starts.push(reading.len());
+    (0..kanji)
+        .map(|i| reading[starts[i * count / kanji]..starts[(i + 1) * count / kanji]].to_owned())
+        .collect()
 }
 
 /// Spellings the dictionary misreads, swapped for ones it knows before
@@ -448,9 +374,13 @@ pub(crate) fn read(cells: &mut [Cell], as_written: bool) {
                 kana_to_romaji(kana)
             };
             if as_written {
-                romaji = replace_pairs(&romaji, &MACRONS);
+                for (from, to) in MACRONS {
+                    if romaji.contains(from) {
+                        romaji = romaji.replace(from, to);
+                    }
+                }
             }
-            romaji.replace('ッ', "")
+            romaji
         };
         let split = second_word(&surface).filter(|&offset| offset < aligned.len());
         for (number, (first, kana)) in groups.iter().enumerate() {
