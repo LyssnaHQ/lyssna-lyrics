@@ -494,6 +494,12 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 5d97ab1a | Reuse styles for unchanged font choices | 2,522,502 | 1,337.82 |
 | ee71cfeb | Group pending Genius imports by recording | 2,522,639 | 1,337.90 |
 | 1e2e5c27 | Reuse suggested colors on unchanged draft headings | 2,522,861 | 1,337.91 |
+| 38dbb56e | Share Creator preference fields with reset | 2,522,336 | 1,337.96 |
+| 45065590 | Filter queue and device clicks by target | 2,522,383 | 1,337.98 |
+| 78a1af62 | Reuse profile menu labels and bound divider scans | 2,522,334 | 1,337.99 |
+| 163558d1 | Share menu ancestry checks within mutation batches | 2,522,430 | 1,338.07 |
+| e5d1c1e3 | Skip irrelevant device picker mutations | 2,522,463 | 1,338.10 |
+| fedc9600 | Filter sidebar updates with the playbar element check | 2,522,530 | 1,338.15 |
 
 ## Clean builds at 6761838c
 
@@ -1402,6 +1408,13 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - **Genius.** Moved request sharing out of the editor and into a recording-specific hook. Compared 30,000 simulated operations with 5d97ab1a, including 17,522 calls, 2,222 repeated promise identities, late completions, rejections, link resets, local tracks and changing ISRCs. Matched all results, callback stability and 29,320 lookup events without network calls. With synchronous hook stubs, 90,000 unchanged renders took 2.39 vs 1.25 ms across 17 pairs. The request hook uses two React hooks instead of four and adds 137 bytes.
 - **Suggested colors.** Copy only headings where the suggestion changes the draft. Reuse copies until the immutable source line or voice snapshot changes. In 2,400 simulated edits, matched word colors, section singers, line content and 66,757,397 bytes of XML against ee71cfeb and fresh exports. Median of 17 alternating pairs with synchronous hook stubs for edits plus exports fell from 3.60 to 1.59 ms for 22 edits of 180 lines, 6.98 to 2.38 for 14 edits of 240 lines with frequent headings and 4.01 to 2.95 for 18 edits of 360 lines. Changed row references after the first edit fell from 1,049 to 13 in the 240-line case. Thirty fresh color calculations there took 2.80 vs 2.91 ms. A WeakMap was smaller but still scanned every row and took 4.09 ms for 1,100 color updates of 180 lines vs 2.71 with the changed heading list.
 - **Build.** Clean install of 1e2e5c27 used 19 packages and 825 files totaling 69,781,418 bytes. The main module matched the working build byte for byte. Companion built to 65,731 bytes and seasonal effects to 34,639 compressed bytes in the temporary checkout.
+
+## Preference reset and Spotify controls
+
+- **Reset.** Creator sync and reset now use the same lazy field list. Kept local-only settings separate and moved exact key collection off startup. Matched all 43 field descriptors, 56 preference keys and the storage actions and saved data of 1,200 simulated resets with 74,088 entries against 4c663ff1. Both modes retained the loader keys.
+- **Clicks.** Matched 240,000 simulated queue and device picker clicks against 38dbb56e. In 80,000 unrelated clicks while active, storage reads fell from 160,000 to zero, document queue searches from 12,433 to zero, closest calls from 206,945 to 128,050 and matches calls rose from 18,636 to 31,983. Rejected an early variant that added selectors when disabled. The final disabled sample retained zero selectors and 160,000 reads. In mixed cases with external changes, reads fell from 160,000 to 117,007, queue searches from 8,257 to 6,183 and combined closest and matches calls rose from 138,516 to 164,750.
+- **Profile.** Matched actions on 15,000 simulated menus of 451,440 rows against 45065590. Included keyboard handler installation, hidden entries, progress indicators and consecutive dividers. Label reads fell from 182,721 to 167,328 and divider checks from 659,978 to 478,306. Eagerly reading every label increased reads to 282,095. Across 17 alternating pairs, 5,000 refreshes of a 15-row profile took 6.80 vs 4.97 ms. For other menus this took 2.98 vs 2.84 ms. A stress case of 230 refreshes with 250 mostly consecutive dividers took 24.79 vs 4.27 ms.
+- **Observers.** Counted calls in a simplified DOM. No browser timing inferred. Across 50,000 menu batches, matched queued callbacks against 78a1af62. For 81,202 records grouped by parent, closest calls fell from 162,404 to 12,500. A menu inside the lyrics view still stays ignored. Matched 54,000 device picker batches against 163558d1, including 29,503 actions. In mixed batches, matches calls fell from 154,968 to 45,141 and queries from 61,820 to 40,418, with 42,580 button subtree scans in both. Compared 120,000 sidebar batches with e5d1c1e3. Mixed closest calls fell from 64,659 to 39,183, text-only from 200,204 to zero. Repeated the menu and device comparisons after sharing the lyrics selector.
 
 ## Follow-up measurements
 
