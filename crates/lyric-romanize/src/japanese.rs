@@ -1,7 +1,7 @@
 //! Japanese readings: IPADIC tokens (the dictionary kuromoji also uses),
 //! split over the syllables they span, spelled in Hepburn.
 
-use std::{cell::RefCell, collections::HashMap, sync::OnceLock};
+use std::{borrow::Cow, cell::RefCell, collections::HashMap, sync::OnceLock};
 
 use lindera_segmenter::{mode::Mode, segmenter::Segmenter, worker::SegmentWorker};
 
@@ -305,119 +305,109 @@ fn contracted(token: &Token, previous: Option<&str>) -> bool {
                 && token.surface.starts_with(['く', 'き', 'け', 'こ'])))
 }
 
+/// Keep spaces at the edges and between scripts. A space run between
+/// Japanese syllables is a timing gap within the same written phrase.
+fn written_indices(cells: &mut [Cell]) -> Vec<usize> {
+    let mut kept = Vec::with_capacity(cells.len());
+    let mut next = 0;
+    for i in 0..cells.len() {
+        if is_space(cells[i].char) {
+            continue;
+        }
+        if next > 0 && next < i && is_japanese(cells[next - 1].char) && is_japanese(cells[i].char) {
+            for gap in &mut cells[next..i] {
+                gap.out.clear();
+            }
+            kept.push(i);
+        } else {
+            kept.extend(next..=i);
+        }
+        next = i + 1;
+    }
+    kept.extend(next..cells.len());
+    kept
+}
+
 pub(crate) fn read(cells: &mut [Cell], as_written: bool) {
     if !cells.iter().any(|cell| is_japanese(cell.char)) {
         return;
     }
-    // Lyrics often put a space after every Japanese syllable; reading those
-    // one by one turns kanji into the wrong words.
-    let neighbour = |cells: &[Cell], from: usize, forward: bool| -> Option<char> {
-        let mut at = from;
-        loop {
-            if forward {
-                at += 1;
-                if at >= cells.len() {
-                    return None;
-                }
-            } else {
-                at = at.checked_sub(1)?;
-            }
-            if !is_space(cells[at].char) {
-                return Some(cells[at].char);
-            }
-        }
-    };
-    let mut kept: Vec<usize> = Vec::new();
-    for index in 0..cells.len() {
-        if is_space(cells[index].char)
-            && neighbour(cells, index, false).is_some_and(is_japanese)
-            && neighbour(cells, index, true).is_some_and(is_japanese)
-        {
-            cells[index].out.clear();
-        } else {
-            kept.push(index);
-        }
-    }
-    let written: Vec<char> = kept.iter().map(|&index| cells[index].char).collect();
-    let mut text: String = written.iter().collect();
+    let kept = written_indices(cells);
+    let mut text: String = kept.iter().map(|&i| cells[i].char).collect();
+    let mut respelled = false;
     for (from, to) in RESPELLINGS {
-        text = text.replace(from, to);
+        if text.contains(from) {
+            text = text.replace(from, to);
+            respelled = true;
+        }
     }
-    let spelled: Vec<char> = text.chars().collect();
     let tokens = tokenize(&text);
+    let mut remaining = text.as_str();
     let mut at = 0;
-    let mut previous_pos: Option<String> = None;
-    let mut previous_surface: Option<String> = None;
+    let mut previous_pos = None;
+    let mut previous_surface = None;
     // A small tsu that ends one token doubles the sound starting the next.
     let mut carried = String::new();
     for token in &tokens {
-        let found: Vec<char> = token.surface.chars().collect();
-        // The tokenizer leaves out whitespace, so find where this token is.
-        while at < spelled.len() && !spelled[at..].starts_with(&found) {
-            at += 1;
-        }
-        let chars: Vec<char> = written[at.min(written.len())..]
-            .iter()
-            .take(found.len())
-            .copied()
-            .collect();
-        let surface: String = chars.iter().collect();
-        let indices: Vec<usize> = kept.iter().skip(at).take(chars.len()).copied().collect();
-        at += chars.len();
-        let before = previous_pos.replace(token.pos.clone());
-        if indices.is_empty() || !chars.iter().any(|&c| is_japanese(c)) {
+        // The segmenter skips whitespace. Count only the skipped characters
+        // and the current token, then borrow that part of the cell map.
+        let Some((skipped, rest)) = remaining.split_once(token.surface.as_str()) else {
+            break;
+        };
+        remaining = rest;
+        at += skipped.chars().count();
+        let end = at + token.surface.chars().count();
+        let indices = &kept[at..end];
+        at = end;
+        let before = previous_pos.replace(token.pos.as_str());
+        let surface = if respelled {
+            Cow::Owned(indices.iter().map(|&i| cells[i].char).collect::<String>())
+        } else {
+            Cow::Borrowed(token.surface.as_str())
+        };
+        if !surface.chars().any(is_japanese) {
             carried.clear();
             continue;
         }
         let particle = token.pos == "助詞";
         // Endings stay on their word: a verb's te-form or past tense.
         let attaches = ((token.pos == "助動詞" || token.pos_detail == "接続助詞")
-            && before
-                .as_deref()
-                .is_some_and(|pos| ["動詞", "形容詞", "助動詞"].contains(&pos)))
+            && before.is_some_and(|pos| ["動詞", "形容詞", "助動詞"].contains(&pos)))
             || token.pos_detail == "接尾"
-            || contracted(token, previous_surface.as_deref());
-        previous_surface = Some(token.surface.clone());
-        let mut kana = if as_written {
-            token.reading.clone()
+            || contracted(token, previous_surface);
+        previous_surface = Some(token.surface.as_str());
+        let kana = if as_written {
+            token.reading.as_deref()
         } else {
-            token
-                .pronunciation
-                .clone()
-                .or_else(|| token.reading.clone())
-        }
-        .unwrap_or_default();
-        if kana.is_empty() {
-            kana = if chars.iter().all(|&c| is_kana(c)) {
-                token.surface.clone()
-            } else {
-                String::new()
-            };
-        }
-        if kana.is_empty() {
-            carried.clear();
-            continue;
-        }
-        if particle && surface == "は" {
-            kana = "ワ".into();
-        }
-        if particle && surface == "へ" {
-            kana = "エ".into();
-        }
-        let aligned = align_reading(&surface, &kana).unwrap_or_else(|| {
-            std::iter::once(to_katakana(&kana))
-                .chain(chars.iter().skip(1).map(|_| String::new()))
-                .collect()
+            token.pronunciation.as_deref().or(token.reading.as_deref())
+        };
+        let kana = match kana {
+            Some(kana) => kana,
+            None if surface.chars().all(is_kana) => token.surface.as_str(),
+            None => {
+                carried.clear();
+                continue;
+            }
+        };
+        let kana = match (particle, surface.as_ref()) {
+            (true, "は") => "ワ",
+            (true, "へ") => "エ",
+            _ => kana,
+        };
+        let aligned = align_reading(&surface, kana).unwrap_or_else(|| {
+            let mut pieces = vec![String::new(); indices.len()];
+            pieces[0] = to_katakana(kana);
+            pieces
         });
         // One piece of reading per syllable the token spans.
         let mut groups: Vec<(usize, String)> = Vec::new();
         for (offset, &index) in indices.iter().enumerate() {
-            let piece = aligned.get(offset).cloned().unwrap_or_default();
+            let piece = &aligned[offset];
             match groups.last_mut() {
                 Some((first, text)) if cells[*first].owner == cells[index].owner => {
-                    text.push_str(&piece)
+                    text.push_str(piece)
                 }
-                _ => groups.push((index, piece)),
+                _ => groups.push((index, piece.clone())),
             }
         }
         // Small kana and long marks belong to the sound before them; a small
@@ -448,7 +438,7 @@ pub(crate) fn read(cells: &mut [Cell], as_written: bool) {
             last.1.pop();
             carried.push('ッ');
         }
-        for &index in &indices {
+        for &index in indices {
             cells[index].out.clear();
         }
         let spell = |kana: &str| {
