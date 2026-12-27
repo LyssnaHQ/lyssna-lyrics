@@ -6,7 +6,7 @@ import { useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEve
 import { Check, Pipette, RotateCcw, X } from "lucide-react";
 import { useCreatorEnvironment } from "./environment";
 import { validVoiceColor, type StoredVoiceColor, type VoiceSuggestion } from "./voice-palette";
-import { saveVoiceColor, clearVoiceColor } from "./voice-suggestions";
+import { setDefaultVoiceColor } from "./voice-suggestions";
 
 const presets = ["#ff808b", "#ffa567", "#ffda68", "#87e39a", "#54ded6", "#68baff", "#b59bff", "#ff95d3"];
 function fromHex(hex: string, fallbackHue = 0) {
@@ -46,8 +46,7 @@ export function SingerColor({ name, color, automatic, suggestion, suggested, art
   const changeDefault = async (name: string, pick?: string) => {
     setSaving(true);
     try {
-      if (pick) await saveVoiceColor(name, pick);
-      else await clearVoiceColor(name);
+      await setDefaultVoiceColor(name, pick);
       notify(`${pick ? "Saved" : "Cleared"} ${name}'s default color.`);
     } catch (error) { notify(String(error), true); }
     finally { setSaving(false); }

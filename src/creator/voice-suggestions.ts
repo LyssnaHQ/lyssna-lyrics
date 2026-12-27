@@ -83,7 +83,7 @@ async function fetchVoiceColors(names: [string, string][]) {
   }
 }
 
-async function changeDefault(name: string, color?: string) {
+export async function setDefaultVoiceColor(name: string, color?: string) {
   const profile = cachedLyssnaProfile();
   if (!profile || !canReview(profile.role) || readActAs()) throw new Error("Sign in as a reviewer first.");
   if (!name.trim() || name.length > 200 || /^\.{1,2}$/.test(name) || (color && !validVoiceColor(color)))
@@ -94,22 +94,15 @@ async function changeDefault(name: string, color?: string) {
     const issue = await result?.json().catch(() => null);
     throw new Error(issue?.message || "Could not update the artist color.");
   }
-}
 
-export async function saveVoiceColor(name: string, color: string) {
-  await changeDefault(name, color);
   const key = artistKey(name);
   changedHere.add(key);
-  update({ stored: new Map(state.stored).set(key, { name, color: color.toLowerCase(), source: "reviewer" }) });
-}
-
-export async function clearVoiceColor(name: string) {
-  await changeDefault(name);
   const stored = new Map(state.stored);
-  const key = artistKey(name);
-  changedHere.add(key);
-  stored.delete(key);
-  asked.add(key);
+  if (color) stored.set(key, { name, color: color.toLowerCase(), source: "reviewer" });
+  else {
+    stored.delete(key);
+    asked.add(key);
+  }
   update({ stored });
 }
 
