@@ -405,6 +405,9 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 10fdb956 | Reuse the submitted preview in the comparison | 2,527,601 | 1,335.75 |
 | e316e601 | Align review changes once for lead-only vocals | 2,527,568 | 1,335.87 |
 | a6c0eca1 | Isolate the changes list from edits to a review note | 2,527,687 | 1,335.95 |
+| 3cfd31e6 | Reuse dropdown choices without cloning elements | 2,527,801 | 1,336.04 |
+| d3637267 | Reuse review version options while typing | 2,527,924 | 1,336.11 |
+| 31bb4b9b | Express offline Han ranges as Unicode code points | 2,527,767 | 1,336.05 |
 
 ## Clean builds at 6761838c
 
@@ -1090,6 +1093,20 @@ Local minified Vite and Node comparisons used simulated events and in-memory res
 - **Review loading.** Matched 432 simulated loads with missing revisions, failed requests, invalid input and cancellation against c4359a58. In a successful edit, parser calls fell from three to two. Cancelling during the base request left just one call. Invalid submissions skip the base request. A failed refresh clears the prior preview.
 - **Comparison.** Matched all categories and 101,519 visible changes with their original row indices out of 183,818 rows from 4,800 generated draft pairs. For 220 comparisons of 160 lines, medians over 13 alternating pairs were 12.88 vs 9.89 ms for equal lyrics, 11.23 vs 8.64 ms for retimings and 18.77 vs 11.91 ms for replacements. With backing vocals the independent lead alignment remains necessary. Replacements took 30.72 vs 29.86 ms.
 - **Changes list.** Matched 3,000 production React trees and 33,016 quote drag results. Over 13 alternating pairs, constructing 1,200 lists with 220 changed lines took 43.56 vs 21.16 ms with fresh data, 54.06 vs 2.69 ms with fresh data every tenth render. Simulated memo comparisons by reference, excluding parent construction and browser rendering. A clean install reproduced a6c0eca1 and built both companions. These five changes added 557 raw bytes.
+
+## Dropdowns and offline script detection
+
+- Compared production React elements in minified modules with simulated hooks against 56cbbffe. Matched 11,000 dropdown trees and 2,200 sequences of 12 interactions including nested lists, iterables, sparse arrays, empty labels, disabled options and keyboard navigation. Medians of 13 alternating pairs in ms below. Closed menus received fresh elements, open menus reused elements while keyboard focus changed. Keeping the common flat-array path beat using Children.forEach for all inputs (0.647 vs 1.847 ms for the 40-choice closed case).
+
+| Renders x choices | Closed before / after | Open before / after |
+| --- | --- | --- |
+| 3,500 x 4 | 5.385 / 1.878 | 7.232 / 2.946 |
+| 450 x 40 | 3.661 / 0.647 | 5.435 / 2.002 |
+| 450 x 40 mixed | 3.021 / 2.606 | 2.628 / 0.785 |
+| 60 x 350 | 3.586 / 0.589 | 5.892 / 2.148 |
+
+- Review version picker matched 4,200 simulated states including option values, selection, labels, titles and disabled flags. In 11 alternating pairs of 400 element constructions with inputs changing every 40 renders, medians went from 1.212 to 0.082 ms for three uploads, 6.333 to 0.208 for 16 and 33.511 to 0.886 for 90. For 150 fresh renders the same cases took 0.466 / 0.488, 2.577 / 2.301 and 12.279 / 12.442 ms. Excludes dropdown processing, reconciliation and DOM. Cached date formatting assumes the locale and time zone remain stable while the picker is open.
+- Both offline Han expressions matched 94,204 code points. Compared 1,270,184 reading results including all code points, BMP combinations and unpaired surrogates. For 9,000 warm 24-character readings across 13 alternating pairs the medians for Han, kana, Hangul and Latin were 2.543 / 2.571, 2.628 / 2.601, 4.890 / 5.062 and 1.283 / 1.283 ms. Kept for size alone. Rejected 36 permutations of the two dictionary regions and alternative page orders. None beat the existing 30,860 compressed bytes.
 
 ## Follow-up measurements
 
