@@ -32,43 +32,46 @@ export function removeLines(
 function replacement(text: string) {
   const trimmed = text.trimEnd();
   let parsed: CreatorUnit[] | undefined;
-  return (line: CreatorLine, at: number): CreatorLine | null => {
-    const unit = line.units[at];
+  return (unit: CreatorUnit, following?: CreatorUnit, spaceAfter?: boolean) => {
     const parts = unit.text && trimmed === unit.text
       ? [unit] : (parsed ??= parseText(text.replace(/[()]/g, ""))[0]?.units ?? []);
     const sameText = parts.length === 1 && parts[0].text === unit.text;
-    const spaceAfter = parts.length > 0 && trimmed.length !== text.length;
-    const following = line.units.at(at + 1);
-    const separateNext = spaceAfter && following && (following.joined ||
+    const spaced = parts.length > 0 && trimmed.length !== text.length;
+    const separateNext = spaced && following && (following.joined ||
       (!following.explicitSpace && runsOn(parts.at(-1)?.text ?? "")));
-    const trailingSpace = spaceAfter && !following && !line.spaceAfter;
-    if (sameText && !separateNext && !trailingSpace) return line;
+    const trailingSpace = spaced && !following && !spaceAfter;
+    if (sameText && !separateNext && !trailingSpace) return;
     const punctuationOnly = parts.length === 1 &&
       parts[0].text.replace(/\p{P}/gu, "") === unit.text.replace(/\p{P}/gu, "");
-    const replaced = sameText ? [unit] : punctuationOnly ? [{ ...unit, text: parts[0].text }]
+    const units = sameText ? [unit] : punctuationOnly ? [{ ...unit, text: parts[0].text }]
       : divided(unit, parts);
-    const units = replaced.length === 1 ? line.units.with(at, replaced[0])
-      : line.units.slice(0, at).concat(replaced, line.units.slice(at + 1));
-    if (!units.length) return null;
     // Deleting a word's first syllable makes the next syllable start the word.
-    const removedWordStart = !replaced.length && !unit.joined;
-    const replacedHyphenWithComma = unit.text.endsWith("-") && replaced.at(-1)?.text.endsWith(",");
-    const next = at + replaced.length;
-    if (separateNext) units[next] = { ...following, joined: false, explicitSpace: true };
-    else if (following?.joined && (removedWordStart || replacedHyphenWithComma))
-      units[next] = { ...following, joined: false };
-    if (units[0].joined) units[0] = { ...units[0], joined: false };
-    if (at === 0 && !replaced.length) inheritOpeningCase(line.units, units);
-    return { ...line, units, ...(trailingSpace && { spaceAfter: true }) };
+    const removedWordStart = !units.length && !unit.joined;
+    const replacedHyphenWithComma = unit.text.endsWith("-") && units.at(-1)?.text.endsWith(",");
+    const next = separateNext ? { ...following, joined: false, explicitSpace: true }
+      : following?.joined && (removedWordStart || replacedHyphenWithComma) ? { ...following, joined: false }
+      : undefined;
+    return { units, next, trailingSpace };
   };
+}
+
+function editedLine(line: CreatorLine, units: CreatorUnit[], removedFirst: boolean, trailingSpace: boolean) {
+  if (units[0].joined) units[0] = { ...units[0], joined: false };
+  if (removedFirst) inheritOpeningCase(line.units, units);
+  return { ...line, units, ...(trailingSpace && { spaceAfter: true }) };
 }
 
 export function editUnit(lines: CreatorLine[], at: Cursor, text: string): CreatorLine[] {
   const line = lines[at.line];
-  if (!line?.units[at.unit]) return lines;
-  const edited = replacement(text)(line, at.unit);
-  if (edited === line) return lines;
-  return edited ? lines.with(at.line, edited) : removeLine(lines, at.line);
+  const unit = line?.units[at.unit];
+  if (!unit) return lines;
+  const edit = replacement(text)(unit, line.units[at.unit + 1], line.spaceAfter);
+  if (!edit) return lines;
+  const units = edit.units.length === 1 ? line.units.with(at.unit, edit.units[0])
+    : line.units.slice(0, at.unit).concat(edit.units, line.units.slice(at.unit + 1));
+  if (!units.length) return removeLine(lines, at.line);
+  if (edit.next) units[at.unit + edit.units.length] = edit.next;
+  return lines.with(at.line, editedLine(line, units, at.unit === 0 && !edit.units.length, edit.trailingSpace));
 }
 
 export function replaceMatching(
@@ -79,22 +82,41 @@ export function replaceMatching(
 ): CreatorLine[] {
   const target = matchCase ? text : text.toLowerCase();
   const replace = replacement(value);
+  function previousMatch(units: CreatorUnit[], before: number) {
+    for (let i = before - 1; i >= 0; i--) {
+      const word = units[i].text;
+      if ((matchCase ? word : word.toLowerCase()) === target) return i;
+    }
+    return -1;
+  }
   let next = lines;
   let removed: Set<number> | undefined;
   for (let index = 0; index < lines.length; index++) {
     const line = lines[index];
-    let edited: CreatorLine | null = line;
-    // Work backwards so insertions and deletions preserve earlier indices.
-    for (let at = line.units.length - 1; at >= 0; at--) {
-      const word = line.units[at].text;
-      if ((matchCase ? word : word.toLowerCase()) !== target) continue;
-      edited = replace(edited, at);
-      if (!edited) break;
+    // Spacing depends on the next surviving word. Build the suffix backwards
+    // so each edit sees its final neighbour, even across deletions.
+    let suffix: CreatorUnit[] | undefined;
+    let trailingSpace = false;
+    let removedFirst = false;
+    let end = line.units.length;
+    for (let at = previousMatch(line.units, end); at >= 0; at = previousMatch(line.units, at)) {
+      const following = at + 1 === end && suffix ? suffix.at(-1) : line.units[at + 1];
+      const edit = replace(line.units[at], following, line.spaceAfter);
+      if (!edit) continue;
+      suffix ??= [];
+      for (let i = end - 1; i > at; i--) suffix.push(line.units[i]);
+      if (edit.next) suffix[suffix.length - 1] = edit.next;
+      for (let i = edit.units.length - 1; i >= 0; i--) suffix.push(edit.units[i]);
+      end = at;
+      trailingSpace ||= edit.trailingSpace;
+      removedFirst = at === 0 && !edit.units.length;
     }
-    if (!edited) (removed ??= new Set()).add(index);
-    else if (edited !== line) {
+    if (!suffix) continue;
+    for (let i = end - 1; i >= 0; i--) suffix.push(line.units[i]);
+    if (!suffix.length) (removed ??= new Set()).add(index);
+    else {
       if (next === lines) next = lines.slice();
-      next[index] = edited;
+      next[index] = editedLine(line, suffix.reverse(), removedFirst, trailingSpace);
     }
   }
   return removed ? removeLines(next, removed) : next;
