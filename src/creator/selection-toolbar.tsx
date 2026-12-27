@@ -1,4 +1,5 @@
 import type { KeyboardEvent } from "react";
+import { noLines } from "./creator-selection";
 import { Trash2 } from "lucide-react";
 import { type CreatorLine, clearLines, removeLines, setLineFlag, shiftLines } from "./ttml-creator-model";
 
@@ -80,7 +81,7 @@ export function renderSelectionToolbar({
         <button onClick={selectAllLines}>
           Select all
         </button>
-        <button onClick={() => setPicked(new Set())}>Deselect</button>
+        <button onClick={() => setPicked(noLines)}>Deselect</button>
       </span>
     </div>
   );

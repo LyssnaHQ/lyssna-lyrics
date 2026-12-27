@@ -7,7 +7,7 @@ import { artistLabel } from "../spotify-song";
 import { tryReadLocal } from "../local-storage";
 import { downloadBlob } from "../download";
 import { blurOnEnter, cancelEvent, cancelImmediateEvent, captureKeys, listen, preventDefault, stopPropagation } from "../listen";
-import { indexSelection, lineRange, selectedLineIndexes, selectRange } from "./creator-selection";
+import { indexSelection, lineRange, noLines, noWords, pickLines, selectedLineIndexes, selectRange, toggleWord } from "./creator-selection";
 import { attachLineClipboard } from "./line-clipboard";
 import { attachEditShortcuts, attachEmDash, editorSelection, shortcutId, shortcutOverlays, shortcutTargets } from "./edit-shortcuts";
 import { problems, useRowTiming } from "./timing-progress";
@@ -1099,17 +1099,27 @@ export function TtmlCreator({
     [previewing, colored, previewWriters],
   );
   // Word starts picked with Ctrl or Shift, dragged as one bunch.
-  const [group, setGroup] = useState<Cursor[]>([]);
+  const [group, setGroup] = useState(noWords);
   const groupRef = useLatest(group);
   const shiftClickSelection = useRef<{ at: Cursor; lines: CreatorLine[]; group: Cursor[] }>(undefined);
   // Picked Space blocks, each named by the word after it.
-  const [spaces, setSpaces] = useState<Cursor[]>([]);
+  const [spaces, setSpaces] = useState(noWords);
   const spacesRef = useLatest(spaces);
+  const clearWords = useCallback(() => {
+    setGroup(noWords);
+    setSpaces(noWords);
+  }, []);
   useEffect(() => {
     shiftClickSelection.current = undefined;
-    setGroup(previous => previous.length ? [] : previous);
-    setSpaces(previous => previous.length ? [] : previous);
-  }, [lines]);
+    clearWords();
+  }, [lines, clearWords]);
+  const [picked, setPicked] = useState(noLines);
+  const pickedRef = useLatest(picked);
+  const clearPicks = useCallback((keepLines = false) => {
+    if (!keepLines) setPicked(noLines);
+    clearWords();
+    shiftClickSelection.current = undefined;
+  }, [clearWords]);
   const inGroup = useMemo(() => indexSelection(group), [group]);
   const isSpace = useMemo(() => indexSelection(spaces), [spaces]);
   function selectedWordGaps(at: Cursor) {
@@ -1120,44 +1130,35 @@ export function TtmlCreator({
   const pickSpace = (event: ReactMouseEvent, at: Cursor) => {
     if (picked.size) return;
     if (event.shiftKey || event.ctrlKey || event.metaKey)
-      return setSpaces(
-        isSpace(at)
-          ? spaces.filter(
-              (each) => each.line !== at.line || each.unit !== at.unit,
-            )
-          : [...spaces, at],
-      );
+      return setSpaces(toggleWord(spaces, at, isSpace(at)));
     setSpaces([at]);
-    setGroup([]);
+    setGroup(noWords);
   };
-  const pickWord = useCallback((at: Cursor, range: boolean) => {
-    if (range) {
+  const clickWord = useCallback((event: ReactMouseEvent, at: Cursor) => {
+    if (!event.shiftKey && !event.ctrlKey && !event.metaKey) {
+      clearPicks();
+      return false;
+    }
+    if (pickedRef.current.size) setPicked(noLines);
+    if (event.shiftKey && event.detail === 2) return true;
+
+    // The first click can change the range before the double-click arrives.
+    const selected = inGroup(at);
+    shiftClickSelection.current = event.shiftKey && selected && group.length > 1
+      ? { at, lines, group }
+      : undefined;
+    if (event.shiftKey) {
       const selection = selectRange(lines, cursor, at);
       setGroup(selection.words);
       setSpaces(selection.spaces);
-      return;
+    } else {
+      const base = group.length ? group : [cursor];
+      const has = group.length ? selected : cursor.line === at.line && cursor.unit === at.unit;
+      setGroup(toggleWord(base, at, has));
+      setCursor(at);
     }
-    const base = group.length ? group : [cursor];
-    const has = group.length ? inGroup(at) : cursor.line === at.line && cursor.unit === at.unit;
-    setGroup(
-      has
-        ? base.filter(
-            (each) => each.line !== at.line || each.unit !== at.unit,
-          )
-        : [...base, at],
-    );
-    setCursor(at);
-  }, [cursor, group, lines, inGroup]);
-  const pickModifiedWord = useCallback((event: ReactMouseEvent, at: Cursor) => {
-    if (!event.shiftKey && !event.ctrlKey && !event.metaKey) return false;
-    if (event.shiftKey && event.detail === 2) return true;
-    // The first click can change the range before the double-click arrives.
-    shiftClickSelection.current = event.shiftKey && inGroup(at) && group.length > 1
-      ? { at, lines, group }
-      : undefined;
-    pickWord(at, event.shiftKey);
     return true;
-  }, [group, inGroup, lines, pickWord]);
+  }, [clearPicks, cursor, group, inGroup, lines]);
   // A new blank line's Type word here box takes focus once it renders.
   const [focusLine, setFocusLine] = useState<number | null>(null);
   const addBlankLine = useCallback((after: number) => {
@@ -1282,24 +1283,8 @@ export function TtmlCreator({
       kind: "line",
     });
   };
-  const [picked, setPicked] = useState<ReadonlySet<number>>(() => new Set());
-  const pickedRef = useLatest(picked);
-  const clearPicks = useCallback((keepLines = false) => {
-    if (!keepLines) setPicked(previous => previous.size ? new Set() : previous);
-    setGroup(previous => previous.length ? [] : previous);
-    setSpaces(previous => previous.length ? [] : previous);
-    shiftClickSelection.current = undefined;
-  }, []);
-  const clickWord = useCallback((event: ReactMouseEvent, at: Cursor) => {
-    if (pickModifiedWord(event, at)) {
-      if (pickedRef.current.size) setPicked(new Set());
-      return true;
-    }
-    clearPicks();
-    return false;
-  }, [clearPicks, pickModifiedWord]);
   const copiedLines = useRef<{ text: string; lines: CreatorLine[] }>(undefined);
-  const pastedSelection = useRef<Set<number> | undefined>(undefined);
+  const pastedSelection = useRef<ReadonlySet<number> | undefined>(undefined);
   const insertCopiedLines = useCallback((after: number, copies: CreatorLine[], unit = 0, keepSections = true) => {
     const next = insertLineCopies(linesRef.current, after, copies, keepSections);
     setStructure(next);
@@ -1307,38 +1292,27 @@ export function TtmlCreator({
     pastedSelection.current = lineRange(after + 1, after + 1 + copies.length);
     pickedFrom.current = after + copies.length;
     setCursor(clampCursor(next, { line: after + 1, unit }));
-    setGroup([]);
-    setSpaces([]);
-  }, [setStructure]);
+    clearWords();
+  }, [clearWords, setStructure]);
   const pickedFrom = useRef(0);
   const selectAllLines = useCallback(() => {
-    setGroup([]);
-    setSpaces([]);
+    clearWords();
     setPicked(lineRange(0, linesRef.current.length));
-  }, []);
+  }, [clearWords]);
   useEffect(() => {
-    setPicked(pastedSelection.current ?? new Set());
+    setPicked(pastedSelection.current ?? noLines);
     pastedSelection.current = undefined;
   }, [lines.length, track?.uri]);
   const pick = (index: number, range: boolean) => {
-    setGroup([]);
-    setSpaces([]);
+    clearWords();
     const anchor = picked.size ? pickedFrom.current : cursor.line;
     pickedFrom.current = index;
-    setPicked((old) => {
-      const next = new Set(old);
-      if (range) {
-        const end = Math.max(anchor, index);
-        for (let at = Math.min(anchor, index); at <= end; at++) next.add(at);
-      } else if (!next.delete(index)) next.add(index);
-      return next;
-    });
+    setPicked(old => pickLines(old, anchor, index, range));
   };
   const sectionLines = (index: number) =>
     lineRange(index, sectionEnd(lines, index));
   const selectSection = (index: number) => {
-    setGroup([]);
-    setSpaces([]);
+    clearWords();
     pickedFrom.current = index;
     setPicked(sectionLines(index));
     focusWithoutScroll(root.querySelector<HTMLButtonElement>(`[data-section-start="${index}"]`));
@@ -1354,8 +1328,7 @@ export function TtmlCreator({
       clickedLine.current = index;
       setCursor(clampCursor(lines, { line: index, unit: 0 }));
     }
-    setGroup([]);
-    setSpaces([]);
+    clearWords();
     pickedFrom.current = index;
     setPicked(new Set([index]));
   };
@@ -1564,10 +1537,9 @@ export function TtmlCreator({
     setLines(result.lines);
     const movedIndex = (index: number) => result.positions[index] >= 0 ? result.positions[index] : result.headingIndex;
     setCursor(at => clampCursor(result.lines, { ...at, line: movedIndex(at.line) }));
-    setPicked(previous => new Set([...previous].map(movedIndex)));
+    setPicked(previous => previous.size ? new Set([...previous].map(movedIndex)) : previous);
     pickedFrom.current = movedIndex(pickedFrom.current);
-    setGroup([]);
-    setSpaces([]);
+    clearWords();
   };
   const overHeadingRow = (event: ReactDragEvent, index: number) => {
     const before = firstHalf(event, true);
@@ -1978,9 +1950,8 @@ export function TtmlCreator({
       setMetadata(activeReview?.entries);
       setAppleOriginal(lyrics.appleOriginal);
       setCursor(cursorAt(seeded, read()));
-      setGroup([]);
-      setSpaces([]);
-      setPicked(new Set());
+      clearWords();
+      setPicked(noLines);
       notify(manualStart ? `Loaded lyrics from ${name}.` : `Reset to ${name}. Auto fetch paused. ${MODIFIER}+Z restores the previous draft.`);
     } catch {
       if (root.isConnected && current.current.uri === draft.uri) notify("Couldn’t load source lyrics. Try again.", true);
@@ -2209,15 +2180,14 @@ export function TtmlCreator({
         const next = removeLines(lines, pickedLines);
         setLines(next);
         setCursor(clampCursor(next, cursor));
-        setPicked(new Set());
+        setPicked(noLines);
       } else if (deleteKey || (erase && (ctrl || writingRef.current))) {
         const next = words.length || gaps.length
           ? deletePicked(lines, words, gaps)
           : editUnit(lines, cursor, "");
         setLines(next);
         setCursor(clampCursor(next, cursor));
-        setGroup([]);
-        setSpaces([]);
+        clearWords();
       } else if (editWord || (!ctrl && event.key === "F2")) {
         if (writingRef.current) setInline(cursor);
         else wordField.current?.focus();
@@ -2234,9 +2204,8 @@ export function TtmlCreator({
           setInline(cursor);
         else addBlankLine(cursor.line);
       } else if (event.key === "Escape") {
-        setGroup([]);
-        setSpaces([]);
-        setPicked(new Set());
+        clearWords();
+        setPicked(noLines);
       } else if (event.key === "ArrowLeft" && event.shiftKey)
         seek(read() - 3000);
       else if (event.key === "ArrowRight" && event.shiftKey)
@@ -3516,8 +3485,7 @@ export function TtmlCreator({
                 )
               )
                 return;
-              setGroup([]);
-              setSpaces([]);
+              clearWords();
             }}
             onDragEnd={endDrag}
             onDragOverCapture={(event) => drag && scrollWhileDragging(event)}
@@ -4047,7 +4015,7 @@ export function TtmlCreator({
         onGo={(line, unit, replacement) => {
           setFormatDialog(undefined);
           clearTimelineSelection();
-          setPicked(new Set());
+          setPicked(noLines);
           setTab("write");
           if (replacement) record(["auto_format"]);
           if (replacement) setLines(lines.map((row, i) => replacement.get(i) ?? row));

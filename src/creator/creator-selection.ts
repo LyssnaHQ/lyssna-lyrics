@@ -1,9 +1,36 @@
 import type { CreatorLine, Cursor } from "./ttml-creator-model";
 
+// Selection state is replaced, never mutated. Reuse empty values so
+// clicks on an already clear editor retain the row and waveform indexes.
+export const noLines: ReadonlySet<number> = new Set();
+export const noWords: Cursor[] = [];
+Object.freeze(noWords);
+
+export function pickLines(previous: ReadonlySet<number>, anchor: number, index: number, range: boolean) {
+  if (range) {
+    const end = Math.max(anchor, index);
+    let at = Math.min(anchor, index);
+    while (at <= end && previous.has(at)) at++;
+    if (at > end) return previous;
+    const next = new Set(previous);
+    for (; at <= end; at++) next.add(at);
+    return next;
+  }
+  const next = new Set(previous);
+  if (!next.delete(index)) next.add(index);
+  return next.size ? next : noLines;
+}
+
+export function toggleWord(selection: Cursor[], at: Cursor, selected: boolean) {
+  if (!selected) return [...selection, at];
+  if (selection.length === 1) return noWords;
+  return selection.filter(each => each.line !== at.line || each.unit !== at.unit);
+}
+
 export function lineRange(start: number, end: number) {
   const picked = new Set<number>();
   for (let line = start; line < end; line++) picked.add(line);
-  return picked;
+  return picked.size ? picked : noLines;
 }
 
 export interface BarSpan {
@@ -93,7 +120,7 @@ export function selectRange(lines: CreatorLine[], from: Cursor, to: Cursor) {
       words.push(at);
     }
   }
-  return { words, spaces };
+  return { words: words.length ? words : noWords, spaces: spaces.length ? spaces : noWords };
 }
 
 function mapPickedLines(
