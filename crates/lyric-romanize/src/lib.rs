@@ -14,7 +14,10 @@
 
 #[cfg(feature = "chinese")]
 mod chinese;
+mod greek;
 mod hebrew;
+
+pub use greek::romanize_greek;
 #[cfg(feature = "japanese")]
 mod hepburn;
 #[cfg(feature = "japanese")]
@@ -522,131 +525,6 @@ fn read_cyrillic(cells: &mut [Cell], is_ukrainian: bool) {
     }
 }
 
-/* Greek: ELOT 743 letters, with the common two-letter sounds. */
-fn greek_letter(c: char) -> Option<&'static str> {
-    Some(match c {
-        'α' => "a",
-        'β' => "v",
-        'γ' => "g",
-        'δ' => "d",
-        'ε' => "e",
-        'ζ' => "z",
-        'η' => "i",
-        'θ' => "th",
-        'ι' => "i",
-        'κ' => "k",
-        'λ' => "l",
-        'μ' => "m",
-        'ν' => "n",
-        'ξ' => "x",
-        'ο' => "o",
-        'π' => "p",
-        'ρ' => "r",
-        'σ' | 'ς' => "s",
-        'τ' => "t",
-        'υ' => "y",
-        'φ' => "f",
-        'χ' => "ch",
-        'ψ' => "ps",
-        'ω' => "o",
-        _ => return None,
-    })
-}
-
-/// Replaces a two-letter sound, optionally only before a voiceless
-/// consonant or at the end.
-fn greek_pair(text: &str, pair: &str, latin: &str, voiceless_only: bool) -> String {
-    let chars: Vec<char> = text.chars().collect();
-    let pair: Vec<char> = pair.chars().collect();
-    let mut out = String::new();
-    let mut index = 0;
-    while index < chars.len() {
-        if chars[index..].starts_with(&pair)
-            && (!voiceless_only
-                || chars
-                    .get(index + 2)
-                    .is_none_or(|next| "θκξπσςτφχψ".contains(*next)))
-        {
-            out.push_str(latin);
-            index += 2;
-        } else {
-            out.push(chars[index]);
-            index += 1;
-        }
-    }
-    out
-}
-
-fn romanize_greek_run(run: &str) -> String {
-    let capital = run.chars().next().is_some_and(|c| lower(c) != c);
-    let mut out: String = run
-        .nfd()
-        .filter(|&c| !is_combining_mark(c))
-        .collect::<String>()
-        .to_lowercase();
-    for (pair, latin, voiceless) in [
-        ("αυ", "af", true),
-        ("αυ", "av", false),
-        ("ευ", "ef", true),
-        ("ευ", "ev", false),
-        ("ου", "ou", false),
-        ("μπ", "b", false),
-        ("ντ", "nt", false),
-        ("γγ", "ng", false),
-        ("γκ", "gk", false),
-    ] {
-        out = greek_pair(&out, pair, latin, voiceless);
-    }
-    let out: String = out
-        .chars()
-        .map(|c| greek_letter(c).map_or_else(|| c.to_string(), str::to_owned))
-        .collect();
-    if capital { capitalised(&out) } else { out }
-}
-
-pub fn romanize_greek(text: &str) -> String {
-    let mut out = String::new();
-    let mut run = String::new();
-    for c in text.chars().chain(['\0']) {
-        if is_greek(c) {
-            run.push(c);
-            continue;
-        }
-        if !run.is_empty() {
-            out.push_str(&romanize_greek_run(&run));
-            run.clear();
-        }
-        if c != '\0' {
-            out.push(c);
-        }
-    }
-    out
-}
-
-/// Greek letters, read a syllable's share at a time.
-fn read_greek(cells: &mut [Cell]) {
-    let mut index = 0;
-    while index < cells.len() {
-        if !is_greek(cells[index].char) {
-            index += 1;
-            continue;
-        }
-        let mut end = index;
-        while end < cells.len()
-            && is_greek(cells[end].char)
-            && cells[end].owner == cells[index].owner
-        {
-            end += 1;
-        }
-        let run: String = cells[index..end].iter().map(|cell| cell.char).collect();
-        cells[index].out = romanize_greek(&run).into();
-        for cell in &mut cells[index + 1..end] {
-            cell.out = Cow::Borrowed("");
-        }
-        index = end;
-    }
-}
-
 fn is_letter(c: char) -> bool {
     c.is_alphabetic() && !is_combining_mark(c)
 }
@@ -743,7 +621,7 @@ pub fn romanize_pieces(pieces: &[&str], readers: Readers) -> Vec<String> {
     }
     read_korean(&mut cells);
     read_cyrillic(&mut cells, readers.ukrainian);
-    read_greek(&mut cells);
+    greek::read(&mut cells);
     hebrew::read(&mut cells);
     let mut out = vec![String::new(); pieces.len()];
     let mut emitted_ends_word = false;
