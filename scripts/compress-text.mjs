@@ -1,4 +1,5 @@
 import { readFile } from "node:fs/promises";
+import { Visitor } from "vite";
 import { packAsset } from "./pack-asset.mjs";
 
 // Store a common start as a single digit. A zero escapes literal digits.
@@ -53,9 +54,8 @@ function packGibberish(text) {
   return packPrefixes(Object.entries(dictionary).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0), true);
 }
 
-// The first slot holds the icons, which are looked up by name. All
-// statically imported assets get an index after sorting, independent
-// of the order in which Vite finishes transforming individual files.
+// The first slot holds the icons. The remaining assets get consecutive
+// slots after sorting, independently of the order of Vite transforms.
 function assetTable(assets, groups, icons) {
   const slots = new Map();
   const sections = ["[" + JSON.stringify(icons)];
@@ -73,25 +73,39 @@ function assetTable(assets, groups, icons) {
   return { sections, slots };
 }
 
-async function iconTable() {
+// The registry type-checks names against the vendored icon data. Store
+// those names once for CSS and displayName, then call packedIcon by slot.
+async function packIcons(code, ast, icons) {
   const file = new URL("../vendor/lucide-react-1.76.0/icons.json", import.meta.url);
   const shapes = JSON.parse(await readFile(file, "utf8"));
-  const icons = {};
-  for (const name of Object.keys(shapes).sort()) {
-    const [nodes, ...aliases] = shapes[name];
-    // A plain path only needs its drawing instructions.
-    const packed = nodes.map(([tag, attrs]) =>
-      tag === "path" && typeof attrs.d === "string" && Object.keys(attrs).length === 1
-        ? attrs.d : [tag, attrs]);
-    icons[name] = [packed, ...aliases];
-  }
-  return icons;
+  const parts = [];
+  let start = 0;
+  icons.length = 0;
+  new Visitor({
+    CallExpression(node) {
+      if (node.callee.name !== "packedIcon") return;
+      const [key] = node.arguments;
+      if (node.arguments.length !== 1 || key.type !== "Literal" || !Object.hasOwn(shapes, key.value))
+        throw new Error("Expected a literal packed icon name at " + node.start);
+      const [nodes, ...aliases] = shapes[key.value];
+      // A plain path only needs its drawing instructions.
+      const packed = nodes.map(([tag, attrs]) =>
+        tag === "path" && typeof attrs.d === "string" && Object.keys(attrs).length === 1
+          ? attrs.d : [tag, attrs]);
+      parts.push(code.slice(start, key.start), icons.length);
+      icons.push(aliases.length ? [key.value, packed, aliases] : [key.value, packed]);
+      start = key.end;
+    },
+  }).visit(ast);
+  if (!icons.length) throw new Error("Missing icon registry");
+  return { code: parts.join("") + code.slice(start), map: null };
 }
 
 // The plugin ships as one ES module. Pack its large text assets together
 // so the browser needs only one decompression stream during module import.
 export function compressText() {
   const assets = new Map();
+  const icons = [];
   let sourceRoot, assetRoot;
   const moduleId = "virtual:lyssna-assets";
   const placeholder = "__LYSSNA_COMPRESSED_TEXT__";
@@ -122,6 +136,7 @@ export function compressText() {
         export default await inflate("${placeholder}").json();`;
     },
     async transform(code, id) {
+      if (id === sourceRoot + "icons.ts") return packIcons(code, this.parse(code, { lang: "ts" }), icons);
       // Keep the SVG URLs Vite generated. Path collections are default
       // JSON imports so TypeScript can check every shape name.
       if (id.startsWith(sourceRoot) && id.endsWith(".paths.json"))
@@ -149,7 +164,7 @@ export function compressText() {
         return;
       }
       // The seasonal module also has styles, but uses its own SVGs.
-      const icons = chunk.moduleIds.includes(sourceRoot + "icons.ts") ? await iconTable() : {};
+      const shapes = chunk.moduleIds.includes(sourceRoot + "icons.ts") ? icons : {};
       // Transform order depends on worker scheduling. Keep builds reproducible.
       // Group sheets sharing the lyrics view selectors within gzip's window.
       // The slots only control storage. Imports determine CSS cascade order.
@@ -163,7 +178,7 @@ export function compressText() {
       const groups = [scripts, sheets, images, paths];
       if (assets.has("gibberish")) groups.push(["gibberish"]);
       if (assets.has("shortcodes")) groups.push(["shortcodes"]);
-      const { sections, slots } = assetTable(assets, groups, icons);
+      const { sections, slots } = assetTable(assets, groups, shapes);
       code = code.replace(/__LYSSNA_SLOT_([0-9a-f]+)__/g, (_, encoded) => {
         const key = Buffer.from(encoded, "hex").toString();
         if (!slots.has(key)) throw new Error("Unknown embedded asset " + key);

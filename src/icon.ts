@@ -11,8 +11,9 @@ type LucideProps = SVGProps<SVGSVGElement> & {
   nonScalingStroke?: boolean;
 };
 
-export function packedIcon(name: keyof typeof shapes) {
-  const [nodes, ...aliases] = assets[0][name] as [LucideIconNode[], ...string[]];
+// The asset plugin replaces each literal name in icons.ts with its table slot.
+export function packedIcon(slot: keyof typeof shapes) {
+  const [name, nodes, aliases] = assets[0][slot] as [string, LucideIconNode[], string[]?];
   return createIcon(name, nodes, aliases);
 }
 
