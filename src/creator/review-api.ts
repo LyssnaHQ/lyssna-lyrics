@@ -5,7 +5,6 @@ import { hasLyssnaSession } from "../lyssna-account";
 import { lyssnaResponseError } from "../lyssna-api";
 import { normalizeIsrc } from "../spotify-track-metadata";
 import { artistLabel, catalogueId, spotifySongKey } from "../spotify-song";
-export { diffLines, editKinds, type DiffLine, type DiffRow, type EditKind } from "./review-diff";
 
 export type ReviewAction = "approve" | "reject" | "request-changes";
 export type RejectReason =

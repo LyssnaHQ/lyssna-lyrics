@@ -61,6 +61,7 @@ import { ignoredReviews, ignoreReasons } from "./review-ignore";
 import { useReviewLock, type ReviewLockView } from "./review-lock";
 import { reviewNotifications, useReviewHistory } from "./review-history";
 import { formatReviewQuote, type ReviewQuote } from "./review-quotes";
+import { reviewChanges } from "./review-diff";
 import { ReviewThread, ReviewUsername } from "./review-thread";
 import { SongSheetScope } from "../song-sheet";
 import { useReviewTrack } from "./use-review-track";
@@ -70,8 +71,6 @@ import {
   REJECT_REASONS,
   addReviewComment,
   decideReview,
-  diffLines,
-  editKinds,
   isReviewDecision,
   isSelfApprovedSubmission,
   reviewComments,
@@ -85,8 +84,6 @@ import {
   reviewVersions,
   type RestoreLine,
   timelineComments,
-  type DiffRow,
-  type EditKind,
   type ReviewAction,
   type ReviewComment,
   type LockHolder,
@@ -816,8 +813,7 @@ function ReviewDetail({ onParticipation, account, host, editor, active, submissi
   const hasSongDraft = !!savedDraft?.lines.length && !savedDraft.review;
   const [loadingVersion, setLoadingVersion] = useState<string>();
   const historical = displayed?.historical;
-  const [diff, setDiff] = useState<DiffRow[] | null>();
-  const [kinds, setKinds] = useState<{ kind: EditKind; lines: number }[]>([]);
+  const [diff, setDiff] = useState<ReturnType<typeof reviewChanges> | null>();
   const [comments, setComments] = useState<ReviewComment[]>();
   const [reviewNotes, setReviewNotes] = useState<ReviewTimelineEvent[]>([]);
   const [sentId, setSentId] = useState<string>();
@@ -900,15 +896,9 @@ function ReviewDetail({ onParticipation, account, host, editor, active, submissi
     if (!ttml || !preview || submission.kind !== "edit" || !submission.base_revision_id)
       return setDiff(null);
     let live = true;
-    const lines = (lyrics: Lyrics) =>
-      lyrics.lines
-        .filter((line) => !line.background)
-        .map((line) => ({ text: line.text, startMs: line.start_ms }));
     void revisionTtml(submission.base_revision_id).then(base => {
       if (!live) return;
-      const before = parseLocalTtml(base);
-      setDiff(diffLines(lines(before), lines(preview)));
-      setKinds(editKinds(before, preview));
+      setDiff(reviewChanges(parseLocalTtml(base), preview));
     }).catch(() => { if (live) setDiff(null); });
     return () => { live = false; };
   }, [ttml, preview, submission.base_revision_id, submission.kind]);
@@ -1087,7 +1077,6 @@ function ReviewDetail({ onParticipation, account, host, editor, active, submissi
   };
   const replyInput = useReviewField(host, updateReply, () => void send());
   const noteInput = useReviewField(host, note => { updateDecision({ note }); setQuoteTooLong(false); });
-  const changed = diff?.filter((row) => row.kind !== "same" || row.retimed);
 
   const appendQuote = useCallback((quote: string, beginComment = false) => {
     const field = noteField.current;
@@ -1212,9 +1201,9 @@ function ReviewDetail({ onParticipation, account, host, editor, active, submissi
       {submission.kind === "edit" && !instrumental && (
         <section className="review-section">
           <h4>Changes</h4>
-          {!!kinds.length && (
+          {!!diff?.kinds.length && (
             <ul className="review-kinds">
-              {kinds.map(({ kind, lines }) => (
+              {diff.kinds.map(({ kind, lines }) => (
                 <li key={kind}>
                   {kind}{" "}
                   <span>
@@ -1230,25 +1219,19 @@ function ReviewDetail({ onParticipation, account, host, editor, active, submissi
             <p className="review-empty">
               Couldn't compare with the live lyrics.
             </p>
-          ) : !changed?.length ? (
-            !kinds.length && (
+          ) : !diff.rows.length ? (
+            !diff.kinds.length && (
               <p className="review-empty">
                 No line changes; only song details differ.
               </p>
             )
           ) : (
             <ol className="review-diff">
-              {diff.map((row, index) =>
-                row.kind === "same" && !row.retimed ? null : (
-                  <li
-                    data-kind={row.kind === "same" ? "retimed" : row.kind}
-                    {...quoteDrag(row.text)}
-                    key={index}
-                  >
-                    {row.text || "(empty line)"}
-                  </li>
-                ),
-              )}
+              {diff.rows.map(row => (
+                <li data-kind={row.kind} {...quoteDrag(row.text)} key={row.index}>
+                  {row.text || "(empty line)"}
+                </li>
+              ))}
             </ol>
           )}
         </section>

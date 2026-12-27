@@ -1,14 +1,11 @@
 import type { Line, Lyrics } from "./types";
 import { suffixChoices } from "./sequence-alignment";
 
-export interface DiffLine {
+type ReviewChange = {
+  index: number;
+  kind: "added" | "removed" | "retimed";
   text: string;
-  startMs?: number;
-}
-export type DiffRow =
-  | { kind: "same"; text: string; retimed: boolean }
-  | { kind: "added"; text: string }
-  | { kind: "removed"; text: string };
+};
 
 // A line counts as retimed when its start moves more than this.
 const RETIMED_MS = 40;
@@ -39,21 +36,6 @@ export function compareLines<T>(
   }
   while (i < left.length) removed(base[i++]);
   while (j < right.length) added(head[j++]);
-}
-
-/** Match lines by text and flag timing changes on matched lines. */
-export function diffLines(base: DiffLine[], head: DiffLine[]): DiffRow[] {
-  const out: DiffRow[] = [];
-  compareLines(base, head, line => line.text.trim().toLowerCase(),
-    (before, after) => out.push({
-      kind: "same", text: after.text,
-      retimed: before.startMs !== undefined && after.startMs !== undefined &&
-        Math.abs(before.startMs - after.startMs) > RETIMED_MS,
-    }),
-    line => out.push({ kind: "removed", text: line.text }),
-    line => out.push({ kind: "added", text: line.text }),
-  );
-  return out;
 }
 
 const EDIT_KINDS = [
@@ -97,17 +79,12 @@ function sameWords(a: Line, b: Line, kind: "Singers" | "Syllables") {
 
 const moved = (a: number, b: number) => Math.abs(a - b) > RETIMED_MS;
 
-/** What sort of edit a submission is, with how many lines each kind touches,
- *  so a reviewer can tell a sections pass from a retime at a glance. */
-export function editKinds(
-  before: Lyrics,
-  after: Lyrics,
-): { kind: EditKind; lines: number }[] {
+/** Count all edits, but show only changed lead vocals in the line list. */
+export function reviewChanges(before: Lyrics, after: Lyrics) {
   const counts = new Map<EditKind, number>();
   const add = (kind: EditKind) => counts.set(kind, (counts.get(kind) ?? 0) + 1);
-  const unmatched = (line: Line) =>
-    add(line.background ? "Background vocals" : "Lyrics");
-  compareLines(before.lines, after.lines, lineKey, (a, b) => {
+  const unmatched = (line: Line) => add(line.background ? "Background vocals" : "Lyrics");
+  const matched = (a: Line, b: Line) => {
     if (a === b) return;
     if (
       (a.section ?? "") !== (b.section ?? "") ||
@@ -134,9 +111,34 @@ export function editKinds(
       add("Timing");
     if (a.translation.trim() !== b.translation.trim()) add("Translations");
     if (a.romanization.trim() !== b.romanization.trim()) add("Romanization");
-  }, unmatched, unmatched);
-  return EDIT_KINDS.filter((kind) => counts.has(kind)).map((kind) => ({
+  };
+
+  const rows: ReviewChange[] = [];
+  let index = 0;
+  const removed = (line: Line) => rows.push({ index: index++, kind: "removed", text: line.text });
+  const added = (line: Line) => rows.push({ index: index++, kind: "added", text: line.text });
+  const retimed = (a: Line, b: Line) => {
+    if (moved(a.start_ms, b.start_ms)) rows.push({ index, kind: "retimed", text: b.text });
+    index++;
+  };
+
+  // Background parts can change which repeated lead lines align. In that case
+  // the summary needs all lines and the list needs an independent lead match.
+  const background = (line: Line) => line.background;
+  if (before.lines.some(background) || after.lines.some(background)) {
+    compareLines(before.lines, after.lines, lineKey, matched, unmatched, unmatched);
+    const lead = (line: Line) => !line.background;
+    compareLines(before.lines.filter(lead), after.lines.filter(lead), lineKey, retimed, removed, added);
+  } else {
+    compareLines(before.lines, after.lines, lineKey,
+      (a, b) => { matched(a, b); retimed(a, b); },
+      line => { add("Lyrics"); removed(line); },
+      line => { add("Lyrics"); added(line); },
+    );
+  }
+  const kinds = EDIT_KINDS.filter((kind) => counts.has(kind)).map((kind) => ({
     kind,
     lines: counts.get(kind)!,
   }));
+  return { rows, kinds };
 }
