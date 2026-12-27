@@ -615,6 +615,8 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 16dd1d2e | Resolve unsorted reading times in place | 1,571,279 | 717.84 |
 | 985739ce | Cache private dictionaries across engine updates | 1,571,372 | 717.93 |
 | 66c7316e | Skip downloads for complete readings | 1,572,248 | 718.19 |
+| e1337451 | Load optional panels on demand | 1,448,955 | 711.84 |
+| 79bc5f8d | Keep companion builds standalone | 1,448,955 | 711.84 |
 
 ## Clean builds at 6761838c
 
@@ -1801,7 +1803,7 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - **Tradeoffs.** Increasing the match hash from 16 to 19 bits saved around 60 compressed bytes for an extra 3.5 MiB of build memory per pair of tables. Kept 16 bits. Among nine unpacking approaches, the chosen direct table took 2.942 ms cold vs 3.013 in 37 fresh Node contexts. Across 63 paired VM imports, startup medians were 43.248 and 43.373 ms, first editor loads 9.703 and 9.430 ms. No clear startup change.
 - **Integrity.** Compared the full expanded JSON, editor body and 581 local import names. Only the order and minified names of the external bindings differed. Verified native module loading, live bindings, error recovery and unmount behavior on the production output.
 
-### Unsorted reading times and dictionary reuse
+## Unsorted reading times and dictionary reuse
 
 - In 16dd1d2e, reverse suffix minima preserve the last eligible original word even when timestamps go backwards. For a 4,096-word source with one inversion, median WASM time including JSON fell from 6.883 to 3.201 ms. Early readings went from 10.629 to 3.031 ms and scrambled readings from 6.907 to 3.304 ms. The sorted case stayed close at 2.218 to 2.223 ms. Seven passes over 60 lines of eight ordered words took 3.267 to 3.260 ms and scrambled words took 3.048 to 3.059 ms. These are 37 paired rounds after three warmups. A separate index grew the raw module by 343 bytes. Reusing input storage saved 24 bytes instead.
 - In 985739ce, private builds fetch code and dictionary fragments concurrently, verify each digest and stream their views into the same gzip decoder. Chinese now needs 291,211 bytes of code and 1,260,162 of data, down from 1,553,877 combined. Japanese needs 364,493 plus 5,257,320, down from 5,623,899. There is one extra request on a cold cache. Both data files were byte-identical across the timestamp change. When the cache retains them, subsequent code changes transfer only the smaller files. Base WASM is 290,592 bytes. The private plugin grew 441 bytes to 1,572,295. The standard build still uses the pinned single module.
@@ -1809,12 +1811,19 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - Built all four locked WASM configurations. Compared 14,010 generated lines with 159,089 words against the pinned module. Through the production worker, 590 generated requests with 29,486 lines and 254,472 words matched 17,826,625 output bytes. Sixteen concurrent requests shared five reads. Corruption and a simulated private origin outage each selected the pinned fallback. All five hosted responses matched the expected digests, allowed cross-origin access and advertised a 14,400 second cache lifetime. Spotify cache retention remains unmeasured.
 - A clean install reproduced the 1,571,372-byte regular build including notices. Beat Saber built to 60,956 bytes and the standalone event module to 32,245 bytes.
 
-### Complete readings without a worker
+## Complete readings without a worker
 
 - Both builds use supplied readings directly for ordered integer timestamps, fully supplied words and plain ASCII readings without word timing. Automatic readings still use all source lines to select a language. The private worker can use only the 290,621-byte base module for fully timed requests with unusual ordering or fractional times. Moving transport to romanization-client.ts kept the standard build the same size as the single-file prototype and saved 15 private bytes before updating WASM digests.
 - The private build grows 983 bytes to 1,573,278. The standard build grows 876 bytes. In local cold runs with the compiled client and worker and file-backed responses, a complete Japanese timing, word or line request started no worker and fetched zero files. The automatic and partially authored examples requested both Japanese parts. Sorted and unsorted paths agreed with the pinned module. Both dictionary digests stayed the same.
 - Seven calls over 60 generated 24-character Japanese lines, median of 21 alternating rounds after three warmups. A synchronous adapter used the same warm pinned WASM for each worker request, including JSON conversion but excluding network and thread scheduling. Complete timings went from 6.908 to 0.443 ms, word readings from 35.254 to 0.328 ms and untimed line readings from 1.175 to 0.048 ms. Automatic lines took 31.764 to 31.439 ms, partly supplied timings 6.796 to 6.771 ms and line readings that still needed word alignment 4.525 to 4.746 ms.
 - Compared output and reuse of unchanged lines for 1,600 complete inputs (19,372 lines, 124,363 words, 18,541,251 output bytes) and 1,100 mixed inputs (13,439 lines, 77,908 words, 11,156,015 bytes). All outputs matched. All complete inputs bypassed the worker. Built all four WASM variants, verified the five hosted files and reproduced the regular module from a clean installation.
+
+## On-demand settings, review and Wrapped
+
+- From 66c7316e to 79bc5f8d, the standard module shrank by 123,293 bytes and the private one by 123,283 to 1,449,995. Creator, Settings, Review and Wrapped decompress and import independently. All four stay in the same download. The main module still owns shared state and the Wrapped trigger.
+- In 43 alternating Node VM rounds after three warmups, median main module startup fell from 33.997 to 30.199 ms. First imports took 7.129 ms for Creator, 2.095 for Settings, 2.403 for Review and 2.274 for Wrapped. Opening all four increased the total from 41.229 to 44.254 ms. These timings exclude React rendering and Spotify. Reopens used the same module.
+- Packed the shared binding names into a small table and let native imports resolve live bindings. Keeping the literal imports cost about 5 kB extra before adding script tokens. Encoding repeated operators and keywords cut another 2,536 bytes. Including notices, Node gzip fell from 726,794 to 722,743 bytes. Brotli quality 4 rose from 715,144 to 716,035 and quality 5 from 681,595 to 687,875. Service compression can differ.
+- Verified exact Blob contents, live logger toggling, three simultaneous imports, URL cleanup, retry after import failure, close during load, a hidden review sidebar and cached reopen using the built module in Node and React in LinkeDOM. A clean build caught Vite splitting the companion entries. Scoped grouping to the Spotify entry and guarded the Beat Saber output. A second clean build matched the main SHA-256 and produced the 60,956-byte Beat Saber and 32,245-byte seasonal artifacts. All five hosted reader files matched and 590 requests produced the same 17,826,625 bytes as the pinned reader.
 
 ## Follow-up measurements
 
