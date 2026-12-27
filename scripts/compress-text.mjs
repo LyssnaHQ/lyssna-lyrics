@@ -151,11 +151,12 @@ export function compressText() {
       // The seasonal module also has styles, but uses its own SVGs.
       const icons = chunk.moduleIds.includes(sourceRoot + "icons.ts") ? await iconTable() : {};
       // Transform order depends on worker scheduling. Keep builds reproducible.
-      // Group similar data within gzip's sliding window. Small stylesheets
-      // benefit most from being adjacent.
+      // Group sheets sharing the lyrics view selectors within gzip's window.
+      // The slots only control storage. Imports determine CSS cascade order.
       const keys = [...assets.keys()].sort();
       const sheets = keys.filter(key => key.endsWith(".css?inline"));
-      sheets.sort((a, b) => assets.get(a).length - assets.get(b).length);
+      const scoped = key => assets.get(key).includes(".lyssna-lyrics-view");
+      sheets.sort((a, b) => Number(scoped(b)) - Number(scoped(a)) || assets.get(a).length - assets.get(b).length);
       const scripts = keys.filter(key => key.endsWith("?inline-script"));
       const images = keys.filter(key => /\.svg(?:\?.*)?$/.test(key));
       const paths = keys.filter(key => key.endsWith(".paths.json"));
