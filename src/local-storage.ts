@@ -30,3 +30,19 @@ export function tryWriteLocal(key: string, value: string | null, changed?: () =>
     return false;
   }
 }
+
+// Local writes dispatch the named event. Other windows receive a storage
+// event, whose key is null when the entire store is cleared.
+export function subscribeLocal(key: string, changed: string) {
+  return (update: () => void) => {
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === key || event.key === null) update();
+    };
+    window.addEventListener(changed, update);
+    window.addEventListener("storage", onStorage);
+    return () => {
+      window.removeEventListener(changed, update);
+      window.removeEventListener("storage", onStorage);
+    };
+  };
+}

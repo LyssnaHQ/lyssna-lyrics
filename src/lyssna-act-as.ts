@@ -1,5 +1,5 @@
 import { isNumber, isString } from "./value-types";
-import { removeLocal, readLocalJson, writeLocalJson, tryReadLocal } from "./local-storage";
+import { removeLocal, readLocalJson, writeLocalJson, tryReadLocal, subscribeLocal } from "./local-storage";
 /**
  * Admins can act as another Lyssna account, including a reserved account. The choice expires after four hours
  * or on sign-out. The API only honours it for admins.
@@ -46,17 +46,7 @@ export function clearActAs() {
   if (had) window.dispatchEvent(new Event(actAsChanged));
 }
 
-export function subscribeActAs(update: () => void) {
-  const onStorage = (event: StorageEvent) => {
-    if (event.key === key || event.key === null) update();
-  };
-  window.addEventListener(actAsChanged, update);
-  window.addEventListener("storage", onStorage);
-  return () => {
-    window.removeEventListener(actAsChanged, update);
-    window.removeEventListener("storage", onStorage);
-  };
-}
+export const subscribeActAs = subscribeLocal(key, actAsChanged);
 
 /** Adds the chosen account to an API path that supports acting as another user. */
 export function withActAs(path: string, chosen = readActAs()) {

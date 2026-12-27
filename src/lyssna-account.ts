@@ -1,7 +1,7 @@
 import { isBoolean, isNumber, isString } from "./value-types";
 import { ignoreFailure } from "./ignore-failure";
 import { onAbort } from "./listen";
-import { removeLocal, readLocalJson, writeLocalJson, tryWriteLocal } from "./local-storage";
+import { removeLocal, readLocalJson, writeLocalJson, tryWriteLocal, subscribeLocal } from "./local-storage";
 import { clearActAs } from "./lyssna-act-as";
 import { logDiagnostic } from "./diagnostics";
 import { lyssnaRequest, lyssnaResponseError, lyssnaRetryAt, lyssnaStream, prepareLyssnaInstall, responseProblem } from "./lyssna-api";
@@ -361,17 +361,7 @@ export function lyssnaNeedsStaffAccess(moderate: boolean) {
   return isString(granted) && missingStaffScopes(granted, moderate);
 }
 
-export function subscribeLyssnaAccount(update: () => void) {
-  const onStorage = (event: StorageEvent) => {
-    if (event.key === key || event.key === null) update();
-  };
-  window.addEventListener(accountChanged, update);
-  window.addEventListener("storage", onStorage);
-  return () => {
-    window.removeEventListener(accountChanged, update);
-    window.removeEventListener("storage", onStorage);
-  };
-}
+export const subscribeLyssnaAccount = subscribeLocal(key, accountChanged);
 
 export async function lyssnaAccess(rejected?: string, reportUnavailable = false) {
   const current = readTokens();
