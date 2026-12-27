@@ -15,7 +15,7 @@ const prefix = "lyssnaTag_";
 // Share common, ordered sets of JSX props. Each helper creates
 // a fresh object, preserving property order and the original values.
 const props = new Map([
-  "className", "size", "size,aria-hidden", "className,role", "className,aria-hidden",
+  "className", "className,role", "className,aria-hidden",
   "className,aria-label", "className,role,aria-label", "key,label,help,keywords",
   "x,y,width,height,rx", "value", "aria-hidden",
   "type,className,disabled,onClick", "type,disabled,onClick", "type,className,onClick",
@@ -67,6 +67,8 @@ export function shareElements() {
         ...Array.from(bareTags, tag =>
           `export const ${prefix}bare_${tag} = /* @__PURE__ */ bindBare("${tag}");`),
         ...Array.from(props, propsFactory),
+        `export const ${prefix}sized = (type, size) => createElement(type, { size });`,
+        `export const ${prefix}decorative = (type, size) => createElement(type, { size, "aria-hidden": "true" });`,
         "const bindTag = type => createElement.bind(undefined, type);",
         ...Array.from(tags, tag =>
           `export const ${prefix}${tag} = /* @__PURE__ */ bindTag("${tag}");`),
@@ -137,7 +139,18 @@ export function shareElements() {
               values.push(value);
             }
           }
-          const helper = props.get(keys.join(","));
+          const fields = keys.join(",");
+          // Size-only component calls need no children. Create fresh props
+          // and an element in one call, keeping the component expression first.
+          if (tag.type === "Identifier" && node.arguments.length === 2 &&
+              (fields === "size" || fields === "size,aria-hidden")) {
+            const name = prefix + (fields === "size" ? "sized" : "decorative");
+            bindings.add(name);
+            parts.push(code.slice(start, node.start), name, "(", code.slice(tag.start, tag.end), ", ", values[0], ")");
+            start = node.end;
+            return;
+          }
+          const helper = props.get(fields);
           if (!helper) return;
           bindings.add(helper);
           parts.push(code.slice(start, attributes.start), "/* @__PURE__ */ ", helper, "(", values.join(", "), ")");
