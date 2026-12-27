@@ -1,6 +1,6 @@
 import { focusWithoutScroll } from "./focus";
 import { cancelEvent, listen, preventDefault, stopPropagation } from "./listen";
-import { Children, isValidElement, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Children, isValidElement, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
 import { useAnchoredPopover } from "./anchored-popover";
 
@@ -14,23 +14,36 @@ type Props = {
   "aria-busy"?: boolean;
 };
 
+type Option = { id: string; label: string; disabled?: boolean; title?: string };
+
+function dropdownOptions(children: ReactNode, value: Props["value"]) {
+  const options: Option[] = [];
+  type OptionProps = { value?: string | number; children: ReactNode; disabled?: boolean; title?: string };
+  const add = (child: ReactNode) => {
+    if (!isValidElement<OptionProps>(child)) return;
+    const { value, children: text, disabled, title } = child.props;
+    const label = typeof text === "string" ? text : Children.toArray(text).join("");
+    options.push({ id: String(value ?? label), label, disabled, title });
+  };
+  // Read flat lists directly. React can traverse nested options without cloning them.
+  if (Array.isArray(children) && children.every(isValidElement)) children.forEach(add);
+  else Children.forEach(children, add);
+  const id = String(value);
+  const selected = options.find(item => item.id === id) ?? options[0];
+  return { selected, choices: options.filter(item => item !== selected && !item.disabled) };
+}
+
 // Keep the same option declarations as a select, including conditional options
 // and numeric values. The chosen row stays in place when the list expands.
 export function Dropdown({ value, onChange, children, className = "", disabled, ...aria }: Props) {
-  const options = Children.toArray(children).flatMap(child => {
-    if (!isValidElement<{ value?: string | number; children: ReactNode; disabled?: boolean; title?: string }>(child)) return [];
-    const props = child.props;
-    const label = Children.toArray(props.children).join("");
-    return [{ id: String(props.value ?? label), label, disabled: props.disabled, title: props.title }];
-  });
-  const selected = options.find(item => item.id === String(value)) ?? options[0];
-  const choices = options.filter(item => item !== selected && !item.disabled);
+  const { selected, choices } = useMemo(() => dropdownOptions(children, value), [children, value]);
+  const unavailable = disabled || !choices.length;
   const trigger = useRef<HTMLSpanElement>(null);
   const list = useRef<HTMLSpanElement>(null);
   const id = useId();
   const [active, setActive] = useState<number | null>(null);
   const search = useRef({ time: 0, query: "" });
-  const open = active !== null && !!choices.length && !disabled;
+  const open = active !== null && !unavailable;
   const current = open ? choices[active] : undefined;
   useAnchoredPopover(window, open, trigger, list, { matchWidth: true, joined: true });
   useLayoutEffect(() => {
@@ -53,16 +66,16 @@ export function Dropdown({ value, onChange, children, className = "", disabled, 
     onChange(next);
   }
   return <span {...aria} ref={trigger} className={`lyssna-dropdown ${className}`} role="combobox"
-    aria-expanded={open} aria-disabled={disabled || !choices.length} aria-controls={open ? id : undefined}
+    aria-expanded={open} aria-disabled={unavailable} aria-controls={open ? id : undefined}
     aria-activedescendant={current ? `${id}-${active}` : undefined}
-    tabIndex={disabled || !choices.length ? -1 : 0} title={selected?.title ?? selected?.label}
+    tabIndex={unavailable ? -1 : 0} title={selected?.title ?? selected?.label}
     onBlur={close} onClick={event => {
-      if (disabled || !choices.length) return;
+      if (unavailable) return;
       focusWithoutScroll(event.currentTarget);
       if (open) close();
       else setActive(-1);
     }} onKeyDown={event => {
-      if (disabled || !choices.length || event.ctrlKey || event.metaKey || event.nativeEvent.isComposing) return;
+      if (unavailable || event.ctrlKey || event.metaKey || event.nativeEvent.isComposing) return;
       const key = event.key;
       if (key === "Escape" && open) close();
       else if (key === "Enter" || key === " ") {
