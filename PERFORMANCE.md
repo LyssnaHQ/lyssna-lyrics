@@ -416,6 +416,10 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | a53767c0 | Share decimal prefixes during animation | 2,527,756 | 1,336.37 |
 | b4a7604a | Share gradient endpoints across painted glyphs | 2,527,828 | 1,336.40 |
 | 9b019f75 | Check for resting letters during wave updates | 2,527,806 | 1,336.47 |
+| 773a3049 | Skip resting shadows during Apple letter lifts | 2,527,853 | 1,336.49 |
+| 804dc060 | Remove per-syllable callbacks from Simple fill | 2,527,774 | 1,336.48 |
+| d1b54d2c | Share render refs and initialize collections once | 2,527,124 | 1,336.21 |
+| 9e3291f9 | Share committed values across Creator listeners | 2,527,051 | 1,336.21 |
 
 ## Clean builds at 6761838c
 
@@ -1138,6 +1142,21 @@ Local minified Vite and Node comparisons used simulated events and in-memory res
 - **Decimal prefixes.** Matched 2,374,760 native toFixed outputs at one to five decimals, including adjacent floats at midpoints, overflow, NaN and 374,715 calls from 19,200 frames. Replaying those calls at each precision over 21 pairs took 1.010 vs 1.034, 0.648 vs 0.638, 1.671 vs 1.384, 9.838 vs 7.431 and 1.733 vs 1.511. Four decimals accounted for 219,261 calls. Slicing strings and converting to strings before padding were slower at that precision. Over 17 pairs of 850 mixed frames normal mode took 5.245 vs 4.597 and Simple 1.420 vs 1.338.
 - **Gradient endpoints.** Four values covered 20,040 of 44,847 direct gradient writes. Over 31 pairs of 600 setups normal, Simple, Apple and reduced motion took 14.365 vs 13.497, 5.185 vs 4.254, 5.453 vs 4.814 and 6.435 vs 6.259. Mixed playback over 1,550 frames took 7.799 vs 7.968, 2.400 vs 2.368, 2.933 vs 2.849 and 1.282 vs 1.252. Plain words and holds varied in both directions too. Kept the shared strings for setup. Extra branches and specialized style writers added size without consistent gains.
 - **Settling letters.** Folding both checks for motion into the wave loop matched 1,263,569 writes across 179,200 frames before removing two redundant wave guards. The final revision matched 1,008,956 writes across 79,360 frames with fractional holds against b4a7604a. Across 35 pairs of 2,200 frames, mixed playback took 47.852 vs 44.659, holds 95.227 vs 86.290 and words 31.981 vs 32.593. Avoided stepping finished letters until a rewind.
+
+## Resting fills and component refs
+
+- **Animation.** Each change matched its predecessor on 609,425 writes with short timings and 1,008,956 with longer fractional holds. Used the same simulated playback setup as above, 79,360 frames per workload. Measured 29 alternating pairs of 2,000 frames with 15 lines of 12 syllables. Long and short timing runs used nine and six letters respectively. No browser paint or layout.
+
+| Mode | Long mixed, ms | Long holds, ms | Long words, ms | Short holds, ms |
+| --- | --- | --- | --- | --- |
+| Apple | 8.290 / 5.763 | 21.760 / 14.617 | 8.184 / 7.714 | 7.884 / 6.033 |
+| Apple reduced | 2.789 / 2.346 | 7.495 / 5.730 | 3.167 / 3.174 | 2.728 / 2.325 |
+| Simple | 4.554 / 4.314 | 13.486 / 11.767 | 6.639 / 6.599 | 7.309 / 6.579 |
+| Simple reduced | 1.913 / 1.697 | 7.797 / 6.549 | 2.288 / 2.090 | 3.572 / 3.205 |
+
+- Reduced Apple short plain words rose from 1.530 to 1.591 ms. Caching the last lift added another 31 bytes for Apple and hurt setup. For Simple it raised 2,000 plain frames from 3.191 to 4.081 ms. Kept only the simpler loops.
+- **Render refs.** Bundled the relevant Creator hook expressions with Vite and a simulated hook store. Checked ref and collection identity over 64 mounts of 500 updates each, compared 12 values per refresh and matched a queue of 500 simulated format requests with 428 dispatched, including rejections and superseded work. The four Creator collections now initialize at mount, the empty formatting promise at first request. Across 31 alternating pairs, 60,000 isolated updates took 8.501 vs 5.176 ms against 804dc060.
+- **Commit timing.** In five other listeners, playback and pointer events must keep the old value until commit. Matched 16,000 sets of reads across 8,000 simulated renders with interrupted updates against d1b54d2c. The layout callbacks ran 24,157 vs 20,466 times. This depends on how often the input changes. Excludes React scheduling and DOM reconciliation.
 
 ## Follow-up measurements
 
