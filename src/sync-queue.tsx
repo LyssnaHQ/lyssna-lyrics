@@ -1,32 +1,19 @@
-import { ignoreFailure } from "./ignore-failure";
-import { dateAndTime } from "./local-date";
 import { preventDefault } from "./listen";
 import { ReviewSkeleton } from "./review-skeleton";
 import { ClipboardSection } from "./clipboard-section";
 import { Dropdown } from "./dropdown";
-import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode, useSyncExternalStore } from "react";
-import { BookmarkCheck, BookmarkPlus, ChevronLeft, ChevronRight, Disc3, Link2, ListFilter, Play, Star } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode, useSyncExternalStore } from "react";
+import { BookmarkCheck, BookmarkPlus, ChevronLeft, ChevronRight, Disc3, Link2, ListFilter, Star } from "lucide-react";
 import { cachedLyssnaProfile, hasLyssnaSession, lyssnaAccountRequest, readLyssnaProfile, subscribeLyssnaAccount } from "./lyssna-account";
 import { lyssnaRequest } from "./lyssna-api";
 import { requestLyssnaLyrics } from "./lyssna-provider";
 import { watchLyssnaEvents } from "./lyssna-events";
-import { cataloguePath, type Host, type TtmlTrack } from "./host";
-import { reviewTrackInfo } from "./creator/review-api";
-import { TrackArtwork } from "./spotify-artwork";
-import { CatalogueLink } from "./track-metadata";
-import { useReviewTrack } from "./creator/use-review-track";
+import type { Host } from "./host";
+import { QueueRow, type Claim, type WantedItem } from "./queue-row";
 
-type Claim = { id: string; title: string; user: { id: string; username: string }; expires_at: string };
-type Item = {
-  key: string; cover_url?: string; title: string; artists: string[]; spotify_id?: string; requests: number; listeners: number;
-  claim?: Claim; submission?: { id: string; status: string }; reserved?: { reason: string }; high_quality: boolean;
-};
 type Queue = {
-  pools: { pool: number; items: Item[]; total: number }[];
+  pools: { pool: number; items: WantedItem[]; total: number }[];
   me?: { id: string; claims: Claim[]; claim_limit: number; can_mark: boolean };
-};
-export type PendingSubmission = Pick<Item, "title" | "artists" | "spotify_id" | "cover_url"> & {
-  id: string; song_id: string; submitted_at: string;
 };
 const pools = [
   [0, "Requested"], [1, "No Apple timing"], [2, "Apple line sync"], [3, "Apple word sync"], [4, "Marked high quality"],
@@ -52,68 +39,6 @@ async function updateWanted(account: string, route: string, method?: "PUT" | "DE
     throw new Error(issue?.message || "Could not update Wanted. Check your sign-in.");
   }
   return result;
-}
-
-function artistPath(links: TtmlTrack["artists"] | undefined, name: string, index: number) {
-  const matches = (artist: TtmlTrack["artists"][number]) => artist.name.trim().toLowerCase() === name.trim().toLowerCase();
-  const artist = links?.[index] && matches(links[index]) ? links[index] : links?.find(matches);
-  return cataloguePath(artist?.uri ?? (artist?.id && "spotify:artist:" + artist.id));
-}
-
-export function QueueRow({ host, item, children, position, onPlay }: {
-  host: Host; item: Item | PendingSubmission; position?: number | "blocked"; children?: ReactNode; onPlay(uri: string): void;
-}) {
-  const row = useRef<HTMLLIElement>(null);
-  const id = /^[a-zA-Z0-9]{22}$/.test(item.spotify_id ?? "") ? item.spotify_id : undefined;
-  const uri = id && "spotify:track:" + id;
-  const cover = item.cover_url?.startsWith("https://") ? item.cover_url : undefined;
-  const [failed, setFailed] = useState<string>();
-  const source = useMemo(() => id
-    ? { proposed_links: [{ platform: "spotify", external_id: id }] } : undefined, [id]);
-  const fallback = useReviewTrack(host, !cover || failed === cover ? source : undefined, row);
-  const artwork = <TrackArtwork src={cover === failed ? fallback?.cover : cover} loading="lazy"
-    onUnavailable={() => setFailed(cover)} />;
-  const artists = item.artists?.length ? item.artists : fallback?.artistLinks?.map(artist => artist.name);
-  const submitted = "submitted_at" in item ? Date.parse(item.submitted_at) : NaN;
-  const status = "submitted_at" in item ? "" : [
-    item.reserved && `Reserved. ${item.reserved.reason}`,
-    item.submission && (item.submission.status === "pending" ? "In review" : "Changes requested"),
-    item.claim && `Claimed by @${item.claim.user.username} until ${new Date(item.claim.expires_at).toLocaleString()}`,
-  ].filter(Boolean).join(" · ");
-  return <li ref={row} className="whats-new-release wanted-row">
-    {id ? <button type="button" className="whats-new-cover" aria-label={`Open ${item.title}`}
-      onClick={() => host.navigate("/track/" + id)}>{artwork}</button>
-      : <div className="whats-new-cover">{artwork}</div>}
-    <div className="whats-new-release-text">
-      {uri ? <CatalogueLink host={host} uri={uri} className="whats-new-title">{item.title}</CatalogueLink>
-        : <span className="whats-new-title">{item.title}</span>}
-      {!!artists?.length && <span title={artists.join(", ")}>{artists.map((name, index) => {
-        const path = artistPath(fallback?.artistLinks, name, index);
-        const search = "/search/" + encodeURIComponent(name) + "/artists";
-        return <Fragment key={index}>{index > 0 && ", "}
-          <a href={path ?? search} onClick={async event => {
-            if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-            preventDefault(event);
-            const track = !path && source && !fallback ? await reviewTrackInfo(source, host).catch(ignoreFailure) : fallback;
-            if (row.current) host.navigate(path ?? artistPath(track?.artistLinks, name, index) ?? search);
-          }}>{name}</a>
-        </Fragment>;
-      })}</span>}
-      {position && <strong className="pending-position">
-        {position === "blocked" ? "Waiting on your changes" : `Estimated #${position} in queue`}
-      </strong>}
-      {"submitted_at" in item ? Number.isFinite(submitted) && <small>
-        Submitted <time dateTime={item.submitted_at}>{dateAndTime(submitted)}</time>
-      </small> : <small>{item.requests > 0 && `${item.requests} request${item.requests === 1 ? "" : "s"} · `}
-        {item.listeners} listener{item.listeners === 1 ? "" : "s"}</small>}
-      {status && <small className="wanted-status">{status}</small>}
-    </div>
-    <div className="wanted-actions">
-      {children}
-      {uri && <button type="button" className="review-icon" title="Play" aria-label={`Play ${item.title}`}
-        onClick={() => onPlay(uri)}><Play size={16} fill="currentColor" /></button>}
-    </div>
-  </li>;
 }
 
 export function SyncQueue({ host, onPlay, acting, active, revision, children }: {

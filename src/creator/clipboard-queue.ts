@@ -1,7 +1,7 @@
 import { indexById } from "../index-by-id";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { lyssnaAccountRequest } from "../lyssna-account";
-import type { PendingSubmission } from "../sync-queue";
+import type { PendingSubmission } from "../queue-row";
 import { isReviewerActivity, reviewTimeline, type ReviewSubmission } from "./review-api";
 import { readOpenReviews, removePendingReview, withoutReview } from "./pending-reviews";
 import { useQueueLocks } from "./review-lock";

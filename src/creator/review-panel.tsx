@@ -6,7 +6,7 @@ import { hasCompletedTiming } from "./timing-progress";
 import { toTtml } from "./ttml-export";
 import { ReviewSkeleton } from "../review-skeleton";
 import { ClipboardSection, JumpMenu } from "../clipboard-section";
-import { QueueRow, type PendingSubmission } from "../sync-queue";
+import { QueueRow, type PendingSubmission } from "../queue-row";
 import { SyncFeedback } from "./sync-feedback";
 import { newestFirst } from "./submission-feedback";
 import { useClipboardActivity, useClipboardQueue, type PendingQueue } from "./clipboard-queue";

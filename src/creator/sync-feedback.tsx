@@ -7,7 +7,8 @@ import { type ReactNode, useCallback, useContext, useEffect, useLayoutEffect, us
 import { ArrowLeft, Check, CheckCheck, ExternalLink, FilePenLine, Play, RefreshCw, UserRound } from "lucide-react";
 import type { Host } from "../host";
 import { pendingQueue, useOlderPending, type PendingQueue } from "./clipboard-queue";
-import { SyncQueue, type PendingSubmission } from "../sync-queue";
+import { SyncQueue } from "../sync-queue";
+import type { PendingSubmission } from "../queue-row";
 import { ClipboardSection } from "../clipboard-section";
 import { useReviewField } from "./review-field";
 import { cachedLyssnaProfile, hasLyssnaSession, readLyssnaProfile, subscribeLyssnaAccount } from "../lyssna-account";
