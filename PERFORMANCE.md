@@ -534,6 +534,8 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 6f104178 | Reuse the selected lines toolbar and check flags together | 2,517,488 | 1,335.82 |
 | b02b20cd | Index compact word selections with row masks | 2,517,751 | 1,335.96 |
 | 8f8d778a | Share selection checks between drag and word classes | 2,517,774 | 1,335.98 |
+| ba8687dc | Reuse typed settings keys for cloud preferences | 2,515,752 | 1,335.59 |
+| 30675494 | Share backup field mappings and skip missing choices | 2,515,572 | 1,335.61 |
 
 ## Clean builds at 6761838c
 
@@ -1524,6 +1526,12 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - Against 40e28fe7, matched production React trees and 26,101 button actions over 4,400 states. Simulating the shallow prop comparison cut toolbar builds from 4,081 to 1,650. With all 1,600 lines marked Background and Duet, 2,500 unchanged updates took 58.310 vs 0.345 ms and 1,200 switches between selections took 27.919 vs 7.365 ms. Checking both flags together gave 1.031 vs 1.054 ms for 12. With both flags clear, 3,500 switches took 2.707 vs 3.099 ms for 1,600 lines. Medians over 13 pairs. Excludes React reconciliation.
 - Against 6f104178, matched 1,585,431 membership queries including gaps, duplicates, reverse order and indices beyond bit 31. Absolute row offsets slowed compact selections late in the draft. Using a bounded relative index and checking the line range first gave 10.657 vs 1.656 ms per 200 builds for 2,400 words starting at row 1,500 and 1.941 vs 1.389 ms per 256,000 queries for 12 words there. The set fallback for 48-unit rows took 9.468 vs 9.533 ms per 200 builds across nine pairs. Matched 400 static waveform renders and 2,022 row comparisons. Across 13 pairs, 200 builds of the index and annotation elements for 2,400 words took 10.785 vs 1.981 ms.
 - Against b02b20cd, matched 13,440 writing and timing class strings. Across nine pairs, generating 500 sets of 320 classes while dragging a group took 4.573 vs 3.491 ms in writing and 5.560 vs 4.542 ms in timing. Unselected idle timings were 1.186 vs 1.222 ms and 1.929 vs 1.993 ms. No browser paint or event dispatch measured.
+
+## Cloud fields and backup conversions
+
+- Against 6b0c1141, packing both tables in the asset archive saved 2,289 raw bytes but added about 230 gzip bytes. Packing each separately also increased gzip. Instead, collect only explicit groups of default values for cloud sync, with a TypeScript allowlist for the field names. The 110 cloud fields, seven local fields, defaults, property order, patches and simulated storage writes matched across 1,250 generated cloud cases plus 2,500 settings reads and saves. Across 13 alternating Vite and Node pairs, 1,500 isolated initializations took 12.502 vs 8.475 ms, and 1,500 local preference snapshots took 8.106 vs 8.230 ms. Reading 900 typical settings records took 9.217 vs 9.236 ms. The companion remained at 65,716 bytes.
+- Against ba8687dc, matched the 37 direct fields and 11 choice maps plus 14,628 conversions in both directions, including invalid inputs, errors and aliases. Enumerating the direct map on each call slowed 1,600 complete conversions to plugin settings from 6.055 to 6.497 ms. Retained lazy pairs for readability over a flat alternating list that saved another 58 bytes. Over 13 alternating pairs the final 1,600 complete mappings to plugin settings took 5.794 vs 5.659 ms, partial ones 3.590 vs 3.187 and empty ones 1.207 vs 0.630 ms. The corresponding results going to standalone were 6.451 vs 6.113, 3.718 vs 3.029 and 1.416 vs 0.665 ms.
+- A clean archive of 30675494 installed 19 packages, rebuilt the same main SHA-256 and produced the 65,716-byte companion and 34,625-byte compressed seasonal effect.
 
 ## Follow-up measurements
 
