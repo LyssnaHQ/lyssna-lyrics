@@ -400,6 +400,11 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 911afd67 | Reuse audio scratch space throughout recorded tempo analysis | 2,527,558 | 1,335.89 |
 | 4ef3f48f | Group ordered tempo hits without a map | 2,527,598 | 1,335.94 |
 | a4576543 | Trim four font streams with smaller Brotli blocks | 2,527,130 | 1,335.44 |
+| 238f5d3f | Isolate editing shortcuts and skip unrelated keys | 2,527,392 | 1,335.72 |
+| c4359a58 | Parse thread timestamps once and reuse unchanged messages | 2,527,531 | 1,335.77 |
+| 10fdb956 | Reuse the submitted preview in the comparison | 2,527,601 | 1,335.75 |
+| e316e601 | Align review changes once for lead-only vocals | 2,527,568 | 1,335.87 |
+| a6c0eca1 | Isolate the changes list from edits to a review note | 2,527,687 | 1,335.95 |
 
 ## Clean builds at 6761838c
 
@@ -1077,6 +1082,14 @@ Local minified Vite and Node comparisons used simulated events and in-memory res
 - **Search.** Matched grouping on 1,210,867 hits over 1,650 generated inputs and 320 final lists including 111 nonempty results against 911afd67. Across 13 alternating pairs, grouping alone took 14.62 vs 3.26 ms for 36,000 runs of 28 hits, 10.75 vs 2.80 ms for 2,400 of 300, 15.08 vs 2.93 ms for 240 of 4,096 and 29.05 vs 3.17 ms for 300 of 4,000 sparse hits. Precomputing rotations cost up to 64 KiB and slowed 24 hinted searches on 64 hits from 0.95 to 1.05 ms. Kept the existing sweep interval to bound rounding drift.
 - **Fonts.** Flushing at table boundaries saved 2,800 module bytes but raw Brotli decoding took 5.36 vs 5.50 ms for all fonts. Kept four smaller streams without manual flushes. Saved 468 module bytes, with identical decoded bytes, 57 tables and 3,453 FreeType raster, width and bounds comparisons at 12, 28 and 90 px. Median fontTools 4.69.1 WOFF2Reader time for the four over 101 pairs was 1.613 vs 1.618 ms. To reproduce from 4ef3f48f, recompress the transformed WOFF2 streams with Brotli 1.2.0 at quality 11, lgblock 16, lgwin 18 (17 for Metropolis 800). Use font mode for Inter Latin and Metropolis 800, generic mode for Metropolis 700 and 900. Pad to four bytes and update the file and compressed lengths.
 - **Rejected JSX change.** Specializing 21 more fixed tag and property combinations saved up to 1,482 bytes but added 198 gzip bytes.
+
+## Editing shortcuts and submission reviews
+
+- **Keys.** Matched 57,715 actions from 152,000 simulated Windows and Mac events against 20d21ec8, including paired and lone releases, blur, clipboard fallback, text history and native insertion. Class checks fell from 7,063 to 1,005. For 350,000 isolated handler calls across 15 alternating pairs, typing took 6.83 vs 3.17 ms, navigation 8.34 vs 3.96 ms and another modified key 8.17 vs 7.99 ms. An earlier guard slowed the modified key to 10.26 ms. The clipboard handler took 5.94 vs 3.62 ms for typing. Rechecked the 243,651 timing events.
+- **Threads.** Matched production React element trees, missing author requests and playback calls for 1,600 simulated threads with 59,218 events and 34,694 messages. In 16 mixed 300-event threads date parses fell from 36,536 to 2,722. Across 13 alternating pairs, 50 message lists took 14.69 vs 2.51 ms shuffled and 7.43 vs 1.98 ms with ordered inputs. Across nine pairs, building the shuffled trees with stubbed hooks and formatting took 21.66 vs 8.28 ms. Does not include reconciliation, layout or network time.
+- **Review loading.** Matched 432 simulated loads with missing revisions, failed requests, invalid input and cancellation against c4359a58. In a successful edit, parser calls fell from three to two. Cancelling during the base request left just one call. Invalid submissions skip the base request. A failed refresh clears the prior preview.
+- **Comparison.** Matched all categories and 101,519 visible changes with their original row indices out of 183,818 rows from 4,800 generated draft pairs. For 220 comparisons of 160 lines, medians over 13 alternating pairs were 12.88 vs 9.89 ms for equal lyrics, 11.23 vs 8.64 ms for retimings and 18.77 vs 11.91 ms for replacements. With backing vocals the independent lead alignment remains necessary. Replacements took 30.72 vs 29.86 ms.
+- **Changes list.** Matched 3,000 production React trees and 33,016 quote drag results. Over 13 alternating pairs, constructing 1,200 lists with 220 changed lines took 43.56 vs 21.16 ms with fresh data, 54.06 vs 2.69 ms with fresh data every tenth render. Simulated memo comparisons by reference, excluding parent construction and browser rendering. A clean install reproduced a6c0eca1 and built both companions. These five changes added 557 raw bytes.
 
 ## Follow-up measurements
 
