@@ -66,8 +66,8 @@ function extras(line: CreatorLine, romanization?: string) {
   return romanization ? translation + `<span ttm:role="x-roman">${escape(romanization)}</span>` : translation;
 }
 
-function documentStart(body: string) {
-  return `<tt xmlns="http://www.w3.org/ns/ttml" xmlns:ttm="http://www.w3.org/ns/ttml#metadata"${body.includes("tts:direction=") ? ' xmlns:tts="http://www.w3.org/ns/ttml#styling"' : ""}`;
+function documentStart(directional: boolean) {
+  return `<tt xmlns="http://www.w3.org/ns/ttml" xmlns:ttm="http://www.w3.org/ns/ttml#metadata"${directional ? ' xmlns:tts="http://www.w3.org/ns/ttml#styling"' : ""}`;
 }
 
 export function untimedFormatTtml(lines: CreatorLine[]) {
@@ -76,17 +76,18 @@ export function untimedFormatTtml(lines: CreatorLine[]) {
     const text = escape(textOf(line));
     body += `<p${directionAttribute(line)}>${line.background ? `<span ttm:role="x-bg">${text}</span>` : text}</p>`;
   }
-  return `${documentStart(body)}><body><div>${body}</div></body></tt>`;
+  return `${documentStart(body.includes("tts:direction="))}><body><div>${body}</div></body></tt>`;
+}
+
+interface Paragraph {
+  lead?: CreatorLine;
+  backgrounds: { line: CreatorLine; start: number; end: number }[];
+  begin: number;
+  finish: number;
+  section?: SongSection;
 }
 
 export function ttmlParagraphs(lines: CreatorLine[]) {
-  type Paragraph = {
-    lead?: CreatorLine;
-    backgrounds: { line: CreatorLine; start: number; end: number }[];
-    begin: number;
-    finish: number;
-    section?: SongSection;
-  };
   const paragraphs: Paragraph[] = [];
   let section: SongSection | undefined;
   let wordTimed = false;
@@ -126,89 +127,154 @@ function amllMetadata(entries: MetaEntry[], meta: SongMeta) {
   return result;
 }
 
+interface RenderedParagraph {
+  paragraph: Paragraph;
+  singer?: string;
+  xml: string;
+  bodyOffset: number;
+  reading?: string;
+  directional: boolean;
+  lyssna: boolean;
+}
+
+/** Only retain the latest export per editor, including any backing vocals. */
+export function createDraftExporter() {
+  const cache: RenderedParagraph[] = [];
+  return (lines: CreatorLine[], meta: SongMeta, entries: MetaEntry[]) => serializeTtml(lines, meta, entries, cache);
+}
+
+function renderParagraph(paragraph: Paragraph, index: number, singer: string | undefined, voices: string[],
+  previous?: RenderedParagraph): RenderedParagraph {
+  // Position determines the TTML key. An earlier section edit can change the
+  // inherited singer even when none of the lines in this paragraph changed.
+  if (previous && previous.singer === singer && previous.paragraph.lead === paragraph.lead &&
+      previous.paragraph.backgrounds.length === paragraph.backgrounds.length &&
+      paragraph.backgrounds.every(({ line }, i) => previous.paragraph.backgrounds[i].line === line))
+    return previous;
+
+  const first = paragraph.lead ?? paragraph.backgrounds[0].line;
+  const { begin, finish } = paragraph;
+  let reading: string | undefined;
+  // Who sings is Lyssna's own detail, so other readers see only the
+  // lead and second-singer sides the draft marks.
+  const agent = first.opposite ? "v2" : "v1";
+  // In the editor every line defaults to the first section singer. In TTML
+  // a background span inherits the paragraph voice and words inherit their line.
+  const voiceForLine = (line: CreatorLine) => {
+    if (voices.length < 2) return;
+    return line.sungBy && voices.includes(line.sungBy) ? line.sungBy : voices[0];
+  };
+  const lineVoice = voiceForLine(first);
+  let lead = "";
+  if (paragraph.lead) {
+    const line = paragraph.lead;
+    if (lineTimingOnly(line)) {
+      lead = escape(textOf(line)) + extras(line, lineReading(line));
+    } else {
+      const wordRoman = hasWordRoman(line);
+      if (wordRoman) reading = [`<text for="L${index + 1}">`, spans(line, true), "</text>"].join("");
+      lead = spans(line, false, lineVoice, voices) + extras(line, wordRoman ? undefined : line.romanization);
+    }
+  }
+  let backgrounds = "";
+  for (const { line, start, end } of paragraph.backgrounds) {
+    const voice = voiceForLine(line);
+    const override = voice && voice !== lineVoice ? ` lyssna:voice="${escape(voice)}"` : "";
+    const text = lineTimingOnly(line) ? escape(textOf(line)) : spans(line, false, voice, voices);
+    backgrounds += `<span ttm:role="x-bg"${directionAttribute(line)} begin="${formatTime(start)}" end="${formatTime(end)}"${override}>${text}</span>`;
+  }
+  // Join each paragraph once so a cached draft need not retain a tree of
+  // intermediate strings for every word, escape and timestamp.
+  const xml = [`<p${directionAttribute(first)} begin="${formatTime(begin)}" end="${formatTime(finish)}" ttm:agent="${agent}"${lineVoice ? ` lyssna:voice="${escape(lineVoice)}"` : ""} itunes:key="L${index + 1}">`,
+    lead, backgrounds, "</p>"].join("");
+  return {
+    paragraph, singer, xml, reading, bodyOffset: 0,
+    directional: xml.includes("tts:direction="),
+    lyssna: xml.includes("lyssna:voice") || !!reading?.includes("lyssna:pieces"),
+  };
+}
+
 /** Apple-style TTML with line timing or authored word spans. */
 export function toTtml(
   lines: CreatorLine[],
   meta: SongMeta,
   entries: MetaEntry[] = defaultMetadata(meta),
 ): string {
+  return serializeTtml(lines, meta, entries);
+}
+
+function serializeTtml(
+  lines: CreatorLine[],
+  meta: SongMeta,
+  entries: MetaEntry[],
+  cache?: RenderedParagraph[],
+): string {
   const { paragraphs, wordTimed } = ttmlParagraphs(lines);
+  if (cache) cache.length = paragraphs.length;
+  let singer: string | undefined;
   let voices: string[] = [];
   const opposite = lines.some((line) => line.opposite);
   let end = 0;
-  const readings: string[] = [];
+  let readings = "";
+  // Collect namespace usage from the pieces. Searching the whole document
+  // would force the engine to copy all the text again on each keystroke.
+  let directional = false;
+  let lyssna = lines.some(line => line.part && line.singer);
   const sections: {
     section?: SongSection;
     begin: number;
     end: number;
-    ps: string[];
+    voices: string[];
+    content: RenderedParagraph[];
   }[] = [];
   paragraphs.forEach((paragraph, index) => {
-    const first = paragraph.lead ?? paragraph.backgrounds[0].line;
     const { begin, finish } = paragraph;
     end = Math.max(end, finish);
-    if (paragraph.section)
-      voices = paragraph.section.singer ? voicesOf(paragraph.section.singer) : [];
-    // Who sings is Lyssna's own detail, so other readers see only the
-    // lead and second-singer sides the draft marks.
-    const agent = first.opposite ? "v2" : "v1";
-    // In the editor every line defaults to the first section singer. In TTML
-    // a background span inherits the paragraph voice and words inherit their line.
-    const voiceForLine = (line: CreatorLine) => {
-      if (voices.length < 2) return;
-      return line.sungBy && voices.includes(line.sungBy) ? line.sungBy : voices[0];
-    };
-    const lineVoice = voiceForLine(first);
-    let lead = "";
-    if (paragraph.lead) {
-      const line = paragraph.lead;
-      if (lineTimingOnly(line)) {
-        lead = escape(textOf(line)) + extras(line, lineReading(line));
-      } else {
-        const wordRoman = hasWordRoman(line);
-        if (wordRoman) readings.push(`<text for="L${index + 1}">${spans(line, true)}</text>`);
-        lead = spans(line, false, lineVoice, voices) + extras(line, wordRoman ? undefined : line.romanization);
-      }
+    if (paragraph.section) {
+      singer = paragraph.section.singer;
+      voices = singer ? voicesOf(singer) : [];
     }
-    let backgrounds = "";
-    for (const { line, start, end } of paragraph.backgrounds) {
-      const voice = voiceForLine(line);
-      const override = voice && voice !== lineVoice ? ` lyssna:voice="${escape(voice)}"` : "";
-      const text = lineTimingOnly(line) ? escape(textOf(line)) : spans(line, false, voice, voices);
-      backgrounds += `<span ttm:role="x-bg"${directionAttribute(line)} begin="${formatTime(start)}" end="${formatTime(end)}"${override}>${text}</span>`;
-    }
-    const p = `<p${directionAttribute(first)} begin="${formatTime(begin)}" end="${formatTime(finish)}" ttm:agent="${agent}"${lineVoice ? ` lyssna:voice="${escape(lineVoice)}"` : ""} itunes:key="L${index + 1}">${lead}${backgrounds}</p>`;
+    const result = renderParagraph(paragraph, index, singer, voices, cache?.[index]);
+    if (cache) cache[index] = result;
+    if (result.reading) readings += result.reading;
+    directional ||= result.directional;
+    lyssna ||= result.lyssna;
     const last = sections.at(-1);
     if (!last || paragraph.section)
       sections.push({
         section: paragraph.section,
         begin,
         end: finish,
-        ps: [p],
+        voices,
+        content: [result],
       });
     else {
       last.end = Math.max(last.end, finish);
-      last.ps.push(p);
+      last.content.push(result);
     }
   });
   // Apple's attribute is itunes:songPart. Spicy Lyrics drops every line of
   // a section marked Instrumental, so sung lines never carry that mark.
-  const body = sections.length
-    ? sections
-        .map(
-          ({ section, begin, end, ps }) =>
-            `<div begin="${formatTime(begin)}" end="${formatTime(end)}"${section && section.part.toLowerCase() !== "instrumental" ? ` itunes:songPart="${escape(section.part)}"` : ""}${section?.singer ? ` lyssna:singer="${escape(section.singer)}"` : ""}>${ps.join("")}</div>`,
-        )
-        .join("")
-    : `<div begin="${formatTime(0)}" end="${formatTime(0)}"></div>`;
+  let body = "";
+  for (const { section, begin, end, content } of sections) {
+    const header = `<div begin="${formatTime(begin)}" end="${formatTime(end)}"${section && section.part.toLowerCase() !== "instrumental" ? ` itunes:songPart="${escape(section.part)}"` : ""}${section?.singer ? ` lyssna:singer="${escape(section.singer)}"` : ""}>`;
+    directional ||= header.includes("tts:direction=");
+    lyssna ||= header.includes("lyssna:voice");
+    body += header;
+    for (const part of content) {
+      part.bodyOffset = body.length;
+      body += part.xml;
+    }
+    body += "</div>";
+  }
+  if (!body) body = `<div begin="${formatTime(0)}" end="${formatTime(0)}"></div>`;
   const songwriters = songwriterNames(entries) ?? [];
   const palette = voicePalette(lines);
   let metadata = '<ttm:agent type="person" xml:id="v1"></ttm:agent>';
   if (opposite) metadata += '<ttm:agent type="other" xml:id="v2"></ttm:agent>';
-  for (const { section } of sections) {
+  for (const { voices } of sections) {
     if (!palette.size) break;
-    if (!section?.singer) continue;
-    for (const voice of voicesOf(section.singer)) {
+    for (const voice of voices) {
       const key = voiceKey(voice);
       const color = palette.get(key);
       if (!color) continue;
@@ -217,6 +283,7 @@ export function toTtml(
     }
   }
   metadata += amllMetadata(entries, meta);
+  let readingOffset = 0;
   if (songwriters.length || readings.length) {
     metadata += '<iTunesMetadata xmlns="http://music.apple.com/lyric-ttml-internal">';
     if (songwriters.length) {
@@ -224,13 +291,33 @@ export function toTtml(
       for (const name of songwriters) metadata += `<songwriter>${escape(name)}</songwriter>`;
       metadata += "</songwriters>";
     }
-    if (readings.length)
-      metadata += `<transliterations><transliteration>${readings.join("")}</transliteration></transliterations>`;
+    if (readings.length) {
+      metadata += "<transliterations><transliteration>";
+      readingOffset = metadata.length;
+      metadata += readings + "</transliteration></transliterations>";
+    }
     metadata += "</iTunesMetadata>";
   }
   const duration = Math.max(end, meta.durationMs ?? 0);
   const timing = wordTimed ? "Word" : paragraphs.length ? "Line" : "None";
-  return `${documentStart(body)} xmlns:amll="http://www.example.com/ns/amll" xmlns:itunes="http://music.apple.com/lyric-ttml-internal"${lines.some((line) => line.part && line.singer) || readings.some((reading) => reading.includes("lyssna:pieces")) || body.includes("lyssna:voice") ? ` xmlns:lyssna="${LYSSNA_NS}"` : ""} itunes:timing="${timing}"><head><metadata>${metadata}</metadata></head><body dur="${formatTime(duration)}">${body}</body></tt>`;
+  const prefix = `${documentStart(directional)} xmlns:amll="http://www.example.com/ns/amll" xmlns:itunes="http://music.apple.com/lyric-ttml-internal"${lyssna ? ` xmlns:lyssna="${LYSSNA_NS}"` : ""} itunes:timing="${timing}"><head><metadata>`;
+  const head = `${prefix}${metadata}</metadata></head><body dur="${formatTime(duration)}">`;
+  const xml = head + body + "</body></tt>";
+  if (cache) shareDocument(cache, xml, head.length, prefix.length + readingOffset);
+  return xml;
+}
+
+// Use slices of the latest document for both changed and unchanged rows.
+// Keeping older slices could retain a whole previous document per row.
+function shareDocument(cache: RenderedParagraph[], xml: string, body: number, reading: number) {
+  for (const part of cache) {
+    const start = body + part.bodyOffset;
+    part.xml = xml.slice(start, start + part.xml.length);
+    if (part.reading) {
+      part.reading = xml.slice(reading, reading + part.reading.length);
+      reading += part.reading.length;
+    }
+  }
 }
 
 export function fileName(meta: SongMeta): string {

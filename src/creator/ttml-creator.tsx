@@ -17,7 +17,7 @@ import { PlaybackRows, type RowPlayback } from "./playback-rows";
 import { createRowSlots } from "./row-slots";
 import { useRowScroll } from "./use-row-scroll";
 import { ESTIMATED_ROW_HEIGHT, useRowWindow } from "./use-row-window";
-import { fileName, toTtml, untimedFormatTtml } from "./ttml-export";
+import { createDraftExporter, fileName, toTtml, untimedFormatTtml } from "./ttml-export";
 import { applyRomanized, romanizeRequest, readingsFrom } from "./ttml-readings";
 import { lineText, missingTranslations, readTranslation } from "../lyssna/translation";
 import { saveCreatorPreference } from "./preference-event";
@@ -2691,9 +2691,10 @@ export function TtmlCreator({
     });
     return () => { live = false; };
   }, [pendingReview, waiting, playing, track, draftPreview, activeReview, reviewEditor, replaceLines, notify, flushDraft, history, read, seek]);
+  const draftTtml = useMemo(createDraftExporter, [trackUri]);
   const reviewTtml = useMemo(
-    () => activeReview && done && songMetadata ? toTtml(lines, songMetadata, entries) : "",
-    [activeReview, done, songMetadata, lines, entries],
+    () => activeReview && done && songMetadata ? draftTtml(lines, songMetadata, entries) : "",
+    [draftTtml, activeReview, done, songMetadata, lines, entries],
   );
   const saveReviewTtml = useCallback(() => activeReview
     ? reviewTtmlWithEdits(activeReview, lines, entries, reviewTtml) : reviewTtml,
@@ -2840,8 +2841,8 @@ export function TtmlCreator({
   };
   const liveEnabled = !automationPaused && !!done && !textMode && !reviewing && !resettingSource &&
     initialDraft.current?.uri === trackUri && lines === linesRef.current;
-  const liveTtml = useMemo(() => liveEnabled && songMetadata ? toTtml(colored, songMetadata, entries) : "",
-    [liveEnabled, colored, songMetadata, entries]);
+  const liveTtml = useMemo(() => liveEnabled && songMetadata ? draftTtml(colored, songMetadata, entries) : "",
+    [draftTtml, liveEnabled, colored, songMetadata, entries]);
   const liveFormat = useLiveFormatting(trackUri, formatRevision, liveTtml, formatContext, formatOptions,
     !!formatDialog || submitting);
   const explicit = songMetadata?.spotifyFields?.some(field => field.key === "explicit" && field.values.includes("true"));
