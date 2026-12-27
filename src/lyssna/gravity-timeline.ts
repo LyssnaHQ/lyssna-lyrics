@@ -89,6 +89,7 @@ export function prepareGravity(lyrics: Lyrics) {
     latestEnds.push(Math.max(latestEnds.at(-1) ?? -Infinity, line.end_ms));
     const pieces = gravityPieces(line.words);
     const speed = speedMultiplier(line.words);
+    const lineSeed = hash(`${line.start_ms}:${line.end_ms}:`);
     let previousInPhrase: Entity | undefined;
     let phraseOffset = 0;
     for (const [slot, piece] of pieces.entries()) {
@@ -113,7 +114,7 @@ export function prepareGravity(lyrics: Lyrics) {
         index: background ? -1 : leadWords.length,
         background,
         opposite: line.opposite,
-        seed: hash(`${line.start_ms}:${line.end_ms}:${text}:${slot}`),
+        seed: hash(`${text}:${slot}`, lineSeed),
         speed,
       };
       phrase.push(entity);

@@ -72,8 +72,7 @@ export const GRAVITY = {
 };
 
 /** FNV-1a string hash, for stable per-word randomness. */
-export function hash(value: string) {
-  let result = 2166136261;
+export function hash(value: string, result = 2166136261) {
   for (let index = 0; index < value.length; index += 1) {
     result ^= value.charCodeAt(index);
     result = Math.imul(result, 16777619);
