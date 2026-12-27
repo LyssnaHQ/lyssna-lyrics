@@ -88,7 +88,7 @@ export function prepareGravity(lyrics: Lyrics) {
     earliestStarts.push(Number.isNaN(earliest) ? -Infinity : earliest);
     latestEnds.push(Math.max(latestEnds.at(-1) ?? -Infinity, line.end_ms));
     const pieces = gravityPieces(line.words);
-    const speed = speedMultiplier(line.words.map((word) => word.start_ms));
+    const speed = speedMultiplier(line.words);
     let previousInPhrase: Entity | undefined;
     let phraseOffset = 0;
     for (const [slot, piece] of pieces.entries()) {

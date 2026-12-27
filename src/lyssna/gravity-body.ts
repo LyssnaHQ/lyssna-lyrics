@@ -90,11 +90,26 @@ export function random(seed: number) {
 }
 
 /** Faster lines drift faster: 1x up to 60 wpm, 1.75x from 180 wpm. */
-export function speedMultiplier(wordStartsMs: number[]) {
-  const starts = [...new Set(wordStartsMs)].sort((a, b) => a - b);
-  if (starts.length < 2) return 1;
-  const duration = starts.at(-1)! - starts[0];
-  const wpm = duration > 0 ? ((starts.length - 1) * 60_000) / duration : 0;
+export function speedMultiplier(words: readonly { start_ms: number }[]) {
+  if (words.length < 2) return 1;
+  let first = words[0].start_ms, last = first;
+  let intervals = 0;
+  for (let i = 1; i < words.length; i++) {
+    const start = words[i].start_ms;
+    if (start === last) continue;
+    if (!(start > last)) {
+      // Out-of-order syllables can repeat an earlier timestamp.
+      const sorted = [...new Set(words.map(word => word.start_ms))].sort((a, b) => a - b);
+      first = sorted[0];
+      last = sorted.at(-1)!;
+      intervals = sorted.length - 1;
+      break;
+    }
+    last = start;
+    intervals++;
+  }
+  const duration = last - first;
+  const wpm = duration > 0 ? (intervals * 60_000) / duration : 0;
   if (wpm <= GRAVITY.wpmThreshold) return 1;
   const progress = Math.min(
     1,
