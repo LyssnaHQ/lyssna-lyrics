@@ -607,6 +607,7 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 4125cacb | Reuse the reading response buffer | 2,509,404 | 1,330.00 |
 | 784fc5fc | Write JSON directly to the reusable buffer | 2,509,404 | 1,330.00 |
 | aab70c0f | Let the browser cache each font independently | 1,816,672 | 806.57 |
+| 3f1838ab | Fetch the recording guide illustration on demand | 1,718,075 | 730.39 |
 
 ## Clean builds at 6761838c
 
@@ -1774,6 +1775,11 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - **Bundle.** Replacing 691,256 bytes of WOFF2 base64 with pinned font URLs reduced the regular file from 2,509,404 to 1,816,672 bytes. Node gzip including notices fell from 1,340,662 to 814,969 bytes. A clean install reproduced the exact artifact. The companion stayed at 60,956 bytes and seasonal effects at 32,251 compressed bytes.
 - **Delivery.** Checked all 14 font files at both jsDelivr and raw GitHub against the Git objects at `3aa73f57`. Both returned cross-origin access. jsDelivr served font/woff2 with a one-year immutable cache lifetime. The browser selects faces by weight and character range. All 14 CSS descriptors and format hints matched. On a cold cache, loading every published face would transfer 542,064 font bytes. These are the published counterparts of the 518,428 local font bytes. Keep `fontRevision` in `scripts/inline-assets.mjs` fixed across plugin updates. Only repin it when the font files change and the matching commit is public.
 - **Startup.** Across 31 alternating Node VM imports with simulated Spotify globals and a fresh context per import, the median for Blob creation, module linking and evaluation went from 55.550 to 52.454 ms. This excludes network and rendering. Cache reuse depends on Spotify's browser cache. New or evicted faces use the existing system fallback when both hosts are unreachable.
+
+## Recording guide download
+
+- **Size.** The desktop picker diagram now loads only with the guide. Verified both pinned copies against the 74,086-byte local WebP by SHA-256. The CDN reports a one-year immutable cache lifetime. The normal file shrank by 98,597 bytes and Node gzip including notices fell from 814,969 to 738,714 bytes.
+- **Rendering.** Compared both production builds with LinkeDOM. All four desktop, tab and remember-choice combinations matched outside the image. Simulated failure tried the GitHub mirror, then removed only the illustration. Written steps and the separate volume warning stay local. Rendering 120 desktop guides took 72.606 vs 10.577 ms median across 17 alternating pairs, excluding image requests and paint.
 
 ## Follow-up measurements
 
