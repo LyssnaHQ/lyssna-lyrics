@@ -629,38 +629,69 @@ fn is_foreign(c: char) -> bool {
 
 /// Any other non-Latin letters through a general transliteration; a run it
 /// cannot read stays visible.
-fn transliterate_rest(text: &str) -> String {
+fn transliterate_rest(text: String) -> String {
+    if text.is_ascii() {
+        return text;
+    }
     let mut out = String::new();
-    let mut run = String::new();
-    let flush = |run: &mut String, out: &mut String| {
-        if run.is_empty() {
-            return;
-        }
-        if run.chars().any(is_letter) {
-            let normal: String = run.nfc().collect();
-            let latin = deunicode::deunicode_with_tofu(&normal, "");
-            let latin = latin.trim();
-            out.push_str(if latin.is_empty() { run } else { latin });
-        } else {
-            out.push_str(run);
-        }
-        run.clear();
-    };
-    for c in text.chars() {
+    let mut normal = String::new();
+    let mut copied = 0;
+    let mut start = None;
+    for (at, c) in text.char_indices() {
         if is_foreign(c) {
-            run.push(c);
-        } else {
-            flush(&mut run, &mut out);
-            out.push(c);
+            start.get_or_insert(at);
+        } else if let Some(from) = start.take() {
+            out.push_str(&text[copied..from]);
+            append_transliteration(&text[from..at], &mut normal, &mut out);
+            copied = at;
         }
     }
-    flush(&mut run, &mut out);
+    if let Some(from) = start {
+        out.push_str(&text[copied..from]);
+        append_transliteration(&text[from..], &mut normal, &mut out);
+    } else if copied == 0 {
+        return text;
+    } else {
+        out.push_str(&text[copied..]);
+    }
     out
+}
+
+fn append_transliteration(run: &str, normal: &mut String, out: &mut String) {
+    use deunicode::AsciiChars;
+    let start = out.len();
+    if run.chars().any(is_letter) {
+        normal.clear();
+        normal.extend(run.nfc());
+        for piece in normal.ascii_chars().flatten() {
+            out.push_str(if out.len() == start { piece.trim_start() } else { piece });
+        }
+        out.truncate(start + out[start..].trim_end().len());
+    }
+    if start == out.len() {
+        out.push_str(run);
+    }
+}
+
+fn capitalize_first_letter(pieces: &mut [String]) {
+    for text in pieces {
+        if let Some((at, letter)) = text.char_indices().find(|&(_, c)| is_letter(c)) {
+            if letter.is_ascii() {
+                text[at..at + 1].make_ascii_uppercase();
+            } else {
+                text.replace_range(at..at + letter.len_utf8(), &letter.to_uppercase().to_string());
+            }
+            return;
+        }
+    }
 }
 
 /// Each piece of the line romanized, keeping the line's own spaces and
 /// adding one where a read word starts.
 pub fn romanize_pieces(pieces: &[&str], readers: Readers) -> Vec<String> {
+    if pieces.iter().all(|piece| piece.is_ascii()) {
+        return pieces.iter().map(|&piece| piece.to_owned()).collect();
+    }
     let mut cells: Vec<Cell> = pieces
         .iter()
         .enumerate()
@@ -709,21 +740,10 @@ pub fn romanize_pieces(pieces: &[&str], readers: Readers) -> Vec<String> {
     // A line that starts with a romanized word starts with a capital.
     if let Some(first) = cells.iter().find(|cell| is_letter(cell.char))
         && !first.out.chars().eq([first.char])
-        && let Some(owner) = out.iter().position(|text| text.chars().any(is_letter))
     {
-        let text = &out[owner];
-        if let Some((at, letter)) = text.char_indices().find(|&(_, c)| is_letter(c)) {
-            out[owner] = format!(
-                "{}{}{}",
-                &text[..at],
-                letter.to_uppercase(),
-                &text[at + letter.len_utf8()..]
-            );
-        }
+        capitalize_first_letter(&mut out);
     }
-    out.into_iter()
-        .map(|text| transliterate_rest(&text))
-        .collect()
+    out.into_iter().map(transliterate_rest).collect()
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
@@ -786,6 +806,9 @@ fn js_round(value: f64) -> f64 {
 }
 
 fn romanize_item(text: &str, readers: Readers) -> String {
+    if text.is_ascii() {
+        return text.to_owned();
+    }
     romanize_pieces(&[text], readers).remove(0)
 }
 
