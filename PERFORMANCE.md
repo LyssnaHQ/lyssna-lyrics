@@ -522,6 +522,9 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 2a56fd1f | Skip CSS visibility checks on counted plays | 2,521,102 | 1,338.15 |
 | 038255af | Avoid copying unchanged voice color defaults | 2,521,178 | 1,338.17 |
 | 2915ccba | Share reviewer color saves and clears | 2,521,071 | 1,338.16 |
+| 5eb43372 | Reuse selection ranges and reading order for drags | 2,521,104 | 1,338.18 |
+| 13809a94 | Share the word selection index with the spectrogram | 2,521,025 | 1,338.17 |
+| 1d99b6b8 | Read menu voices and spans from existing rows | 2,520,937 | 1,338.10 |
 
 ## Clean builds at 6761838c
 
@@ -1487,6 +1490,12 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - Against 2073ee82, matched IDs and URIs for 80,000 simulated states each with SpotiKit and Spicetify, including in-place changes. With SpotiKit, 17 alternating Vite and Node pairs of 60,000 calls on one song took 3.677 vs 0.603 ms for IDs and 3.034 vs 0.626 for URIs. When changing the URI on every call the single-entry cache cost time at 3.571 vs 3.948 and 2.901 vs 4.012 ms. Changing every tenth call took 3.423 vs 0.969 and 2.870 vs 1.004 ms.
 - Against a6d1cde0, matched play state and 646 simulated reports for 180,000 events across three lyric views, including late session tokens, replays and hidden areas. Visibility checks fell from 22,478 to 11,984, while ID reads rose from 127,865 to 140,551. On 40,000 steady control events with one visible view, visibility checks fell from 40,000 to zero with the same 80,000 ID reads. This counts host calls, excluding actual layout costs.
 - Against 2a56fd1f, matched store contents and 482 simulated lookup requests across 4,500 palette updates, retries, dismissals and reviewer changes. Repeated answers matching all three stored fields skipped 8,500 notifications per run. Over 13 alternating pairs, 500 identical five-color responses took 0.909 vs 0.360 ms with 16 stored colors and 27.331 vs 0.369 with 1,800. Changing a color each time in seven-color responses took 1.132 vs 0.815 and 27.344 vs 27.126 ms. The subsequent combined reviewer handler matched 1,208 requests and resulting states on the same sequence against 038255af.
+
+## Creator drag previews, spectrogram selection and menus
+
+- Against f46cf5f7, compared previews, line ranges, section membership and word moves on 1,500 generated drafts, including repeated picks. With 1,600 lines of 12 units, 13 alternating Vite and Node pairs took 51.535 vs 6.438 ms per 500 full section drags and 36.381 vs 9.663 ms per 500 range selections. Sorting independently on drop did little for shuffled picks. Retaining reading order from the preview gave 11.738 vs 11.177 ms for 30 drops of 2,400 ordered picks and 22.019 vs 12.555 shuffled over seven pairs. Single-word previews took 1.969 vs 0.954 ms for 20,000.
+- Against 5eb43372, matched 400 React static renders and 2,022 row memo comparisons, including whole-line labels whose cursor overlaps the first unit. With 16 visible rows, 13 alternating pairs building selection indexes and annotation elements took 5.429 vs 4.193 ms for 1,800 builds with 12 picks, and 47.592 vs 10.501 for 200 with 2,400 picks. Creating label data 1,200 times took 15.957 vs 9.491 ms. React keys are scoped to each line.
+- Against 13809a94, matched 11,477 generated voice menu states and playhead offsets with precomputed row data. Using 1,600 selected lines in 100-line sections, 13 alternating pairs of 5,000 word menu builds took 3.398 vs 0.260 ms for the voice options. Computing 300 selection offsets took 43.753 vs 2.210 ms. These figures exclude rendering, host events and the edits themselves.
 
 ## Follow-up measurements
 
