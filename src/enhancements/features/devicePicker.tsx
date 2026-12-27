@@ -1,3 +1,4 @@
+import pickerMarkup from "./device-picker-dialog.html?raw";
 import { cancelEvent } from "../../listen";
 import { lyricsSelector } from "../dom";
 import { Spicetify } from "../compat";
@@ -300,20 +301,7 @@ function createPopupRoot() {
   root.className = "SpotifyPlusDevicePickerPopover";
   root.setAttribute("role", "dialog");
   root.setAttribute("aria-label", "Connect to a device");
-  root.innerHTML = `
-    <div class="SpotifyPlusDevicePickerCard">
-      <div class="SpotifyPlusDevicePickerContent">
-        <div data-device-picker-contents></div>
-        <div class="SpotifyPlusDevicePickerFooter">
-          <a href="https://support.spotify.com/article/spotify-connect/" target="_blank" rel="noreferrer noopener">Don’t see your device?</a>
-          <a href="https://www.spotify.com/connect?utm_campaign=connect&utm_medium=app&utm_source=desktop" target="_blank" rel="noreferrer noopener">What can I connect to?</a>
-        </div>
-      </div>
-    </div>
-    <div class="SpotifyPlusDevicePickerArrowPill" aria-hidden="true">
-      <div class="SpotifyPlusDevicePickerArrow"></div>
-    </div>
-  `;
+  root.innerHTML = pickerMarkup;
   return root;
 }
 
