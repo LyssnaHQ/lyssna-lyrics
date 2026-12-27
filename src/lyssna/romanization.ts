@@ -1,3 +1,4 @@
+import { hiddenBuildAsset } from "../hidden-builds";
 import { lineFromWords } from "./word-groups";
 import { useEffect, useState } from "react";
 import fallbackSource from "../../vendor/transliteration-2.7.0/readings.json?reading-table";
@@ -28,9 +29,20 @@ function closeWorker() {
   pending.clear();
 }
 
+const privateDigest = import.meta.env.LYSSNA_PRIVATE_ENGINE as string | undefined;
+
+function engineAsset() {
+  if (privateDigest) {
+    const mirror = hiddenBuildAsset("lyric-romanize-" + privateDigest.slice(0, 12) + ".wasm.gz");
+    if (mirror) return { ...asset, mirror, digest: privateDigest };
+  }
+  return asset;
+}
+
 function requestReadings(request: Request): Promise<RomanizedLine[] | null> {
   return new Promise(resolve => {
     try {
+      const starting = !worker;
       if (!worker) {
         worker = startScriptWorker(workerSource, "classic");
         worker.onmessage = ({ data }: MessageEvent<{ id: number; lines: string | null }>) => {
@@ -54,10 +66,11 @@ function requestReadings(request: Request): Promise<RomanizedLine[] | null> {
       const id = ++requestId;
       pending.set(id, resolve);
       clearTimeout(timeout);
-      timeout = setTimeout(closeWorker, 90_000);
+      // Allow 20 seconds per mirror plus 10 seconds to initialize and read.
+      timeout = setTimeout(closeWorker, privateDigest ? 110_000 : 90_000);
       // The WASM interface uses JSON. Pass it through the worker boundary
       // without structured-cloning every timed word in both directions.
-      worker.postMessage({ id, request: JSON.stringify(request), asset });
+      worker.postMessage({ id, request: JSON.stringify(request), asset: starting ? engineAsset() : undefined });
     } catch {
       closeWorker();
       resolve(null);

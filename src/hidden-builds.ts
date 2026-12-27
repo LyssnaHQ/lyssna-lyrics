@@ -11,6 +11,11 @@ export function activeHiddenBuildKey() {
   return tryReadLocal(activeKey) ?? undefined;
 }
 
+export function hiddenBuildAsset(filename: string) {
+  const key = activeHiddenBuildKey();
+  if (key && keyPattern.test(key)) return "https://ipixelgalaxy.com/lyssna-plugin/builds/hidden/" + key + "/" + filename;
+}
+
 export function readSavedHiddenBuilds(): SavedHiddenBuild[] {
   try {
     const value: unknown = readLocalJson(savedKey, []);

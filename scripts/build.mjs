@@ -1,3 +1,4 @@
+import { hiddenRomanization } from "./hidden-romanization.mjs";
 import { licenseHeader } from "./license-notices.mjs";
 import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
@@ -41,7 +42,12 @@ function copy(source, target) {
 }
 
 execFileSync(process.execPath, ["node_modules/typescript/bin/tsc"], { stdio: "inherit" });
-await build({ build: { outDir: join(output, "bundle") } });
+const engine = hiddenBuild && process.env.LYSSNA_PACK_HIDDEN_ROMANIZATION === "1"
+  ? hiddenRomanization(output) : undefined;
+await build({
+  define: engine && { "import.meta.env.LYSSNA_PRIVATE_ENGINE": JSON.stringify(engine.sha256) },
+  build: { outDir: join(output, "bundle") },
+});
 
 const payload = join(output, "bundle", "plugin.mjs");
 const bundle = `${licenseHeader()}\n${readFileSync(payload, "utf8")}`;
@@ -60,6 +66,10 @@ if (hiddenBuild) {
     if (!existsSync(release) || JSON.parse(readFileSync(release, "utf8")).protocol !== 1) {
       throw new Error("No existing hidden build matches the supplied key.");
     }
+  }
+  if (engine) {
+    const target = join(folder, engine.filename);
+    if (!existsSync(target) || !readFileSync(target).equals(engine.bytes)) write(target, engine.bytes);
   }
   write(join(folder, filename), bundle);
   write(join(folder, "release.json"), JSON.stringify({ protocol: 1, version }) + "\n");
