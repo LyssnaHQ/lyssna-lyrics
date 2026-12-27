@@ -428,6 +428,12 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | d25cdcad | Batch Space Gravity rainbow measurements per stage | 2,527,461 | 1,336.47 |
 | c770b3e8 | Collect visible text layers and reuse window width | 2,527,602 | 1,336.56 |
 | 6da607c7 | Skip untouched rows on visibility changes and cleanup | 2,527,605 | 1,336.58 |
+| 01ffc85a | Bound Space Gravity scans with phrase intervals | 2,527,994 | 1,336.77 |
+| 753b1ccd | Split floating pieces in a single pass | 2,528,023 | 1,336.99 |
+| f9bfbc43 | Count ordered syllable intervals without sorting | 2,528,145 | 1,337.05 |
+| 729ae7c7 | Reuse the timing prefix for floating word seeds | 2,528,152 | 1,337.07 |
+| 4d9f1ca4 | Count Unicode code points without arrays | 2,528,154 | 1,337.03 |
+| b643ab1f | Preserve floating word sets at unchanged boundaries | 2,528,294 | 1,337.08 |
 
 ## Clean builds at 6761838c
 
@@ -1185,6 +1191,13 @@ Local minified Vite and Node comparisons used simulated events and in-memory res
 - **Other layouts.** Matched 1,400 property snapshots across row visibility, font changes, resizing, disabled effects and teardown. Reusing width per batch cut window reads from 74,205 to 1,100. Selector checks fell from 334,513 to 232,421. Over 15 alternating pairs, 1,300 single-row callbacks took 5.806 to 5.026 ms, 216 six-row callbacks 4.467 to 4.091 ms and 50 callbacks with 26 rows 4.429 to 3.905 ms.
 - **Scrolling.** After tracking near rows for cleanup, all 1,400 snapshots still matched. Also compared near attributes, observed lines and delays while scrolling forward and back. With 500 rows and 145 deliveries, attribute calls fell from 1,288 to 304. Inline delay reads fell from 1,136 to zero with rainbow enabled and clock reads from 145 to zero with it off. Medians for 150 sessions over 19 pairs were 2.384 to 1.737 ms off and 5.636 to 3.524 ms on. At 60 rows the extra set operations cost 0.862 to 1.036 ms off and the enabled case took 2.690 to 2.485 ms. These are simulated JS costs in Node. Actual Spotify layout and paint times remain unmeasured.
 - **Clean archive at 6da607c7.** Reinstalled 19 packages. Plugin matched the working build byte for byte. Companion and seasonal builds produced 66,061 and 34,627 bytes respectively in the temporary archive.
+
+## Space Gravity preparation and visibility
+
+- **Index.** Relative to 33e8a6b4, matched 253,095 visibility queries covering 10,388,967 displayed word keys. Included overlaps, out-of-order lines, background vocals, empty groups, shuffled seeks and both modes. With 500 lines, 5,500 queries fell from 18.315 to 1.479 ms in normal mode and 18.803 to 1.065 ms in current-line mode, median of 13 alternating pairs. Five preparations took 17.918 to 18.136 ms. The index uses two numbers per phrase plus the first phrase index per lead.
+- **Setup.** Moved piece grouping and splitting out of physics. Eliminated a second word trim and repeated work on each line's timing prefix. Ordered timings skip deduplication and sorting. Matched 50,000 speed samples and all generated entity fields, including held-letter offsets, motion seeds, previous keys and boundaries. For 40,000 lines, speed calculation fell from 13.556 to 1.536 ms on sorted input, 10.039 to 1.287 ms with ties and 13.397 to 12.993 ms shuffled. Across the entire pass since 33e8a6b4, medians of 19 alternating pairs for five 500-line preparations fell from 20.673 to 7.437 ms on plain words and 23.731 to 13.450 ms for mixed text. One 2,000-line input fell from 24.503 to 12.499 ms and 25.418 to 13.671 ms respectively.
+- **Unicode.** Matched Array.from length on 45,000 random strings including unpaired surrogates. For 144,000 five-character counts, ASCII fell from 3.075 to 1.691 ms and mixed Unicode from 4.844 to 2.218 ms. Iterating the string with for-of took longer than skipping the second code unit of each supplementary character. Isolated song preparation timings fluctuated in both directions after this change.
+- **Visibility hook.** Simulated hook state, timers and effect cleanup in minified Vite builds. Matched 10,393 render snapshots including overlapping departures, switching tracks, countdown changes, seeks and different densities. On a 240-line song with 2,193 boundaries, word set replacements dropped from 2,193 to 1,174, or 458 with only the current line visible. Three passes took 21.997 to 14.072 ms and 9.328 to 4.462 ms respectively over 15 alternating pairs. Timings cover JavaScript in Node, excluding actual React reconciliation, browser layout and GPU work.
 
 ## Follow-up measurements
 
