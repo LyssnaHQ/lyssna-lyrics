@@ -85,7 +85,7 @@ import { FormatReview, useLiveFormatting } from "./format-review";
 import { submissionBaseline, useSyncComparison } from "./sync-diff";
 import { autoFix, FormatFailure, type FormatOptions, type FormatReport } from "./format-check";
 import { applySongDraftToReview, matchesReview, resumeReviewLines, reviewMetadata, reviewTtmlWithEdits, useReviewComments, type ReviewEditor, type ReviewRevision } from "./review-editor";
-import { matchingReviewLines, matchingWordQuote, type ReviewQuoteWord } from "./review-quotes";
+import { creatorWordQuote, matchingReviewLines } from "./review-quotes";
 import { resendSync } from "./submission-feedback";
 import {
   dismissSubmittedDraft,
@@ -1726,22 +1726,7 @@ export function TtmlCreator({
       run: () => commentOnQuote({ text, startsMs: matches.map(match => lineSpan(match)?.start) }),
     }];
     if (unit !== undefined && line.units[unit]) {
-      const wordsOf = (line: CreatorLine): ReviewQuoteWord[] => {
-        const words: ReviewQuoteWord[] = [];
-        const lineStart = lineSpan(line)?.start;
-        for (let at = 0; at < line.units.length;) {
-          const { end } = wordBounds(line.units, at);
-          const parts = line.units.slice(at, end);
-          words.push({
-            text: parts.map(part => part.text).join(""),
-            startMs: parts.find(part => part.start !== undefined)?.start ?? lineStart,
-          });
-          at = end;
-        }
-        return words;
-      };
-      const wordIndex = line.units.slice(1, unit + 1).filter(part => !part.joined).length;
-      const quote = matchingWordQuote(matches, wordsOf(line), wordIndex, wordsOf);
+      const quote = creatorWordQuote(matches, line, unit);
       if (quote) actions.push({ icon: MessageSquare, label: "Comment on word...", run: () => commentOnQuote(quote) });
     }
     return [actions];
