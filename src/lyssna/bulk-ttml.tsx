@@ -1,6 +1,6 @@
 import { artistLabel } from "../spotify-song";
 import { preventDefault } from "../listen";
-import { useEffect, useState, type ReactNode } from "react";
+import { memo, useEffect, useMemo, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import {
   Check,
   ChevronLeft,
@@ -29,9 +29,82 @@ function Art({ song, size }: { song: Track | null; size: number }) {
 }
 
 function songList(songs: Track[]) {
-  const [first, ...rest] = songs;
-  return `${first.name} · ${artistLabel(first.artists)}${rest.length ? ` and ${rest.length} more` : ""}`;
+  const [first] = songs;
+  return `${first.name} · ${artistLabel(first.artists)}${songs.length > 1 ? ` and ${songs.length - 1} more` : ""}`;
 }
+
+function MatchSearch({ filename, initial, busy, find }: {
+  filename: string;
+  initial: string;
+  busy: boolean;
+  find: (query: string) => void;
+}) {
+  const [query, setQuery] = useState(initial);
+  return (
+    <form
+      className="bulk-ttml-find"
+      onSubmit={(event) => {
+        preventDefault(event);
+        find(query);
+      }}
+    >
+      <label className="load-ttml-search">
+        <Search size={15} />
+        <input
+          type="search"
+          aria-label={`Song for ${filename}`}
+          placeholder="Song and artist…"
+          value={query}
+          autoFocus
+          onChange={(event) => setQuery(event.target.value)}
+        />
+      </label>
+      <button type="submit" disabled={busy || !query.trim()}>
+        Search
+      </button>
+    </form>
+  );
+}
+
+const TrackChoice = memo(function TrackChoice({ candidate, ticked, busy, setChosen }: {
+  candidate: Track;
+  ticked: boolean;
+  busy: boolean;
+  setChosen: Dispatch<SetStateAction<Track[]>>;
+}) {
+  const credit = artistLabel(candidate.artists);
+  return (
+    <li>
+      <button
+        disabled={busy}
+        role="checkbox"
+        aria-checked={ticked}
+        aria-label={`Use ${candidate.name} by ${credit}`}
+        onClick={() =>
+          setChosen((all) =>
+            ticked
+              ? all.filter((song) => song.uri !== candidate.uri)
+              : [...all, candidate],
+          )
+        }
+      >
+        <span className="bulk-ttml-tick" aria-hidden="true">
+          {ticked && <Check size={13} />}
+        </span>
+        <Art song={candidate} size={14} />
+        <span className="load-ttml-song">
+          <strong>{candidate.name}</strong>
+          <small>
+            {credit}
+            {candidate.album?.name
+              ? ` · ${candidate.album.name}`
+              : ""}
+          </small>
+        </span>
+      </button>
+    </li>
+  );
+});
 
 /** One file still needing its song: searched straight away with the words
  * its metadata or name gave, then saved for every result ticked (single and
@@ -51,19 +124,19 @@ function MatchStep({
   onPick: (songs: Track[]) => Promise<void>;
   nav: (save: ReactNode) => ReactNode;
 }) {
-  const [query, setQuery] = useState(initial);
   const [chosen, setChosen] = useState<Track[]>([]);
   const [found, setFound] = useState<Track[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(initialError);
   const find = (words: string) => {
-    if (!words.trim()) {
+    const term = words.trim();
+    if (!term) {
       setFound([]);
       return;
     }
     setBusy(true);
     setError(null);
-    search(words.trim())
+    search(term)
       .then(setFound, (why) => {
         setFound([]);
         setError(String(why));
@@ -73,28 +146,7 @@ function MatchStep({
   useEffect(() => find(initial), []);
   return (
     <>
-      <form
-        className="bulk-ttml-find"
-        onSubmit={(event) => {
-          preventDefault(event);
-          find(query);
-        }}
-      >
-        <label className="load-ttml-search">
-          <Search size={15} />
-          <input
-            type="search"
-            aria-label={`Song for ${file.filename}`}
-            placeholder="Song and artist…"
-            value={query}
-            autoFocus
-            onChange={(event) => setQuery(event.target.value)}
-          />
-        </label>
-        <button type="submit" disabled={busy || !query.trim()}>
-          Search
-        </button>
-      </form>
+      <MatchSearch filename={file.filename} initial={initial} busy={busy} find={find} />
       {error && (
         <p className="bulk-ttml-error" role="alert">
           <TriangleAlert size={13} aria-hidden="true" />
@@ -107,41 +159,15 @@ function MatchStep({
         </p>
       ) : found.length ? (
         <ul className="bulk-ttml-results" aria-label="Songs found">
-          {found.map((candidate) => {
-            const credit = artistLabel(candidate.artists);
-            const ticked = chosen.some((song) => song.uri === candidate.uri);
-            return (
-              <li key={candidate.uri}>
-                <button
-                  disabled={busy}
-                  role="checkbox"
-                  aria-checked={ticked}
-                  aria-label={`Use ${candidate.name} by ${credit}`}
-                  onClick={() =>
-                    setChosen((all) =>
-                      ticked
-                        ? all.filter((song) => song.uri !== candidate.uri)
-                        : [...all, candidate],
-                    )
-                  }
-                >
-                  <span className="bulk-ttml-tick" aria-hidden="true">
-                    {ticked && <Check size={13} />}
-                  </span>
-                  <Art song={candidate} size={14} />
-                  <span className="load-ttml-song">
-                    <strong>{candidate.name}</strong>
-                    <small>
-                      {credit}
-                      {candidate.album?.name
-                        ? ` · ${candidate.album.name}`
-                        : ""}
-                    </small>
-                  </span>
-                </button>
-              </li>
-            );
-          })}
+          {found.map(candidate => (
+            <TrackChoice
+              key={candidate.uri}
+              candidate={candidate}
+              busy={busy}
+              ticked={chosen.some(song => song.uri === candidate.uri)}
+              setChosen={setChosen}
+            />
+          ))}
         </ul>
       ) : (
         <p className="bulk-ttml-none">
@@ -194,17 +220,17 @@ export function BulkTtml({
     );
     setStep(0);
   }, [results]);
+  // Files that named their song were saved before the steps began.
+  const pending = useMemo(() => results?.flatMap((result, index) =>
+    result.song || result.invalid ? [] : [index],
+  ) ?? [], [results]);
+  const saved = useMemo(() => songs.filter(list => list.length).length, [songs]);
   if (!results || songs.length !== results.length)
     return (
       <p className="load-ttml-empty" role="status">
         Matching {files.length} lyric {files.length === 1 ? "file" : "files"}…
       </p>
     );
-  // Files that named their song were saved before the steps began.
-  const pending = results.flatMap((result, index) =>
-    result.song || result.invalid ? [] : [index],
-  );
-  const saved = songs.filter((list) => list.length).length;
   const current = pending[step];
   if (current === undefined)
     return (
