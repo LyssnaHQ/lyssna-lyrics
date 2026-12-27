@@ -482,6 +482,8 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | dde4ec52 | Reuse palette lookups within one edit | 2,522,551 | 1,337.95 |
 | 5d8e57d5 | Bound Gravity spring and handle distances | 2,522,632 | 1,337.99 |
 | 9d34312e | Reuse Gravity word projections by body | 2,522,922 | 1,338.04 |
+| 84d1cd38 | Consolidate ten Creator preference toggles | 2,522,366 | 1,337.94 |
+| ca272825 | Build Creator settings tabs on first use | 2,522,451 | 1,338.03 |
 
 ## Clean builds at 6761838c
 
@@ -1360,6 +1362,12 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - **Word positions.** Each sheet now keeps one projection per live body in a weak map. Each body belongs to one word. The painter replaces anchor pairs. Changing either endpoint or projection invalidates reduced-motion geometry. Against 5d8e57d5, two 11,200-frame sequences matched 133,559 and 125,674 SVG updates, including motion switches, resizes, ink replacement, respawning, remounts and changed neighbors. Counting constructions on the first sequence, 244,576 poses fell to 520. Reusing just the moving positions gave mixed reduced-motion results. Caching the inputs as well cost 290 bytes in total.
 - **Timings.** Median of 25 alternating minified Node pairs per 1,000 frames against 5d8e57d5, normal 40 and 45 words took 26.918 vs 26.202 and 35.364 vs 32.753 ms. Fast 50 words took 45.129 vs 40.510 ms. Reduced motion at 40 and 45 words took 3.729 vs 2.907 and 6.388 vs 5.139 ms. Includes simulated SVG writes, excludes browser layout and rendering.
 - **Discarded listener wrappers.** In 29 samples of 1,100 cycles with 25 registrations and removals on five EventTarget subclasses, direct calls took 4.261 ms. Wrapper variants took 4.494 to 4.722 ms. Kept direct calls.
+
+## Creator preferences and tab construction
+
+- **Preferences.** One typed table now supplies ten defaults, storage names and reset keys. A single state hook updates changed flags and preserves the existing storage notifications. Extracted the initializers and update handlers from 9507aa9a and compared 25,600 simulated changes across 3,200 seeds including invalid values, unavailable storage, write errors, consecutive updates and reopening. Compared the 32 literal and BPM reset keys in this subset. A simplified hook simulation took 3.481 vs 0.904 ms for 40,000 repeat renders and 3.426 vs 3.760 ms for 12,000 mounts. With production React server rendering instead, 180 batches of 70 isolated preference mounts took 6.569 vs 5.345 ms over 23 pairs.
+- **Tabs.** Each Creator dialog render supplies lazy groups. Searches reuse all three, badges and hidden settings still see other categories, and automation stays available from the submenu. Reused one pin element per group of shortcuts. Replaced nested fragments around key combinations with directly keyed elements. On each of the Mac and non-Mac branches, 2,016 simulated states matched 25,200 section results and 2,184 callbacks against 84d1cd38. Compared rendered key hint markup, section order, labels, controls, hidden pins, timings, menu visibility and both double-click modes. All 16 repeated search row lists kept their identity.
+- **Timings.** Production React server rendering with simulated child controls, measured through row selection before mounting the panel. Median of 19 alternating pairs on the non-Mac branch, 780 fresh dialog renders took 42.772 vs 10.650 ms for Settings, 39.133 vs 20.038 ms for Shortcuts, 41.687 vs 13.829 ms for Controls and 41.879 vs 38.246 ms with badges. 670 renders into search took 36.729 vs 31.441 ms. Repeating just the search selection 80,000 times took 5.021 vs 1.468 ms. Earlier variants rebuilt the combined array or deferred just the Automation rows, increasing fresh search times.
 
 ## Follow-up measurements
 
