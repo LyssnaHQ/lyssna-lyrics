@@ -762,9 +762,8 @@ export function toggleLine(
   index: number,
   key: "background" | "opposite",
 ): CreatorLine[] {
-  return lines.map((line, position) =>
-    position === index ? { ...line, [key]: !line[key] } : line,
-  );
+  const line = lines[index];
+  return line ? lines.with(index, { ...line, [key]: !line[key] }) : lines.slice();
 }
 
 export function setLineFlag(
@@ -875,9 +874,7 @@ export function editUnit(
   if (units[0]?.joined) units[0] = { ...units[0], joined: false };
   if (at.unit === 0 && !replaced.length) inheritOpeningCase(line.units, units);
   return units.length
-    ? lines.map((each, index) =>
-        index === at.line ? { ...each, units, ...(trailingSpace && { spaceAfter: true }) } : each,
-      )
+    ? lines.with(at.line, { ...line, units, ...(trailingSpace && { spaceAfter: true }) })
     : removeLine(lines, at.line);
 }
 
@@ -1044,7 +1041,7 @@ export function appendWords(
   const { spaceAfter: _, ...rest } = line;
   const next: CreatorLine = { ...rest, units: [...line.units, ...added] };
   if (spaceAfter || (!added.length && line.spaceAfter)) next.spaceAfter = true;
-  return lines.map((each, index) => (index === lineIndex ? next : each));
+  return lines.with(lineIndex, next);
 }
 
 // Picked words are found by identity, so the copy needs its own words or
@@ -1224,9 +1221,8 @@ export function setLineText(
   key: "translation" | "romanization",
   value: string,
 ): CreatorLine[] {
-  return lines.map((line, position) =>
-    position === index ? { ...line, [key]: value || undefined } : line,
-  );
+  const line = lines[index];
+  return line ? lines.with(index, { ...line, [key]: value || undefined }) : lines.slice();
 }
 
 export function formatTime(ms: number): string {
@@ -1254,15 +1250,11 @@ export function setSection(
   if (!name) {
     if (!line.part) return lines;
     const { part: _part, singer: _singer, ...rest } = line;
-    return lines.map((each, at) => (at === index ? rest : each));
+    return lines.with(index, rest);
   }
   const from = sectionStart(lines, index);
   const singer = line.part ? line.singer : lines[from]?.singer;
-  return lines.map((each, at) =>
-    at === index
-      ? { ...each, part: name, ...(singer ? { singer } : {}) }
-      : each,
-  );
+  return lines.with(index, { ...line, part: name, ...(singer ? { singer } : {}) });
 }
 
 /** Keep implicit lead vocals and explicit word overrides attached to their boxes. */
