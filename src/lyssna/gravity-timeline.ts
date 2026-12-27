@@ -1,7 +1,7 @@
 import { upperBound } from "../timeline";
 import { vocalEnd, type AnimatedWord } from "./lyric-motion";
-import { wordGroups } from "./word-groups";
-import { GRAVITY, gravityPieces, hash, speedMultiplier, wordWindow } from "./space-gravity";
+import { gravityPieces } from "./gravity-pieces";
+import { GRAVITY, hash, speedMultiplier, wordWindow } from "./space-gravity";
 import type { Lyrics } from "./types";
 
 export const LINK_LEAD_MS = 28;
@@ -87,26 +87,19 @@ export function prepareGravity(lyrics: Lyrics) {
     const earliest = line.background ? Math.min(leadStart, linkStart) : leadStart;
     earliestStarts.push(Number.isNaN(earliest) ? -Infinity : earliest);
     latestEnds.push(Math.max(latestEnds.at(-1) ?? -Infinity, line.end_ms));
-    const pieces = wordGroups(line.words).flatMap(gravityPieces).filter((piece) => piece.text);
+    const pieces = gravityPieces(line.words);
     const speed = speedMultiplier(line.words.map((word) => word.start_ms));
     let previousInPhrase: Entity | undefined;
     let phraseOffset = 0;
     for (const [slot, piece] of pieces.entries()) {
       const { text } = piece;
       const background = line.background;
-      // A trailing space inside a rotated word's paint box draws a dotted
-      // hairline past its last letter; floating words need no spacing.
-      const words = piece.words.map((word, index, all) =>
-        index === all.length - 1
-          ? { ...word, text: word.text.trimEnd() }
-          : word,
-      );
       const entity: Entity = {
         order: byKey.size,
         key: `${lineIndex}:${slot}`,
         text,
         line: lineIndex,
-        words,
+        words: piece.words,
         nextWordStart: pieces[slot + 1]?.start,
         previous: background ? previousInPhrase : previousLead,
         phraseStart: line.start_ms,
