@@ -2610,7 +2610,6 @@ export function TtmlCreator({
   const timingProgress = useMemo(() => progress(lines), [lines]);
   const issues = useMemo(() => problems(timingProgress, lineSync), [timingProgress, lineSync]);
   const { done, total, lineTimed, completeLines, totalLines } = timingProgress;
-  const ttml = () => (songMetadata ? toTtml(colored, songMetadata, entries) : "");
   const reviewPlayback = useLatest({ onPlayer, uri: playing?.uri });
   useEffect(() => {
     if (!pendingReview || draftPreview || waiting) return;
@@ -2692,10 +2691,16 @@ export function TtmlCreator({
     return () => { live = false; };
   }, [pendingReview, waiting, playing, track, draftPreview, activeReview, reviewEditor, replaceLines, notify, flushDraft, history, read, seek]);
   const draftTtml = useMemo(createDraftExporter, [trackUri]);
-  const reviewTtml = useMemo(
-    () => activeReview && done && songMetadata ? draftTtml(lines, songMetadata, entries) : "",
-    [draftTtml, activeReview, done, songMetadata, lines, entries],
-  );
+  const liveEnabled = !automationPaused && !!done && !textMode && !reviewing && !resettingSource &&
+    initialDraft.current?.uri === trackUri && lines === linesRef.current;
+  // Review uses the original lines, live formatting uses the color palette.
+  // Copy, Download and Apply can share either export when its lines match.
+  const exportLines = liveEnabled ? colored : activeReview && done ? lines : undefined;
+  const exported = useMemo(() => exportLines && songMetadata ? draftTtml(exportLines, songMetadata, entries) : "",
+    [draftTtml, exportLines, songMetadata, entries]);
+  const reviewTtml = activeReview ? exported : "";
+  const liveTtml = liveEnabled ? exported : "";
+  const ttml = () => exportLines === colored ? exported : songMetadata ? toTtml(colored, songMetadata, entries) : "";
   const saveReviewTtml = useCallback(() => activeReview
     ? reviewTtmlWithEdits(activeReview, lines, entries, reviewTtml) : reviewTtml,
   [activeReview, entries, lines, reviewTtml]);
@@ -2830,7 +2835,7 @@ export function TtmlCreator({
   const syncComparison = useSyncComparison(formatDialog?.baseline, formatDialog?.ttml ?? "");
   const submitLabel = checkingSubmission ? "Cancel submitting" : revisionToResend ? "Resend for review" : "Submit to Lyssna";
   const unchangedRevision = !!revisionToResend && !!activeReview && reviewTtml === activeReview.baseline;
-  const submissionTtml = () => revisionToResend ? saveReviewTtml() || ttml() : ttml();
+  const submissionTtml = () => (revisionToResend && saveReviewTtml()) || ttml();
   const formatArtists = useMemo(() => track?.artists.map(artist => artist.name), [track]);
   const formatContext = {
     title: track?.name,
@@ -2839,10 +2844,6 @@ export function TtmlCreator({
     isrc: track?.is_local && here ? localIsrc : track?.spotify?.isrc ?? appleOriginal?.isrc,
     submission: formatDialog?.forSubmit ? revisionToResend?.id : activeReview?.id ?? revisionToResend?.id,
   };
-  const liveEnabled = !automationPaused && !!done && !textMode && !reviewing && !resettingSource &&
-    initialDraft.current?.uri === trackUri && lines === linesRef.current;
-  const liveTtml = useMemo(() => liveEnabled && songMetadata ? draftTtml(colored, songMetadata, entries) : "",
-    [draftTtml, liveEnabled, colored, songMetadata, entries]);
   const liveFormat = useLiveFormatting(trackUri, formatRevision, liveTtml, formatContext, formatOptions,
     !!formatDialog || submitting);
   const explicit = songMetadata?.spotifyFields?.some(field => field.key === "explicit" && field.values.includes("true"));
@@ -3226,7 +3227,7 @@ export function TtmlCreator({
               : [liveFormat.status, "Check formatting (beta). Sends draft lyrics to Lyssna for formatting review."].filter(Boolean).join("\n")}
             aria-label={`Check formatting (beta) ${liveFormat.status}`} onClick={event => setFormatDialog({
               anchor: event.currentTarget.getBoundingClientRect(),
-              uri: track.uri, lines, ttml: liveTtml || (!done ? untimedFormatTtml(lines) : saveReviewTtml() || ttml()),
+              uri: track.uri, lines, ttml: !done ? untimedFormatTtml(lines) : saveReviewTtml() || ttml(),
             })}>
             <ListChecks size={16} /><span className="ttml-label">Check</span>
             <span className="ttml-format-beta">Beta</span>{liveFormat.indicator}
