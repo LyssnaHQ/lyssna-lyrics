@@ -24,6 +24,10 @@ const hostCalls = {
 };
 
 const globals = [
+  "decodeURIComponent", "BigInt", "PointerEvent", "XMLSerializer", "DOMRect", "Path2D", "Image",
+  // The main page stays the same for the lifetime of the plugin. Local
+  // window and document parameters (including popouts) still take priority.
+  "window", "document",
   "Uint8Array", "Float32Array", "Float64Array", "Uint16Array", "Uint32Array",
   "Int32Array", "Int16Array", "ArrayBuffer", "DataView",
   "Error", "TypeError", "RangeError", "RegExp", "String", "Number", "Boolean",
