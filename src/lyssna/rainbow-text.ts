@@ -87,6 +87,7 @@ export function watchLyricRows(scroll: HTMLElement, rainbow: boolean) {
   const align = (entries?: ResizeObserverEntry[]) => {
     const blocks: HTMLElement[] = [];
     const collect = (row: HTMLElement) => {
+      if (!row.classList.contains("lyric-line")) return;
       for (const block of row.querySelectorAll<HTMLElement>(textLayers)) blocks.push(block);
     };
     // Newly visible rows deliver their own first size. A font or window
@@ -108,20 +109,21 @@ export function watchLyricRows(scroll: HTMLElement, rainbow: boolean) {
     }
   };
   const observer = new view.IntersectionObserver(entries => {
-    const delay = `${-(view.performance.now() % cycleMs)}ms`;
+    const delay = resize ? `${-(view.performance.now() % cycleMs)}ms` : "";
     for (const { target, isIntersecting } of entries) {
       const row = target as HTMLElement;
+      // Initial observer delivery includes every distant row. Only touch
+      // rows this effect has actually marked as near.
+      if (isIntersecting) visible.add(row);
+      else if (!visible.delete(row)) continue;
       row.toggleAttribute("data-lyric-near", isIntersecting);
       if (!resize) continue;
       if (isIntersecting) {
-        if (row.classList.contains("lyric-line")) {
-          visible.add(row);
-          resize.observe(row);
-        }
+        if (row.classList.contains("lyric-line")) resize.observe(row);
         row.style.setProperty("--rainbow-delay", delay);
       } else {
-        if (visible.delete(row)) resize.unobserve(row);
-        if (row.style.getPropertyValue("--rainbow-delay")) releasePaint(row);
+        resize.unobserve(row);
+        releasePaint(row);
       }
     }
   }, { root: scroll, rootMargin: "64px 0px" });
@@ -132,12 +134,16 @@ export function watchLyricRows(scroll: HTMLElement, rainbow: boolean) {
   }
   return () => {
     observer.disconnect();
-    resize?.disconnect();
-    view.removeEventListener("resize", alignVisible);
-    scroll.ownerDocument.fonts.removeEventListener("loadingdone", alignVisible);
-    for (const row of rows) {
-      row.removeAttribute("data-lyric-near");
-      if (rainbow && row.style.getPropertyValue("--rainbow-delay")) releasePaint(row);
+    observer.takeRecords();
+    if (resize) {
+      resize.disconnect();
+      view.removeEventListener("resize", alignVisible);
+      scroll.ownerDocument.fonts.removeEventListener("loadingdone", alignVisible);
     }
+    for (const row of visible) {
+      row.removeAttribute("data-lyric-near");
+      if (resize) releasePaint(row);
+    }
+    visible.clear();
   };
 }
