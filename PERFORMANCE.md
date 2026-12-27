@@ -621,6 +621,7 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 16e864be | Pack common punctuation with names | 1,445,511 | 710.82 |
 | b8b8328a | Reuse groups of unchanged lyric lines | 1,445,642 | 710.89 |
 | 23b04c3d | Render static lyric words together | 1,445,502 | 710.83 |
+| 142726f1 | Refresh lyric highlights on font swaps | 1,445,593 | 710.92 |
 
 ## Clean builds at 6761838c
 
@@ -1848,6 +1849,13 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - **Rows.** Compared 16e864be to b8b8328a. Groups of 32 let React skip whole blocks of unchanged children. Tried sizes from 4 to 64. Copying changed blocks only added 131 bytes to the plugin. A 180-line view took 1.708 to 0.727 ms for 100 unchanged renders. Stepping through 125 positions in 160 mixed lines took 19.430 to 18.349 ms, and 55 steps at 1,200 lines took 14.898 to 8.861 ms. At 90 lines, 120 steps took 12.998 to 12.969 ms. The 24-line fixed-height case took 11.974 to 12.183 ms. Initial mixed mounts were flat.
 - **Words.** Compared b8b8328a to 23b04c3d. Rendering the static word spans inside each memoized line saved 140 bytes and removed the extra component per word. Across 11 rounds after two warmups with forced garbage collection, median retained heap per mounted view fell from 2,851,421 to 2,669,603 bytes for 56 fully rendered lines, 6,366,568 to 6,001,556 for 90 mixed Apple-style lines and 2,302,381 to 2,235,427 with a window over 200 lines. Mounting 48 lines went from 2.961 to 2.877 ms and moving the window 60 times over 150 lines from 19.742 to 18.917 ms. Mixed seeks took 89.506 to 90.403 ms. Timing varied between runs.
 - **Output.** Across 1,974,240 row visits, 591,647 entries were reused. All 1,701 retained arrays stayed intact. The original and final builds matched on 1,800 HTML snapshots and 5,584 ref and click events. The word change matched on another 1,080 snapshots with mixed scripts, both hyphens, held syllables, spacing, voices and reading lines, plus 1,710 Space Gravity frames with 450 clicks, marker changes and observer cleanup. A clean install reproduced the standard module and built both companions. The four panels and 590 reading requests matched.
+
+## Highlighter layout during font loading
+
+- Compared b1e3ef46 to 142726f1. A font swap can change the position of a syllable without resizing its line. Listen for font completion and share one resize observer per document. All 39 simulated font changes kept stale marker geometry on the old build. On the new build all 39 matched a full resize. Two documents with 18 lines refreshed independently. All listeners, queued frames and observers were released at close.
+- Separated marker playback from React and built word spans without keeping index lists. On 30 lines, observer creations fell from 129 to one. The 1,791 snapshots matched through text changes, timing updates, two font swaps, resizes, floating words, right-to-left text and seeks. Observers alone slightly increased heap use in two samples. With the other changes, median retained JS heap over 11 forced-GC pairs fell from 2,304,379 to 2,201,747 bytes on 45 fully rendered lines and 2,297,498 to 2,263,798 for a window over 200. These are local React and LinkeDOM measurements with simulated layout, clocks and observers.
+- At unchanged timestamps, let the pen finish easing and skip redundant redraws. Across 4,200 snapshots, animation callbacks fell from 3,945 to 939 with identical HTML and anchors. Used a clock advancing on every tick, including skipped frames. In 23 alternating pairs, 360 stationary updates with 17 markers took 3.086 to 0.192 ms and 1,080 updates with five markers moving once every 16 frames took 7.324 to 4.522 ms. Normal playback was steady, 15.051 to 15.055 ms for 220 frames with 12 markers.
+- Cost was 91 bytes in the regular build and 79 in the private plugin. The previous private build transferred 717,597 Brotli bytes. A clean install reproduced the module and built both companions. All four panel imports and 590 reading requests matched.
 
 ## Follow-up measurements
 
