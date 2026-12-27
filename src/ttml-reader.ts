@@ -41,16 +41,35 @@ function readingWords(element: Element): Word[] {
 
 function timedReadings(words: Word[], pieces: Word[]) {
   if (!pieces.length) return;
-  const covered = new Set<number>();
-  for (const piece of pieces) {
-    const index = words.findIndex(word => piece.start_ms + 1 >= word.start_ms &&
-      piece.start_ms < Math.max(word.end_ms, word.start_ms + 1));
-    if (index < 0) return;
-    covered.add(index);
+  // A piece can overlap several words. Keep the first match in source
+  // order, skipping only an expired prefix as the reading moves forward.
+  const covered = new Uint8Array(words.length);
+  let first = 0;
+  const byTime = (a: Word, b: Word) => a.start_ms - b.start_ms;
+  const sorted = pieces.slice();
+  for (let i = 1; i < sorted.length; i++) {
+    if (sorted[i].start_ms < sorted[i - 1].start_ms) {
+      sorted.sort(byTime);
+      break;
+    }
   }
-  const missing = words.filter((_, index) => !covered.has(index));
-  if (missing.some(word => /[^\x00-\x7f]/.test(word.text.replace(/[^\p{L}]/gu, "")))) return;
-  const sorted = [...pieces, ...missing].sort((a, b) => a.start_ms - b.start_ms);
+  for (const { start_ms: time } of sorted) {
+    let index = first;
+    for (; index < words.length; index++) {
+      const word = words[index];
+      if (time + 1 < word.start_ms) continue;
+      if (time < Math.max(word.end_ms, word.start_ms + 1)) break;
+      if (first === index) first++;
+    }
+    if (index === words.length) return;
+    covered[index] = 1;
+  }
+  for (let i = 0; i < words.length; i++) {
+    if (covered[i]) continue;
+    if (/(?=[^\x00-\x7f])\p{L}/u.test(words[i].text)) return;
+    sorted.push(words[i]);
+  }
+  if (sorted.length !== pieces.length) sorted.sort(byTime);
   sorted[0] = { ...sorted[0], text: sorted[0].text.trimStart() };
   return sorted;
 }
