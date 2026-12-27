@@ -22,10 +22,6 @@ function fontChoice(value?: string) {
   return family;
 }
 
-function selectedFont(settings: Settings, field: FontField) {
-  return settings[fontToggle[field]] ? fontChoice(settings[field]) || undefined : undefined;
-}
-
 function fontFamily(family: string) {
   return `"${family.replace(/["\\]/g, "\\$&")}"`;
 }
@@ -72,15 +68,25 @@ export function useLyricSizeStyles(view: Window, size: number, sidebar = false) 
   return { "--lyric-size": `${pixels * scale}px`, "--lyrics-display-scale": scale };
 }
 
+// The main view and its dialogs normally use the same two fonts. Compare
+// the enabled names directly so unrelated settings changes can share styles.
+let lastFonts: { app: string; lyric: string; styles: CSSProperties } | undefined;
+
 export function appFontStyles(settings: Settings): CSSProperties {
-  const app = selectedFont(settings, "ui_font");
-  const lyrics = selectedFont(settings, "lyric_font");
-  return {
-    fontFamily: stack(app, appFallback),
-    // Keep one stack for the song so only missing glyphs fall back.
-    "--lyric-font": stack(lyrics, lyricFallback),
-    "--lyric-detail-font": lyrics ? stack(lyrics, lyricFallback) : undefined,
+  const app = settings.custom_fonts_enabled ? settings.ui_font : "";
+  const lyric = settings.lyrics_font_enabled ? settings.lyric_font : "";
+  if (lastFonts && lastFonts.app === app && lastFonts.lyric === lyric) return lastFonts.styles;
+  const family = fontChoice(lyric);
+  const lyrics = stack(family, lyricFallback);
+  const styles = {
+    fontFamily: stack(fontChoice(app), appFallback),
+    "--lyric-font": lyrics,
+    "--lyric-detail-font": family ? lyrics : undefined,
   } as CSSProperties;
+  if (isString(app) && isString(lyric) && app.length <= 100 && lyric.length <= 100) {
+    lastFonts = { app, lyric, styles };
+  }
+  return styles;
 }
 
 export function copySpotifyFonts(page: Document) {
