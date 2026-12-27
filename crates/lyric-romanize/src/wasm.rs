@@ -1,6 +1,6 @@
 use std::cell::RefCell;
 
-use serde::{Deserialize, Serializer};
+use serde::Deserialize;
 
 use crate::{Line, Options, SongScript, romanize_lines};
 
@@ -40,10 +40,7 @@ pub extern "C" fn romanize() -> usize {
     };
     OUTPUT.with_borrow_mut(|buffer| {
         buffer.clear();
-        // Serialize each line while it is live. Neither the input nor the
-        // readings need to stay allocated for the rest of the song.
-        let mut output = serde_json::Serializer::new(&mut *buffer);
-        if output.collect_seq(lines).is_err() {
+        if serde_json::to_writer(&mut *buffer, &lines).is_err() {
             buffer.clear();
         }
         buffer.len()
