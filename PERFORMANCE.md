@@ -510,6 +510,9 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 6e5da8f4 | Traverse playlist label siblings directly | 2,520,963 | 1,337.89 |
 | d98c7919 | Index recording coverage and sort legacy candidates only | 2,521,139 | 1,337.97 |
 | 6e0aaa50 | Reuse recording markers between paints | 2,521,150 | 1,337.97 |
+| 808a1f93 | Limit recording menu sorting to completion candidates | 2,521,206 | 1,338.00 |
+| 195eef4c | Share local account subscriptions | 2,521,155 | 1,337.98 |
+| 3e067dab | Reuse context menu adapters and collect submenu entries directly | 2,521,036 | 1,337.94 |
 
 ## Clean builds at 6761838c
 
@@ -1450,6 +1453,12 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - Against 53a9c08e, minified Vite builds agreed on labels, order, titles and colours for 47,520 simulated row visits over 180 playlists with conflicting, absent and invalid counts. Artist lookups fell from 23,891 to 12,058 and 9,990 copies of child collections disappeared. Both removed 13,051 labels and inserted 3,746.
 - Against 6e5da8f4, 490 simulated loads, 4,791 legacy completion checks and 39,200 subsequent actions agreed on check order, counts, coverage membership, duration and UID maps, retry decisions and diagnostics. Over 19 alternating pairs, nine loads of 5,000 current recordings and a 200-song playlist took 15.137 vs 3.632 ms, and 18 count updates took 2.172 vs 0.132 ms. At 5,000 songs loads took 24.783 vs 11.324 ms. With 2,000 recordings including 20% older versions and 1,300 songs, loads took 8.414 vs 3.690 ms. For 200 older recordings and 5,000 songs the load medians were close at 7.374 vs 7.427 ms. Measurements start from an in-memory inventory, with mocked identity, database and host operations.
 - Against d98c7919, marker content and removal matched on 172,685 row visits across 4,200 simulated paints. On 32,000 mutation batches both queued 13,556 frames, while containment checks fell from 101,597 to 50,951. Over 13 alternating pairs, 2,100 static paints with 10, 40 and 83 rows took 3.734 vs 3.081, 14.030 vs 12.370 and 28.601 vs 25.602 ms. Synthetic DOM timings exclude browser layout, selectors and real React renders.
+
+## Recording export and host adapters
+
+- Against bdfeb236, 650 simulated inventory loads covering 176,462 records produced equal saved and complete maps and the same 25,959 ordered completion checks, including deletions and clearing during verification. In 15 alternating pairs, seven in-memory loads of 5,000 mixed entries took 8.198 vs 2.654 ms with no near-complete records, 8.804 vs 3.451 with 25% and 10.522 vs 6.449 with 100% before URI, duration and seal filtering. Actual disk and decoding costs are excluded.
+- Against 808a1f93, both subscription implementations matched callback counts at each of 20,000 simulated changes, including null storage keys and listener removal. A shared function saved 27 bytes and wrapping two generic listeners saved 40. The retained subscription factory saved 51 and kept a single disposer per subscription.
+- Against 195eef4c, 32,000 simulated menu scenarios matched across Spotikit, legacy Spicetify, ContextMenuV2 and missing APIs, including Now Playing fallback after a track change. Across 13 alternating pairs, 40,000 eight-item Spotikit submenu constructions took 9.345 vs 2.796 ms in minified Vite builds. This measures option construction only.
 
 ## Follow-up measurements
 
