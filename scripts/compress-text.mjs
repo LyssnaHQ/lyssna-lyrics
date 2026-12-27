@@ -106,7 +106,7 @@ async function packIcons(code, ast, icons) {
 export function compressText() {
   const assets = new Map();
   const icons = [];
-  let sourceRoot, assetRoot;
+  let sourceRoot, assetRoot, main;
   const moduleId = "virtual:lyssna-assets";
   const placeholder = "__LYSSNA_COMPRESSED_TEXT__";
   function embed(key, value) {
@@ -124,6 +124,7 @@ export function compressText() {
     apply: "build",
     enforce: "post",
     configResolved(config) {
+      main = config.build.lib?.entry === "src/plugin.tsx";
       sourceRoot = config.root + "/src/";
       assetRoot = config.root + "/assets/";
     },
@@ -137,9 +138,9 @@ export function compressText() {
     },
     async transform(code, id) {
       if (id === sourceRoot + "icons.ts") return packIcons(code, this.parse(code, { lang: "ts" }), icons);
-      // Keep the SVG URLs Vite generated. Path collections are default
-      // JSON imports so TypeScript can check every shape name.
-      if (id.startsWith(sourceRoot) && id.endsWith(".paths.json"))
+      // Keep JSON imports typed in source. Pack the section dictionary
+      // only in the main plugin so other entries can tree-shake it.
+      if (id.startsWith(sourceRoot) && (id.endsWith(".paths.json") || (main && id.endsWith(".packed.json"))))
         return embed(id.slice(sourceRoot.length), JSON.parse(await readFile(id, "utf8")));
       const svg = id.startsWith(assetRoot) && code.startsWith('export default "data:image/svg+xml,');
       // Vite already minified the CSS and resolved its URLs. Leave
@@ -175,7 +176,8 @@ export function compressText() {
       const scripts = keys.filter(key => key.endsWith("?inline-script"));
       const images = keys.filter(key => /\.svg(?:\?.*)?$/.test(key));
       const paths = keys.filter(key => key.endsWith(".paths.json"));
-      const groups = [scripts, sheets, images, paths];
+      const dictionaries = keys.filter(key => key.endsWith(".packed.json"));
+      const groups = [scripts, sheets, images, paths, dictionaries];
       if (assets.has("gibberish")) groups.push(["gibberish"]);
       if (assets.has("shortcodes")) groups.push(["shortcodes"]);
       const { sections, slots } = assetTable(assets, groups, shapes);

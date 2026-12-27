@@ -1,7 +1,14 @@
 import { collapseWhitespace } from "../whitespace";
 import type { CreatorLine } from "./ttml-creator-model";
-import parts from "./song-part-names";
+import parts from "./song-part-names.packed.json";
 
+/**
+ * The section headers in Genius's song sections guide, each with the names
+ * Genius's headers-in-other-languages page gives it. A tag in any of them
+ * is saved under the English name, as Apple Music's TTML does. Pre-Drop
+ * and Post-Drop are not in the guide but are common on Genius's pages, so
+ * they count too.
+ */
 let names: Map<string, string> | undefined;
 function partNames() {
   if (names) return names;
