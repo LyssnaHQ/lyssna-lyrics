@@ -470,6 +470,11 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 670dc205 | Apply Creator edits through selected indexes | 2,523,704 | 1,338.01 |
 | 2f330958 | Share draft and preview imports | 2,523,697 | 1,338.11 |
 | 7fb39dc7 | Compare preview timings directly | 2,523,885 | 1,338.05 |
+| bcb0837c | Insert nearby playback boundaries in order | 2,524,230 | 1,338.23 |
+| 87030781 | Group countdowns using existing vocal ends | 2,524,329 | 1,338.28 |
+| 6feb0ad0 | Bind two common initial ref values | 2,523,415 | 1,338.19 |
+| d9bc8a81 | Reuse ordered timelines for singer fades | 2,523,557 | 1,338.30 |
+| a661f651 | Prepare Gravity groups and boundaries | 2,523,576 | 1,338.31 |
 
 ## Clean builds at 6761838c
 
@@ -1319,6 +1324,16 @@ Compared successive minified Vite builds in Node. Medians use alternating pairs.
 - **Initial import.** Matched 1,100 seeded drafts and 5,500 preview states using the editor's source, seeding and comparison expressions. Against 670dc205, seven 500-line imports without automatic splitting fell from 9.62 to 4.54 ms. Seventy last-row comparisons against both the original draft and source fell from 21.64 to 0.84 ms when both share the initial import.
 - **Saved drafts.** Matched 10,484 preview comparisons against 2f330958, including independently loaded copies, nulls, sparse reading starts and nonfinite values. Retained JSON fallback for differences. A first pass only sped up copies consistently. With indexed scans as well, 84 equivalent 260-line copies fell from 15.73 to 9.69 ms, 2,400 late changes from 7.89 to 5.14 ms and 450 section changes from 10.57 to 9.47 ms.
 - **Baseline check.** Clean installation at 86e91a5d reproduced the working bundle. The companion was 65,710 bytes and seasonal module 34,639 bytes. Compared with archived master 3aa73f57, the whole plugin including notices took 1,622,209 vs 1,344,308 bytes in Node gzip. Median Node module construction took 51.06 vs 36.17 ms over 21 pairs.
+
+## Playback clocks and grouped words
+
+Successive minified Vite builds in Node. Times are medians for the indicated batch, excluding layout, painting and Spotify scheduling. In total this pass saved 309 raw bytes but added 0.26 kB in Vite gzip.
+
+- **Timeline.** Against 185f5ba2, matched 196,664 samples across 2,300 generated tracks. Covered the previous and next clock times, active rows, lead, gaps, overlaps and invalid times. For 500 rows with matching line and vocal ends, the clock held 1,001 vs 1,501 entries. Across 15 alternating pairs, 112 ordered setups took 5.21 vs 3.04 ms, duets 9.73 vs 3.18 ms and heavily mixed rows 36.49 vs 29.77 ms. Keeping duplicate endpoints reduced the gain on mixed rows.
+- **Countdowns.** Reused the timeline endpoints and grouped attached vocals before checking order. Matched 154,389 clock and countdown samples against bcb0837c. For 96 combined timeline and gap preparations, ordered rows took 4.85 vs 3.62 ms and duets 7.51 vs 5.95 ms. Standalone gap setup for shuffled songs was similar, 12.64 vs 12.70 ms for 152 passes. Discarded a streaming variant that repeated the grouping after a late inversion, taking 5.47 vs 3.27 ms for that case.
+- **React refs.** Binding null and undefined in the existing JSX transform saved 914 bytes raw and 65 bytes in Node gzip. Including boolean state initializers increased gzip. Reversing all 247 ref substitutions in 54 files reproduced the original transform against 87030781. Matched 96,000 calls using production React with a simulated dispatcher, including distinct objects and stable identity. 28,000 synthetic renders took 6.77 vs 6.79 ms. Node module construction was 41.22 vs 41.87 ms over 25 pairs and 43.39 vs 43.07 ms over 61 pairs. No speedup attributed to the bindings. Keep the named React import unshadowed in JSX files.
+- **Singers.** Against 6feb0ad0, matched 18,828 simulated fade states and another 180,792 lyric clock samples. The first shared sorter slowed 251 shuffled fade preparations from 98.77 to 104.57 ms. Kept bounded insertion for nearby starts and a Float64Array sort for larger inversions, with a fallback preserving signed zeros and invalid times. In the final comparison 78 preparations on 500 rows took 5.52 vs 2.18 ms in order and 23.45 vs 12.42 ms shuffled. For 196 ordinary lyric timelines mixed times took 52.19 vs 29.25 ms, duets 7.38 vs 7.37 ms and adjacent rows 8.36 vs 8.67 ms.
+- **Gravity.** Matched 17,500 word groups including Unicode whitespace, dash variants and held words. Also matched generated entities, links and 82,182 distinct boundaries across 735 inputs against d9bc8a81. Collecting all timestamps before deduplicating slowed annotated lyrics from 11.23 to 12.46 ms for 12 setups. Kept the Set. For 23 preparations on 200 rows, ordered lyrics took 19.01 vs 15.91 ms, duets 17.81 vs 16.06 ms, mixed 26.72 vs 21.38 ms and annotated 23.68 vs 21.62 ms.
 
 ## Follow-up measurements
 
