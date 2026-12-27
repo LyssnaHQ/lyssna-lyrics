@@ -521,29 +521,24 @@ export class LyricAnimator {
     for (const syllable of syllables) {
       // A fragment may cover just part of a held word. Avoid rounding
       // the last letter across its endpoint on a fractional timestamp.
-      const valid = syllable.end >= syllable.start && syllable.letterOffset >= 0 &&
-        syllable.letterOffset + syllable.letters.length <= syllable.letterCount;
-      const rest = !valid ? undefined : time < syllable.start ? "before"
-        : time > syllable.end + 1 ? "after" : undefined;
+      const { start, end, letters, letterOffset, letterCount, simpleLift: lift } = syllable;
+      const valid = end >= start && letterOffset >= 0 && letterOffset + letters.length <= letterCount;
+      const rest = !valid ? undefined : time < start ? "before" : time > end + 1 ? "after" : undefined;
       if (rest && rest === syllable.rest) continue;
       syllable.rest = rest;
-      const goal = simpleGoal(syllable.start, syllable.end, time);
-      if (syllable.letters.length) {
+      const goal = simpleGoal(start, end, time);
+      if (letters.length) {
         // Held words fill letter by letter but move as one block.
-        const share =
-          (syllable.end - syllable.start) / syllable.letterCount;
-        syllable.letters.forEach((letter, part) => {
-          const from =
-            syllable.start + (syllable.letterOffset + part) * share;
-          const fill = simpleGoal(from, from + share, time).gradient;
-          sweep(letter, fill / 100);
-        });
+        const share = (end - start) / letterCount;
+        for (let i = 0; i < letters.length; i++) {
+          const from = start + (letterOffset + i) * share;
+          sweep(letters[i], simpleGoal(from, from + share, time).gradient / 100);
+        }
       } else {
         sweep(syllable, goal.gradient / 100);
       }
-      const lift = syllable.simpleLift;
       if (!lift) continue;
-      lift.stepLift(goal.lift, seconds, time >= syllable.end);
+      lift.stepLift(goal.lift, seconds, time >= end);
       if (lift.position !== lift.goal || lift.velocity) syllable.rest = undefined;
       write(syllable, "translate", `0 ${fixed(lift.position, 4)}em`);
       awake ||= !lift.asleep;
