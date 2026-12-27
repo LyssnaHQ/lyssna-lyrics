@@ -39,12 +39,25 @@ function findGrid(footer: HTMLElement) {
   }
 }
 
-function matchingCards(grid: MarketplaceGrid) {
-  const query = grid.state.searchValue.trim().toLowerCase();
-  if (!query) return grid.cardList;
-  return grid.cardList.filter(({ props: { item } }) =>
-    [item.title, item.user, ...(item.authors?.map(author => author.name) ?? []), ...(item.tags ?? [])]
-      .some(text => text?.toLowerCase().includes(query)));
+// One match past the visible page is enough to decide whether to load more.
+function matchingCards(grid: MarketplaceGrid, limit: number) {
+  const search = grid.state.searchValue.trim();
+  if (!search) return grid.cardList;
+  const query = search.toLowerCase();
+  const matches = (text?: string) => text?.toLowerCase().includes(query);
+  const byAuthor = (author: { name: string }) => matches(author.name);
+  function matchesCard({ props: { item } }: MarketplaceCard) {
+    if (matches(item.title) || matches(item.user) || item.authors?.some(byAuthor)) return true;
+    if (item.tags) for (const tag of item.tags) if (matches(tag)) return true;
+    return false;
+  }
+  const cards: MarketplaceCard[] = [];
+  for (const card of grid.cardList) {
+    if (!card || !matchesCard(card)) continue;
+    cards.push(card);
+    if (cards.length > limit) break;
+  }
+  return cards;
 }
 
 export function limitMarketplacePages(footer: HTMLElement, enabled: () => boolean,
@@ -67,7 +80,7 @@ export function limitMarketplacePages(footer: HTMLElement, enabled: () => boolea
   const ready = () => {
     if (stopped || !footer.isConnected || grid.requestId <= 0 || !grid.state.rest || loading !== undefined || !autoLoad()) return false;
     const current = currentIndex();
-    return current ? matchingCards(grid).length > current.limit : !grid.endOfList && !grid.state.searchValue.trim();
+    return current ? matchingCards(grid, current.limit).length > current.limit : !grid.endOfList && !grid.state.searchValue.trim();
   };
   const observer = new IntersectionObserver(entries => {
     if (ready() && entries.some(entry => entry.isIntersecting)) void grid.loadAmount(grid.requestId);
@@ -90,7 +103,7 @@ export function limitMarketplacePages(footer: HTMLElement, enabled: () => boolea
     const current = currentIndex();
     if (!current) return render.call(this);
     const all = this.cardList;
-    this.cardList = matchingCards(this).slice(0, current.limit);
+    this.cardList = matchingCards(this, current.limit).slice(0, current.limit);
     try { return render.call(this); }
     finally { this.cardList = all; }
   };
@@ -120,7 +133,7 @@ export function limitMarketplacePages(footer: HTMLElement, enabled: () => boolea
     footer.toggleAttribute("data-lyssna-marketplace-auto-load", autoLoad());
     const current = currentIndex();
     if (current) {
-      if (matchingCards(this).length <= current.limit) return;
+      if (matchingCards(this, current.limit).length <= current.limit) return;
       current.limit += batchSize;
       this.setState({ rest: true }, watchFooter);
       return;
