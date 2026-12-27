@@ -34,6 +34,7 @@ export interface Entity {
   speed: number;
 }
 interface LeadLine {
+  firstPhrase: number;
   start: number;
   end: number;
   words: Entity[];
@@ -43,6 +44,8 @@ interface LeadLine {
 export function prepareGravity(lyrics: Lyrics) {
   const phrases: Entity[][] = [];
   const leadEnds: number[] = [];
+  const earliestStarts: number[] = [];
+  const latestEnds: number[] = [];
   const leads: LeadLine[] = [];
   let previousLead: Entity | undefined;
   const leadWords: Entity[] = [];
@@ -63,6 +66,7 @@ export function prepareGravity(lyrics: Lyrics) {
       // Preserve display order even when a duet's second line finishes first.
       leadEnds.push(Math.max(leadEnds.at(-1) ?? -Infinity, line.end_ms));
       leads.push({
+        firstPhrase: phrases.length - 1,
         start: line.start_ms,
         end: line.end_ms,
         words: [],
@@ -72,8 +76,17 @@ export function prepareGravity(lyrics: Lyrics) {
     // Visibility changes at phrase edges, including the early entrances
     // for the current line fade and the link to the next backing vocal.
     boundaries.add(line.end_ms);
-    boundaries.add(line.start_ms - GRAVITY.presenceFadeMs);
-    if (line.background) boundaries.add(line.start_ms - MAX_LINK_TRAVEL_MS - LINK_LEAD_MS);
+    const fadeStart = line.start_ms - GRAVITY.presenceFadeMs;
+    const linkStart = line.start_ms - MAX_LINK_TRAVEL_MS - LINK_LEAD_MS;
+    boundaries.add(fadeStart);
+    if (line.background) boundaries.add(linkStart);
+
+    // A backing phrase can appear both with its lead and independently.
+    // Include both intervals, even if their timings are out of order.
+    const leadStart = leads[lead].start - GRAVITY.presenceFadeMs;
+    const earliest = line.background ? Math.min(leadStart, linkStart) : leadStart;
+    earliestStarts.push(Number.isNaN(earliest) ? -Infinity : earliest);
+    latestEnds.push(Math.max(latestEnds.at(-1) ?? -Infinity, line.end_ms));
     const pieces = wordGroups(line.words).flatMap(gravityPieces).filter((piece) => piece.text);
     const speed = speedMultiplier(line.words.map((word) => word.start_ms));
     let previousInPhrase: Entity | undefined;
@@ -124,7 +137,10 @@ export function prepareGravity(lyrics: Lyrics) {
       }
     }
   }
-  return { phrases, leadEnds, leads, leadWords, byKey, finalEnd, boundaries: [...boundaries].sort((a, b) => a - b) };
+  // Suffix minima and prefix maxima bound a contiguous slice in display order.
+  for (let i = earliestStarts.length - 2; i >= 0; i--)
+    earliestStarts[i] = Math.min(earliestStarts[i], earliestStarts[i + 1]);
+  return { phrases, earliestStarts, latestEnds, leadEnds, leads, leadWords, byKey, finalEnd, boundaries: [...boundaries].sort((a, b) => a - b) };
 }
 
 export type Role = "current" | "next" | "previous";
@@ -170,16 +186,24 @@ export function visibleGravity(
   anchor: ReturnType<typeof gravityAnchor>,
 ) {
   const range = currentLineOnly || count < 1 ? undefined : wordWindow(anchor.word, prepared.leadWords.length, count);
-  const firstLead = range ? prepared.leadWords[range.first].lead : -1;
-  const lastLead = range ? prepared.leadWords[range.last].lead : -1;
+  const firstLead = range ? prepared.leadWords[range.first].lead : anchor.line;
+  const lastLead = range ? prepared.leadWords[range.last].lead : anchor.line;
   const shown: Entity[] = [];
-  // Each phrase shares one visibility decision. Only the edges of the
-  // sliding word window can cut through a lead phrase.
-  for (const phrase of prepared.phrases) {
+  const { phrases, earliestStarts, latestEnds, leads } = prepared;
+  let from = upperBound(latestEnds, time);
+  let to = upperBound(earliestStarts, time);
+  if (!currentLineOnly && anchor.line >= 0) {
+    // Also include whole leads at the edges of the word window.
+    from = Math.min(from, leads[firstLead].firstPhrase);
+    to = Math.max(to, leads[lastLead + 1]?.firstPhrase ?? phrases.length);
+  }
+  // Only the edges of the sliding word window can cut through a lead phrase.
+  for (let index = from; index < to; index++) {
+    const phrase = phrases[index];
     const first = phrase[0];
     if (!first) continue;
-    const lead = prepared.leads[first.lead];
     if (currentLineOnly) {
+      const lead = leads[first.lead];
       const active = lead.start - GRAVITY.presenceFadeMs <= time && time < lead.end;
       const backing = first.background && first.phraseStart <= time && time < first.phraseEnd;
       if (active || backing) shown.push(...phrase);
