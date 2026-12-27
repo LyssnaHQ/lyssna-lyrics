@@ -37,7 +37,7 @@ import { SubmissionNotice, useSubmissionNotice } from "./submission-notice";
 import { FeedbackNotice } from "./feedback-notice";
 import { useLocalTrackIsrc } from "./local-track-isrc";
 import { useFirstUploadNotice } from "./first-upload-notice";
-import { CreatorSurface, type CreatorPlayback } from "./creator/surface";
+import { CreatorSurface, type CreatorPlayback } from "./creator/lazy-surface";
 import { useReviewComments, type ReviewEditor, type ReviewPreview } from "./creator/review-editor";
 import { IS_MAC } from "./creator/environment";
 import { useCreatorRepeat } from "./creator/repeat";

@@ -20,7 +20,7 @@ let pending: Promise<Effects> | undefined;
 
 async function importEffects() {
   const compressed = await download();
-  const effects = await importModule<Effects>(decompress(compressed));
+  const effects = await importModule<Effects>(await decompress(compressed).blob());
   effects.connect(seasonalRuntime);
   loaded = effects;
   return effects;

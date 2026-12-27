@@ -1,3 +1,5 @@
+import { expandWords } from "./expand-words";
+
 // Spotify versions on older Chromium builds still need the atob fallback.
 const { fromBase64 } = Uint8Array as Uint8ArrayConstructor & {
   fromBase64?: (input: string) => Uint8Array<ArrayBuffer>;
@@ -6,6 +8,10 @@ const { fromBase64 } = Uint8Array as Uint8ArrayConstructor & {
 /** Decode embedded gzip data without fetching a data URL under Spotify's CSP. */
 export function inflate(base64: string): Response {
   return decompress(decodeBase64(base64));
+}
+
+export async function unpackText(base64: string) {
+  return expandWords(new Uint8Array(await inflate(base64).arrayBuffer()));
 }
 
 export function decodeBase64(base64: string) {
@@ -29,8 +35,8 @@ export function decompress(bytes: BufferSource): Response {
 }
 
 /** Import a standalone module from the bundle or a verified optional asset. */
-export async function importModule<T>(source: Response): Promise<T> {
-  const blob = new Blob([await source.blob()], { type: "text/javascript" });
+export async function importModule<T>(source: BlobPart, suffix = ""): Promise<T> {
+  const blob = new Blob([source, suffix], { type: "text/javascript" });
   const url = URL.createObjectURL(blob);
   try {
     return await import(/* @vite-ignore */ url);

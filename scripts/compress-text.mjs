@@ -1,4 +1,5 @@
 import { readFile } from "node:fs/promises";
+import { packWords } from "./pack-words.mjs";
 import { packAsset } from "./pack-asset.mjs";
 
 // Store a common start as a single digit. A zero escapes literal digits.
@@ -137,6 +138,8 @@ export function compressText() {
     },
     load(id) {
       if (id !== "\0" + moduleId) return;
+      if (main) return `import { unpackText } from "/src/inline-assets.ts";
+        export default JSON.parse(new TextDecoder().decode(await unpackText("${placeholder}")));`;
       return `import { inflate } from "/src/inline-assets.ts";
         export default await inflate("${placeholder}").json();`;
     },
@@ -167,12 +170,10 @@ export function compressText() {
       return embed(id.slice(svg ? assetRoot.length : sourceRoot.length), text);
     },
     async renderChunk(code, chunk) {
-      if (!code.includes(placeholder)) {
-        if (code.includes("__LYSSNA_SLOT_")) throw new Error("Embedded assets must share one chunk");
-        return;
-      }
+      const table = code.includes(placeholder);
+      if (!table && !code.includes("__LYSSNA_SLOT_")) return;
       // The seasonal module also has styles, but uses its own SVGs.
-      const shapes = chunk.moduleIds.includes(sourceRoot + "icons.ts") ? icons : {};
+      const shapes = main || chunk.moduleIds.includes(sourceRoot + "icons.ts") ? icons : {};
       // Transform order depends on worker scheduling. Keep builds reproducible.
       // Group sheets sharing the lyrics view selectors within gzip's window.
       // The slots only control storage. Imports determine CSS cascade order.
@@ -185,7 +186,8 @@ export function compressText() {
       const paths = keys.filter(key => key.endsWith(".paths.json"));
       const dictionaries = keys.filter(key => key.endsWith(".packed.json"));
       const html = keys.filter(key => key.endsWith(".html?raw"));
-      const groups = [scripts, sheets, html, images, paths, dictionaries];
+      const text = [scripts, sheets, html].filter(group => group.length);
+      const groups = [...text, images, paths, dictionaries];
       if (assets.has("gibberish")) groups.push(["gibberish"]);
       if (assets.has("shortcodes")) groups.push(["shortcodes"]);
       const { sections, slots } = assetTable(assets, groups, shapes);
@@ -194,7 +196,9 @@ export function compressText() {
         if (!slots.has(key)) throw new Error("Unknown embedded asset " + key);
         return String(slots.get(key));
       });
-      const packed = await packAsset(sections);
+      if (!table) return { code, map: null };
+      // The icon section comes first, followed by scripts, styles and HTML.
+      const packed = await packAsset(main ? packWords(sections, { end: 1 + text.length }) : sections);
       return { code: code.replace(placeholder, packed), map: null };
     },
   };
