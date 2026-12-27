@@ -36,26 +36,32 @@ const update = (next: Partial<typeof state>) => {
   notify();
 };
 
-export function learnVoiceColors(answer?: VoiceColorAnswer | null) {
-  const found = Object.values(answer ?? {}).filter(
-    (each) => isString(each?.name) && !!each.name && !changedHere.has(artistKey(each.name)) &&
-      isString(each.color) && validVoiceColor(each.color),
-  );
-  if (!found.length) return;
-  const stored = new Map(state.stored);
-  // Keyed again here: Go and JavaScript lowercase a few letters differently.
-  for (const each of found)
-    stored.set(artistKey(each.name), {
-      ...each,
-      color: each.color.toLowerCase(),
-    });
-  update({ stored });
+export function learnVoiceColors(answer?: VoiceColorAnswer | null, onlyMissing = false) {
+  if (!answer) return;
+  let stored: Map<string, StoredVoiceColor> | undefined;
+  for (const each of Object.values(answer)) {
+    if (!isString(each?.name)) {
+      // Reject malformed lookup batches so their names can be retried.
+      if (onlyMissing) throw new TypeError();
+      continue;
+    }
+    if (!each.name || !isString(each.color) || !validVoiceColor(each.color)) continue;
+    // Normalize again because Go and JavaScript casing can differ.
+    const key = artistKey(each.name);
+    if (changedHere.has(key) || (onlyMissing && state.stored.has(key))) continue;
+    const color = each.color.toLowerCase();
+    const previous = (stored ?? state.stored).get(key);
+    if (previous?.name === each.name && previous.color === color && previous.source === each.source) continue;
+    stored ??= new Map(state.stored);
+    stored.set(key, { ...each, color });
+  }
+  if (stored) update({ stored });
 }
 
 const API_NAMES = 100;
 
-async function fetchVoiceColors(names: ReadonlyMap<string, string>) {
-  const wanted = [...names].filter(
+async function fetchVoiceColors(names: [string, string][]) {
+  const wanted = names.filter(
     ([key, name]) =>
       key && name.length <= 200 && !asked.has(key) && !state.stored.has(key),
   );
@@ -69,13 +75,7 @@ async function fetchVoiceColors(names: ReadonlyMap<string, string>) {
       if (!response?.ok) throw new Error("Color lookup failed");
       const answer: { colors?: VoiceColorAnswer } = await response.json();
       // A default saved meanwhile is newer than this answer.
-      learnVoiceColors(
-        Object.fromEntries(
-          Object.entries(answer?.colors ?? {}).filter(
-            ([, each]) => !state.stored.has(artistKey(each.name)),
-          ),
-        ),
-      );
+      learnVoiceColors(answer?.colors, true);
     } catch {
       // Suggestions are optional; the next edit asks again.
       batch.forEach(([key]) => asked.delete(key));
@@ -106,9 +106,10 @@ export async function saveVoiceColor(name: string, color: string) {
 export async function clearVoiceColor(name: string) {
   await changeDefault(name);
   const stored = new Map(state.stored);
-  changedHere.add(artistKey(name));
-  stored.delete(artistKey(name));
-  asked.add(artistKey(name));
+  const key = artistKey(name);
+  changedHere.add(key);
+  stored.delete(key);
+  asked.add(key);
   update({ stored });
 }
 
@@ -145,7 +146,7 @@ export function useVoiceColorFetch(voices: readonly string[], beginTask?: () => 
     if (!names) return;
     const finish = beginTask?.();
     const timer = window.setTimeout(
-      () => void fetchVoiceColors(new Map(JSON.parse(names))).finally(finish),
+      () => void fetchVoiceColors(JSON.parse(names)).finally(finish),
       400,
     );
     return () => { window.clearTimeout(timer); finish?.(); };
