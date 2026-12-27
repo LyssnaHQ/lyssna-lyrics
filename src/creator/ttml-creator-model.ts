@@ -22,7 +22,7 @@ export {
 import { divided } from "./unit-splits";
 export { adjustSplit, mergeNext, mergeSegments, splitDetails, splitMatching, splitUnit } from "./unit-splits";
 export { romajiSyllables, sameReadings, setUnitRoman, splitReadings } from "./reading-edits";
-export { toLyrics } from "./preview-lyrics";
+export { lyricsDifferForPreview, toLyrics } from "./preview-lyrics";
 export { hasWordRoman, hasWordTiming, lineReading, lineSpan, lineTimingOnly, readingSpaced, romanParts, romanPieces, timed } from "./line-timing";
 import { selectedUnitsByLine } from "./creator-selection";
 import { dropEndComma, inheritOpeningCase, withoutPickedUnits } from "./word-placement";
@@ -1227,35 +1227,6 @@ export function setLineText(
   return lines.map((line, position) =>
     position === index ? { ...line, [key]: value || undefined } : line,
   );
-}
-
-/** Section labels and their singer assignments alone don't replace live lyrics on close. */
-export function lyricsDifferForPreview(before: CreatorLine[], after: CreatorLine[]): boolean {
-  if (before === after) return false;
-  if (before.length !== after.length) return true;
-
-  let beforeSinger: string | undefined;
-  let afterSinger: string | undefined;
-  return after.some((line, index) => {
-    const original = before[index];
-    if (original.part) beforeSinger = voicesOf(original.singer ?? "")[0];
-    if (line.part) afterSinger = voicesOf(line.singer ?? "")[0];
-    if (original === line) return false;
-    if (original.voiceColors !== line.voiceColors &&
-        JSON.stringify(original.voiceColors) !== JSON.stringify(line.voiceColors)) return true;
-    if (original.direction !== line.direction || original.background !== line.background || original.translation !== line.translation ||
-        original.romanization !== line.romanization || original.units.length !== line.units.length) return true;
-    if (original.lineTiming?.start !== line.lineTiming?.start || original.lineTiming?.end !== line.lineTiming?.end) return true;
-    if (!!original.opposite !== !!line.opposite &&
-        (original.sungBy ?? beforeSinger) === (line.sungBy ?? afterSinger)) return true;
-    return original.units !== line.units && line.units.some((unit, at) => {
-      const prior = original.units[at];
-      return prior !== unit && (prior.text !== unit.text || prior.joined !== unit.joined ||
-        prior.start !== unit.start || prior.end !== unit.end || prior.roman !== unit.roman ||
-        prior.romanSpaced !== unit.romanSpaced ||
-        JSON.stringify(prior.romanStarts) !== JSON.stringify(unit.romanStarts));
-    });
-  });
 }
 
 export function formatTime(ms: number): string {

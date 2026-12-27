@@ -78,7 +78,18 @@ export function artistNames(singer: string) {
     const name = singer.trim();
     return name ? [name] : [];
   }
-  return [...new Set(singer.split(/\s*(?:,|&|\band\b)\s*/i).map(name => name.trim()).filter(Boolean))];
+  // Trim after splitting. Small lists rarely need a separate lookup table.
+  const parts = singer.split(/[,&]|\band\b/i);
+  const many = parts.length > 12 ? new Set<string>() : undefined;
+  const names: string[] = [];
+  for (const part of parts) {
+    const name = part.trim();
+    if (!name) continue;
+    if (many) many.add(name);
+    else if (!names.includes(name)) names.push(name);
+  }
+  if (many) return [...many];
+  return names;
 }
 
 // In "A & B, C, D & E" only the last ampersand separates voices.
@@ -87,7 +98,11 @@ export function voicesOf(singer: string): string[] {
   if (!singer.includes(",")) return artistNames(singer);
   const parts = singer.split(",");
   const last = parts.pop()!;
-  const names = parts.map(part => artistNames(part).join(" & ")).filter(Boolean);
+  const names: string[] = [];
+  for (const part of parts) {
+    const name = artistNames(part).join(" & ");
+    if (name) names.push(name);
+  }
   const final = artistNames(last);
   if (final.length > 1) names.push(final.slice(0, -1).join(" & "));
   if (final.length) names.push(final[final.length - 1]);
