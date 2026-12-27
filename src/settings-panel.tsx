@@ -237,7 +237,9 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
     return () => observer.disconnect();
   }, [tab, tuning, submenu]);
 
-  const report: ReportFeedback = (message, tone = "info") => setNotice(message ? { message, tone } : undefined);
+  const report = useCallback<ReportFeedback>((message, tone = "info") => {
+    setNotice(message ? { message, tone } : undefined);
+  }, []);
 
   function select(next: Tab, signIn = false) {
     setTab(next);
