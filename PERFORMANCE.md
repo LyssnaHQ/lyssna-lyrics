@@ -504,6 +504,9 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 0a3f1c34 | Assign readings in place by cumulative weight | 2,520,977 | 1,337.75 |
 | 6b7126f5 | Simplify lead timing and parse phrases in one pass | 2,520,777 | 1,337.77 |
 | b73343e8 | Skip non-delimiters and single-line ranges in backing scans | 2,520,893 | 1,337.78 |
+| 07f2e3a0 | Coalesce playlist sort observer work | 2,520,920 | 1,337.82 |
+| 63551e06 | Skip inactive local playlist mutation scans | 2,521,007 | 1,337.89 |
+| 52f90b6b | Share playlist playback checks and filter input events | 2,520,984 | 1,337.89 |
 
 ## Clean builds at 6761838c
 
@@ -1432,6 +1435,12 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - Against 0a3f1c34, matched 72,000 segment lists, 15,589 rows in each of the same three conversions and 71,053 more rows with mixed brackets, alignment and sections. In 13 pairs, 22 conversions of 180 distinct lines went from 3.787 to 3.332 ms without readings, 5.668 to 5.129 with matching readings, 17.245 to 16.573 with two backing phrases and 12.958 to 12.953 with only backing lines. Retained the per-conversion splitter for reconstructed lines. In earlier trials it helped repeated Japanese lines (15.356 vs 8.303 ms for nine passes) while unique Latin lines were slightly slower. Single-pass parsing recovered that difference.
 - Against 6b7126f5, matched 36,000 bracket range lists and 2,200 multiline results. Reusing the global delimiter cursor avoids allocating a regular expression for each line. Scanning 180 rows with two backing phrases each took 9.889 vs 3.171 ms for 110 range scans, 14.639 vs 4.787 ms for 155 multiline scans and 10.255 vs 5.602 ms for 75 multiline scans with cross-line pairs. The eight-pass full conversion timings varied. Across 19 alternating pairs of 28 conversions, medians were 10.941 vs 9.249 ms with two phrases, 6.186 vs 5.790 with one, 8.452 vs 8.048 across rows, 8.943 vs 7.257 with CJK and 3.593 vs 3.915 without brackets. The no-parentheses early return is unchanged.
 - Clean npm build of b73343e8 reproduced the plugin SHA-256 with 19 installed packages, 825 files and 69,781,418 bytes. Companion and seasonal builds were 65,716 and 34,625 bytes respectively. In 21 alternating pairs with archived master, complete gzip fell from 1,622,209 to 1,343,405 bytes and median Node module parse time from 48.73 to 34.81 ms.
+
+## Playlist observers and playback updates
+
+- Each observer matched its prior scheduling decisions on 50,100 simulated mutation batches. Minified Vite builds used DOM and Spotify substitutes. Compared with 92a9bd07, the sort observer reduced ancestor searches from 40,583 to 27,861 on 28,500 mixed batches and 57,422 to 3,600 on 3,600 attribute batches with repeated targets. With a refresh pending, 28,697 ancestor searches and 7,200 location reads fell to zero.
+- Against 07f2e3a0, the local playlist observer reduced ancestor searches from 72,270 to 32,588 on the mixed batches. Outside a playlist, 3,600 batches replaced 28,713 ancestor searches with 3,600 location and 3,600 playback context reads. In 13 alternating pairs of 10,800 batches, medians fell from 5.108 to 0.424 ms outside a playlist, 4.234 to 0.184 with work pending and 2.730 to 1.527 mixed. On distinct unrelated targets inside a playlist the extra location checks took 7.056 vs 7.642 ms. Browser selector and host costs remain unmeasured.
+- Against 63551e06, shared watchers matched 112,000 playback updates with 22,227 local and 25,063 sort refreshes, preserving distinct UID sources. For 82,000 updates with state changes every ten calls, the median fell from 11.171 to 3.576 ms across 13 alternating pairs. All 75,200 simulated input events matched including cancellation, toggle, play and rescan behavior. Across 18,800 events with neither header nor local playlist context, ancestor searches fell from 24,975 to zero.
 
 ## Follow-up measurements
 
