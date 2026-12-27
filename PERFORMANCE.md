@@ -589,6 +589,13 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 33fcc9f6 | Precompile the Chinese sentence dictionary | 2,509,404 | 1,330.00 |
 | fb2ad764 | Keep only the four Japanese dictionary fields used for lyrics | 2,509,404 | 1,330.00 |
 | 8e3bc2a1 | Store Japanese costs, contexts and surface counts by column | 2,509,404 | 1,330.00 |
+| 43586098 | Reuse Japanese segmentation buffers | 2,509,404 | 1,330.00 |
+| 07a04ef7 | Scan Japanese timing gaps once | 2,509,404 | 1,330.00 |
+| da116d30 | Compile Hepburn lookups and skip unused spelling work | 2,509,404 | 1,330.00 |
+| 4e383e35 | Align Japanese readings without recursive backtracking | 2,509,404 | 1,330.00 |
+| 3df880ba | Skip alignment for tokens inside a single syllable | 2,509,404 | 1,330.00 |
+| 139accca | Borrow token fields and decode only the chosen reading | 2,509,404 | 1,330.00 |
+| 96b0e115 | Use segmenter offsets and isolate syllable spelling | 2,509,404 | 1,330.00 |
 
 ## Clean builds at 6761838c
 
@@ -1729,6 +1736,12 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - **Build.** Use Lindera's 7.0.0 segmenter directly. Preserve the pinned IPADIC archive, source fallback, character classes, unknown word rules, trie and matrix. Removed 16 packages from the Rust lockfile. Store part-of-speech tags by context, one byte per reading character and a second pronunciation only where it differs. The build verifies consecutive word IDs, equal left and right contexts, counts and category consistency. The segmenter reconstructs its original entry and offset arrays once.
 - **Equivalence.** Compared every field used by the reader for all 392,126 entries including 73,687 distinct second pronunciations. Recovered the same 3,921,260 bytes of entries and 1,303,488 bytes of offsets. The full and Japanese-only WASM outputs matched the public module for 350 generated requests in both spelling modes, 29,600 lines, 158,790 timed words and 12,415,779 output bytes. All four locked variants compiled. The ordinary bundle matched a clean archive build. Companion 60,956 bytes and seasonal 32,251 compressed. Verified the three hosted engines, including CORS.
 - **Tradeoff.** Japanese download went from 10,523,490 to 7,079,646 to 5,632,951 bytes. Across 11 rotating Node rounds after warmup, median SHA-256 through streaming instantiation was 187.20, 85.41 and 65.42 ms. Including first output on 65 synthetic lines was 203.36, 101.30 and 82.58 ms. Another 22 passes took 70.42, 68.96 and 63.99 ms. WASM linear memory after these requests was 50,790,400, 19,529,728 and 21,102,592 bytes. The last stage trades about 1.6 MB more linear memory for a further 1.45 MB download reduction. Times exclude network and Spotify.
+
+## Japanese line processing
+
+- **Runtime.** The segmenter now owns reusable scratch space. Borrow the token surface and tags, decode one spelling and take cell positions from the segmenter. A timing gap between Japanese syllables is scanned once. Match internal kana from the left, anchor final kana at the end and skip alignment where a token has one owner and no word split. The Hepburn module uses matches generated from all 357 existing dictionary entries.
+- **Checks.** Both Japanese-only and complete builds matched the public WASM for all 392,126 IPADIC base-form rows and 36,864 pairs across U+3040 through U+30FF in both modes, including selected timed splits. Compared 857,980 generated lines and 52,782,656 output bytes, plus the earlier 29,600-line mixed set. Another 590 multilingual requests matched across the full engine and split worker routing, including 261,106 words. Verified all three hosted assets and CORS. Japanese gzip was 5,632,732 bytes.
+- **Timing.** Compared 8e3bc2a1 with 96b0e115 across 25 rotating Node rounds after four warmups, including input copies and output decoding. Medians in ms for 13 passes over 80 short lines went from 20.448 to 6.618. Five passes over 65 untimed lines took 20.908 vs 5.964, four timed passes 21.206 vs 8.500 and four as-written passes 22.863 vs 8.435. Six passes over six long lines took 21.821 vs 8.913. One gap of 2,300 spaces went from 12.215 to 0.171. An extra prefix check before searching had inconsistent results across runs. Direct offsets won six of seven workloads in the last comparison and removed the search. Excludes network, browser layout and Spotify.
 
 ## Follow-up measurements
 
