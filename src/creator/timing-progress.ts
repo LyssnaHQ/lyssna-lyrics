@@ -43,12 +43,16 @@ function readRowTiming(line: CreatorLine) {
     return { parts, timings };
   });
   const span = lineSpan(line);
+  // The editor shows open words. TTML includes only complete ranges.
+  const exportSpan = !line.units.length ? null
+    : completed === line.units.length || line.lineTiming?.end !== undefined ? span
+    : completed ? lineSpan(line, true) : null;
   const ordered = orderedTimes(times);
   const aligned = span
     ? ordered[0] === span.start && ordered[ordered.length - 1] === span.end && !ordered.includes(NaN)
     : !ordered.length;
   // An open line uses its last start for layout. Only show authored ends.
-  return { span, completed, backwards, pillEnd: hasEnd ? span?.end : undefined, readings,
+  return { span, exportSpan, completed, backwards, pillEnd: hasEnd ? span?.end : undefined, readings,
     times: ordered, aligned, hasReadings, hasSplitReadings, hasJapanese };
 }
 

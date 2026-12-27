@@ -87,13 +87,16 @@ interface Paragraph {
   section?: SongSection;
 }
 
-export function ttmlParagraphs(lines: CreatorLine[]) {
+type TimedRows = readonly { exportSpan: ReturnType<typeof lineSpan> }[];
+
+export function ttmlParagraphs(lines: CreatorLine[], rows?: TimedRows) {
   const paragraphs: Paragraph[] = [];
   let section: SongSection | undefined;
   let wordTimed = false;
-  for (const line of lines) {
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
     section = sectionFrom(line) ?? section;
-    const span = lineSpan(line, true);
+    const span = rows ? rows[i].exportSpan : lineSpan(line, true);
     if (!span) continue;
     wordTimed ||= !lineTimingOnly(line);
     const { start, end } = span;
@@ -140,7 +143,8 @@ interface RenderedParagraph {
 /** Only retain the latest export per editor, including any backing vocals. */
 export function createDraftExporter() {
   const cache: RenderedParagraph[] = [];
-  return (lines: CreatorLine[], meta: SongMeta, entries: MetaEntry[]) => serializeTtml(lines, meta, entries, cache);
+  return (lines: CreatorLine[], meta: SongMeta, entries: MetaEntry[], rows?: TimedRows) =>
+    serializeTtml(lines, meta, entries, cache, rows);
 }
 
 function renderParagraph(paragraph: Paragraph, index: number, singer: string | undefined, voices: string[],
@@ -208,8 +212,9 @@ function serializeTtml(
   meta: SongMeta,
   entries: MetaEntry[],
   cache?: RenderedParagraph[],
+  rows?: TimedRows,
 ): string {
-  const { paragraphs, wordTimed } = ttmlParagraphs(lines);
+  const { paragraphs, wordTimed } = ttmlParagraphs(lines, rows);
   if (cache) cache.length = paragraphs.length;
   let singer: string | undefined;
   let voices: string[] = [];

@@ -2702,8 +2702,8 @@ export function TtmlCreator({
   // Review uses the original lines, live formatting uses the color palette.
   // Copy, Download and Apply can share either export when its lines match.
   const exportLines = liveEnabled ? colored : activeReview && done ? lines : undefined;
-  const exported = useMemo(() => exportLines && songMetadata ? draftTtml(exportLines, songMetadata, entries) : "",
-    [draftTtml, exportLines, songMetadata, entries]);
+  const exported = useMemo(() => exportLines && songMetadata ? draftTtml(exportLines, songMetadata, entries, rowTiming.rows) : "",
+    [draftTtml, exportLines, songMetadata, entries, rowTiming.rows]);
   const reviewTtml = activeReview ? exported : "";
   const liveTtml = liveEnabled ? exported : "";
   const ttml = () => exportLines === colored ? exported : songMetadata ? toTtml(colored, songMetadata, entries) : "";
