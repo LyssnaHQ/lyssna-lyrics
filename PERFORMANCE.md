@@ -455,6 +455,8 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 5ca18d6f | Use existing word poses to join Space Gravity trails | 2,523,394 | 1,337.57 |
 | 0ba93a8a | Share unit interval clamping and smooth ramps | 2,523,224 | 1,337.52 |
 | cebd751b | Reuse unchanged Creator paragraphs in live TTML and reviews | 2,524,143 | 1,337.97 |
+| a91af649 | Group related stylesheets inside the asset archive | 2,523,635 | 1,337.49 |
+| 287a66bf | Parse section voices only on preview side changes | 2,523,828 | 1,337.58 |
 
 ## Clean builds at 6761838c
 
@@ -1271,6 +1273,13 @@ Local minified Vite and Node comparisons used simulated events and in-memory res
 - **Timing.** With minified Vite builds in Node, 17 alternating samples including a read from the completed string, 40 single-word updates to 80 plain lines took 12.36 vs 1.65 ms median. Twelve updates to 180 lines with split readings took 18.89 vs 1.42 ms. Six updates to 500 mixed lines took 25.28 vs 2.85 ms. Six cold exports of different 500-line drafts took 26.17 vs 20.14 ms. Accepted 919 bytes of module growth. Measurements exclude React rendering, uploads and Spotify.
 - **Storage.** Caching individual spans repeated paragraph work. Retaining unjoined strings for every paragraph cost about 4 MiB per 500-line draft. Joining each paragraph once then sharing slices of the latest XML took about 1,016 KiB vs 988 KiB for the old flattened result across 12 drafts after forced GC. For 180 lines of split readings before flattening, 485 vs 354 KiB. Rebinding every slice avoids retaining an old document per edit. After 600 single-word changes to a mixed 180-line draft, total post-GC heap in the benchmark process was 15,284 KiB vs 15,228 at edit 50, stable over the final 100 edits. Heap estimates depend on the JS engine.
 - **Fonts.** Subsetting the eight variable fonts with full character maps and all layout features removed no glyphs and increased every WOFF2 size. Kept existing coverage.
+
+## Stylesheet packing and Creator preview comparisons
+
+- Sorting the style archive by presence of the lyrics view selector, then by length, reduced the gzip stream from 124,195 to 123,814 bytes. Compared all 36 unpacked stylesheet slots (533,167 bytes of JSON) and the other three gzip streams. Median Node stream decompression and JSON parsing across 75 pairs took 3.035 and 3.075 ms. Fixed block splits at 1 KiB intervals from 4 to 109 KiB all produced larger archives.
+- Rejected moving null and undefined refs into shared helpers across 71 files. The build saved 963 bytes (164 gzip), but 200,000 simulated renders of 24 refs went from 15.818 to 16.844 ms and 35,000 mounts went from 4.829 to 5.082 ms.
+- Matched 195,072 artist and voice parser results including every UTF-16 code unit next to a separator. Median of 17 alternating minified Node runs, 65,000 two-name lists with ampersands took 13.721 to 6.723 ms, word separators 14.92 to 6.77 ms, 1,200 lists of 90 names 8.437 to 7.376 ms. Solo artists were close at 7.597 and 7.695 ms for 120,000 calls.
+- Matched 10,000 preview comparisons. For 260 lines, 800 late edits took 13.391 to 2.190 ms, 800 shared drafts 12.979 to 2.064 ms and 28 equivalent clones 6.266 to 4.732 ms. Reparsing the singer whenever the side changed regressed 150 comparisons with changes on every line from 3.53 to 18.099 ms. A Map regressed unique headings from 3.892 to 5.229 ms. Remembering the latest pair instead measured 3.848 to 2.544 ms for unique headings and 3.676 to 1.428 ms for repeated headings.
 
 ## Follow-up measurements
 
