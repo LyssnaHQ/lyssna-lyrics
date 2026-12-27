@@ -1,6 +1,6 @@
 import warningMarkup from "./volume-warning-dialog.html?raw";
 import { stopPropagation } from "../listen";
-import shareAudioDiagram from "../../assets/share-spotify-audio.webp?inline";
+import { pluginAsset, pluginCdn } from "../optional-assets";
 import { lyssnaLogo } from "../host";
 import { noticeDialog, noticeSurface } from "../notice-surface";
 import { recordingOutputs, watchRecordingOutputs } from "./recording-output";
@@ -22,7 +22,7 @@ function recordingGuide(document: Document, desktop: boolean, canRemember: boole
           <li>Select the current Spotify tab in the picker.</li>
           <li>Turn on tab audio, then click <strong>Share</strong>.</li>`}
       </ol>
-      ${desktop ? `<img src="${shareAudioDiagram}" alt="Spotify window picker with the window, app audio toggle, and Share with Audio button highlighted." />` : ""}
+      ${desktop ? `<img width="1536" height="1024" referrerpolicy="no-referrer" alt="Spotify window picker with the window, app audio toggle, and Share with Audio button highlighted." />` : ""}
       <p class="release-small">Play from the beginning to record the whole song. Use <strong>Stop sharing</strong> when you're done.</p>
     </section>
     <footer class="release-actions" style="--release-step: 3">
@@ -35,6 +35,16 @@ function recordingGuide(document: Document, desktop: boolean, canRemember: boole
         <button type="button" class="release-primary" data-continue>Continue</button>
       </div>
     </footer>`;
+  if (desktop) {
+    // The written steps stay usable if both copies are unavailable.
+    const image = dialog.querySelector<HTMLImageElement>(".release-recording-guide img")!;
+    const path = "assets/share-spotify-audio.webp";
+    image.onerror = () => {
+      image.onerror = () => image.remove();
+      image.src = pluginAsset(path);
+    };
+    image.src = pluginCdn(path);
+  }
   return dialog;
 }
 
