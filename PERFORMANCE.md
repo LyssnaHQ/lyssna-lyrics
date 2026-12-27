@@ -516,6 +516,8 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | bcfd8040 | Share playlist page adapters and skip settings reads on native sorts | 2,520,934 | 1,337.92 |
 | 0df9eb62 | Count cover bytes directly and reuse write transactions | 2,520,831 | 1,337.98 |
 | 3369475f | Reuse stored lists already ordered by recency | 2,520,961 | 1,338.01 |
+| b2559cdd | Reuse complete recording metadata and cache partial rows | 2,521,044 | 1,338.03 |
+| bced2608 | Use smaller progress keys and rank timestamp differences | 2,521,114 | 1,338.13 |
 
 ## Clean builds at 6761838c
 
@@ -1468,6 +1470,13 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - Against 36c48dd3, 21,170 simulated requests to both Spotify playlist APIs matched on results, errors and calls to original host methods. The 3,903 errors included injected failures and incomplete playlists. Random-sort preference reads fell from 16,753 to 3,711 and from 3,800 to zero in an ordinary unsorted batch. With a trivial preference stub, medians over 13 alternating pairs for 3,800 calls were mixed. Unsorted took 0.924 vs 0.990 ms, native field sort 0.975 vs 0.751, seeded random 5.170 vs 5.395 and recording sort 5.808 vs 5.217.
 - Against bcfd8040, 2,500 simulated cover caches with 198,918 entries matched byte totals, listing order, reads, touches and writes including 49,425 evictions. Over 13 alternating pairs, 100 totals took 0.575 vs 0.089 ms for 96 covers and 15.898 vs 1.010 ms for 1,800. With 1,800 covers, 100 replacements below budget took 2.676 vs 0.469 ms and over budget took 16.110 vs 14.743. These are in-memory costs, excluding IndexedDB.
 - Against 0df9eb62, matched 2,000 stored list builds covering 290,206 entries with missing or invalid dates, playlist filtering, queries and selection across eight sorts. Both internal stores supply dense newest-first arrays. The hook reuses them as read-only inputs and checks timestamp order before bypassing the default sort. With React memoization replaced by immediate evaluation, 13 alternating pairs of 11 builds with 5,000 ordered entries took 5.316 vs 3.485 ms for recordings and 1.858 vs 0.118 for covers. Unordered covers took 8.914 vs 8.502 ms.
+
+## Stored metadata and sort buffers
+
+- Against 5b83890d, matched 290,206 generated entries plus 799,200 row visits during batches of 50 song lookups, including local files. Skipping the weak cache on unchanged partial rows slowed six sequences of 37 updates on 1,800 rows from 10.89 to 15.55 ms. Keeping those cache entries gave 10.23 vs 10.38 ms. Across 13 alternating pairs of 11 cold loads with 5,000 recordings, complete rows took 3.274 vs 0.616 ms, mixed rows 3.438 vs 1.488, missing rows 3.737 vs 3.163 and all externally supplied songs 3.666 vs 3.693. Simulated memoization retained the row cache between updates but recomputed the other hook values. Recording inventory always supplies both optional fields, even when undefined.
+- Against b2559cdd, matched 810,731 generated rows and 23,000 order checks, including 17,581 changes, sparse data, large integers, missing scores and non-finite values. Progress keys use four bytes each instead of eight when the score range fits. Across 25 alternating Vite and Node pairs sorting 60,000 entries per sample, with a subsequent order check for supplied progress scores, 80, 1,000 and 10,000 track playlists took 1.192 vs 1.125 ms, 1.524 vs 1.282 and 3.280 vs 2.681. Shuffle with the plugin's key function was mixed at 1.608 vs 1.575, 2.194 vs 2.224 and 4.314 vs 4.279 ms.
+- Repeated the stored list comparison on 290,206 entries. Over 13 pairs of 11 loads at 5,000 entries each, recording completion sorts took 4.736 vs 4.012 ms. Recent covers on unordered input took 8.270 vs 2.924 ms. Ordered covers sorted oldest first took 1.769 vs 1.354 ms.
+- Clean archive build of bced2608 reproduced all 2,521,114 bytes with 19 installed packages. Companion and seasonal builds in the temporary checkout produced 65,716 and 34,625 bytes respectively.
 
 ## Follow-up measurements
 
