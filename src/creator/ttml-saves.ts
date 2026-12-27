@@ -80,10 +80,13 @@ export function draftContent(lines: CreatorLine[], text: string, metadata: MetaE
   return content;
 }
 
+export function sameDraftLine(left: CreatorLine, right: CreatorLine) {
+  return left === right || serializedLine(left) === serializedLine(right);
+}
+
 export function sameDraftLines(left: CreatorLine[], right: CreatorLine[]) {
   return left === right || (left.length === right.length &&
-    left.every((line, index) => line === right[index] ||
-      serializedLine(line) === serializedLine(right[index])));
+    left.every((line, index) => sameDraftLine(line, right[index])));
 }
 
 export function parseDraft(raw: string | null): Draft | null {

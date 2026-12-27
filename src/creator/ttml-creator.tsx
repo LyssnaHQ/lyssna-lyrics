@@ -22,7 +22,7 @@ import { applyRomanized, romanizeRequest, readingsFrom } from "./ttml-readings";
 import { lineText, missingTranslations, readTranslation } from "../lyssna/translation";
 import { readCreatorToggles, saveCreatorToggle, type CreatorToggle } from "./creator-toggles";
 import { saveCreatorPreference } from "./preference-event";
-import { createDraftHistory, type HistoryAction } from "./draft-history";
+import { createDraftHistory, draftRevision, type HistoryAction } from "./draft-history";
 import { assistHints, recordAssist, type DraftAssist, type AssistHints } from "./assist";
 import { CreditPreview } from "./credit-preview";
 import {
@@ -102,7 +102,7 @@ import { TOUR_KEY, TtmlTour } from "./ttml-tour";
 import { OffsetCalibration } from "./ttml-offset-calibration";
 import { normalizeSongPart, songPartKey, voicesOf } from "./song-parts";
 import { boxColor, SectionSingerHeading, SectionSingers, type SingerBox } from "./section-singers";
-import { applyVoicePalette, voiceKey, voicePalette } from "./voice-palette";
+import { voiceKey, voicePalette } from "./voice-palette";
 import { dismissSuggestions } from "./voice-suggestions";
 import { alignGeniusLyrics, matchesSectionSeed } from "./genius-alignment";
 import { dismissOnBackdrop } from "../backdrop";
@@ -857,15 +857,8 @@ export function TtmlCreator({
       const previous = linesRef.current;
       const updated = typeof next === "function" ? next(previous) : next;
       if (lockText.current && !structure && !sameCreatorText(previous, updated)) return;
-      let value = lockText.current ? updated : joinWords(updated, previous);
-      if (!colors && value === previous) return;
-      // Reattach colors when text editing, dragging or Genius replaces a heading.
-      if (colors || previous.length !== value.length || value.some((line, i) =>
-        line !== previous[i] && (line.singer !== previous[i].singer || line.voiceColors !== previous[i].voiceColors))) {
-        value = applyVoicePalette(value, colors ?? voicePalette(previous));
-      }
-      // Repeated snaps and clearing an empty timing can produce fresh but identical lines.
-      if (sameDraftLines(previous, value)) return;
+      const value = draftRevision(previous, lockText.current ? updated : joinWords(updated, previous), colors);
+      if (!value) return;
       history.remember({ lines: previous, timingCursor, structure, assist: current.current.assist });
       replaceLines(value);
     },
