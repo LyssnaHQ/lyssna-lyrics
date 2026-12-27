@@ -4,7 +4,7 @@ import { useLatest } from "../component-refs";
 import { popoverClosed } from "../anchored-popover";
 import { focusFirstButton, focusWithoutScroll } from "../focus";
 import { cancelEvent, preventDefault, stopPropagation } from "../listen";
-import { progress } from "./timing-progress";
+import { hasCompletedTiming } from "./timing-progress";
 import { toTtml } from "./ttml-export";
 import { ReviewSkeleton } from "../review-skeleton";
 import { ClipboardSection, JumpMenu } from "../clipboard-section";
@@ -785,7 +785,7 @@ function ReviewDetail({ onParticipation, account, host, editor, active, submissi
         const meta = creatorTrackMeta(song);
         const lines = joinHyphenated(fromLyrics(preview, { preserveSpans: true }));
         const edited = resumeReviewLines(lines, savedDraft.lines);
-        if (!lines.length || !progress(edited).done) return { resumeRequired: true };
+        if (!lines.length || !hasCompletedTiming(edited)) return { resumeRequired: true };
         const metadata = reviewMetadata(meta, preview);
         const entries = withTrackMetadata(metadata, meta);
         const editedEntries = withTrackMetadata(savedDraft.metadata ?? metadata, meta);

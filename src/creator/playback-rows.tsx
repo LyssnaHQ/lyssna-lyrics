@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, type ReactElement, type RefObject } from "react";
 import { logCreatorTiming } from "../diagnostics";
-import type { useRowTiming } from "./creator-rows";
+import type { useRowTiming } from "./timing-progress";
 import { useCreatorClockState, useCreatorEnvironment } from "./environment";
 
 type Timing = ReturnType<typeof useRowTiming>;

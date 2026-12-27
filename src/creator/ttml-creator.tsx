@@ -10,9 +10,9 @@ import { blurOnEnter, cancelEvent, cancelImmediateEvent, captureKeys, listen, pr
 import { indexSelection, selectedLineIndexes, selectRange } from "./creator-selection";
 import { attachLineClipboard } from "./line-clipboard";
 import { attachEditShortcuts, attachEmDash, editorSelection, shortcutId, shortcutOverlays, shortcutTargets } from "./edit-shortcuts";
-import { problems, progress } from "./timing-progress";
+import { problems, useRowTiming } from "./timing-progress";
 import { cursorAt, singingUnit } from "./creator-timeline";
-import { createTimePills, renderUnits, rowLayout, useRowTiming } from "./creator-rows";
+import { createTimePills, renderUnits, rowLayout } from "./creator-rows";
 import { PlaybackRows, type RowPlayback } from "./playback-rows";
 import { createRowSlots } from "./row-slots";
 import { useRowScroll } from "./use-row-scroll";
@@ -2607,7 +2607,7 @@ export function TtmlCreator({
   }, [touring]);
 
   const { hasReadings, hasLineTiming } = rowTiming;
-  const timingProgress = useMemo(() => progress(lines), [lines]);
+  const timingProgress = rowTiming.progress;
   const issues = useMemo(() => problems(timingProgress, lineSync), [timingProgress, lineSync]);
   const { done, total, lineTimed, completeLines, totalLines } = timingProgress;
   const reviewPlayback = useLatest({ onPlayer, uri: playing?.uri });
