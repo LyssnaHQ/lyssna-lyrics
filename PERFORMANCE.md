@@ -420,6 +420,8 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 804dc060 | Remove per-syllable callbacks from Simple fill | 2,527,774 | 1,336.48 |
 | d1b54d2c | Share render refs and initialize collections once | 2,527,124 | 1,336.21 |
 | 9e3291f9 | Share committed values across Creator listeners | 2,527,051 | 1,336.21 |
+| a2256986 | Compact Creator word and reading times in place | 2,527,340 | 1,336.30 |
+| 1f35547b | Use Creator timeline intervals for the row clock | 2,527,891 | 1,336.59 |
 
 ## Clean builds at 6761838c
 
@@ -1157,6 +1159,13 @@ Local minified Vite and Node comparisons used simulated events and in-memory res
 - Reduced Apple short plain words rose from 1.530 to 1.591 ms. Caching the last lift added another 31 bytes for Apple and hurt setup. For Simple it raised 2,000 plain frames from 3.191 to 4.081 ms. Kept only the simpler loops.
 - **Render refs.** Bundled the relevant Creator hook expressions with Vite and a simulated hook store. Checked ref and collection identity over 64 mounts of 500 updates each, compared 12 values per refresh and matched a queue of 500 simulated format requests with 428 dispatched, including rejections and superseded work. The four Creator collections now initialize at mount, the empty formatting promise at first request. Across 31 alternating pairs, 60,000 isolated updates took 8.501 vs 5.176 ms against 804dc060.
 - **Commit timing.** In five other listeners, playback and pointer events must keep the old value until commit. Matched 16,000 sets of reads across 8,000 simulated renders with interrupted updates against d1b54d2c. The layout callbacks ran 24,157 vs 20,466 times. This depends on how often the input changes. Excludes React scheduling and DOM reconciliation.
+
+## Creator draft timing and playback intervals
+
+- **Row preparation.** Against 920da524, a2256986 matched 959,889 boundaries and 78,552 rows in 2,200 generated drafts, including partial timings, overlaps, split readings and invalid numbers. Minified Node builds used a direct useMemo callback. Across 17 alternating pairs of nine fresh 500-line preparations with 4 to 15 units per line and integer word times, plain lines took 5.59 to 2.54 ms, backing vocals 4.61 to 2.82 and split readings 22.67 to 11.49. After malformed inputs on a separate fractional fixture, 120 cached split-line replacements rose from 5.36 to 5.55 ms. Moving split taps ahead of the word end during collection changed invalid input ordering, so compaction keeps the original insertion order until invalid numbers are ruled out.
+- **Repeated edits.** Against a2256986, 1f35547b matched whether the row clock should advance across 7,078,205 position samples on 2,600 drafts. This covered forward and reverse playback, exact boundaries, gaps, seeks, invalid values and sustains. For 120 one-line edits on 500 lines over 17 alternating pairs, median times fell from 2.67 to 1.83 ms for plain lines, 3.19 to 2.09 for backing vocals, 3.61 to 2.39 for split readings, 21.44 to 7.56 for shuffled rows, 12.66 to 2.56 for a moved block and 16.52 to 2.07 for dense overlaps. Nine fresh preparations varied, including 11.77 to 13.06 ms for splits. A second attempt at merging in timeline order still copied every boundary and took 10.11 ms on shuffled edits.
+- **Clock cost.** On 120,000 successive 7 ms lookups, 11-pair medians fell from 2.30 to 1.66 ms plain, 3.14 to 2.16 with backing vocals and 4.80 to 1.96 shuffled. For 28,000 scattered seeks, plain rose from 1.49 to 2.14 ms. With one song-length sustain, an unbounded scan took 60.22 ms. Falling back to the flat index for spans reaching across 64 rows restored 3.13 ms on both builds. Partial drafts with events outside their spans also keep that index.
+- **Retained heap.** For ten 400-row drafts, seven forced-GC pairs at each step measured plain rows at 2.83, 2.29 and 1.91 MB, and split readings at 31.42, 30.94 and 30.18 MB. Untimed rows ended at 1.13 MB versus 1.12 initially. These are heap deltas and exclude external typed-array storage. No browser rendering or audio playback was measured.
 
 ## Follow-up measurements
 
