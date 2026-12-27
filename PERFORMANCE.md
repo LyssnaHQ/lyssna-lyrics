@@ -618,6 +618,7 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | e1337451 | Load optional panels on demand | 1,448,955 | 711.84 |
 | 79bc5f8d | Keep companion builds standalone | 1,448,955 | 711.84 |
 | 40a12e1a | Skip unchanged word timing repairs | 1,447,243 | 711.39 |
+| 16e864be | Pack common punctuation with names | 1,445,511 | 710.82 |
 
 ## Clean builds at 6761838c
 
@@ -1832,6 +1833,12 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - Production Vite timing modules agreed on 3,310 generated inputs with 53,639 lines, 156,842 supplied words, 35,883,964 output bytes and 1,579 unchanged references. Included standalone and multiline backing parts, mixed voices, readings, invalid timestamps, short clips, synthetic beat and loudness data, static lyrics and optional syllable splitting. The Apple split predicate agreed with the word splitter for 608,719 strings with hyphens, mixed whitespace, surrogate fragments and Unicode.
 - Median of 33 alternating pairs after four warmups, 25 calls over 150 ten-word rows. Plain Apple Music took 2.359 to 0.760 ms, supplied readings 2.845 to 0.748, dense combined words 8.811 to 7.862 and bracketed parts 5.070 to 4.503. Plain lrc.red took 1.586 to 0.407, bracketed parts 3.981 to 3.891 and brackets confined to existing backing vocals 1.439 to 0.241. Kept the shared word boundary helper. Preallocating the output word array roughly doubled the cost of the bracket examples even when concatenating the line text in the loop.
 - In 29 alternating pairs after three warmups, 12 estimates over 90 ten-word rows took 1.611 to 1.558 ms with line times, 2.407 to 2.236 for static lyrics, 3.382 to 3.292 with audio analysis and 1.256 to 0.007 for static clips below the existing eight-second minimum. A clean install reproduced the plugin and both companion builds. The panel import and reader comparisons still passed.
+
+## Repeated punctuation in the asset dictionary
+
+- Compared 40a12e1a to 16e864be. Count recurring prefixes and suffixes alongside names at build time. Keep the combined form when at least 64 occurrences cover four out of five uses of the name. Treated one- and two-byte codes as an average cost of 1.5 bytes. Whole CSS selectors and arbitrary JavaScript bracket pairs compressed worse. The previous private artifact was 717,748 bytes over HTTPS with Brotli.
+- All five decoded sections matched byte for byte and the rest of the standard module was identical. Including notices, 1,732 bytes smaller raw, 722,086 to 720,486 under Node gzip and 687,537 to 685,311 under Brotli quality 5. The private module shrank by 1,736 bytes to 1,446,551. A clean install reproduced both the standard bundle and its two companion builds. The panel checks and 590 reader requests matched.
+- Median of 55 alternating Node VM runs after three warmups, startup took 30.822 to 30.664 ms. Opening every panel including startup took 45.005 to 45.047 ms. No clear timing gain. A wider decoder reproduced 5,808 generated sections and sped up repeated isolated decoding but added 137 bytes and required an eight-byte suffix. Startup took 30.901 ms. Kept the existing decoder.
 
 ## Follow-up measurements
 
