@@ -563,6 +563,9 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 054bd703 | Share LRC clock scanning | 2,519,061 | 1,337.16 |
 | 5a6655b4 | Create sized JSX elements in one call | 2,518,307 | 1,337.06 |
 | 40c8bdb5 | Build icon bindings from the ordered registry | 2,517,249 | 1,336.77 |
+| 9852665e | Remove desktop-only settings styles | 2,515,549 | 1,335.81 |
+| 75ba4d0b | Remove unused desktop lyrics rules | 2,515,093 | 1,335.61 |
+| 60a516f1 | Pack the device picker markup | 2,514,688 | 1,335.53 |
 
 ## Clean builds at 6761838c
 
@@ -1628,6 +1631,12 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - Against 3c878f7d, reversing 262 calls across 60 TSX modules matched previous transforms after normalizing whitespace and helper names. Checked 51 React 19.3.1 production cases with variable types, props, effects, child values and fresh element identity. In 25 alternating pairs of Vite builds in Node, 650 passes of the 262 sizes took 7.748 vs 7.622 ms. For 17,000 mixed groups, 7.945 vs 7.716 ms. Caching elements by type and size increased compressed bytes and would require care with React owners. Kept fresh elements.
 - Matched all 153 icon exports and the custom settings icon across nine prop combinations against 5a6655b4, including non-scaling stroke, refs and children. Checked both export aliases, all 41 asset slots after converting alias names to class suffixes, and the other three embedded gzip payloads. The registry has 151 entries. Moving the alias loop to build time added 215 decoded bytes. The module shrank by 1,058 bytes and Node gzip by 303. A nested destructuring loop slowed cold initialization. Reading the typed tuple by index and mapping directly to the factory improved that result.
 - Over 75 alternating pairs of 24 fresh Node SourceTextModule instances of the isolated registry, compilation with linking took 6.726 vs 6.615 ms and evaluation took 3.790 vs 2.227 ms. Total medians were 10.838 vs 8.842 ms with already decoded assets. Over 21 pairs repeatedly recreating all bindings in a warm function, 2,600 calls took 14.619 vs 16.398 ms. The plugin initializes the registry once per module load. These results exclude browser startup and Spotify.
+
+## Shared styles and device picker
+
+- Checked class references in the sources and compiled literals and inspected dynamic names. Kept artist, drag, playback, Spotify and generated icon selectors. Compared PostCSS rule lists with scope, declaration order, values and priorities. Against 90efedab, removed 86 selector branches and matched the remaining 981 in source and 980 after compilation in settings and view styles. Against 9852665e, removed 16 branches and one unused cover animation and matched the remaining 491 in source and 490 after compilation in lyrics styles. The compiled "application" literals were MIME types. The packed JSON dropped from 541,503 to 530,104 bytes. Both comparisons matched every other slot and the rest of the JavaScript byte for byte. Browser cascade and external themes remain unmeasured.
+- Shortening generated color variables in a trial build at 9852665e saved 324 module bytes and 100 bytes of Node gzip. Several standalone sheets inherit those variables, so kept their names.
+- Against 75ba4d0b, matched the compiled Connect picker template after omitting inter-element whitespace in block and flex layouts. Compared the eight elements including both links and the device mount in jsdom 26. The asset JSON grew 629 bytes. The module shrank 405 bytes and Node gzip shrank 56 bytes.
 
 ## Follow-up measurements
 
