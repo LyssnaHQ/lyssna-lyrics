@@ -243,7 +243,7 @@ import {
   sameDraftLines,
   writeDraft,
 } from "./ttml-saves";
-import { renderSelectionToolbar } from "./selection-toolbar";
+import { SelectionToolbar } from "./selection-toolbar";
 import { type SaveList, SavesDialog } from "./ttml-saves-dialog";
 import { SPLITS_KEY, cutAt, fitSplitToTiming, readLearnedSplits, suggestSplit } from "./ttml-syllables";
 import {
@@ -1339,11 +1339,11 @@ export function TtmlCreator({
         : toggleLine(lines, index, key),
     );
   const [shiftInput, setShiftInput] = useState("0");
-  const restructure = (next: CreatorLine[]) => {
+  const restructure = useCallback((next: CreatorLine[]) => {
     if (next === lines) return;
     setLines(next);
     setCursor((cursor) => clampCursor(next, cursor));
-  };
+  }, [lines, setLines]);
   const splitDraft = (japanese = false) => {
     const next = japanese ? splitJapanese(lines) : splitSyllables(lines);
     if (next === lines) {
@@ -3470,10 +3470,11 @@ export function TtmlCreator({
             </p>
           )}
           {textLocked && <p className="ttml-hint">You can merge words and add words or lines. Turn romanization off to edit existing text.</p>}
-          {picked.size > 0 && renderSelectionToolbar({
-            lines, picked, setPicked, setLines, restructure, selectAllLines,
-            textLocked, shiftInput, setShiftInput, leaveField,
-          })}
+          {picked.size > 0 && <SelectionToolbar
+            lines={lines} picked={picked} setPicked={setPicked} setLines={setLines}
+            restructure={restructure} selectAllLines={selectAllLines} textLocked={textLocked}
+            shiftInput={shiftInput} setShiftInput={setShiftInput} leaveField={leaveField}
+          />}
           <div
             className="ttml-lines"
             data-dragging-lines={drag?.kind === "line" || drag?.kind === "heading" || undefined}

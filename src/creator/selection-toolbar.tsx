@@ -1,4 +1,4 @@
-import type { KeyboardEvent } from "react";
+import { memo, type KeyboardEvent } from "react";
 import { noLines } from "./creator-selection";
 import { Trash2 } from "lucide-react";
 import { type CreatorLine, clearLines, removeLines, setLineFlag, shiftLines } from "./ttml-creator-model";
@@ -16,18 +16,19 @@ interface Props {
   leaveField: (event: KeyboardEvent<HTMLInputElement>) => void;
 }
 
-export function renderSelectionToolbar({
+export const SelectionToolbar = memo(function SelectionToolbar({
   lines, picked, setPicked, setLines, restructure, selectAllLines, textLocked, shiftInput, setShiftInput, leaveField,
 }: Props) {
   const shiftBy = Number(shiftInput);
-  function flagButton(key: "background" | "opposite", label: string) {
-    let active = true;
-    for (const index of picked) {
-      if (!lines[index]?.[key]) {
-        active = false;
-        break;
-      }
-    }
+  let background = true;
+  let duet = true;
+  for (const index of picked) {
+    const line = lines[index];
+    if (!line?.background) background = false;
+    if (!line?.opposite) duet = false;
+    if (!background && !duet) break;
+  }
+  function flagButton(key: "background" | "opposite", label: string, active: boolean) {
     return (
       <button
         className={active ? "active" : ""}
@@ -44,8 +45,8 @@ export function renderSelectionToolbar({
       <strong>
         {picked.size} line{picked.size === 1 ? "" : "s"} selected
       </strong>
-      {flagButton("background", "Background")}
-      {flagButton("opposite", "Duet")}
+      {flagButton("background", "Background", background)}
+      {flagButton("opposite", "Duet", duet)}
       <label className="ttml-offset">
         Shift
         <input
@@ -85,4 +86,4 @@ export function renderSelectionToolbar({
       </span>
     </div>
   );
-}
+});
