@@ -266,7 +266,7 @@ fn read_tokens(
     respelled: bool,
     as_written: bool,
 ) {
-    let mut remaining = text;
+    let mut byte = 0;
     let mut at = 0;
     let mut previous_pos = None;
     let mut previous_surface = None;
@@ -274,13 +274,12 @@ fn read_tokens(
     let mut carried = false;
     for segment in tokens {
         let token = ipadic::entry(segment);
-        // The segmenter skips whitespace. Count only the skipped characters
-        // and the current token, then borrow that part of the cell map.
-        let Some((skipped, rest)) = remaining.split_once(token.surface) else {
-            break;
-        };
-        remaining = rest;
-        at += skipped.chars().count();
+        // Segment offsets are absolute UTF-8 bytes. Only count characters
+        // in gaps the segmenter omitted and the current borrowed surface.
+        if byte < segment.byte_start {
+            at += text[byte..segment.byte_start].chars().count();
+        }
+        byte = segment.byte_end;
         let end = at + token.surface.chars().count();
         let indices = &kept[at..end];
         at = end;
@@ -322,65 +321,83 @@ fn read_tokens(
         for &index in indices {
             cells[index].out.clear();
         }
-        let spell = |kana: &str| {
-            let mut romaji = if particle && surface == "を" && as_written {
-                "wo".to_owned()
-            } else {
-                kana_to_romaji(kana)
-            };
-            if as_written {
-                for (from, to) in MACRONS {
-                    if romaji.contains(from) {
-                        romaji = romaji.replace(from, to);
-                    }
+        if !attaches {
+            cells[indices[0]].start = true;
+        }
+        let spelling = Spelling {
+            surface: &surface,
+            particle,
+            as_written,
+        };
+        carried = spelling.write(cells, indices, kana, carried);
+    }
+}
+
+struct Spelling<'a> {
+    surface: &'a str,
+    particle: bool,
+    as_written: bool,
+}
+
+impl Spelling<'_> {
+    fn spell(&self, kana: &str) -> String {
+        if self.particle && self.surface == "を" && self.as_written {
+            return "wo".to_owned();
+        }
+        let mut romaji = kana_to_romaji(kana);
+        if self.as_written && !romaji.is_ascii() {
+            for (from, to) in MACRONS {
+                if romaji.contains(from) {
+                    romaji = romaji.replace(from, to);
                 }
             }
-            romaji
-        };
-        let split = second_word(&surface).filter(|&offset| offset < indices.len());
-        let first = indices[0];
-        if !attaches {
-            cells[first].start = true;
         }
+        romaji
+    }
+
+    /// Write the reading to the original timing cells. A final small tsu
+    /// belongs to the next token, so return whether it needs to carry.
+    fn write(&self, cells: &mut [Cell], indices: &[usize], kana: &str, carried: bool) -> bool {
+        let split = second_word(self.surface).filter(|&offset| offset < indices.len());
+        let first = indices[0];
         // When the entire token belongs to one syllable, alignment would
         // just split the reading and concatenate the same pieces again.
         if indices.iter().all(|&i| cells[i].owner == cells[first].owner) {
             let reading = to_katakana(kana);
-            let prefix = carried;
-            carried = reading.ends_with('ッ');
             cells[first].out = if let Some(offset) = split {
-                let pieces = aligned_pieces(&surface, kana, indices.len());
-                let head = spell(&pieces[..offset].concat());
-                let tail = spell(&pieces[offset..].concat());
+                let pieces = aligned_pieces(self.surface, kana, indices.len());
+                let head = self.spell(&pieces[..offset].concat());
+                let tail = self.spell(&pieces[offset..].concat());
                 format!("{head} {tail}")
             } else {
                 let text = reading.strip_suffix('ッ').unwrap_or(&reading);
-                if prefix {
-                    spell(&format!("ッ{text}"))
+                if carried {
+                    self.spell(&format!("ッ{text}"))
                 } else {
-                    spell(text)
+                    self.spell(text)
                 }
             };
-            continue;
+            return reading.ends_with('ッ');
         }
 
-        let pieces = aligned_pieces(&surface, kana, indices.len());
+        let pieces = aligned_pieces(self.surface, kana, indices.len());
         let mut groups = syllable_groups(cells, indices, pieces);
         if carried {
             groups[0].1.insert(0, 'ッ');
         }
         let last = &mut groups.last_mut().unwrap().1;
-        carried = last.ends_with('ッ');
+        let carried = last.ends_with('ッ');
         if carried {
             last.pop();
         }
         let second = split.map(|offset| indices[offset]);
         for (index, kana) in groups {
-            cells[index].out = spell(&kana);
+            cells[index].out = self.spell(&kana);
             if Some(index) == second {
                 cells[index].start = true;
             }
         }
+        carried
     }
 }
 
