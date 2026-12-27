@@ -1,11 +1,12 @@
 import { useLatest } from "../component-refs";
-import { preventDefault } from "../listen";
+import { listen, preventDefault } from "../listen";
 import { playbarSelectors } from "../playbar-controls";
 import { IS_MAC, MODIFIER, useCreatorEnvironment } from "./environment";
 import {
   type ReactNode,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -26,48 +27,36 @@ interface Step {
   passes?: (event: Event) => boolean;
 }
 
-const K = ({ children }: { children: ReactNode }) => <kbd>{children}</kbd>;
 const pressed = (event: Event, keys: string[]) =>
   event.type === "keydown" &&
   keys.includes((event as KeyboardEvent).key.toLowerCase());
 
 function steps(keys: KeyMap): Step[] {
-  const key = (action: KeyAction) => <K>{keyLabel(keys[action])}</K>;
+  const key = (action: KeyAction) => <kbd>{keyLabel(keys[action])}</kbd>;
   const bound = (...actions: KeyAction[]) =>
     actions.map((action) => keys[action]);
   return [
     {
       title: "Welcome to the TTML Creator",
-      body: (
-        <>
-          A quick tour of timing and editing lyrics. Press Next, or try each key
-          when asked and the tour moves on by itself.
-        </>
-      ),
+      body: "A quick tour of timing and editing lyrics. Press Next, or try each key when asked and the tour moves on by itself.",
     },
     {
       title: "Your lyrics",
       target: ".ttml-lines",
-      body: (
-        <>
-          Each word gets a start and an end time. Click a word to select it or
-          drag to move it. Double-click while paused to edit. During playback,
-          double-click replays from the word by default. Change this in Settings.
-        </>
-      ),
+      body: "Each word gets a start and an end time. Click a word to select it or drag to move it. Double-click while paused to edit. During playback, double-click replays from the word by default. Change this in Settings.",
     },
     {
       title: "Play and pause",
       target: ".ttml-transport",
       body: (
         <>
-          <K>Space</K> plays or pauses. <K>Shift</K> + <K>←</K> <K>→</K> seeks 3
+          <kbd>Space</kbd> plays or pauses. <kbd>Shift</kbd> + <kbd>←</kbd> <kbd>→</kbd> seeks 3
           seconds. The counter shows how many words have timings.
         </>
       ),
       tryIt: (
         <>
-          Press <K>Space</K>
+          Press <kbd>Space</kbd>
         </>
       ),
       passes: (event) => pressed(event, [" "]),
@@ -94,13 +83,13 @@ function steps(keys: KeyMap): Step[] {
       target: ".ttml-lines",
       body: (
         <>
-          {key("previous")} {key("following")} or <K>←</K> <K>→</K> step between
-          words, {key("lineUp")} {key("lineDown")} or <K>↑</K> <K>↓</K> between
+          {key("previous")} {key("following")} or <kbd>←</kbd> <kbd>→</kbd> step between
+          words, {key("lineUp")} {key("lineDown")} or <kbd>↑</kbd> <kbd>↓</kbd> between
           lines. {key("jumpBack")} {key("jumpForward")} jump and seek there, and{" "}
           {key("replay")} replays the line.
         </>
       ),
-      tryIt: <>Move to another word</>,
+      tryIt: "Move to another word",
       passes: (event) =>
         pressed(event, [
           "arrowleft",
@@ -115,10 +104,10 @@ function steps(keys: KeyMap): Step[] {
       target: ".ttml-unit.selected",
       body: (
         <>
-          <K>Backspace</K> clears the word's timing.{" "}
-          <K>{IS_MAC ? "Fn + Delete" : "Del"}</K> deletes the selected word.
+          <kbd>Backspace</kbd> clears the word's timing.{" "}
+          <kbd>{IS_MAC ? "Fn + Delete" : "Del"}</kbd> deletes the selected word.
           Select a row by its line number to delete the whole line.{" "}
-          <K>{MODIFIER}</K> + <K>Z</K> undoes the change.
+          <kbd>{MODIFIER}</kbd> + <kbd>Z</kbd> undoes the change.
         </>
       ),
     },
@@ -129,18 +118,18 @@ function steps(keys: KeyMap): Step[] {
         <>
           {IS_MAC ? (
             <>
-              <K>Cmd</K> + <K>E</K>
+              <kbd>Cmd</kbd> + <kbd>E</kbd>
             </>
           ) : (
             <>
-              <K>F2</K> or <K>Ctrl</K> + <K>E</K>
+              <kbd>F2</kbd> or <kbd>Ctrl</kbd> + <kbd>E</kbd>
             </>
           )}{" "}
-          jumps here. <K>Enter</K> keeps the change and <K>Esc</K> drops it.
-          Type <K>|</K> to split syllables, like <code>beau|ti|ful</code>.
+          jumps here. <kbd>Enter</kbd> keeps the change and <kbd>Esc</kbd> drops it.
+          Type <kbd>|</kbd> to split syllables, like <code>beau|ti|ful</code>.
         </>
       ),
-      tryIt: <>Open the word field</>,
+      tryIt: "Open the word field",
       passes: (event) =>
         event.type === "focusin" &&
         (event.composedPath()[0] as Element).matches?.('[aria-label="Selected word"]'),
@@ -148,13 +137,8 @@ function steps(keys: KeyMap): Step[] {
     {
       title: "Word options",
       target: ".ttml-unit.selected",
-      body: (
-        <>
-          Right-click a word to split it, replace it everywhere, join it to the
-          word before, or move it to a new line.
-        </>
-      ),
-      tryIt: <>Right-click a word</>,
+      body: "Right-click a word to split it, replace it everywhere, join it to the word before, or move it to a new line.",
+      tryIt: "Right-click a word",
       passes: (event) =>
         event.type === "contextmenu" &&
         !!(event.composedPath()[0] as Element).closest?.(".ttml-unit"),
@@ -164,9 +148,9 @@ function steps(keys: KeyMap): Step[] {
       target: ".ttml-line.current",
       body: (
         <>
-          <K>Enter</K> adds a line below. Type into <em>Type word here</em> to
+          <kbd>Enter</kbd> adds a line below. Type into <em>Type word here</em> to
           add words. Background marks a backing vocal, Duet switches sides, and{" "}
-          <K>{MODIFIER}</K> or <K>Shift</K> + click picks several lines or
+          <kbd>{MODIFIER}</kbd> or <kbd>Shift</kbd> + click picks several lines or
           words.
         </>
       ),
@@ -198,23 +182,12 @@ function steps(keys: KeyMap): Step[] {
     {
       title: "Save and share",
       target: ".ttml-actions",
-      body: (
-        <>
-          Drafts save by themselves. Use for this song puts your lyrics in
-          Lyssna, the download button exports TTML and other formats, and the
-          tag button edits song details.
-        </>
-      ),
+      body: "Drafts save by themselves. Use for this song puts your lyrics in Lyssna, the download button exports TTML and other formats, and the tag button edits song details.",
     },
     {
       title: "Settings and controls",
       target: '.ttml-actions > button[title="Settings"]',
-      body: (
-        <>
-          Open Settings to change timing behavior or restart this walkthrough.
-          The Controls tab lists keyboard shortcuts and lets you change timing keys.
-        </>
-      ),
+      body: "Open Settings to change timing behavior or restart this walkthrough. The Controls tab lists keyboard shortcuts and lets you change timing keys.",
     },
   ];
 }
@@ -260,7 +233,7 @@ export function TtmlTour({
   onClose: () => void;
 }) {
   const { root, portal, view: window } = useCreatorEnvironment();
-  const all = steps(keys);
+  const all = useMemo(() => steps(keys), [keys]);
   const [index, setIndex] = useState(0);
   const [done, setDone] = useState(false);
   const [layout, setLayout] = useState<TourLayout | null>(null);
@@ -322,10 +295,10 @@ export function TtmlTour({
     update();
     // Targets move as lines centre and the song plays.
     const timer = setInterval(update, 200);
-    window.addEventListener("resize", update);
+    const stopResize = listen(window, "resize", update);
     return () => {
       clearInterval(timer);
-      window.removeEventListener("resize", update);
+      stopResize();
     };
   }, [index, step.target, step.abovePlaybar, barSlot, root, window]);
 
@@ -337,10 +310,8 @@ export function TtmlTour({
     const check = (event: Event) => {
       if (passes.current?.(event)) setDone(true);
     };
-    const kinds = ["keydown", "focusin", "contextmenu"];
-    kinds.forEach((kind) => window.addEventListener(kind, check, true));
-    return () =>
-      kinds.forEach((kind) => window.removeEventListener(kind, check, true));
+    const remove = ["keydown", "focusin", "contextmenu"].map(kind => listen(window, kind, check, true));
+    return () => remove.forEach(stop => stop());
   }, []);
 
   useEffect(() => {
