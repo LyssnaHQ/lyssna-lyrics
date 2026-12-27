@@ -4242,7 +4242,7 @@ export function TtmlCreator({
           displayedReadings={displayedReadings}
           cursor={cursor}
           picked={picked}
-          selectedWords={group}
+          inGroup={inGroup}
           onSeek={seek}
           onTimelineSelect={clearTimelineSelection}
           onLines={setLines}

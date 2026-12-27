@@ -6,7 +6,7 @@ import { formatTime, type Cursor } from "./ttml-creator-model";
 
 interface WordProps {
   segments: Segment[];
-  selectedKeys: ReadonlySet<string>;
+  inGroup: (at: Cursor) => boolean;
   zoom: number;
   reading?: LanguageMode;
   actions: RefObject<{
@@ -34,26 +34,28 @@ function labelTitle({ source, text, start, end }: Segment) {
 function sameWords(a: WordProps, b: WordProps) {
   if (a.actions !== b.actions || a.zoom !== b.zoom ||
       a.reading !== b.reading || a.segments.length !== b.segments.length) return false;
-  if (a.segments === b.segments && a.selectedKeys === b.selectedKeys) return true;
+  if (a.segments === b.segments && a.inGroup === b.inGroup) return true;
   for (let i = 0; i < a.segments.length; i++) {
     const x = a.segments[i], y = b.segments[i];
-    // The key identifies the cursor and distinguishes whole-line labels.
-    if (x.key !== y.key || x.text !== y.text || x.roman !== y.roman || x.rgb !== y.rgb ||
+    // Each row is keyed by line. A whole-line label uses unit zero as
+    // its cursor, but never belongs to a selection of individual words.
+    if (x !== y && (x.whole !== y.whole || x.at.unit !== y.at.unit ||
+        x.text !== y.text || x.roman !== y.roman || x.rgb !== y.rgb ||
         x.start !== y.start || x.end !== y.end || x.lane !== y.lane || x.rows !== y.rows ||
-        x.kind !== y.kind || x.chosen !== y.chosen || x.current !== y.current) return false;
-    if (a.selectedKeys !== b.selectedKeys && a.selectedKeys.has(x.key) !== b.selectedKeys.has(y.key)) return false;
+        x.kind !== y.kind || x.chosen !== y.chosen || x.current !== y.current)) return false;
+    if (!x.whole && a.inGroup !== b.inGroup && a.inGroup(x.at) !== b.inGroup(y.at)) return false;
   }
   return true;
 }
 
 const SpectrumWords = memo(function SpectrumWords({
-  segments, selectedKeys, zoom, reading, actions,
+  segments, inGroup, zoom, reading, actions,
 }: WordProps) {
   const ms = (time: number) => (time / 1000) * zoom;
   return segments.map(segment => (
     <div
-      key={segment.key}
-      className={`ttml-spectrum-word ${segment.kind}${segment.whole ? " whole" : ""}${segment.chosen ? " chosen" : ""}${selectedKeys.has(segment.key) ? " selected" : ""}${segment.current ? " current" : ""}`}
+      key={segment.whole ? "line" : segment.at.unit}
+      className={`ttml-spectrum-word ${segment.kind}${segment.whole ? " whole" : ""}${segment.chosen ? " chosen" : ""}${!segment.whole && inGroup(segment.at) ? " selected" : ""}${segment.current ? " current" : ""}`}
       style={
         {
           left: ms(segment.start),
@@ -105,7 +107,7 @@ export function spectrumAnnotations(
   zoom: number,
   plotHeight: number,
   romanizationMode: LanguageMode,
-  selectedKeys: WordProps["selectedKeys"],
+  inGroup: WordProps["inGroup"],
   wordActions: WordProps["actions"],
 ) {
   const ms = (time: number) => (time / 1000) * zoom;
@@ -125,7 +127,7 @@ export function spectrumAnnotations(
       <SpectrumWords
         key={lineIndex}
         segments={segments}
-        selectedKeys={selectedKeys}
+        inGroup={inGroup}
         zoom={zoom}
         reading={segments.length && segments[0].rows * 40 <= plotHeight ? romanizationMode : undefined}
         actions={wordActions}

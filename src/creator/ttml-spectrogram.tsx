@@ -126,7 +126,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
   displayedReadings,
   cursor,
   picked,
-  selectedWords,
+  inGroup,
   onSeek,
   onTimelineSelect,
   onLines,
@@ -157,7 +157,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
   displayedReadings?: string[][];
   cursor: Cursor;
   picked: ReadonlySet<number>;
-  selectedWords: readonly Cursor[];
+  inGroup: (at: Cursor) => boolean;
   onSeek: (ms: number) => void;
   onTimelineSelect: () => void;
   onLines: (lines: CreatorLine[]) => void;
@@ -680,7 +680,6 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
   const viewportBuffer = centered ? 56 : 0;
   const fromMs = ((scroll - viewportBuffer) / zoom) * 1000;
   const toMs = ((scroll + width + viewportBuffer) / zoom) * 1000;
-  const selectedKeys = useMemo(() => new Set(selectedWords.map(({ line, unit }) => `${line}:${unit}`)), [selectedWords]);
   const hasReadings = useMemo(() => romanizationMode !== "replace" && (
     readingLines.some(line => line.romanization || (romanizationMode === "off" && line.units.some(unit => unit.roman))) ||
     displayedReadings?.some(line => line?.some(Boolean))
@@ -699,8 +698,8 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
   const visibleLines = useMemo(() => labels(fromMs, toMs), [labels, fromMs, toMs]);
   // Audio tiles can arrive independently while the labels stand still.
   const annotations = useMemo(() => spectrumAnnotations(
-    visibleLines, zoom, plotHeight, romanizationMode, selectedKeys, wordActions,
-  ), [visibleLines, zoom, plotHeight, romanizationMode, selectedKeys, wordActions]);
+    visibleLines, zoom, plotHeight, romanizationMode, inGroup, wordActions,
+  ), [visibleLines, zoom, plotHeight, romanizationMode, inGroup, wordActions]);
   const scaleLabels = useMemo(() => (
     <div className="ttml-spectrum-scale" style={{ top: RULER }}>
       {pitch ? NOTES.map((note, index) => (

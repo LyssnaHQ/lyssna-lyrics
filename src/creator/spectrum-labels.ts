@@ -5,7 +5,6 @@ import type { vocalLanes } from "./vocal-lanes";
 
 export interface SpectrumSegment {
   source: CreatorLine | CreatorUnit;
-  key: string;
   rgb?: string;
   kind: ReturnType<typeof vocalLanes>[number]["kind"];
   rows: number;
@@ -121,7 +120,7 @@ function spectrumLabels({
       next.firstEnd = Math.min(next.firstEnd, end);
       next.lastStart = Math.max(next.lastStart, start);
       segments.push({
-        source: unit, key: lineIndex + ":" + index,
+        source: unit,
         rgb: !line.background && unit.sungBy ? wordRgb(lineIndex, unit.sungBy) : rgb,
         kind, rows, lane: unitLanes?.[index] ?? lane,
         at: { line: lineIndex, unit: index },
@@ -134,7 +133,7 @@ function spectrumLabels({
     if (hasTiming || span.end <= span.start) continue;
     const roman = lineReading(line, readings);
     segments.push({
-      source: line, key: lineIndex + ":line", rgb, kind, rows, lane,
+      source: line, rgb, kind, rows, lane,
       at: { line: lineIndex, unit: 0 },
       text: replace && roman ? roman : textOf(line),
       start: span.start, end: span.end,
