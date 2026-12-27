@@ -1,59 +1,11 @@
 import { removeLocal } from "./local-storage";
 import { resetEnhancementPreferences } from "./enhancements/config";
-import { shortcutKey } from "./creator/creator-shortcuts";
-import { automationKey, automationStartKey, creatorAutomations } from "./creator/automations";
-import { pitchScaleKey, volumeScaleKey } from "./creator/spectrum-display";
-import { timingAssistanceKey } from "./creator/timing-assistance";
-import { creatorToggleKeys } from "./creator/creator-toggles";
-import { creatorRomanizationKey } from "./creator/romanization-view";
+import { creatorFields } from "./creator/preference-fields";
 import { defaults, readSettings, saveSettings } from "./settings";
 
 export type SettingsReset = "settings" | "data";
 const pendingKey = "lyssna-lyrics.pending-reset";
 
-const preferenceKeys = new Set([
-  "lyssna-lyrics.cloud-settings.v1",
-  "lyssna-lyrics.settings-place",
-  "lyssna-lyrics.v1.now-playing-mode",
-  "lyssna-lyrics.v1.view-session",
-  "lyssna-lyrics.review-sidebar-open",
-  "lyssna-lyrics.review-sidebar-width",
-  "lyssna-lyrics.review-tab",
-  "lyssna-lyrics.whats-new-sidebar-open",
-  "lyssna-lyrics.whats-new-tab",
-  "lyssna.ttml-author",
-  automationStartKey,
-  ...creatorAutomations.map(([key]) => automationKey(key)),
-  ...creatorToggleKeys,
-  "lyssna.ttml-duet-primary-share",
-  creatorRomanizationKey,
-  shortcutKey,
-  pitchScaleKey,
-  volumeScaleKey,
-  "lyssna.ttml-keys",
-  "lyssna.ttml-offset",
-  "lyssna.ttml-pitch-gain",
-  "lyssna.ttml-recording-export",
-  "lyssna.ttml-replace-options",
-  "lyssna.ttml-show-preview",
-  "lyssna.ttml-spectrum-centered",
-  "lyssna.ttml-spectrum-color-stops",
-  "lyssna.ttml-spectrum-division",
-  "lyssna.ttml-spectrum-every-line",
-  "lyssna.ttml-spectrum-follow",
-  "lyssna.ttml-spectrum-gain",
-  "lyssna.ttml-spectrum-height",
-  "lyssna.ttml-spectrum-palette",
-  "lyssna.ttml-spectrum-snap",
-  "lyssna.ttml-spectrum-voice",
-  "lyssna.ttml-spectrum-zoom",
-  "lyssna.ttml-split-options",
-  "lyssna.ttml-splits",
-  timingAssistanceKey,
-  "lyssna.ttml-timing-view",
-]);
-
-const loaderKeys = new Set(["lyssna-lyrics.v1.channel", "lyssna-lyrics.v1.hidden-build"]);
 const databases = [
   "lyssna-lyrics-account", "lyssna-lyrics-local", "lyssna-motion-artwork", "lyssna-review", "lyssna-wrapped",
   "lyssna-export-recovery", "lyssna-ttml-recorded-audio", "lyssna-ttml-saves", "lyssna-ttml-live-spectrum",
@@ -112,16 +64,40 @@ function clearDatabase(name: string) {
   });
 }
 
+function pluginData(key: string) {
+  // Keep the loader on its selected channel after clearing plugin data.
+  return key !== "lyssna-lyrics.v1.channel" && key !== "lyssna-lyrics.v1.hidden-build" &&
+    (key.startsWith("lyssna-lyrics.") || key.startsWith("lyssna.ttml-"));
+}
+
+function preferenceFilter() {
+  const keys = new Set([
+    "lyssna-lyrics.cloud-settings.v1",
+    "lyssna-lyrics.settings-place",
+    "lyssna-lyrics.v1.now-playing-mode",
+    "lyssna-lyrics.v1.view-session",
+    "lyssna-lyrics.review-sidebar-open",
+    "lyssna-lyrics.review-sidebar-width",
+    "lyssna-lyrics.review-tab",
+    "lyssna-lyrics.whats-new-sidebar-open",
+    "lyssna-lyrics.whats-new-tab",
+    ...creatorFields().map(field => field.key),
+    // These local preferences also reset, but never sync between devices.
+    "lyssna.ttml-author",
+    "lyssna.ttml-offset",
+    "lyssna.ttml-spectrum-height",
+    "lyssna.ttml-timing-view",
+  ]);
+  return (key: string) => keys.has(key) || key.startsWith("lyssna-lyrics.clipboard.") ||
+    key.startsWith("lyssna-lyrics.song-source.") || key.startsWith("lyssna-lyrics.sidebar.");
+}
+
 function resetLocalPreferences(allData: boolean) {
   const saved = allData ? undefined : readSettings().lyrics_animator.saved;
+  const remove = allData ? pluginData : preferenceFilter();
   // Removing a key can change the order of the remaining storage entries.
   const keys = Array.from({ length: localStorage.length }, (_, index) => localStorage.key(index));
-  for (const key of keys) {
-    if (key && (allData
-      ? !loaderKeys.has(key) && (key.startsWith("lyssna-lyrics.") || key.startsWith("lyssna.ttml-"))
-      : preferenceKeys.has(key) || key.startsWith("lyssna-lyrics.clipboard.") || key.startsWith("lyssna-lyrics.song-source.") ||
-        key.startsWith("lyssna-lyrics.sidebar."))) removeLocal(key);
-  }
+  for (const key of keys) if (key && remove(key)) removeLocal(key);
   // Leave playback recovery markers for the startup code to restore Spotify's controls.
   sessionStorage.removeItem("lyssna-lyrics.v1.active-view");
   saveSettings({ ...defaults, lyrics_animator: saved ? { saved } : defaults.lyrics_animator }, true);

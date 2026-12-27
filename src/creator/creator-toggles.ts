@@ -2,7 +2,7 @@ import { tryReadLocal } from "../local-storage";
 import { saveCreatorPreference } from "./preference-event";
 import { autoDetectBpmKey } from "./ttml-timing-view";
 
-// Each toggle stores only an override. Settings reset uses the same keys.
+// Each toggle stores only an override.
 const definitions = {
   autoDetectBpm: [autoDetectBpmKey, true],
   suggestDuet: ["lyssna.ttml-suggest-duet", true],
@@ -19,7 +19,6 @@ const definitions = {
 export type CreatorToggle = keyof typeof definitions;
 export type CreatorToggles = Record<CreatorToggle, boolean>;
 const names = Object.keys(definitions) as CreatorToggle[];
-export const creatorToggleKeys = names.map(name => definitions[name][0]);
 
 export function readCreatorToggles(): CreatorToggles {
   const toggles = {} as CreatorToggles;
