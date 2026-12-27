@@ -4,6 +4,7 @@ import { AnimationSchedule } from "./animation-schedule";
 import type { Lyrics } from "./types";
 import {
   MOTION,
+  SyllableLift,
   SyllableSprings,
   letterGoals,
   vocalEnd,
@@ -52,6 +53,7 @@ interface Piece {
   written?: Partial<Record<AnimatedProperty, string>>;
 }
 interface Syllable extends Piece {
+  simpleLift?: SyllableLift;
   wave?: boolean;
   rest?: "before" | "after";
   joinedWord?: Piece & { start: number; end: number };
@@ -389,7 +391,7 @@ export class LyricAnimator {
     // paint directly from the clock. Only normal motion springs each letter.
     const move = !this.#reduceMotion && (this.#simple || !this.#appleStyle);
     const fullMotion = move && !this.#simple;
-    const initialLift = this.#simple ? simpleGoal(1, 2, 0).lift : undefined;
+    const initialLift = move && this.#simple ? simpleGoal(1, 2, 0).lift : undefined;
     let joinedWord: Syllable["joinedWord"];
     const syllables = new Array<Syllable>(nodes.length);
     for (let part = 0; part < syllables.length; part++) {
@@ -400,7 +402,7 @@ export class LyricAnimator {
       const start = timed ? Number(data.start) : words[part].start_ms,
         end = timed ? Number(data.end) : words[part].end_ms;
       const letters = emphasis ? letterPieces(node, fullMotion, direct, voice) : noLetters;
-      const base = piece(node, move ? new SyllableSprings(undefined, initialLift) : undefined, direct, voice);
+      const base = piece(node, fullMotion ? new SyllableSprings() : undefined, direct, voice);
       // Only the first syllable drives the box. Each syllable still paints
       // its own sweep, even when timings overlap or arrive out of order.
       const parent = node.parentElement;
@@ -418,6 +420,7 @@ export class LyricAnimator {
         : undefined;
       syllables[part] = {
         ...base,
+        simpleLift: initialLift === undefined ? undefined : new SyllableLift(initialLift),
         wave: layers && !this.#simple && letters.length ? false : undefined,
         joinedWord: first ? joinedWord : undefined,
         start,
@@ -527,9 +530,9 @@ export class LyricAnimator {
       } else {
         sweep(syllable, goal.gradient / 100);
       }
-      if (!syllable.springs) continue;
-      syllable.springs.step(goal, seconds, time >= syllable.end, false);
-      const lift = syllable.springs.lift;
+      const lift = syllable.simpleLift;
+      if (!lift) continue;
+      lift.stepLift(goal.lift, seconds, time >= syllable.end);
       if (lift.position !== lift.goal || lift.velocity) syllable.rest = undefined;
       write(syllable, "translate", `0 ${fixed(lift.position, 4)}em`);
       awake ||= !lift.asleep;

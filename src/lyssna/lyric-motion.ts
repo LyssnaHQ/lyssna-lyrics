@@ -366,26 +366,19 @@ export function letterGoals(
 const scaleFactors = new SpringFactors();
 const liftFactors = new SpringFactors();
 
-/** Springs for one syllable or letter. They start at full size and level,
- * where text outside the active line rests, and ease into the active line's
- * resting shape. */
-export class SyllableSprings {
+/** Simple mode only moves vertically. Full motion uses the same return
+ * speed for both lift and scale. */
+export class SyllableLift extends Spring {
   readonly #settleWords = MOTION.settleWords;
   #returnSeconds = 0;
-  scale: Spring;
-  lift: Spring;
-  glow: Spring;
-  /** Springs start where unsung text rests, so a line becoming active does
-   *  not visibly shrink from full size. */
-  constructor(restScale = MOTION.scale(0), restLift = MOTION.lift(0)) {
-    const { scale, lift, glow } = MOTION.springs;
-    this.scale = new Spring(restScale, scale[0], scale[1]);
-    this.lift = new Spring(restLift, lift[0], lift[1]);
-    this.glow = new Spring(0, glow[0], glow[1]);
+
+  constructor(restLift: number) {
+    const { lift } = MOTION.springs;
+    super(restLift, lift[0], lift[1]);
   }
-  step(goal: SyllableGoal, seconds: number, finished = false, paintGlow = true) {
-    this.scale.goal = goal.scale;
-    this.lift.goal = goal.lift;
+
+  stepLift(goal: number, seconds: number, finished: boolean) {
+    this.goal = goal;
     // Keep full precision through the sung portion, including letter waves.
     // At rest allow 0.1% scale, 0.001em lift and under 0.6% glow opacity.
     // The fill finishes ahead of the voice. Ease from normal speed to the
@@ -398,8 +391,30 @@ export class SyllableSprings {
     } else {
       this.#returnSeconds = 0;
     }
+    this.step(seconds, finished ? 0.001 : 0, settleRate, liftFactors);
+    return settleRate;
+  }
+}
+
+/** Springs for one syllable or letter. They start at full size and level,
+ * where text outside the active line rests, and ease into the active line's
+ * resting shape. */
+export class SyllableSprings {
+  readonly lift: SyllableLift;
+  readonly scale: Spring;
+  readonly glow: Spring;
+
+  constructor(restScale = MOTION.scale(0), restLift = MOTION.lift(0)) {
+    this.lift = new SyllableLift(restLift);
+    const { scale, glow } = MOTION.springs;
+    this.scale = new Spring(restScale, scale[0], scale[1]);
+    this.glow = new Spring(0, glow[0], glow[1]);
+  }
+
+  step(goal: SyllableGoal, seconds: number, finished = false, paintGlow = true) {
+    const settleRate = this.lift.stepLift(goal.lift, seconds, finished);
+    this.scale.goal = goal.scale;
     this.scale.step(seconds, finished ? 0.001 : 0, settleRate, scaleFactors);
-    this.lift.step(seconds, finished ? 0.001 : 0, settleRate, liftFactors);
     if (paintGlow) {
       this.glow.goal = goal.glow;
       this.glow.step(seconds, finished ? 0.003 : 0);
