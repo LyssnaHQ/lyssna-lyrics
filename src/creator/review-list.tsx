@@ -11,7 +11,7 @@ import { TrackArtwork } from "../spotify-artwork";
 import { isSelfApprovedSubmission, reviewDecisionLabel, reviewSubmission, type ReviewLock, type ReviewSubmission } from "./review-api";
 import type { useReviewHistory } from "./review-history";
 import { ignoredReviews, ignoreReasons } from "./review-ignore";
-import { ago, HolderFace, reviewTime, ReviewUsername, submitterRole } from "./review-labels";
+import { ago, HolderFace, reviewTime, reviewTimes, ReviewUsername, submitterRole } from "./review-labels";
 import { newestFirst } from "./submission-feedback";
 import { useReviewTrack } from "./use-review-track";
 
@@ -22,7 +22,7 @@ const historySkeletonRows = 8;
 
 const activityTime = (submission: ReviewSubmission, activity: Map<string, number>) =>
   submission.status === "changes_requested"
-    ? Math.max(Date.parse(submission.last_activity_at ?? "") || 0, activity.get(submission.id) ?? 0)
+    ? Math.max(reviewTimes(submission).activity, activity.get(submission.id) ?? 0)
     : 0;
 
 export function ReviewList({ host, active, onPick, historyCache, queueItems, locks, activity, replies, ignored }: {
@@ -287,9 +287,10 @@ function ReviewSongRow({
   const decision = showDecision ? reviewDecisionLabel(submission.status) : undefined;
   // Keep relative times and lock ownership current even when the list
   // rerenders with the same submissions.
-  const submitted = ago(submission.submitted_at);
-  const decided = decision && (activity > reviewTime(submission) ? ` · Active ${ago(activity)}` :
-    submission.decided_at && ` · ${ago(submission.decided_at)}`);
+  const times = reviewTimes(submission);
+  const submitted = ago(times.submitted);
+  const decided = decision && (activity > times.reviewed ? ` · Active ${ago(activity)}` :
+    submission.decided_at && ` · ${ago(times.reviewed)}`);
   const mine = !showDecision && lock && lock.user.id === cachedLyssnaProfile()?.id;
   const details = useMemo(() => (
     <>
