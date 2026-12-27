@@ -518,6 +518,10 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 3369475f | Reuse stored lists already ordered by recency | 2,520,961 | 1,338.01 |
 | b2559cdd | Reuse complete recording metadata and cache partial rows | 2,521,044 | 1,338.03 |
 | bced2608 | Use smaller progress keys and rank timestamp differences | 2,521,114 | 1,338.13 |
+| a6d1cde0 | Reuse playback identity across repeated host reads | 2,521,147 | 1,338.16 |
+| 2a56fd1f | Skip CSS visibility checks on counted plays | 2,521,102 | 1,338.15 |
+| 038255af | Avoid copying unchanged voice color defaults | 2,521,178 | 1,338.17 |
+| 2915ccba | Share reviewer color saves and clears | 2,521,071 | 1,338.16 |
 
 ## Clean builds at 6761838c
 
@@ -1477,6 +1481,12 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - Against b2559cdd, matched 810,731 generated rows and 23,000 order checks, including 17,581 changes, sparse data, large integers, missing scores and non-finite values. Progress keys use four bytes each instead of eight when the score range fits. Across 25 alternating Vite and Node pairs sorting 60,000 entries per sample, with a subsequent order check for supplied progress scores, 80, 1,000 and 10,000 track playlists took 1.192 vs 1.125 ms, 1.524 vs 1.282 and 3.280 vs 2.681. Shuffle with the plugin's key function was mixed at 1.608 vs 1.575, 2.194 vs 2.224 and 4.314 vs 4.279 ms.
 - Repeated the stored list comparison on 290,206 entries. Over 13 pairs of 11 loads at 5,000 entries each, recording completion sorts took 4.736 vs 4.012 ms. Recent covers on unordered input took 8.270 vs 2.924 ms. Ordered covers sorted oldest first took 1.769 vs 1.354 ms.
 - Clean archive build of bced2608 reproduced all 2,521,114 bytes with 19 installed packages. Companion and seasonal builds in the temporary checkout produced 65,716 and 34,625 bytes respectively.
+
+## Playback control events and Creator defaults
+
+- Against 2073ee82, matched IDs and URIs for 80,000 simulated states each with SpotiKit and Spicetify, including in-place changes. With SpotiKit, 17 alternating Vite and Node pairs of 60,000 calls on one song took 3.677 vs 0.603 ms for IDs and 3.034 vs 0.626 for URIs. When changing the URI on every call the single-entry cache cost time at 3.571 vs 3.948 and 2.901 vs 4.012 ms. Changing every tenth call took 3.423 vs 0.969 and 2.870 vs 1.004 ms.
+- Against a6d1cde0, matched play state and 646 simulated reports for 180,000 events across three lyric views, including late session tokens, replays and hidden areas. Visibility checks fell from 22,478 to 11,984, while ID reads rose from 127,865 to 140,551. On 40,000 steady control events with one visible view, visibility checks fell from 40,000 to zero with the same 80,000 ID reads. This counts host calls, excluding actual layout costs.
+- Against 2a56fd1f, matched store contents and 482 simulated lookup requests across 4,500 palette updates, retries, dismissals and reviewer changes. Repeated answers matching all three stored fields skipped 8,500 notifications per run. Over 13 alternating pairs, 500 identical five-color responses took 0.909 vs 0.360 ms with 16 stored colors and 27.331 vs 0.369 with 1,800. Changing a color each time in seven-color responses took 1.132 vs 0.815 and 27.344 vs 27.126 ms. The subsequent combined reviewer handler matched 1,208 requests and resulting states on the same sequence against 038255af.
 
 ## Follow-up measurements
 
