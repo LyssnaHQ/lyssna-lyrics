@@ -454,6 +454,7 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 9a51297f | Reuse Creator undo and redo stacks | 2,523,387 | 1,337.55 |
 | 5ca18d6f | Use existing word poses to join Space Gravity trails | 2,523,394 | 1,337.57 |
 | 0ba93a8a | Share unit interval clamping and smooth ramps | 2,523,224 | 1,337.52 |
+| cebd751b | Reuse unchanged Creator paragraphs in live TTML and reviews | 2,524,143 | 1,337.97 |
 
 ## Clean builds at 6761838c
 
@@ -1263,6 +1264,13 @@ Local minified Vite and Node comparisons used simulated events and in-memory res
 - **Trail drawing.** Previously each frame filled a map of outgoing links and a set of incoming words, then looked up both endpoints again for each visible stroke. The shared word positions now index an ordered list of passes. The previous and current path maps keep the original DOM order. An experiment reusing one path map changed removal order after seeks and was dropped. Caching a second list of mounted words across frames also added code without a consistent benefit.
 - **Frame comparison with 5cef2a5d.** Minified Vite builds produced identical body snapshots and simulated DOM writes across 7,360 frames with seeks, word replacements, width changes, resizes and motion changes. In 17 alternating timed samples with links enabled, the median for 800 reduced-motion frames with 50 words fell from 10.45 to 7.45 ms. For 500 moving frames with 18 words it went from 17.86 to 16.78 ms. No claim for scenes without links or browser paint time. The shared numeric helpers agreed on 200,022 results including signed zero, infinities and NaN.
 - **Rejected compiler trials.** Aliasing the global undefined value saved 11,691 raw bytes, but 150 scans of 12,500 records with missing fields rose from 1.61 to 7.37 ms. Preserving const declarations did not recover the cost. Restricting the substitution to selected expressions saved 7,225 raw bytes before notices but increased gzip by 821 bytes and required another full syntax tree pass. Both variants were removed.
+
+## Creator draft serialization
+
+- **Scope.** The editor keeps one export per track for live formatting and reviews. Reuse requires the same immutable lead and background lines, position and inherited section singer. Timing groups, metadata and namespace decisions still update every export. Standalone exports take fresh input without a cache. Across 5,040 draft changes, matched 106,936,545 bytes of XML against cb7b9963 for both entry points. Included changes to earlier singers, word timing, line timing, background grouping, ordering, translation, readings, voice colors and XML escapes.
+- **Timing.** With minified Vite builds in Node, 17 alternating samples including a read from the completed string, 40 single-word updates to 80 plain lines took 12.36 vs 1.65 ms median. Twelve updates to 180 lines with split readings took 18.89 vs 1.42 ms. Six updates to 500 mixed lines took 25.28 vs 2.85 ms. Six cold exports of different 500-line drafts took 26.17 vs 20.14 ms. Accepted 919 bytes of module growth. Measurements exclude React rendering, uploads and Spotify.
+- **Storage.** Caching individual spans repeated paragraph work. Retaining unjoined strings for every paragraph cost about 4 MiB per 500-line draft. Joining each paragraph once then sharing slices of the latest XML took about 1,016 KiB vs 988 KiB for the old flattened result across 12 drafts after forced GC. For 180 lines of split readings before flattening, 485 vs 354 KiB. Rebinding every slice avoids retaining an old document per edit. After 600 single-word changes to a mixed 180-line draft, total post-GC heap in the benchmark process was 15,284 KiB vs 15,228 at edit 50, stable over the final 100 edits. Heap estimates depend on the JS engine.
+- **Fonts.** Subsetting the eight variable fonts with full character maps and all layout features removed no glyphs and increased every WOFF2 size. Kept existing coverage.
 
 ## Follow-up measurements
 
