@@ -463,32 +463,69 @@ fn supplied_words(line: &Line, text: &str) -> Vec<RomanizedWord> {
         .collect()
 }
 
-fn romanize_line(line: &Line, readers: Readers) -> Option<RomanizedLine> {
-    // Readings timed syllable by syllable keep each syllable's own timing.
-    if !line.romanization_words.is_empty() {
-        let words: Vec<RomanizedWord> = line
-            .romanization_words
-            .iter()
-            .map(|piece| RomanizedWord {
-                text: piece.text.clone(),
+impl RomanizedLine {
+    fn from_words(words: Vec<RomanizedWord>) -> Self {
+        let mut text = String::with_capacity(words.iter().map(|word| word.text.len()).sum());
+        for word in &words {
+            text.push_str(&word.text);
+        }
+        Self { text, words }
+    }
+}
+
+/// A reading can have several timed pieces for one source word. Advance
+/// through chronological inputs once. Keep the last qualifying source in
+/// original order when a provider supplies overlapping or unsorted times.
+fn timed_reading(words: &[Word], pieces: Vec<Word>) -> RomanizedLine {
+    let ordered = words.is_sorted_by(|a, b| a.start_ms <= b.start_ms);
+    let forward = ordered && pieces.is_sorted_by(|a, b| a.start_ms <= b.start_ms);
+    let mut next = 0;
+    let readings = pieces
+        .into_iter()
+        .map(|piece| {
+            let limit = piece.start_ms + 1.0;
+            let from = if words.is_empty() {
+                None
+            } else if forward {
+                while next < words.len() && words[next].start_ms <= limit {
+                    next += 1;
+                }
+                Some(next.saturating_sub(1))
+            } else if ordered {
+                let end = words.partition_point(|word| word.start_ms <= limit);
+                Some(end.saturating_sub(1))
+            } else {
+                Some(words.iter().rposition(|word| word.start_ms <= limit).unwrap_or(0))
+            };
+            RomanizedWord {
+                text: piece.text,
                 start_ms: piece.start_ms,
                 end_ms: piece.end_ms,
-                from: line
-                    .words
-                    .iter()
-                    .rposition(|word| word.start_ms <= piece.start_ms + 1.0)
-                    .or((!line.words.is_empty()).then_some(0)),
+                from,
                 estimated: false,
-            })
-            .collect();
-        return Some(RomanizedLine {
-            text: words.iter().map(|word| word.text.as_str()).collect(),
-            words,
-        });
+            }
+        })
+        .collect();
+    RomanizedLine::from_words(readings)
+}
+
+fn matches_words(mut text: &str, words: &[Word]) -> bool {
+    for word in words {
+        let Some(rest) = text.strip_prefix(&word.text) else {
+            return false;
+        };
+        text = rest;
+    }
+    text.is_empty()
+}
+
+fn romanize_line(line: Line, readers: Readers) -> Option<RomanizedLine> {
+    if !line.romanization_words.is_empty() {
+        return Some(timed_reading(&line.words, line.romanization_words));
     }
     let authored = line.romanization.trim();
     if !authored.is_empty() {
-        if let Some(syllables) = per_syllable(line) {
+        if let Some(syllables) = per_syllable(&line) {
             let texts: Vec<String> = line
                 .words
                 .iter()
@@ -530,30 +567,33 @@ fn romanize_line(line: &Line, readers: Readers) -> Option<RomanizedLine> {
                     }
                 })
                 .collect();
-            return Some(RomanizedLine {
-                text: words.iter().map(|word| word.text.as_str()).collect(),
-                words,
-            });
+            return Some(RomanizedLine::from_words(words));
         }
         let supplied = romanize_item(authored, readers);
         return Some(RomanizedLine {
-            words: supplied_words(line, &supplied),
+            words: supplied_words(&line, &supplied),
             text: supplied,
         });
     }
     // The whole line is read at once so a word split over syllables keeps
     // its reading.
-    let pieces: Vec<&str> = if line.words.is_empty() {
-        vec![line.text.as_str()]
-    } else {
-        line.words.iter().map(|word| word.text.as_str()).collect()
-    };
-    let texts = romanize_pieces(&pieces, readers);
     if line.words.is_empty() {
-        return (texts[0] != line.text).then(|| RomanizedLine {
-            text: texts[0].clone(),
+        if line.text.is_ascii() {
+            return None;
+        }
+        let text = romanize_item(&line.text, readers);
+        return (text != line.text).then_some(RomanizedLine {
+            text,
             words: Vec::new(),
         });
+    }
+    if line.text.is_ascii() && matches_words(&line.text, &line.words) {
+        return None;
+    }
+    let pieces: Vec<&str> = line.words.iter().map(|word| word.text.as_str()).collect();
+    let texts = romanize_pieces(&pieces, readers);
+    if texts == pieces && matches_words(&line.text, &line.words) {
+        return None;
     }
     let words: Vec<RomanizedWord> = line
         .words
@@ -568,20 +608,14 @@ fn romanize_line(line: &Line, readers: Readers) -> Option<RomanizedLine> {
             estimated: false,
         })
         .collect();
-    let text: String = words.iter().map(|word| word.text.as_str()).collect();
-    let unchanged = text == line.text
-        && words
-            .iter()
-            .zip(&line.words)
-            .all(|(new, old)| new.text == old.text);
-    (!unchanged).then_some(RomanizedLine { text, words })
+    Some(RomanizedLine::from_words(words))
 }
 
 /// Each line romanized, or None where it reads the same: supplied
 /// romanization first, then the song's converters over each word (or each
 /// line without word timing).
 fn romanize_lines(
-    lines: &[Line],
+    lines: Vec<Line>,
     options: Options,
 ) -> Result<Vec<Option<RomanizedLine>>, SongScript> {
     // As in the fork, no reader loads when the lyrics bring every reading.
@@ -609,7 +643,7 @@ fn romanize_lines(
     if readers.chinese && !cfg!(feature = "chinese") {
         return Err(SongScript::Chinese);
     }
-    Ok(lines.iter().map(|line| romanize_line(line, readers)).collect())
+    Ok(lines.into_iter().map(|line| romanize_line(line, readers)).collect())
 }
 
 pub fn js_space(c: char) -> bool {

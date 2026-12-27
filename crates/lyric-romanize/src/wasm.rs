@@ -32,7 +32,7 @@ pub extern "C" fn romanize() -> usize {
     };
     // The worker reads a signed i32. Reserve negative lengths for
     // dictionary requests, keeping zero for malformed input.
-    let lines = match romanize_lines(&request.lines, request.options) {
+    let lines = match romanize_lines(request.lines, request.options) {
         Ok(lines) => lines,
         Err(SongScript::Chinese) => return (-1_isize) as usize,
         Err(SongScript::Japanese) => return (-2_isize) as usize,
