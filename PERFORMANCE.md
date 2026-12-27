@@ -434,6 +434,9 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 729ae7c7 | Reuse the timing prefix for floating word seeds | 2,528,152 | 1,337.07 |
 | 4d9f1ca4 | Count Unicode code points without arrays | 2,528,154 | 1,337.03 |
 | b643ab1f | Preserve floating word sets at unchanged boundaries | 2,528,294 | 1,337.08 |
+| 14bc0e43 | Share cancellation registration and cleanup | 2,527,425 | 1,336.97 |
+| 4490b697 | Clear completed connection deadlines and reuse optional timeouts | 2,527,197 | 1,336.99 |
+| 0a17c834 | Settle optional lookups with a single timer and request handler | 2,527,280 | 1,337.02 |
 
 ## Clean builds at 6761838c
 
@@ -1198,6 +1201,13 @@ Local minified Vite and Node comparisons used simulated events and in-memory res
 - **Setup.** Moved piece grouping and splitting out of physics. Eliminated a second word trim and repeated work on each line's timing prefix. Ordered timings skip deduplication and sorting. Matched 50,000 speed samples and all generated entity fields, including held-letter offsets, motion seeds, previous keys and boundaries. For 40,000 lines, speed calculation fell from 13.556 to 1.536 ms on sorted input, 10.039 to 1.287 ms with ties and 13.397 to 12.993 ms shuffled. Across the entire pass since 33e8a6b4, medians of 19 alternating pairs for five 500-line preparations fell from 20.673 to 7.437 ms on plain words and 23.731 to 13.450 ms for mixed text. One 2,000-line input fell from 24.503 to 12.499 ms and 25.418 to 13.671 ms respectively.
 - **Unicode.** Matched Array.from length on 45,000 random strings including unpaired surrogates. For 144,000 five-character counts, ASCII fell from 3.075 to 1.691 ms and mixed Unicode from 4.844 to 2.218 ms. Iterating the string with for-of took longer than skipping the second code unit of each supplementary character. Isolated song preparation timings fluctuated in both directions after this change.
 - **Visibility hook.** Simulated hook state, timers and effect cleanup in minified Vite builds. Matched 10,393 render snapshots including overlapping departures, switching tracks, countdown changes, seeks and different densities. On a 240-line song with 2,193 boundaries, word set replacements dropped from 2,193 to 1,174, or 458 with only the current line visible. Three passes took 21.997 to 14.072 ms and 9.328 to 4.462 ms respectively over 15 alternating pairs. Timings cover JavaScript in Node, excluding actual React reconciliation, browser layout and GPU work.
+
+## Cancellation, connection checks and optional lookups
+
+- **Cancellation.** Shared one-shot registration and cleanup across 14 modules. Matched 7,500 simulated sequences and 3,438 callbacks including pre-aborted and absent signals, event receivers, repeated cleanup and removal in the callback. Across 21 alternating pairs, 25,000 registrations with disposal took 4.185 vs 4.145 ms.
+- **Connection panel.** Matched 800 production React trees with simulated hooks and 1,400 probe results including stalled requests, rejection, empty data, opaque replies and HTTP errors. Button rectangle reads fell from 620 to 310. Outstanding five-second fallback timers after settlement fell from 1,144 to zero. The fallback uses a cancellable window timer. Individual fetch deadlines remain separate. Over 17 alternating pairs, 2,000 synthetic renders took 4.924 vs 4.978 ms, excluding browser layout.
+- **Optional requests.** Moved the helper out of remote lyrics. Compared 4,200 lookups against 14bc0e43 with a simulated window including resolved thenables, late replies, rejection, falsy data and timeouts. Also compared 1,750 edge cases with reused timer IDs and simulated timer failures. A simpler version leaked timer setup exceptions. The final version consumes the request after timer setup fails and leaves reused IDs alone after a timeout. For 12,600 immediately resolving lookups over 19 alternating pairs, concurrent batches of 140 took 3.738 to 2.186 ms and sequential calls 4.233 to 2.475 ms in Node. The companion grew from 66,061 to 66,150 bytes.
+- **Rejected build transforms.** Sharing zero-argument method calls reversed exactly across 810 substitutions and saved 7,232 raw and 808 Node gzip bytes. Large changes in receiver types slowed synthetic calls. Narrowing the transform to 335 exact calls across 54 files saved 2,963 raw and 261 gzip bytes and matched 10,400 simulated results and receiver traces. Seven warm build pairs took 710 vs 739 ms, with module construction at 46.99 vs 47.16 ms for 41 pairs. With four receiver shapes and changing results, 1.5 million calls took 3.341 vs 3.537 ms across 35 alternating pairs and 3.393 vs 3.527 ms in a reversed run. Kept direct method calls.
 
 ## Follow-up measurements
 
