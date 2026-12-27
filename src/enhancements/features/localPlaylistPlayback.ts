@@ -1,3 +1,4 @@
+import { ignoreFailure } from "../../ignore-failure";
 import { playlistPath } from "../../spotify-song";
 import { localQueue } from "./playlist-queue";
 import { loadPlaylistMatches, type PlaylistApi, type PlaylistItem, type Selection } from "./playlist-matches";
@@ -226,7 +227,7 @@ export function startLocalPlaylistPlayback(host: Host) {
     if (pendingScan?.request === request && pendingScan.view === view) return;
     const current = { view, request };
     pendingScan = current;
-    const data = await request.catch(() => undefined);
+    const data = await request.catch(ignoreFailure);
     if (pendingScan !== current) return;
     pendingScan = undefined;
     if (!data || listeners.signal.aborted || playlistUri() !== uri || host.mainView() !== view) return;

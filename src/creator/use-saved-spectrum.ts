@@ -1,3 +1,4 @@
+import { ignoreFailure } from "../ignore-failure";
 import { useEffect, useMemo } from "react";
 import { spectrumBars, VISUALISER_BARS } from "../lyssna/visualiser-frame";
 import { recordedAudioSaved } from "./spotify-capture";
@@ -49,9 +50,9 @@ function savedSpectrum(uri: string) {
     recording ??= recordedTileBounds(uri).then(Boolean, () => true);
     void recording.then(async available => {
       if (saved !== request) return;
-      if (available) request.tile = await readRecordedSpectrumTile(uri, index, undefined, 100, 128).catch(() => undefined);
+      if (available) request.tile = await readRecordedSpectrumTile(uri, index, undefined, 100, 128).catch(ignoreFailure);
       if (!request.tile && saved === request) request.tile = (await readLiveTiles(uri, index, index))[0];
-    }).catch(() => {});
+    }).catch(ignoreFailure);
   }
 
   function sample(position: number) {

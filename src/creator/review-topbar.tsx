@@ -1,3 +1,4 @@
+import { ignoreFailure } from "../ignore-failure";
 import { focusWithoutScroll } from "../focus";
 import { ClipboardCheck } from "lucide-react";
 import type { Host } from "../host";
@@ -111,14 +112,14 @@ export function reviewTopbar(host: Host, notifications: LyssnaNotifications, tog
       reviewer = nextReviewer;
       updateCount();
       if (reviewer && account && !document.hidden && !pressed)
-        void refreshOpenReviews(account, 90_000).catch(() => {});
+        void refreshOpenReviews(account, 90_000).catch(ignoreFailure);
       sync();
       if (allowed && !hadAccess) restore();
     };
     apply(cachedLyssnaProfile());
     if (hasLyssnaSession()) void readLyssnaProfile().then((profile) => {
       if (profile) { checkedAt = Date.now(); apply(profile); }
-    }).catch(() => {});
+    }).catch(ignoreFailure);
   };
   const stopAccount = subscribeLyssnaAccount(updateAccess);
   window.addEventListener(lyssnaInstallReady, updateAccess);

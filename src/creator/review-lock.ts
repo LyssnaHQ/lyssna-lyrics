@@ -1,3 +1,4 @@
+import { ignoreFailure } from "../ignore-failure";
 import { useLatest } from "../component-refs";
 import { watchLyssnaEvents } from "../lyssna-events";
 import { useEffect, useRef, useState } from "react";
@@ -94,7 +95,7 @@ export function useReviewLock(submission: ReviewSubmission | undefined, enabled:
       const state: ReviewLockState = await takeReviewLock(lockId, takeover);
       if (open.current !== lockId) {
         // a lock that arrives after the reviewer left is given back
-        if (state.ours) void releaseReviewLock(lockId).catch(() => {});
+        if (state.ours) void releaseReviewLock(lockId).catch(ignoreFailure);
         return;
       }
       setLock(state.lock);
@@ -153,7 +154,7 @@ export function useReviewLock(submission: ReviewSubmission | undefined, enabled:
       live = false;
       open.current = undefined;
       stop();
-      if (held.current) void releaseReviewLock(id).catch(() => {});
+      if (held.current) void releaseReviewLock(id).catch(ignoreFailure);
       held.current = false;
       setLock(null);
     };

@@ -1,3 +1,4 @@
+import { ignoreFailure } from "./ignore-failure";
 import { focusWithoutScroll } from "./focus";
 import { cancelEvent, preventDefault } from "./listen";
 import { readLocalJson, writeLocalJson } from "./local-storage";
@@ -379,7 +380,7 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
       return [title, { uri, image }] as const;
     })).then(covers => {
       if (live) setPlaylistCovers(new Map(covers.filter(cover => cover !== undefined)));
-    }).catch(() => {});
+    }).catch(ignoreFailure);
     return () => { live = false; };
   }, [playlists, host]);
 
@@ -412,7 +413,7 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
           if (playlistConsole.lyssnaWrappedPlaylists !== commands || !added.includes(entry) || removed.has(entry)) return;
           Object.assign(entry, { uri, image });
           update();
-        })().catch(() => {});
+        })().catch(ignoreFailure);
         return update();
       },
       remove(rankOrTitle: number | string) {

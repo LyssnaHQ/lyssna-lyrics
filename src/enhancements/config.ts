@@ -1,3 +1,4 @@
+import { ignoreFailure } from "../ignore-failure";
 import { readLocal } from "../local-storage";
 import { listen } from "../listen";
 import { useEffect, useState, useSyncExternalStore } from "react";
@@ -58,7 +59,7 @@ export function useStarryNightInstalled() {
     if (active) return;
     let live = true;
     const key = "marketplace:installed-themes";
-    void marketplaceIndex(window, key).catch(() => undefined).then(value => {
+    void marketplaceIndex(window, key).catch(ignoreFailure).then(value => {
       if (!live) return;
       try {
         const list = JSON.parse(typeof value === "string" ? value : readLocal(key) ?? "[]");

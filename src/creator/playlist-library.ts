@@ -1,3 +1,4 @@
+import { ignoreFailure } from "../ignore-failure";
 import { artistLabel } from "../spotify-song";
 import { diagnosticLoggingEnabled, logDiagnostic } from "../diagnostics";
 import { Spicetify } from "../enhancements/compat";
@@ -17,7 +18,7 @@ export async function readRecordedPlaylist(id: string, signal: AbortSignal): Pro
   const api = Spicetify.Platform?.PlaylistAPI;
   if (!api?.getContents) throw new Error("Spotify playlists unavailable.");
   const uri = "spotify:playlist:" + id;
-  const metadata = await api.getMetadata?.(uri).catch(() => undefined);
+  const metadata = await api.getMetadata?.(uri).catch(ignoreFailure);
   const tracks: RecordedPlaylist["tracks"] = [];
   // Without a sort or filter Spotify returns the playlist owner's custom order.
   while (true) {

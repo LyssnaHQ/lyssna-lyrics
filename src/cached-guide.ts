@@ -1,3 +1,4 @@
+import { ignoreFailure } from "./ignore-failure";
 import { createChangeListeners } from "./change-listeners";
 import { readLocal, writeLocalJson } from "./local-storage";
 export function cachedGuide<Guide extends { version: string }, Active extends { version: string; etag?: string }>(
@@ -39,7 +40,7 @@ export function cachedGuide<Guide extends { version: string }, Active extends { 
       active = compile(guide, etag);
       notify();
       try { writeLocalJson(key, { guide, etag }); } catch { /* Session only. */ }
-    }).catch(() => {}).finally(() => {
+    }).catch(ignoreFailure).finally(() => {
       pending = false;
       retryAt = get().version && (!wanted || get().version === wanted) ? 0 : Date.now() + 60_000;
       if (wanted && wanted !== version && wanted !== get().version) {

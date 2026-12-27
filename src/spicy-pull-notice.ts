@@ -1,3 +1,4 @@
+import { ignoreFailure } from "./ignore-failure";
 import { tryReadLocal, tryWriteLocal } from "./local-storage";
 import { cachedLyssnaProfile, lyssnaAccountRequest, lyssnaSessionIdentity, readLyssnaProfile, subscribeLyssnaAccount } from "./lyssna-account";
 import { readActAs, subscribeActAs } from "./lyssna-act-as";
@@ -72,7 +73,7 @@ export function watchSpicyPullNotice(notifications: LyssnaNotifications, onChang
       check.checked = true;
       // The account's notification may have arrived while contributions were loading.
       if (affected) publish(profile.id);
-    })().catch(() => {}).finally(() => { check.checking = false; });
+    })().catch(ignoreFailure).finally(() => { check.checking = false; });
   }
 
   const stopAccount = subscribeLyssnaAccount(refresh);

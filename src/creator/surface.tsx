@@ -1,3 +1,4 @@
+import { ignoreFailure } from "../ignore-failure";
 import { useCommittedRef } from "../component-refs";
 import { createChangeListeners } from "../change-listeners";
 import { tryReadLocal } from "../local-storage";
@@ -403,7 +404,7 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
     setAudio((entry) => entry?.replay && entry.uri !== current?.uri ? undefined : entry);
     return () => { activeUri.current = undefined; void captured.flush(); };
   }, [captured, current?.uri, stopExactClip]);
-  useEffect(() => () => { void clipContext.current?.close().catch(() => {}); }, []);
+  useEffect(() => () => { void clipContext.current?.close().catch(ignoreFailure); }, []);
   useEffect(() => {
     const uri = current?.uri;
     if (!uri) return;
@@ -421,7 +422,7 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
     view.addEventListener(recordedAudioSaved, onSaved);
     void recordedCoverage(uri, true).then(summary => summary ?? recordedCoverage(uri)).then((summary) => {
       if (reading && generation === audioCacheGeneration.current) setRecorded(summary);
-    }).catch(() => {});
+    }).catch(ignoreFailure);
     return () => { reading = false; view.removeEventListener(recordedAudioSaved, onSaved); };
   }, [current?.uri, recordingUri, view]);
   useEffect(() => {
@@ -448,7 +449,7 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
     async function load(event?: Event) {
       if (!track || (event instanceof CustomEvent && Array.isArray(event.detail) && !event.detail.includes(track.id))) return;
       const request = ++generation;
-      const lyrics = await currentCreatorLyrics(host, track, duration, lyricSources, appleSyncPreference, allowLrcRedAi).catch(() => undefined);
+      const lyrics = await currentCreatorLyrics(host, track, duration, lyricSources, appleSyncPreference, allowLrcRedAi).catch(ignoreFailure);
       if (request !== generation) return;
       setSource({ uri: spotifySongUri(track.id), lyrics });
     }
@@ -1096,7 +1097,7 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
   }, [host, audio]);
   const findTempos = useCallback(async (uri: string, duration: number, hint: TapFit | undefined, signal: AbortSignal) => {
     const trackId = hint ? undefined : spotifySongKey(uri);
-    const spotify = trackId ? Promise.resolve().then(() => host.analysis(trackId)).catch(() => undefined) : undefined;
+    const spotify = trackId ? Promise.resolve().then(() => host.analysis(trackId)).catch(ignoreFailure) : undefined;
     const result = await findCreatorTempos(uri, duration, audio?.uri === uri ? audio.buffer : undefined, hint, signal);
     if (hint || !result.candidates.length) return result;
     const metadata = await within(spotify, 1500);
@@ -1112,7 +1113,7 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
       const context = new view.AudioContext();
       let buffer: AudioBuffer;
       try { buffer = await context.decodeAudioData(await file.arrayBuffer()); }
-      finally { void context.close().catch(() => {}); }
+      finally { void context.close().catch(ignoreFailure); }
       if (generation !== audioLoad.current) return;
       const positionMs = Math.max(0, Math.min(read(), buffer.duration * 1000));
       setAudio({ uri: current.uri, url: URL.createObjectURL(file), name: file.name, buffer, positionMs });

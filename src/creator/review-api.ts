@@ -1,3 +1,4 @@
+import { ignoreFailure } from "../ignore-failure";
 import { deleteIfCurrent, setBounded } from "../bounded-cache";
 import { assistRequest } from "../assist-request";
 import type { Host, TtmlTrack } from "../host";
@@ -122,7 +123,7 @@ interface ReviewSong {
 async function request(path: string, body?: object, accountId?: string, method?: "DELETE" | "PUT") {
   const response = await assistRequest(path, body, method, accountId, true);
   if (response?.ok) return response;
-  const problem = await response?.json().catch(() => undefined) as { error?: string; message?: string } | undefined;
+  const problem = await response?.json().catch(ignoreFailure) as { error?: string; message?: string } | undefined;
   if (!hasLyssnaSession() || response?.status === 401) {
     throw new Error("Open Account beside the Lyssna Settings search and sign in to review lyrics.");
   }
@@ -227,14 +228,14 @@ async function findRecording(host: Host, isrc: string) {
     const matches = await Promise.all(results.map(async track => {
       const id = spotifySongKey(track.uri);
       if (!id || !track.uri.startsWith("spotify:track:") || checked.has(id)) return;
-      const code = await host.lookupIsrc(id, track.external_ids?.isrc).catch(() => undefined);
+      const code = await host.lookupIsrc(id, track.external_ids?.isrc).catch(ignoreFailure);
       if (code) checked.add(id);
       return code === isrc ? id : undefined;
     }));
     const ids = matches.filter((id): id is string => !!id);
     if (ids.length === 1) return ids[0];
     if (ids.length > 1) {
-      const status = await Promise.all(ids.map(id => host.trackPlayability("spotify:track:" + id).catch(() => undefined)));
+      const status = await Promise.all(ids.map(id => host.trackPlayability("spotify:track:" + id).catch(ignoreFailure)));
       return ids.find((_, i) => status[i]?.playable) ?? ids[0];
     }
   }
@@ -250,7 +251,7 @@ async function reviewTrack(submission: ReviewTrackSource, host: Host) {
   const source = submission.id && !submission.proposed_links
     ? await reviewSubmission(submission.id).catch(() => submission) : submission;
   const songId = source.song_id ?? submission.song_id;
-  const song = () => songId ? get<ReviewSong>(`/v1/songs/${segment(songId)}`).catch(() => undefined) : undefined;
+  const song = () => songId ? get<ReviewSong>(`/v1/songs/${segment(songId)}`).catch(ignoreFailure) : undefined;
   const proposed = spotify(source.proposed_links);
   if (proposed) return { id: proposed, song };
   const linked = await song();
@@ -287,7 +288,7 @@ export function reviewTrackInfo(submission: ReviewTrackSource, host: Host) {
       artistLinks: playing.artistLinks?.length ? playing.artistLinks : [{ name: playing.artists, uri: playing.artistUri }],
     };
     if (cover && artists) return { uri, isrc, cover, artists };
-    const track = await host.lookupTrack(id).catch(() => undefined);
+    const track = await host.lookupTrack(id).catch(ignoreFailure);
     const image = track?.album?.images?.findLast(image => image.url)?.url;
     const fallback = image ? undefined : await song?.();
     const fallbackCover = fallback?.cover_url?.startsWith("https://") ? fallback.cover_url : undefined;

@@ -1,3 +1,4 @@
+import { ignoreFailure } from "../ignore-failure";
 import { removeLocal, readLocalJson, writeLocalJson } from "../local-storage";
 import { catalogueTrack } from "../spotify-song";
 import { listen } from "../listen";
@@ -74,7 +75,7 @@ function hasRecording(group: Set<string>) {
 function saveCodes(changes: RecordingCode[]) {
   for (let i = 0; i < changes.length; i += lookupBatchSize) {
     const batch = changes.length <= lookupBatchSize ? changes : changes.slice(i, i + lookupBatchSize);
-    void persist?.(batch).catch(() => {});
+    void persist?.(batch).catch(ignoreFailure);
   }
 }
 
@@ -154,7 +155,7 @@ async function ready() {
 async function lookup(source: Host, uris: string[]) {
   const ids = uris.map(uri => uri.slice("spotify:track:".length));
   if (uris.length > 1 && Date.now() >= singlesUntil) {
-    const tracks = await source.lookupTracks(ids).catch(() => undefined);
+    const tracks = await source.lookupTracks(ids).catch(ignoreFailure);
     if (!tracks) singlesUntil = Date.now() + 60_000;
     const changes: RecordingCode[] = [];
     tracks?.forEach((track, i) => {
@@ -167,7 +168,7 @@ async function lookup(source: Host, uris: string[]) {
   for (let i = 0; i < uris.length; i += 4) {
     await Promise.all(uris.slice(i, i + 4).map(async (uri, j) => {
       if (codes.has(uri)) return;
-      const code = normalizeIsrc(await source.lookupIsrc(ids[i + j]).catch(() => undefined));
+      const code = normalizeIsrc(await source.lookupIsrc(ids[i + j]).catch(ignoreFailure));
       if (code) remember(uri, code);
     }));
   }

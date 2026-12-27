@@ -1,3 +1,4 @@
+import { ignoreFailure } from "./ignore-failure";
 import { lyssnaLogo } from "./host";
 
 export const playlistTitles = {
@@ -141,7 +142,7 @@ function drawSubmissionCover(canvas: HTMLCanvasElement, username: string, order:
 }
 
 export async function submissionCover(username: string, order: string, filter: string, kind: Kind, avatarUrl?: string) {
-  const avatar = avatarUrl ? await loadAvatar(avatarUrl).catch(() => undefined) : undefined;
+  const avatar = avatarUrl ? await loadAvatar(avatarUrl).catch(ignoreFailure) : undefined;
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = 1024;
   try {

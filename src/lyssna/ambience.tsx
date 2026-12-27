@@ -1,3 +1,4 @@
+import { ignoreFailure } from "../ignore-failure";
 import { preventDefault } from "../listen";
 import { motionPreference } from "../motion-preference";
 import { memo, useEffect, useRef, useState, type CSSProperties } from "react";
@@ -186,7 +187,7 @@ export const Ambience = memo(function Ambience({
         void loadCover(engine, cover, panel.ownerDocument, () =>
           renderer.current === engine && artwork.current === cover && !following.current)
           .then(loaded => { if (loaded) resume.current?.(engine.transitionDuration + 100); })
-          .catch(() => {});
+          .catch(ignoreFailure);
     };
     // The panel's own Canvas comes and goes with songs; look for it twice a
     // second rather than threading the element through every parent. Only
@@ -249,7 +250,7 @@ export const Ambience = memo(function Ambience({
       .then(loaded => {
         if (loaded && !cancelled) resume.current?.(engine.transitionDuration + 100);
       })
-      .catch(() => {});
+      .catch(ignoreFailure);
     return () => {
       cancelled = true;
       engine.cancelImage();

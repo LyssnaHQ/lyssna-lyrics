@@ -1,3 +1,4 @@
+import { ignoreFailure } from "../ignore-failure";
 import { createChangeListeners } from "../change-listeners";
 import { encodeCapture, firstAudibleSample } from "./recording-pcm";
 import { queueCaptureBatch, type ReplayBatch } from "./capture-batches";
@@ -464,7 +465,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
         worklet.disconnect();
       }
       stream?.getTracks().forEach((track) => track.stop());
-      if (context) void context.close().catch(() => {});
+      if (context) void context.close().catch(ignoreFailure);
       stopping = stoppingSession = Promise.all([flushReplay(), restoring]).then(() => {}).finally(() => {
         untrack?.();
         stoppingSession = undefined;
@@ -497,7 +498,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
         if (session === active) publish({ ...state, volumeLocked: route?.locked() });
       });
       context = new view.AudioContext();
-      void context.resume().catch(() => {});
+      void context.resume().catch(ignoreFailure);
       const options: DisplayOptions = {
         video: { displaySurface: desktop ? "window" : "browser", ...minimumVideo },
         audio: {
@@ -537,7 +538,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
 
       // Keep a partial recording on one sample grid. New recordings prefer the shared stream's rate.
       await flushReplay();
-      const prior = scope === "auto" ? undefined : await recordedCoverage(scope, true).catch(() => undefined);
+      const prior = scope === "auto" ? undefined : await recordedCoverage(scope, true).catch(ignoreFailure);
       if (session !== active) return;
       const streamSettings = audio.getSettings() as MediaTrackSettings & { latency?: number };
       const preferredRate = prior?.sampleRate ?? streamSettings.sampleRate;
@@ -546,8 +547,8 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
         try { context = new view.AudioContext({ sampleRate: preferredRate }); }
         catch (error) { if (prior) throw error; }
         if (context !== previous) {
-          void previous.close().catch(() => {});
-          void context.resume().catch(() => {});
+          void previous.close().catch(ignoreFailure);
+          void context.resume().catch(ignoreFailure);
         }
       }
 
@@ -769,7 +770,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
           closeReplay();
           if (!suspendedSince) {
             suspendedSince = now;
-            void audioContext.resume().catch(() => {});
+            void audioContext.resume().catch(ignoreFailure);
           }
           if (now - suspendedSince > 3000) stop("Spotify couldn’t start the audio analyser.");
           return;

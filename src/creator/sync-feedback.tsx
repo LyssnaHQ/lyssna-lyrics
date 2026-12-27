@@ -1,3 +1,4 @@
+import { ignoreFailure } from "../ignore-failure";
 import { exceedsUtf8Limit } from "../utf8-limit";
 import { hideBrokenImage, listen, preventDefault } from "../listen";
 import { newsDate } from "../news-date";
@@ -46,7 +47,7 @@ function ReviewerNote({ body, reviewerId, knownReviewer, seek }: {
     const request = new AbortController();
     void readFeedbackReviewer(reviewerId, request.signal).then(result => {
       if (!request.signal.aborted) setProfile(result);
-    }).catch(() => {});
+    }).catch(ignoreFailure);
     return () => request.abort();
   }, [knownReviewer, reviewerId]);
 
@@ -260,7 +261,7 @@ export function SyncFeedback({ publicRows, pendingRows, onDetail, unreadCount, c
     const update = () => {
       if (document.hidden) return;
       if (Date.now() - lastLoaded.current > (hasPending ? 60_000 : 300_000)) void refresh();
-      else void notifications.refresh().catch(() => {});
+      else void notifications.refresh().catch(ignoreFailure);
     };
     const timer = window.setInterval(update, 90_000);
     document.addEventListener("visibilitychange", update);
@@ -277,7 +278,7 @@ export function SyncFeedback({ publicRows, pendingRows, onDetail, unreadCount, c
       restoreDetail.current = false;
       const location = readSidebarDetail("sync-feedback", profile.id, actingAs?.id);
       if (location) void openDetail(location.id);
-    }).catch(() => {});
+    }).catch(ignoreFailure);
     return () => { live = false; };
   }, [active, signedIn, accountGeneration, actingAs?.id, openDetail]);
   useEffect(() => () => reviewRequest.current?.abort(), [active, accountGeneration, detailId]);

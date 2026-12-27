@@ -1,3 +1,4 @@
+import { ignoreFailure } from "./ignore-failure";
 import { runtime } from "./seasonal-runtime";
 import {
   useEffect,
@@ -227,8 +228,8 @@ export function SeasonalEffects({ snowfall, view, season, ...snow }: Parameters<
   const warmClips = countdown && audible && shown && !!upcoming && upcoming > now && upcoming - now <= 30_000;
   useEffect(() => {
     if (!warmClips) return;
-    void loadCountdownClip().catch(() => {});
-    if (fireworks && !reduceMotion) void loadFireworkClip().catch(() => {});
+    void loadCountdownClip().catch(ignoreFailure);
+    if (fireworks && !reduceMotion) void loadFireworkClip().catch(ignoreFailure);
   }, [warmClips, fireworks, reduceMotion]);
   useEffect(() => {
     if (!counting || !audible || Date.now() >= finaleAt) return;

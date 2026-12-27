@@ -1,3 +1,4 @@
+import { ignoreFailure } from "./ignore-failure";
 import { dateAndTime } from "./local-date";
 import { preventDefault } from "./listen";
 import { ReviewSkeleton } from "./review-skeleton";
@@ -90,7 +91,7 @@ export function QueueRow({ host, item, children, position, onPlay }: {
           <a href={path ?? search} onClick={async event => {
             if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
             preventDefault(event);
-            const track = !path && source && !fallback ? await reviewTrackInfo(source, host).catch(() => undefined) : fallback;
+            const track = !path && source && !fallback ? await reviewTrackInfo(source, host).catch(ignoreFailure) : fallback;
             if (row.current) host.navigate(path ?? artistPath(track?.artistLinks, name, index) ?? search);
           }}>{name}</a>
         </Fragment>;

@@ -1,3 +1,4 @@
+import { ignoreFailure } from "../ignore-failure";
 import { watchPlaybar } from "../host-layout";
 import { playbarSelectors } from "../playbar-controls";
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
@@ -60,7 +61,7 @@ function PlaybarRecordingMeter({ host, capture, message, start, stop, playback, 
       if (current && attempt === revision.current) {
         setCoverage(summary);
       }
-    }).catch(() => {});
+    }).catch(ignoreFailure);
     return () => {
       current = false;
       window.removeEventListener(recordedAudioSaved, update);
@@ -74,7 +75,7 @@ function PlaybarRecordingMeter({ host, capture, message, start, stop, playback, 
     const attempt = revision.current;
     void isRecordingComplete(uri, duration).then((complete) => {
       if (current && attempt === revision.current && complete) setComplete({ uri, duration });
-    }).catch(() => {});
+    }).catch(ignoreFailure);
     return () => { current = false; };
   }, [uri, saved?.version, saved?.frames, saved?.sampleRate, saved?.sealed, duration, full]);
 

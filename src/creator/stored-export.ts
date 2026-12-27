@@ -1,3 +1,4 @@
+import { ignoreFailure } from "../ignore-failure";
 import { onAbort } from "../listen";
 import { forgetExport, pendingExports, savedFile, saveExport, saveFile } from "./export-recovery";
 import { Spicetify } from "../enhancements/compat";
@@ -207,7 +208,7 @@ async function archive(host: Host, job: ExportJob, controller: AbortController, 
         artists: song?.artists || item.track?.artists || local?.artist,
         cover: item.track?.cover,
       };
-      const cached = resume ? await savedFile(job.id, index).catch(() => undefined) : undefined;
+      const cached = resume ? await savedFile(job.id, index).catch(ignoreFailure) : undefined;
       progress.update(cached ? { title: cached.name, artists: "Restoring from saved export" } : preview, index, items.length);
       // Reuse the export's lookup. Only the open popover loads a thumbnail.
       const onSong = (track: TtmlTrack) => {

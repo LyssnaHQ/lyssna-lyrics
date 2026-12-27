@@ -1,3 +1,4 @@
+import { ignoreFailure } from "../ignore-failure";
 import { useEffect, useState } from "react";
 import { drawLocalArtwork, isLocalArtwork } from "./local-artwork";
 
@@ -91,7 +92,7 @@ export function useArtworkColor(url?: string) {
     if (isLocalArtwork(url)) {
       void drawLocalArtwork(url, document, 24, true).then(drawn => {
         if (drawn) publish(drawn.context.getImageData(0, 0, 24, 24).data);
-      }).catch(() => {});
+      }).catch(ignoreFailure);
       return () => { live = false; };
     }
     const image = new Image();

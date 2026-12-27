@@ -1,3 +1,4 @@
+import { ignoreFailure } from "../ignore-failure";
 import { codePointCount } from "../code-points";
 import { focusFirstButton, focusWithoutScroll } from "../focus";
 import { readLocalJson, writeLocalJson } from "../local-storage";
@@ -304,7 +305,7 @@ function SharedSplit({ account, word, initial, onBack, onSaved }: {
         { parts, note: note.trim() || undefined }, "PUT", account, true);
       if (!response) throw new Error("Couldn't save the shared split. Check your staff access.");
       if (!response.ok) {
-        const problem = await response.json().catch(() => undefined);
+        const problem = await response.json().catch(ignoreFailure);
         if (problem?.message) throw new Error(problem.message);
         throw await lyssnaResponseError(response, "save the shared split", problem?.error);
       }

@@ -1,3 +1,4 @@
+import { ignoreFailure } from "./ignore-failure";
 import { cancelEvent } from "./listen";
 import { useTrackLyrics } from "./use-track-lyrics";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent, type RefObject } from "react";
@@ -205,7 +206,7 @@ export function TrackLyrics({ track, host, playing, settings, compact = false, v
     let active = true;
     void readMissingSongwriters(track, duration, lyrics, host, appleEnabled).then((names) => {
       if (active && names?.length) setExtraWriters({ trackId: track.id, lyrics, appleEnabled, names });
-    }).catch(() => {});
+    }).catch(ignoreFailure);
     return () => { active = false; };
   }, [track, duration, host, lyrics, appleEnabled, waiting]);
   const { lyrics_source_order, lyrics_sources_disabled, lyrics_display_uncurated } = settings;
@@ -225,7 +226,7 @@ export function TrackLyrics({ track, host, playing, settings, compact = false, v
           if (!current()) break;
           seen.add(next.id);
           await preloadQueuedLyrics(next, host, { lyrics_source_order, lyrics_sources_disabled, lyrics_display_uncurated },
-            current).catch(() => {});
+            current).catch(ignoreFailure);
         }
       };
       void preload();

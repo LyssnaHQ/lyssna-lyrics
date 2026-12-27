@@ -1,3 +1,5 @@
+import { ignoreFailure } from "./ignore-failure";
+
 export const EFFECT_RATE = 44_100;
 
 export function decodeClip(bytes: ArrayBuffer) {
@@ -15,7 +17,7 @@ export function effectOutput(level: () => number) {
   const update = () => { gain.gain.value = Math.min(1, Math.max(0, level() || 0)); };
   const timer = window.setInterval(update, 50);
   let closed = false;
-  const resume = () => { if (audio.state === "suspended") void audio.resume().catch(() => {}); };
+  const resume = () => { if (audio.state === "suspended") void audio.resume().catch(ignoreFailure); };
   window.addEventListener("pointerdown", resume);
   window.addEventListener("keydown", resume);
   resume();
@@ -23,7 +25,7 @@ export function effectOutput(level: () => number) {
     update,
     async play(buffer: AudioBuffer, at: number) {
       if (closed) return;
-      if (audio.state === "suspended") await audio.resume().catch(() => {});
+      if (audio.state === "suspended") await audio.resume().catch(ignoreFailure);
       const delay = (at - Date.now()) / 1000;
       if (closed || audio.state !== "running" || -delay >= buffer.duration) return;
       update();
@@ -38,7 +40,7 @@ export function effectOutput(level: () => number) {
       window.removeEventListener("pointerdown", resume);
       window.removeEventListener("keydown", resume);
       gain.gain.setTargetAtTime(0, audio.currentTime, 0.015);
-      window.setTimeout(() => void audio.close().catch(() => {}), 100);
+      window.setTimeout(() => void audio.close().catch(ignoreFailure), 100);
     },
   };
 }

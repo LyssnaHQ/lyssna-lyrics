@@ -1,3 +1,4 @@
+import { ignoreFailure } from "./ignore-failure";
 import { createChangeListeners } from "./change-listeners";
 import { downloadStoredFile } from "./download";
 import { diagnosticEnvironment } from "./diagnostic-environment";
@@ -81,7 +82,7 @@ export async function exportDiagnosticLog(view: Window, context: DiagnosticField
       try { sample(); } catch { /* A closing lyric window must not prevent export. */ }
     }
   }
-  const environment = await diagnosticEnvironment(view).catch(() => undefined);
+  const environment = await diagnosticEnvironment(view).catch(ignoreFailure);
   const exportedAt = new Date().toISOString();
   const file = {
     format: "lyssna-lyrics-diagnostics",

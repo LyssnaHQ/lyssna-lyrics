@@ -1,3 +1,4 @@
+import { ignoreFailure } from "./ignore-failure";
 import { sourceIds, type LyricSource } from "./lyric-lookup-settings";
 import { setBounded } from "./bounded-cache";
 import { readLocal, writeLocal, removeLocal } from "./local-storage";
@@ -73,7 +74,7 @@ export async function preloadQueuedLyrics(track: Pick<Track, "id" | "isrc"> & { 
   const preferred = songLyricSource(track);
   const first = preferred ?? sources.find(id => id !== "local");
   if (!first || !sources.includes(first) || (first !== "lyssna" && first !== "apple")) return;
-  if (!preferred && sources.includes("local") && await readLocalLyrics(track.id, track.duration).catch(() => undefined)) return;
+  if (!preferred && sources.includes("local") && await readLocalLyrics(track.id, track.duration).catch(ignoreFailure)) return;
   if (current()) await preloadLyssnaTrack(track, host.lookupIsrc, track.duration,
     first === "lyssna" && settings.lyrics_display_uncurated, current);
 }
@@ -169,7 +170,7 @@ function readCached(trackId: string, id: string, reader: () => Promise<Lyrics | 
   if (cached && cached.expires > Date.now()) return cached.value;
   const entry: Cached = {
     expires: Infinity,
-    value: reader().catch(() => undefined).then((lyrics) => {
+    value: reader().catch(ignoreFailure).then((lyrics) => {
       // Only a confirmed miss (Unison 404) gets the longer negative cache.
       entry.expires = Date.now() + (lyrics === null ? 5 * 60_000 : lyrics ? hitMs : missMs);
       if (cache.get(trackId)?.get(id) === entry) scheduleExpiry(entry.expires);
@@ -257,7 +258,7 @@ export async function readRecordingLyrics(track: Track, duration: number, source
     let overrides: SongGimmicks | undefined;
     const uncurated = displayUncurated && readLyssnaLyrics(track, lookupIsrc, "lyssna", duration, {
       onGimmicks: onGimmicks && (gimmicks => { overrides = gimmicks; }), uncurated: true,
-    }).catch(() => undefined);
+    }).catch(ignoreFailure);
     const { community: result } = await readTrack();
     const community = result === undefined ? unavailable("lyssna") : result;
     if (!uncurated) {
@@ -284,12 +285,12 @@ export async function readRecordingLyrics(track: Track, duration: number, source
       appleHint,
       allowSearch: () => !creditsOnly && isCurrent(),
       onGimmicks: onGimmicks && (gimmicks => { appleGimmicks = gimmicks; }),
-    }).catch(() => undefined);
+    }).catch(ignoreFailure);
     return lyrics === undefined ? unavailable("apple") : lyrics;
   })();
   async function fromSource(id: LyricSource): Promise<Lyrics | undefined> {
     if (id === "local") {
-      return readLocalLyrics(track.id, duration).catch(() => undefined);
+      return readLocalLyrics(track.id, duration).catch(ignoreFailure);
     } else if (id === "lyssna") {
       return (await readCommunity()) ?? undefined;
     } else if (id === "apple") {
@@ -299,7 +300,7 @@ export async function readRecordingLyrics(track: Track, duration: number, source
         parseSpotifyLyrics(await within(host.spotifyLyrics(track.id), 7000), duration), 5 * 60_000, 5 * 60_000);
     } else {
       const sourceTrack = id === "lrcred" && !track.isrc
-        ? { ...track, isrc: await lookupIsrc(track.id, track.isrc).catch(() => undefined) } : track;
+        ? { ...track, isrc: await lookupIsrc(track.id, track.isrc).catch(ignoreFailure) } : track;
       if (id === "lrcred" && !sourceTrack.isrc) return;
       const key = id === "lrcred" ? `lrcred:${sourceTrack.isrc}` : id;
       const lyrics = await readCached(track.id, key, () => remoteReaders[id](sourceTrack, duration, AbortSignal.timeout(7_000)), 30_000);
@@ -332,7 +333,7 @@ export async function readRecordingLyrics(track: Track, duration: number, source
     let pending = started.get(id);
     if (!pending) {
       inFlight++;
-      pending = fromSource(id).catch(() => undefined).finally(() => { inFlight--; });
+      pending = fromSource(id).catch(ignoreFailure).finally(() => { inFlight--; });
       if (trace) {
         const since = performance.now();
         void pending.then(lyrics => {

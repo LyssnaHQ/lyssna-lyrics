@@ -1,3 +1,4 @@
+import { ignoreFailure } from "../../ignore-failure";
 import type { Host, Track } from "../../host";
 import { confirmedLocalTrackIsrc, recordingName } from "../../local-track-isrc";
 import { catalogueTrack, localSongTags } from "../../spotify-song";
@@ -119,7 +120,7 @@ export async function loadPlaylistMatches(
       if (!matches.length) return;
       let lookup = codes.get(id);
       if (!lookup) {
-        lookup = host.lookupIsrc(id, item.metadata?.isrc).catch(() => undefined);
+        lookup = host.lookupIsrc(id, item.metadata?.isrc).catch(ignoreFailure);
         codes.set(id, lookup);
       }
       const isrc = normalizeIsrc(await lookup);

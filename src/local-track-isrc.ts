@@ -1,3 +1,4 @@
+import { ignoreFailure } from "./ignore-failure";
 import { collapseWhitespace } from "./whitespace";
 import { setBounded } from "./bounded-cache";
 import { readLocalJson, writeLocalJson } from "./local-storage";
@@ -157,7 +158,7 @@ async function albumTrackIsrc(uri: string, details: Details, host: LyricHost) {
     details.fits(item.name, item.artists.map(({ name }) => name), item.duration_ms))
     .map(item => spotifySongKey(item.uri)))];
   if (!ids.length || ids.length > 5 || ids.some(id => !id)) return;
-  const codes = await Promise.all(ids.map(id => host.lookupIsrc(id!).catch(() => undefined)));
+  const codes = await Promise.all(ids.map(id => host.lookupIsrc(id!).catch(ignoreFailure)));
   return sharedCode(codes);
 }
 
@@ -190,14 +191,14 @@ export function localTrackIsrc(track: Track, duration: number, host: LyricHost) 
       const selected = preferAlbum(candidates, album, candidate => albumName(candidate.album?.name) === album);
       if (selected.length > 5) return;
       const codes = await Promise.all(selected.map(candidate =>
-        host.lookupIsrc(spotifySongKey(candidate.uri)!, candidate.external_ids?.isrc).catch(() => undefined)));
+        host.lookupIsrc(spotifySongKey(candidate.uri)!, candidate.external_ids?.isrc).catch(ignoreFailure)));
       if (codes.some(Boolean)) return sharedCode(codes);
     }
     const catalogue = await resolveCatalogue(query).catch(() => []);
     const selected = catalogueMatches(catalogue, details!);
     if (selected.some(item => item.isrcs?.length)) return selected.length <= 5 ? sharedRecording(selected) : undefined;
     if (track.albumUri && catalogueAlbum.test(track.albumUri)) {
-      const code = await albumTrackIsrc(track.albumUri, details!, host).catch(() => undefined);
+      const code = await albumTrackIsrc(track.albumUri, details!, host).catch(ignoreFailure);
       if (code) return code;
     }
 
@@ -228,7 +229,7 @@ export function localTrackIsrc(track: Track, duration: number, host: LyricHost) 
     result: find().then(isrc => {
       if (isrc) entry.until = Date.now() + 30 * 60_000;
       return isrc;
-    }).catch(() => undefined),
+    }).catch(ignoreFailure),
   };
   return setBounded(matches, key, entry, 96).result;
 }

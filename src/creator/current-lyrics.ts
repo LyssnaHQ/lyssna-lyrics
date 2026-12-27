@@ -1,3 +1,4 @@
+import { ignoreFailure } from "../ignore-failure";
 import type { Host, Track } from "../host";
 import { readLyrics, songLyricSource, type LyricSource } from "../lyric-sources";
 import { within } from "../remote-lyrics";
@@ -20,7 +21,7 @@ export async function currentCreatorLyrics(host: Host, track: Track, duration: n
     appleSyncPreference,
     allowLrcRedAi,
     forCreator: true,
-  }).catch(() => undefined);
+  }).catch(ignoreFailure);
   if (lyrics?.instrumental && lyrics.source === "Lyssna") return lyrics;
   // A draft keeps the file's own times: the API adds the link's offset again to whatever is submitted.
   if (lyrics?.lines.length && canSeed(lyrics)) return withoutLinkOffset(lyrics);

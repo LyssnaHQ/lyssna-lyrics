@@ -1,3 +1,4 @@
+import { ignoreFailure } from "./ignore-failure";
 import { catalogueId } from "./spotify-song";
 import { bytesToHex } from "./hex";
 import { deleteIfCurrent, setBounded } from "./bounded-cache";
@@ -186,7 +187,7 @@ export function spotifyTrackMetadata(id: string) {
       const raw = content.includes("json") ? await response.json() as NativeTrack
         : fromProtobuf(new Uint8Array(await response.arrayBuffer()));
       return normalize(raw, id);
-    }).catch(() => undefined).then((result) => {
+    }).catch(ignoreFailure).then((result) => {
       // ISRC, duration and alternate recording lookups can all miss in one pass.
       if (!result) window.setTimeout(() => {
         deleteIfCurrent(cache, id, pending);

@@ -1,3 +1,4 @@
+import { ignoreFailure } from "./ignore-failure";
 import { useEffect, useState } from "react";
 import type { Host, Track } from "./host";
 import { cachedLyssnaProfile, readLyssnaProfile, subscribeLyssnaAccount, type LyssnaProfile } from "./lyssna-account";
@@ -23,7 +24,7 @@ export function InstrumentalAction({ track, host, notify }: {
     };
     const update = () => {
       sync();
-      if (!cachedLyssnaProfile()) void readLyssnaProfile().then(sync).catch(() => {});
+      if (!cachedLyssnaProfile()) void readLyssnaProfile().then(sync).catch(ignoreFailure);
     };
     const unsubscribe = subscribeLyssnaAccount(update);
     window.addEventListener(lyssnaInstallReady, update);

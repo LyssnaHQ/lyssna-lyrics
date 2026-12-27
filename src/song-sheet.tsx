@@ -1,3 +1,4 @@
+import { ignoreFailure } from "./ignore-failure";
 import { focusFirstButton, focusWithoutScroll } from "./focus";
 import { catalogueId } from "./spotify-song";
 import { hideBrokenImage, cancelEvent, preventDefault, stopPropagation } from "./listen";
@@ -85,10 +86,10 @@ function UnisonProfileSheet({ profile, onClose }: { profile: UnisonProfile; onCl
   useEffect(() => {
     const controller = new AbortController();
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(6_000)]);
-    void readUnisonProfile(keyId, signal).catch(() => undefined).then(result => {
+    void readUnisonProfile(keyId, signal).catch(ignoreFailure).then(result => {
       if (!controller.signal.aborted) setDetails(result);
     });
-    void readUnisonSubmissions(keyId, signal).catch(() => undefined).then(result => {
+    void readUnisonSubmissions(keyId, signal).catch(ignoreFailure).then(result => {
       if (!controller.signal.aborted) setSubmissions(result);
     });
     return () => controller.abort();

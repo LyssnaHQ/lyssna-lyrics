@@ -1,3 +1,4 @@
+import { ignoreFailure } from "../ignore-failure";
 import { indexById } from "../index-by-id";
 import { readLocal, tryWriteLocal } from "../local-storage";
 import { assistRequest } from "../assist-request";
@@ -40,7 +41,7 @@ async function feedbackRequest(path: string, { accountId, ttml, reply, format }:
   if (!hasLyssnaSession() || response?.status === 401) throw new Error("Sign in to Lyssna in Settings to see feedback.");
   if (response?.status === 403) throw new Error("Sign in to Lyssna again from Settings to access feedback.");
   if (response?.status === 404) throw new Error("This submission is no longer available.");
-  const problem = await response?.json().catch(() => undefined) as { error?: string; message?: string; check?: FormatReport } | undefined;
+  const problem = await response?.json().catch(ignoreFailure) as { error?: string; message?: string; check?: FormatReport } | undefined;
   if (problem?.error === "format_check_failed" && problem.check) throw new FormatFailure(problem.check);
   if (problem?.error === "no_changes") throw new Error("Make a change to the submitted lyrics before resending them.");
   if (ttml !== undefined && response?.status === 409) throw new Error("This submission closed. Your draft is still saved.");
@@ -172,7 +173,7 @@ export async function readSyncFeedback(id: string, actingAs?: ActAs) {
   };
   const note = submission.decision_note?.trim();
   // Changes requested stores the note on the submission and the reviewer on the timeline.
-  const events = actingAs ? await timeline() : note && !submission.decided_by ? await timeline().catch(() => undefined) : undefined;
+  const events = actingAs ? await timeline() : note && !submission.decided_by ? await timeline().catch(ignoreFailure) : undefined;
   const comments: ReviewComment[] = events ? timelineComments(events) : await (await feedbackRequest(`${path}/comments`, { accountId })).json();
   const decision = note ? events?.findLast(event => isReviewDecision(event) && event.note?.trim() === note) : undefined;
   return {

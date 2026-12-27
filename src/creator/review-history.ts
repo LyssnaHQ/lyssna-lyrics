@@ -1,3 +1,4 @@
+import { ignoreFailure } from "../ignore-failure";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { readActAs } from "../lyssna-act-as";
 import type { LyssnaNotification } from "../lyssna-notifications";
@@ -57,14 +58,14 @@ export function useReviewHistory(account: string | undefined, entries: readonly 
     let active = true;
     void readReviewHistory(account).then(saved => {
       if (active) setPage(saved);
-    }).catch(() => {}).finally(() => {
+    }).catch(ignoreFailure).finally(() => {
       if (active) setReady(true);
     });
     return () => { active = false; };
   }, [account]);
 
   useEffect(() => {
-    if (account && ready && page) void saveReviewHistory(account, page).catch(() => {});
+    if (account && ready && page) void saveReviewHistory(account, page).catch(ignoreFailure);
   }, [account, ready, page]);
 
   const load = useCallback(async (offset: number, limit: number) => {

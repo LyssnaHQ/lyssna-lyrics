@@ -1,3 +1,4 @@
+import { ignoreFailure } from "../ignore-failure";
 import { stopPropagation } from "../listen";
 import { tryReadLocal, tryWriteLocal } from "../local-storage";
 import type { Host } from "../host";
@@ -112,7 +113,7 @@ export function watchOutputGuard(host: Host, view: Window, busy: () => boolean) 
     const version = ++generation;
     view.clearTimeout(timer);
     if (!available()) return prompt?.remove();
-    timer = view.setTimeout(() => void check(version).catch(() => {}), 600);
+    timer = view.setTimeout(() => void check(version).catch(ignoreFailure), 600);
   }
   const events = selector()?.getEvents?.();
   const unselect = events?.addListener("selectedDeviceChanged", schedule);

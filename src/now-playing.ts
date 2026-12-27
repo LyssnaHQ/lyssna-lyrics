@@ -1,3 +1,4 @@
+import { ignoreFailure } from "./ignore-failure";
 import type { Host, Track } from "./host";
 import { isLocalArtwork } from "./lyssna/local-artwork";
 
@@ -80,7 +81,7 @@ export function nowPlayingPeek(isPlaying: () => boolean) {
     for (const video of hidden.querySelectorAll("video")) {
       if (paused.get(video) === (video.currentSrc || video.src) && video.isConnected && video.paused &&
           decorative(video) && isPlaying() && !video.closest(".lyssna-npv-album-artwork"))
-        void video.play().catch(() => {});
+        void video.play().catch(ignoreFailure);
       paused.delete(video);
     }
     hidden = null;
@@ -268,7 +269,7 @@ export function nowPlayingArtwork(isPlaying: () => boolean) {
         surface.classList.remove("lyssna-npv-album-artwork");
         image.remove();
         if (isPlaying()) for (const video of paused) {
-          if (video.isConnected) void video.play().catch(() => {});
+          if (video.isConnected) void video.play().catch(ignoreFailure);
         }
       } };
       image.addEventListener("load", show);

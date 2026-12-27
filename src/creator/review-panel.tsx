@@ -1,3 +1,4 @@
+import { ignoreFailure } from "../ignore-failure";
 import { useLatest } from "../component-refs";
 import { popoverClosed } from "../anchored-popover";
 import { focusFirstButton, focusWithoutScroll } from "../focus";
@@ -710,7 +711,7 @@ function useReviewAvailability(host: Host, uri: string | undefined, playing: boo
     setResult(undefined);
     if (!uri) return;
     let live = true;
-    void host.trackPlayability(uri).catch(() => undefined).then(status => {
+    void host.trackPlayability(uri).catch(ignoreFailure).then(status => {
       if (!live) return;
       const restriction = status?.playable !== false ? undefined
         : status.reason === "COUNTRY_RESTRICTED"
@@ -875,7 +876,7 @@ function ReviewDetail({ onParticipation, account, host, editor, active, submissi
     let live = true;
     setCommentError(false);
     const load = async () => {
-      const events = await reviewTimeline(id).catch(() => undefined);
+      const events = await reviewTimeline(id).catch(ignoreFailure);
       if (!live) return;
       if (events) setUploads(reviewVersions(events));
       if (events) setReviewNotes(events.filter(event => isReviewDecision(event) && event.note?.trim()));

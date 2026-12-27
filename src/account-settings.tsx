@@ -1,3 +1,4 @@
+import { ignoreFailure } from "./ignore-failure";
 import { catalogueId } from "./spotify-song";
 import { useEffect, useState } from "react";
 import { ExternalLink, ListMusic, LogOut, Shield, UserRound } from "lucide-react";
@@ -52,15 +53,15 @@ function IsrcBackfill({ host, setStatus }: { host: Host; setStatus: ReportFeedba
         for (const id of songs) {
           setStatus(`Checking song ${++visited} of ${songs.size}…`);
           const path = `/v1/songs/${encodeURIComponent(id)}`;
-          const response = await lyssnaAccountRequest(path).catch(() => undefined);
+          const response = await lyssnaAccountRequest(path).catch(ignoreFailure);
           if (!response?.ok) { failed++; continue; }
           const song = await response.json() as { links?: { platform: string; external_id: string }[] };
           if (song.links?.some(link => link.platform === "isrc")) continue;
           const spotify = song.links?.find(link => link.platform === "spotify");
           if (!spotify || !catalogueId.test(spotify.external_id)) continue;
-          const isrc = await host.lookupIsrc(spotify.external_id).catch(() => undefined);
+          const isrc = await host.lookupIsrc(spotify.external_id).catch(ignoreFailure);
           if (!isrc) continue;
-          const linked = await lyssnaAccountRequest(`${path}/links`, { platform: "isrc", external_id: isrc }).catch(() => undefined);
+          const linked = await lyssnaAccountRequest(`${path}/links`, { platform: "isrc", external_id: isrc }).catch(ignoreFailure);
           if (linked?.ok) added++;
           else if (linked?.status === 409) conflicts++;
           else failed++;

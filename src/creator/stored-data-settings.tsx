@@ -1,3 +1,4 @@
+import { ignoreFailure } from "../ignore-failure";
 import { dateAndTime } from "../local-date";
 import { cancelEvent, listen, preventDefault, stopPropagation } from "../listen";
 import { Dropdown } from "../dropdown";
@@ -61,7 +62,7 @@ function StoredMotionThumbnail({ entryKey, reduceMotion }: { entryKey: string; r
     let url: string | undefined;
     void readStoredMotionArtwork(entryKey, { touch: false }).then((blob) => {
       if (active && blob) setSource(url = URL.createObjectURL(blob));
-    }).catch(() => {});
+    }).catch(ignoreFailure);
     return () => {
       active = false;
       if (url) URL.revokeObjectURL(url);
@@ -70,7 +71,7 @@ function StoredMotionThumbnail({ entryKey, reduceMotion }: { entryKey: string; r
   useEffect(() => {
     const element = video.current;
     if (!element) return;
-    if (visible && !reduceMotion) void element.play().catch(() => {});
+    if (visible && !reduceMotion) void element.play().catch(ignoreFailure);
     else element.pause();
   }, [visible, reduceMotion, source]);
   return <span ref={frame} className="stored-data-motion" data-ready={ready || undefined}>
@@ -200,7 +201,7 @@ async function loadDetails(host: Host, keys: string[], generation: number): Prom
   }
   const labels = [...found.values()].filter((song): song is RecordedSongInfo => !!song);
   nextLookup = Date.now() + (labels.length ? 500 : 5000);
-  if (labels.length && generation === detailsGeneration) await cacheRecordedSongs(labels).catch(() => {});
+  if (labels.length && generation === detailsGeneration) await cacheRecordedSongs(labels).catch(ignoreFailure);
   return found;
 }
 

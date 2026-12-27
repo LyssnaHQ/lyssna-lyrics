@@ -1,3 +1,4 @@
+import { ignoreFailure } from "../ignore-failure";
 import { preventDefault, stopPropagation } from "../listen";
 import { Dropdown } from "../dropdown";
 import { dismissOnBackdrop } from "../backdrop";
@@ -68,7 +69,7 @@ function RecordingMatch({ track, duration, isrc, host, busy, act }: {
   useEffect(() => {
     if (!showForm) return;
     let active = true;
-    void suggestLocalTrack(track, duration).catch(() => undefined).then(result => {
+    void suggestLocalTrack(track, duration).catch(ignoreFailure).then(result => {
       if (active) setSuggestion(result ?? null);
     });
     return () => { active = false; };

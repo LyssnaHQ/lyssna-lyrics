@@ -1,3 +1,4 @@
+import { ignoreFailure } from "../ignore-failure";
 import { cancelEvent, preventDefault } from "../listen";
 import { useCallback, useId, useLayoutEffect, useRef, useState } from "react";
 import { diagnosticLoggingEnabled, logCreatorTiming } from "../diagnostics";
@@ -129,7 +130,7 @@ export function OffsetCalibration({ nextKey, currentOffset, onStart, onApply, on
     if (!active) return;
     view.clearInterval(active.timer);
     active.source?.disconnect();
-    void active.audio.close().catch(() => {});
+    void active.audio.close().catch(ignoreFailure);
   }, [view]);
 
   useLayoutEffect(() => {

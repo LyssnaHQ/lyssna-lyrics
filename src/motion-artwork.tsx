@@ -1,3 +1,4 @@
+import { ignoreFailure } from "./ignore-failure";
 import { onAbort } from "./listen";
 import { useLatest } from "./component-refs";
 import { watchArtwork } from "./watch-artwork";
@@ -153,14 +154,14 @@ function startCoverLoad(key: string, source: string, format: "mp4" | "webm", tra
     load.listeners.forEach((listener) => listener(progress));
   }
   const result = downloadCover(source, format, abort.signal, update)
-    .catch(() => undefined).then((blob) => {
+    .catch(ignoreFailure).then((blob) => {
       if (loads.get(key) !== load || !blob) return;
       rememberCover(key, blob);
       // Bridge concurrent lookups until IndexedDB commits. Active players
       // own their object URLs, so a saved cover no longer needs a RAM copy.
       void saveMotionArtwork(key, blob, track).then(() => {
         deleteIfCurrent(recentCovers, key, blob);
-      }).catch(() => {});
+      }).catch(ignoreFailure);
       return blob;
     }).finally(() => {
       window.clearTimeout(timeout);
@@ -198,7 +199,7 @@ function albumUpc(album: string) {
     });
     return upc ?? null;
   }
-  const result = lookup().catch(() => undefined).then((value) => {
+  const result = lookup().catch(ignoreFailure).then((value) => {
     if (value === undefined) deleteIfCurrent(upcs, album, result);
     return value;
   });
@@ -226,7 +227,7 @@ function coverForUpc(upc: string) {
         entry.expires = Date.now() + Number(maxAge ?? (video ? 86400 : 21600)) * 1_000;
       }
       return video;
-    }).catch(() => undefined).finally(() => {
+    }).catch(ignoreFailure).finally(() => {
       if (entry.expires === Infinity) deleteIfCurrent(covers, upc, entry);
     }),
   };
@@ -321,9 +322,9 @@ export function useAlbumMotionArtwork(track: Track | null | undefined, enabled: 
       const revision = cacheRevision;
       const current = () => live && revision === cacheRevision;
       try {
-        await clearing?.catch(() => {});
+        await clearing?.catch(ignoreFailure);
         if (!current()) return;
-        const cached = recentCovers.get(cacheKey) ?? await readStoredMotionArtwork(cacheKey, { track: metadata }).catch(() => undefined);
+        const cached = recentCovers.get(cacheKey) ?? await readStoredMotionArtwork(cacheKey, { track: metadata }).catch(ignoreFailure);
         if (!current()) return;
         if (cached) { show(cached); return; }
         const upc = normalizeUpc(suppliedUpc) ?? await albumUpc(album!);

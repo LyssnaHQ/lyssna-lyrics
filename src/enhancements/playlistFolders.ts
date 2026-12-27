@@ -1,3 +1,4 @@
+import { ignoreFailure } from "../ignore-failure";
 import { collapseWhitespace } from "../whitespace";
 import { Spicetify } from "./compat";
 import { normalizeText } from "./dom";
@@ -84,7 +85,7 @@ async function readMenuIndex(): Promise<MenuIndex> {
 
 function getMenuIndex() {
   if (menuIndex && menuIndex.expires > Date.now()) return menuIndex.value;
-  const value = readMenuIndex().catch(() => undefined);
+  const value = readMenuIndex().catch(ignoreFailure);
   menuIndex = { expires: Date.now() + 30_000, value };
   void value.then(index => {
     if (menuIndex?.value !== value) return;

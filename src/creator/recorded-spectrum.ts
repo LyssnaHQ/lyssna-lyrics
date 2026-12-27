@@ -1,3 +1,4 @@
+import { ignoreFailure } from "../ignore-failure";
 import { onAbort } from "../listen";
 import { workSlice } from "./work-slice";
 import { startScriptWorker } from "../inline-assets";
@@ -82,7 +83,7 @@ export async function readRecordedWaveform(uri: string, first: number, last: num
 export async function readCreatorSpectrumTile(uri: string, index: number, signal: AbortSignal, voice = false) {
   if (voice) return readRecordedSpectrumTile(uri, index, signal, 512, 256, true);
   const [recorded, [legacy]] = await Promise.all([
-    readRecordedSpectrumTile(uri, index, signal).catch(() => undefined),
+    readRecordedSpectrumTile(uri, index, signal).catch(ignoreFailure),
     readLiveTiles(uri, index, index).catch(() => []),
   ]);
   signal.throwIfAborted();

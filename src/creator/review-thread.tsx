@@ -1,3 +1,4 @@
+import { ignoreFailure } from "../ignore-failure";
 import { hideBrokenImage } from "../listen";
 import { dateAndTime } from "../local-date";
 import { memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -92,7 +93,7 @@ export const ReviewThread = memo(function ReviewThread({ comments, notes, upload
     const controller = new AbortController();
     // Older comment responses and a just-posted comment may lack the author's avatar.
     void Promise.all([...missing].map(async id =>
-      [id, await readFeedbackReviewer(id, controller.signal).catch(() => undefined)] as const)).then(results => {
+      [id, await readFeedbackReviewer(id, controller.signal).catch(ignoreFailure)] as const)).then(results => {
       if (!controller.signal.aborted) setProfiles(current => new Map([...current, ...results]));
     });
     return () => controller.abort();

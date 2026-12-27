@@ -1,3 +1,4 @@
+import { ignoreFailure } from "../../ignore-failure";
 import { onAbort, preventDefault } from "../../listen";
 import { startScriptWorker } from "../../inline-assets";
 import inputSource from "./dj-voice-input.js?inline-script";
@@ -56,7 +57,7 @@ async function recordSpeech(stream: MediaStream, signal: AbortSignal, listening:
     const source = audio.createMediaStreamSource(stream);
     // The worklet reads the mic and produces silence. Connecting its output keeps it processing.
     source.connect(input).connect(audio.destination);
-    void audio.resume().catch(() => {});
+    void audio.resume().catch(ignoreFailure);
     return await new Promise<Float32Array<ArrayBuffer>>((resolve, reject) => {
       const samples = new Float32Array(maxInputSeconds * sampleRate);
       let written = 0;
@@ -96,7 +97,7 @@ async function recordSpeech(stream: MediaStream, signal: AbortSignal, listening:
     });
   } finally {
     URL.revokeObjectURL(url);
-    void audio.close().catch(() => {});
+    void audio.close().catch(ignoreFailure);
   }
 }
 

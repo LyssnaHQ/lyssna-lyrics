@@ -1,3 +1,4 @@
+import { ignoreFailure } from "./ignore-failure";
 import { indexById } from "./index-by-id";
 import { catalogueId } from "./spotify-song";
 import { bytesToHex } from "./hex";
@@ -91,7 +92,7 @@ export function readLyssnaContributors(songId: string) {
     if (!response?.ok) return;
     const people = await response.json() as LyssnaContributor[];
     if (Array.isArray(people) && people.every(person => Number.isFinite(person?.share))) return people;
-  })().catch(() => undefined).finally(() => contributorRequests.delete(songId));
+  })().catch(ignoreFailure).finally(() => contributorRequests.delete(songId));
   contributorRequests.set(songId, request);
   return request;
 }
@@ -115,7 +116,7 @@ export function readLyssnaAppleCredit(songId: string, revisionId: string) {
       revision = revision.parent_id ? byId.get(revision.parent_id) : undefined;
     }
     return false;
-  })().catch(() => undefined).then(credited => {
+  })().catch(ignoreFailure).then(credited => {
     if (credited === undefined) deleteIfCurrent(appleCredits, revisionId, request);
     return credited;
   });
@@ -126,7 +127,7 @@ export function readLyssnaPendingAuthor(revisionId: string) {
   if (!uuid.test(revisionId)) return Promise.resolve(undefined);
   const cached = pendingAuthors.get(revisionId);
   if (cached) return cached;
-  const request = load().catch(() => undefined).then(author => {
+  const request = load().catch(ignoreFailure).then(author => {
     if (!author) deleteIfCurrent(pendingAuthors, revisionId, request);
     return author;
   });
@@ -188,7 +189,7 @@ function remember(path: string, entry: CacheEntry) {
 }
 
 function diskCache() {
-  return disk ??= (globalThis.caches?.open(cacheName) ?? Promise.resolve(undefined)).catch(() => undefined);
+  return disk ??= (globalThis.caches?.open(cacheName) ?? Promise.resolve(undefined)).catch(ignoreFailure);
 }
 
 // Cache Storage is scoped to the plugin's Spotify origin. These entries contain
@@ -226,7 +227,7 @@ function saveCache(path: string, entry: CacheEntry) {
     trimResponses();
     const keys = await cache.keys();
     for (const old of keys.slice(0, Math.max(0, keys.length - cacheLimit))) await cache.delete(old);
-  }).catch(() => {});
+  }).catch(ignoreFailure);
 }
 
 export function clearLyssnaCache() {
@@ -245,7 +246,7 @@ export function clearLyssnaCache() {
   writes = writes.then(async () => {
     await globalThis.caches?.delete(cacheName);
     disk = undefined;
-  }).catch(() => {});
+  }).catch(ignoreFailure);
 }
 
 type Source = "lyssna" | "apple_music";
@@ -277,7 +278,7 @@ type LookupTrack = Pick<Track, "id" | "isrc" | "local">;
 // The length of the track: the player's, else Spotify's metadata for it.
 async function trackLength(track: LookupTrack, duration: number) {
   if (duration > 0 || track.local) return duration;
-  return (await spotifyTrackMetadata(track.id).catch(() => undefined))?.duration_ms ?? 0;
+  return (await spotifyTrackMetadata(track.id).catch(ignoreFailure))?.duration_ms ?? 0;
 }
 
 export function revalidateLyssnaSong(trackId: string, isrc?: string, submitted?: SubmittedRevision) {
@@ -426,7 +427,7 @@ async function lookup(path: string, current: () => boolean, revalidate: boolean,
     const etag = response?.headers.get("ETag") ?? (response?.status === 304 ? cached?.etag : undefined);
     const same = response?.status === 304 || (response?.ok && etag && validator === etag);
     const body = response && !same
-      ? await response.json().catch(() => undefined) as LyricsResponse | undefined : undefined;
+      ? await response.json().catch(ignoreFailure) as LyricsResponse | undefined : undefined;
     if (!current()) return;
     const gimmicks = parseSongGimmicks(body?.gimmicks) ?? cached?.gimmicks;
     if (!response || response.status === 429 || response.status >= 500) {
@@ -648,7 +649,7 @@ async function searchAppleSong(track: Track, duration: number) {
 
 async function trackCode(track: LookupTrack, lookupIsrc: Host["lookupIsrc"]) {
   const isrc = normalizeIsrc(track.isrc) ?? (track.local ? undefined : trackIsrc.get(track.id))
-    ?? normalizeIsrc(await lookupIsrc(track.id).catch(() => undefined));
+    ?? normalizeIsrc(await lookupIsrc(track.id).catch(ignoreFailure));
   if (isrc) {
     setBounded(trackIsrc, track.id, isrc, cacheLimit);
   }
@@ -713,9 +714,9 @@ async function readAppleLyrics(track: Track, isrc: string | undefined, duration:
   if (!(duration > 0)) length = metadata?.duration_ms ?? 0;
   const codes = [...new Set([isrc, ...(metadata?.isrcs ?? [])].filter((code): code is string => !!code))].slice(0, 4);
   if (!codes.length && !track.local) {
-    const response = await lyssnaRequest(`/v1/tracks/spotify/${track.id}`).catch(() => undefined);
+    const response = await lyssnaRequest(`/v1/tracks/spotify/${track.id}`).catch(ignoreFailure);
     if (response?.ok) {
-      const body = await response.json().catch(() => undefined) as { isrcs?: string[] } | undefined;
+      const body = await response.json().catch(ignoreFailure) as { isrcs?: string[] } | undefined;
       const additional = Array.isArray(body?.isrcs) ? body.isrcs : [];
       for (const code of new Set(additional.map(normalizeIsrc))) {
         if (code) codes.push(code);
@@ -900,7 +901,7 @@ export async function markLyssnaInstrumental(track: Track, host: Host) {
   if (!catalogueId.test(track.id)) throw new Error("Only Spotify tracks can be marked instrumental.");
   const isrc = await trackCode(track, host.lookupIsrc);
   if (!isrc) throw new Error("Spotify doesn’t have an ISRC for this recording.");
-  const metadata = await spotifyTrackMetadata(track.id).catch(() => undefined);
+  const metadata = await spotifyTrackMetadata(track.id).catch(ignoreFailure);
   const isrcs = [...new Set([isrc, ...(metadata?.isrcs ?? [])])];
   const response = await lyssnaAccountRequest("/v1/submissions", {
     instrumental: true, extra_isrcs: isrcs, title: track.title, album: track.album,
@@ -922,7 +923,7 @@ export async function requestLyssnaLyrics(track: Pick<Track, "id">) {
   const path = `/v1/tracks/spotify/${track.id}/request`;
   const response = hasLyssnaSession() ? await lyssnaAccountRequest(path, {})
     : await lyssnaRequest(path, { body: {}, waitForInstall: true });
-  const result = await response?.json().catch(() => undefined) as { requests?: number; error?: string } | undefined;
+  const result = await response?.json().catch(ignoreFailure) as { requests?: number; error?: string } | undefined;
   if (result?.error === "has_lyrics") throw new Error("This song already has lyrics on Lyssna.");
   if (result?.error === "instrumental") throw new Error("Lyssna has this song marked instrumental.");
   if (!response?.ok || !Number.isSafeInteger(result?.requests)) throw new Error("Couldn’t request lyrics. Try again later.");

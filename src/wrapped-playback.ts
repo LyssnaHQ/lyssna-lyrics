@@ -1,3 +1,4 @@
+import { ignoreFailure } from "./ignore-failure";
 import { createChangeListeners } from "./change-listeners";
 import { deleteIfCurrent } from "./bounded-cache";
 import type { Host } from "./host";
@@ -66,7 +67,7 @@ export function createWrappedPlayback(host: Host, onPlayback: (uri?: string) => 
     const key = `${song.uri}/${song.preview}`;
     let cue = cuePoints.get(key);
     if (!cue) {
-      cue = analyzeWrappedClip(host, trackId, song.preview, lifetime.signal).catch(() => undefined);
+      cue = analyzeWrappedClip(host, trackId, song.preview, lifetime.signal).catch(ignoreFailure);
       cuePoints.set(key, cue);
     }
     return cue;
@@ -78,7 +79,7 @@ export function createWrappedPlayback(host: Host, onPlayback: (uri?: string) => 
     const duration = host.trackId() === id && host.duration() > 0
       ? Promise.resolve(host.duration())
       : wrappedTrackDuration(id);
-    const lyricCue = duration.then(length => prepareLyricCue(song, length)).catch(() => undefined);
+    const lyricCue = duration.then(length => prepareLyricCue(song, length)).catch(ignoreFailure);
     const aligned = await within(cue, cueWaitMs);
     const position = aligned ?? fallbackPosition(song.uri, await duration);
     if (position === undefined || lifetime.signal.aborted) return position;
@@ -115,7 +116,7 @@ export function createWrappedPlayback(host: Host, onPlayback: (uri?: string) => 
         playingTrack = undefined;
         await restoreRepeat();
       }
-    }).catch(() => {});
+    }).catch(ignoreFailure);
   }
 
   function pauseForVideo() {
@@ -139,7 +140,7 @@ export function createWrappedPlayback(host: Host, onPlayback: (uri?: string) => 
       } finally {
         if (!confirmed && interrupted === captured) interrupted = undefined;
       }
-    }).catch(() => {});
+    }).catch(ignoreFailure);
     return pending;
   }
 
@@ -165,7 +166,7 @@ export function createWrappedPlayback(host: Host, onPlayback: (uri?: string) => 
       setWrappedCue(host, { trackId: paused.id, positionMs: host.position(), requestedAt: performance.now() });
       onPlayback(spotifySongUri(paused.id));
       checkLoop();
-    }).catch(() => {});
+    }).catch(ignoreFailure);
   }
 
   function checkLoop() {
@@ -202,7 +203,7 @@ export function createWrappedPlayback(host: Host, onPlayback: (uri?: string) => 
           setWrappedCue(host, { trackId: active.id, positionMs: active.start, requestedAt: performance.now() });
           return host.seek(active.start);
         }
-      }).catch(() => {});
+      }).catch(ignoreFailure);
     }
     timer = window.setTimeout(checkLoop, Math.min(5000, Math.max(80, duration - position - loopLeadMs, active.lastSeek + 900 - now)));
   }
@@ -217,7 +218,7 @@ export function createWrappedPlayback(host: Host, onPlayback: (uri?: string) => 
     const current = ++generation;
     clearSegment();
     onPlayback();
-    const cue = song ? startPosition(song, id).catch(() => undefined) : Promise.resolve(0);
+    const cue = song ? startPosition(song, id).catch(ignoreFailure) : Promise.resolve(0);
     void cue.then(start => {
       if (current !== generation) return;
       pending = pending.then(async () => {
@@ -264,7 +265,7 @@ export function createWrappedPlayback(host: Host, onPlayback: (uri?: string) => 
         playingTrack = undefined;
         clearSegment();
         host.notifyError("Spotify couldn’t play the Wrapped track.");
-        await restoreRepeat().catch(() => {});
+        await restoreRepeat().catch(ignoreFailure);
       });
     });
   }

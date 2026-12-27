@@ -1,3 +1,4 @@
+import { ignoreFailure } from "../ignore-failure";
 import { useCallback, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useCreatorEnvironment } from "./environment";
 import { recordedCoverage, savedAudioCleared, type RecordingUpdate } from "./captured-replay";
@@ -33,7 +34,7 @@ export function useLiveSpectrum(uri: string, preferVoice = false) {
       const attempt = ++generation;
       void Promise.all([
         hasLiveSpectrum(uri).catch(() => false),
-        recordedCoverage(uri).catch(() => undefined),
+        recordedCoverage(uri).catch(ignoreFailure),
       ]).then(([legacy, audio]) => {
         if (controller.signal.aborted || attempt !== generation) return;
         setRecordedUri(audio?.frames || audioSaved ? uri : undefined);
@@ -84,7 +85,7 @@ export function useLiveSpectrum(uri: string, preferVoice = false) {
         if (!controller.signal.aborted) setLoading(false);
       }
     };
-    refresh.current = () => void drawVisible().catch(() => {});
+    refresh.current = () => void drawVisible().catch(ignoreFailure);
     const cleared = (event: Event) => {
       const removed = (event as CustomEvent<string | undefined>).detail;
       if (removed && removed !== uri) return;

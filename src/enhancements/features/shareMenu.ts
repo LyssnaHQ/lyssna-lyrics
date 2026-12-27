@@ -1,3 +1,4 @@
+import { ignoreFailure } from "../../ignore-failure";
 import { cancelEvent, cancelImmediateEvent } from "../../listen";
 import { artistLabel, catalogueTrack } from "../../spotify-song";
 import type { Host } from "../../host";
@@ -231,14 +232,14 @@ export function startShareMenuController(host: Host) {
     const current = host.track();
     const playing = current?.id === id ? current : undefined;
     if (kind === "isrc") {
-      const isrc = await host.lookupIsrc(id, playing?.isrc).catch(() => undefined);
+      const isrc = await host.lookupIsrc(id, playing?.isrc).catch(ignoreFailure);
       if (isrc) await copyText(isrc, "ISRC copied");
       else Spicetify.showNotification?.("No ISRC available for this track", true);
       return;
     }
     let value = playing?.title && playing.artists && `${playing.title} - ${playing.artists}`;
     if (!value) {
-      const track = await host.lookupTrack(id).catch(() => undefined);
+      const track = await host.lookupTrack(id).catch(ignoreFailure);
       if (track?.name && track.artists.length) {
         value = `${track.name} - ${artistLabel(track.artists)}`;
       }

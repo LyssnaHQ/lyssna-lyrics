@@ -1,3 +1,5 @@
+import { ignoreFailure } from "./ignore-failure";
+
 type AudioOutput = { id: string; name?: string; fullName?: string };
 type OutputEvents = { addListener(event: string, listener: () => void): () => void };
 type OutputPlatform = {
@@ -48,7 +50,7 @@ export function watchWrappedAudioOutput(elements: HTMLMediaElement[], setAudible
       await Promise.all(elements.map(element =>
         typeof element.setSinkId === "function" && element.sinkId !== sink ? element.setSinkId(sink) : undefined));
       if (current === generation) setAudible(true);
-    }).catch(() => {});
+    }).catch(ignoreFailure);
   };
   const events = selector.getEvents?.();
   const stopSelection = events?.addListener("selectedDeviceChanged", update);

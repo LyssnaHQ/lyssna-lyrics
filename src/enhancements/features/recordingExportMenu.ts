@@ -1,3 +1,4 @@
+import { ignoreFailure } from "../../ignore-failure";
 import { stopPropagation } from "../../listen";
 import type { Host } from "../../host";
 import { noticeSurface } from "../../notice-surface";
@@ -99,5 +100,5 @@ export function startRecordingExportMenu(host: Host, removeRecording: (uri: stri
       complete.clear();
     }
   });
-  void load().catch(() => {}).finally(() => { deleted = undefined; });
+  void load().catch(ignoreFailure).finally(() => { deleted = undefined; });
 }

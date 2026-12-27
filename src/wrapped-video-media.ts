@@ -1,3 +1,4 @@
+import { ignoreFailure } from "./ignore-failure";
 import { onAbort } from "./listen";
 import { mediaReady } from "./canvas-media";
 import { fetchSpotifyMedia } from "./spotify-media";
@@ -130,9 +131,9 @@ export async function loadWrappedVideo(element: HTMLVideoElement, clip: WrappedV
     return parts;
   }
 
-  const [videoParts, voiceParts] = await Promise.all([load(picture), voice && load(voice).catch(() => undefined)]);
+  const [videoParts, voiceParts] = await Promise.all([load(picture), voice && load(voice).catch(ignoreFailure)]);
   const audioInVideo = native.length && voice && voiceParts && supported(voice) ? voice : undefined;
-  const separateVoice = () => voiceParts ? decodeVoice(voiceParts, deadline).catch(() => undefined) : undefined;
+  const separateVoice = () => voiceParts ? decodeVoice(voiceParts, deadline).catch(ignoreFailure) : undefined;
   async function playWithSoftware() {
     if (!output) throw new Error("Software video is unavailable.");
     const wave = await separateVoice();

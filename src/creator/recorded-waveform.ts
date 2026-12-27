@@ -1,3 +1,4 @@
+import { ignoreFailure } from "../ignore-failure";
 import { useEffect, useMemo, useState } from "react";
 import type { CreatorEnvironmentValue } from "./environment";
 import type { Track } from "./types";
@@ -66,7 +67,7 @@ function useRecordedWaveform(uri: string | undefined, duration: number | undefin
             if (pending.delete(second)) last = second;
           }
           const attempt = generation;
-          const result = await readRecordedWaveform(uri, first, last, controller.signal).catch(() => undefined);
+          const result = await readRecordedWaveform(uri, first, last, controller.signal).catch(ignoreFailure);
           if (!result || attempt !== generation) continue;
           for (let second = first; second <= last; second++) tiles.delete(second);
           for (const tile of result) tiles.set(tile.index, tile.peaks);
@@ -100,7 +101,7 @@ function useRecordedWaveform(uri: string | undefined, duration: number | undefin
       if (!bounds || generation || controller.signal.aborted) return;
       for (let second = bounds.first; second <= Math.min(bounds.last, lastSecond); second++) pending.add(second);
       void refresh();
-    }).catch(() => {});
+    }).catch(ignoreFailure);
     return () => {
       controller.abort();
       window.removeEventListener(recordedAudioSaved, saved);
@@ -132,7 +133,7 @@ export function useCreatorWaveform(slot: HTMLElement | null | undefined, track: 
     let current = true;
     waveform(uri, buckets)
       .then(values => { if (current) setFallback({ uri, values }); })
-      .catch(() => {});
+      .catch(ignoreFailure);
     return () => { current = false; };
   }, [slot, uri, waveform]);
 

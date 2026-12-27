@@ -1,3 +1,4 @@
+import { ignoreFailure } from "./ignore-failure";
 import { showContextMenu } from "./anchored-popover";
 import { cancelEvent } from "./listen";
 import { newsDate } from "./news-date";
@@ -210,7 +211,7 @@ function WhatsNewReleases({ host, active, scroll, openNative, releaseBadge }: {
         void library.contains(...batch.map(item => item.uri)).then(states => {
           if (id !== request.current || !Array.isArray(states)) return;
           setSaved(current => ({ ...current, ...Object.fromEntries(batch.map((item, index) => [item.uri, !!states[index]])) }));
-        }).catch(() => {});
+        }).catch(ignoreFailure);
       }
       const { unseen } = feed;
       const seen = !unseen.length || await host.markWhatsNewSeen(unseen).then(() => true, () => false);
@@ -248,7 +249,7 @@ function WhatsNewReleases({ host, active, scroll, openNative, releaseBadge }: {
         if (saved[item.uri] === undefined || !library) return;
         void library.contains(item.uri).then(([stored]) => {
           if (typeof stored === "boolean") setSaved(before => ({ ...before, [item.uri]: stored }));
-        }).catch(() => {});
+        }).catch(ignoreFailure);
       }}
       onSave={async () => {
         const library = host.spotifyLibrary;

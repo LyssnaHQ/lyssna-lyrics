@@ -1,3 +1,4 @@
+import { ignoreFailure } from "../ignore-failure";
 import { onAbort } from "../listen";
 import { copyRecordedStereo, mixRecordedMono, replayMono, resampleReplay } from "./recording-pcm";
 import { packLegacyPcm, pcm24, pcm24Bytes } from "./pcm24";
@@ -112,7 +113,7 @@ type ReportAlignment = (match: { offsetMs: number; correlation: number }) => voi
 async function alignReplayPass(uri: string, packets: ReplayPacket[], onAligned: ReportAlignment) {
   const pass = packets[0].pass;
   if (pass.placement) return;
-  const match = await matchReplayPass(uri, packets).catch(() => undefined);
+  const match = await matchReplayPass(uri, packets).catch(ignoreFailure);
   pass.placement = match ?? { offsetMs: 0 };
   if (match) onAligned(match);
 }
@@ -435,7 +436,7 @@ async function recheckV4(db: IDBDatabase, key: string) {
     return record;
   } catch (error) {
     try { transaction.abort(); } catch { /* Already aborted. */ }
-    await done.catch(() => {});
+    await done.catch(ignoreFailure);
     throw error;
   }
 }
@@ -503,7 +504,7 @@ async function savePackets(uri: string, packets: ReplayPacket[]) {
     }
   } catch (error) {
     try { transaction.abort(); } catch { /* The request may already have aborted the transaction. */ }
-    await done.catch(() => {});
+    await done.catch(ignoreFailure);
     throw error;
   }
   await done;

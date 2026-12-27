@@ -1,3 +1,4 @@
+import { ignoreFailure } from "./ignore-failure";
 import { useInstance } from "./component-refs";
 import { cancelEvent, preventDefault, stopPropagation } from "./listen";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
@@ -503,7 +504,7 @@ export function SaveButton({ save, host, suspended, showCover = false }: {
     let current = true;
     setPlaylist(undefined);
     void (async () => {
-      const metadata = isTrack ? undefined : await playlistApi?.getMetadata?.(save.uri).catch(() => undefined);
+      const metadata = isTrack ? undefined : await playlistApi?.getMetadata?.(save.uri).catch(ignoreFailure);
       const saved = metadata?.isSaved ?? (await (isTrack
         ? library?.contains(save.uri)
         : rootlist?.contains?.([save.uri]))?.catch(() => []))?.[0] === true;
@@ -516,7 +517,7 @@ export function SaveButton({ save, host, suspended, showCover = false }: {
     let live = true;
     void wrappedPlaylistCover(save.uri, host, failedCovers, playlist.image).then(image => {
       if (live) setCover(image);
-    }).catch(() => {});
+    }).catch(ignoreFailure);
     return () => { live = false; };
   }, [failedCovers, host, showCover, save.uri, suspended, playlist]);
   const saved = playlist?.saved;
@@ -534,7 +535,7 @@ export function SaveButton({ save, host, suspended, showCover = false }: {
         else if (library) await library.add({ uris: [save.uri] });
         if (!isTrack) {
           // RootlistAPI.add can resolve even when Spotify rejects the operation.
-          const membership = await rootlist?.contains?.([save.uri]).catch(() => undefined);
+          const membership = await rootlist?.contains?.([save.uri]).catch(ignoreFailure);
           const inLibrary = membership?.[0] ?? (await playlistApi?.getMetadata?.(save.uri))?.isSaved;
           if (!inLibrary) throw new Error("Spotify did not save the playlist.");
         }
@@ -708,7 +709,7 @@ export function StoryDownload(props: StoryDownloadProps) {
     return prepared.current.renderer.exportPng();
   }
 
-  const warm = () => { void prepareCard().catch(() => {}); };
+  const warm = () => { void prepareCard().catch(ignoreFailure); };
   return <button type="button" className="wrapped-story-download" disabled={busy} onPointerEnter={warm} onFocus={warm} onClick={async () => {
     setBusy(true);
     setFailed(false);

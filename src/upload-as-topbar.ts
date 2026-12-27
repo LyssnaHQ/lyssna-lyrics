@@ -1,3 +1,4 @@
+import { ignoreFailure } from "./ignore-failure";
 import type { Host } from "./host";
 import { hasLyssnaSession, subscribeLyssnaAccount } from "./lyssna-account";
 import { clearActAs, readActAs, subscribeActAs, type ActAs } from "./lyssna-act-as";
@@ -76,7 +77,7 @@ export function uploadAsTopbar(host: Host) {
       if (active !== next || typeof url !== "string" || !url.startsWith("https://")) return;
       avatarUrl = url;
       if (badge) showAvatar(badge.node, url);
-    }).catch(() => {});
+    }).catch(ignoreFailure);
   }
 
   const stopActAs = subscribeActAs(update);

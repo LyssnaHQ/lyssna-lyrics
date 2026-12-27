@@ -1,3 +1,4 @@
+import { ignoreFailure } from "./ignore-failure";
 import type { Line } from "./lyssna/types";
 import { artistLabel, catalogueTrack } from "./spotify-song";
 import { listen } from "./listen";
@@ -71,7 +72,7 @@ export function startBeatSaberLyrics(host: RecordingHost) {
   const respond = (event: Event) => {
     const request = (event as CustomEvent<Request>).detail;
     if (typeof request?.respond !== "function") return;
-    request.respond(lookup(host, request).catch(() => undefined));
+    request.respond(lookup(host, request).catch(ignoreFailure));
   };
   return listen(window, requestEvent, respond);
 }

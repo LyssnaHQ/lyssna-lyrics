@@ -1,3 +1,4 @@
+import { ignoreFailure } from "./ignore-failure";
 import { useEffect, type RefObject } from "react";
 import { createSpectrumAnalyser } from "./creator/spectrum-analysis";
 
@@ -11,7 +12,7 @@ async function readAudio(source: Blob | string, signal: AbortSignal) {
   const length = Number(response.headers.get("Content-Length"));
   // The player already streams the original URL. Only read small files for analysis.
   if (!length || length > 8 * 1024 * 1024) {
-    void response.body?.cancel().catch(() => {});
+    void response.body?.cancel().catch(ignoreFailure);
     throw new Error("Wrapped audio is too large to analyse locally.");
   }
   return response.arrayBuffer();

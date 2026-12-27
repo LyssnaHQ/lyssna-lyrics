@@ -1,3 +1,4 @@
+import { ignoreFailure } from "./ignore-failure";
 import { watchArtwork } from "./watch-artwork";
 import { listen } from "./listen";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
@@ -94,7 +95,7 @@ export function CanvasArtwork<T extends CanvasInfo | ReadyMotionCover>({ info, c
   function syncFrame(video: HTMLVideoElement) {
     if (preparing || video.ownerDocument.hidden) { video.pause(); return; }
     if (heldFrame === undefined && playing) {
-      void video.play().catch(() => {});
+      void video.play().catch(ignoreFailure);
       return;
     }
     video.pause();
@@ -267,7 +268,7 @@ export function SpotifyVisualiser({ host, trackId, playing, opacity, capture, mo
   const savedSpectrum = useSavedSpectrum(trackId);
   useEffect(() => {
     let active = true;
-    void host.analysis(trackId)?.then((result) => { if (active) setAnalysis(result); }).catch(() => {});
+    void host.analysis(trackId)?.then((result) => { if (active) setAnalysis(result); }).catch(ignoreFailure);
     return () => { active = false; };
   }, [host, trackId]);
   const spectrum = useMemo(() => {

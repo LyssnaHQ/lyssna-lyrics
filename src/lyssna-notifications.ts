@@ -1,3 +1,4 @@
+import { ignoreFailure } from "./ignore-failure";
 import { indexById } from "./index-by-id";
 import { createChangeListeners } from "./change-listeners";
 import { cachedLyssnaProfile, hasLyssnaSession, lyssnaAccountRequest, readLyssnaProfile, subscribeLyssnaAccount } from "./lyssna-account";
@@ -137,7 +138,7 @@ export function startLyssnaNotifications() {
     }
     if (current === generation) await acknowledge(unreadIds(snapshot.entries, isApproved));
   }
-  const refreshVisible = () => { if (!document.hidden) void refresh().catch(() => {}); };
+  const refreshVisible = () => { if (!document.hidden) void refresh().catch(ignoreFailure); };
   const reset = () => {
     generation++;
     inFlight = undefined;

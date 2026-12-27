@@ -1,3 +1,4 @@
+import { ignoreFailure } from "../ignore-failure";
 import { copyRecordedStereo, mixRecordedMono, recordedFrames, recordedPeak } from "./recording-pcm";
 import { readRecordedTilesByKey, recordedTileBoundsByKey, type RecordingTile } from "./recording-store";
 import { decodeRecordingOpus } from "./recording-opus";
@@ -18,7 +19,7 @@ export type RecordedAudioResponse = { id: number; tile?: LiveTile; waveform?: Wa
 
 function tilePcm(tile: RecordingTile, sampleRate: number) {
   return tile.opus
-    ? decodeRecordingOpus({ ...tile.opus, bytes: tile.samples as Uint8Array<ArrayBuffer> }, sampleRate).catch(() => undefined)
+    ? decodeRecordingOpus({ ...tile.opus, bytes: tile.samples as Uint8Array<ArrayBuffer> }, sampleRate).catch(ignoreFailure)
     : tile.samples;
 }
 

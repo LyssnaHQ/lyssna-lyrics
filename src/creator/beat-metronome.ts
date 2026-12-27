@@ -1,3 +1,4 @@
+import { ignoreFailure } from "../ignore-failure";
 import { useLatest } from "../component-refs";
 import { useEffect, useRef } from "react";
 import { gridStep, type Beat } from "./beat-tempo";
@@ -21,13 +22,13 @@ export function useBeatMetronome(enabled: boolean, beat: Beat | undefined) {
   const { view, read, seekRevision, capture, playbackRate, transportPlaying, playbackVolume } = useCreatorEnvironment();
   const level = useLatest(playbackVolume);
   const context = useRef<AudioContext>(undefined);
-  useEffect(() => () => { void context.current?.close().catch(() => {}); }, []);
+  useEffect(() => () => { void context.current?.close().catch(ignoreFailure); }, []);
   useEffect(() => {
     if (!enabled || !beat || !transportPlaying || !(playbackRate > 0)) return;
     let audio: AudioContext;
     try { audio = context.current ??= new view.AudioContext(); }
     catch { return; }
-    void audio.resume().catch(() => {});
+    void audio.resume().catch(ignoreFailure);
 
     const scheduled = new Set<OscillatorNode>();
     const period = gridStep(beat, 1);

@@ -1,3 +1,4 @@
+import { ignoreFailure } from "./ignore-failure";
 import { decompress, importModule } from "./inline-assets";
 import { useEffect, useState } from "react";
 import { onLyssnaProfile } from "./lyssna-account";
@@ -34,7 +35,7 @@ function load() {
 
 export function preloadAdminEffects() {
   return onLyssnaProfile(profile => {
-    if (profile.role === "admin") void load().catch(() => {});
+    if (profile.role === "admin") void load().catch(ignoreFailure);
   });
 }
 

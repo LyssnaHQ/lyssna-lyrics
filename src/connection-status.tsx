@@ -1,3 +1,4 @@
+import { ignoreFailure } from "./ignore-failure";
 import { useEffect, useRef, useState } from "react";
 import { Copy, RefreshCw } from "lucide-react";
 import { topbar } from "./topbar";
@@ -69,7 +70,7 @@ async function measurePing() {
     let response: Response | undefined;
     const probe = await measure("Lyssna API", async () => response = await healthRequest());
     // Keep measuring time to headers. Timing entries arrive after the body finishes.
-    await response?.arrayBuffer().catch(() => {});
+    await response?.arrayBuffer().catch(ignoreFailure);
     collect(observer.takeRecords());
     if (timing && timing.connectStart !== timing.connectEnd) probe.ms = undefined;
     return probe;

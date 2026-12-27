@@ -1,3 +1,4 @@
+import { ignoreFailure } from "./ignore-failure";
 import { retryAfterMs } from "./retry-after";
 import { lyssnaRequest, lyssnaResponseError, spotifyWrappedPath } from "./lyssna-api";
 import { spotifyAccessToken } from "./spotify-media";
@@ -36,7 +37,7 @@ function wrappedRateLimit() {
 export async function loadSpotifyWrapped(signal: AbortSignal): Promise<Wrapped | null> {
   signal.throwIfAborted();
   if (Date.now() < wrappedRetryAt) throw wrappedRateLimit();
-  const token = await spotifyAccessToken().catch(() => undefined);
+  const token = await spotifyAccessToken().catch(ignoreFailure);
   signal.throwIfAborted();
   if (!token) throw new Error("Sign in to Spotify to load your Wrapped.");
 
@@ -53,13 +54,13 @@ export async function loadSpotifyWrapped(signal: AbortSignal): Promise<Wrapped |
       signal.throwIfAborted();
       return { wrapped: parseSpotifyWrapped(raw) };
     }
-    const body = await response?.json().catch(() => undefined) as { error?: string } | undefined;
+    const body = await response?.json().catch(ignoreFailure) as { error?: string } | undefined;
     return { response, error: body?.error };
   }
 
   let result = await request(token);
   if (result.error === "spotify_token_rejected") {
-    const refreshed = await spotifyAccessToken(true).catch(() => undefined);
+    const refreshed = await spotifyAccessToken(true).catch(ignoreFailure);
     signal.throwIfAborted();
     if (refreshed && refreshed !== token) result = await request(refreshed);
   }

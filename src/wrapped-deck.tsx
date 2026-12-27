@@ -1,3 +1,4 @@
+import { ignoreFailure } from "./ignore-failure";
 import { useLatest } from "./component-refs";
 import { focusWithoutScroll } from "./focus";
 import { cancelEvent, preventDefault } from "./listen";
@@ -43,7 +44,7 @@ export function WrappedDeck({ kind, entries, songs, pack, packArt, style, onPick
     let live = true;
     void Promise.all(songs.map(async song => {
       const key = spotifySongKey(song.uri);
-      const data = key ? await spotifyTrackMetadata(key).catch(() => undefined) : undefined;
+      const data = key ? await spotifyTrackMetadata(key).catch(ignoreFailure) : undefined;
       return { song, album: data?.album?.name };
     })).then(candidates => {
       if (!live) return;

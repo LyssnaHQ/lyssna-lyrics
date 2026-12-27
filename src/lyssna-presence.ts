@@ -1,3 +1,4 @@
+import { ignoreFailure } from "./ignore-failure";
 import { retryAfterMs } from "./retry-after";
 import { leaveLyssnaPresence, lyssnaRequest, presencePath, watchPresenceHeader } from "./lyssna-api";
 
@@ -41,9 +42,9 @@ export function startLyssnaPresence() {
     const request = pending = new AbortController();
     const before = heard;
     const response = await lyssnaRequest(presencePath, { method: "POST", waitForInstall: true, signal: request.signal })
-      .catch(() => undefined);
+      .catch(ignoreFailure);
     const result = response?.ok && !response.headers.has("Lyssna-Presence")
-      ? await response.json().catch(() => undefined) as { counted?: boolean } | undefined : undefined;
+      ? await response.json().catch(ignoreFailure) as { counted?: boolean } | undefined : undefined;
     if (pending !== request) return;
     pending = undefined;
     if (!ownsPresence() || suspended) return;

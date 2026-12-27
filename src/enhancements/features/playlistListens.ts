@@ -1,3 +1,4 @@
+import { ignoreFailure } from "../../ignore-failure";
 import type { Host } from "../../host";
 import { Spicetify } from "../compat";
 import { rowProps, playlistTrackRow, rowSelector } from "../trackRows";
@@ -124,7 +125,7 @@ export function startPlaylistListens(host: Host) {
     cleanup?.();
     cleanup = undefined;
     activeId = id;
-    if (id) void watch(id).catch(() => {});
+    if (id) void watch(id).catch(ignoreFailure);
   }
   host.watchViewSwitch(source => { if (source === "route") sync(); });
   sync();

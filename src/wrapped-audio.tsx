@@ -1,3 +1,4 @@
+import { ignoreFailure } from "./ignore-failure";
 import { useEffect, useRef } from "react";
 import type { Host } from "./host";
 import { useWrappedAudioLevels, type WrappedAudioMeter } from "./wrapped-audio-levels";
@@ -39,7 +40,7 @@ export function WrappedClipAudio({ url, host, playing, beforePlay, meter }: {
     let active = true;
     void Promise.resolve(beforePlay()).then(() => {
       if (active && !host.playing()) return element.play();
-    }).catch(() => {});
+    }).catch(ignoreFailure);
     return () => {
       active = false;
       element.pause();

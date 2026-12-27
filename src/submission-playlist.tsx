@@ -1,3 +1,4 @@
+import { ignoreFailure } from "./ignore-failure";
 import { readLocal, writeLocal, removeLocal, writeLocalJson } from "./local-storage";
 import { listen } from "./listen";
 import { useEffect, useState } from "react";
@@ -330,7 +331,7 @@ async function sync(host: Host, account: string, spotify: string, key: string, u
     const id = parsePlaylistId(link);
     if (!id) throw new Error("Enter a Spotify playlist URL, URI or 22-character ID.");
     const uri = "spotify:playlist:" + id;
-    const metadata = await api.getMetadata(uri).catch(() => undefined);
+    const metadata = await api.getMetadata(uri).catch(ignoreFailure);
     guard();
     if (!metadata?.name || metadata.uri !== uri) throw new Error("Spotify couldn't find that playlist. Check the link or ID.");
     if (!owned(metadata, spotify) || metadata.canAdd === false || metadata.canRemove === false)
@@ -505,7 +506,7 @@ export function startSubmissionPlaylist(host: Host, notifications: LyssnaNotific
         const matches = find(name);
         if (matches.length !== 1 || !fresh(kind)) continue;
         const uri = matches[0];
-        const metadata = await playlistPlatform()?.PlaylistAPI?.getMetadata?.(uri).catch(() => undefined);
+        const metadata = await playlistPlatform()?.PlaylistAPI?.getMetadata?.(uri).catch(ignoreFailure);
         if (!current()) return;
         if (!metadata) { incomplete = true; continue; }
         if (metadata.uri !== uri || !owned(metadata, spotify) ||

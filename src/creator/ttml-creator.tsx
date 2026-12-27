@@ -1,3 +1,4 @@
+import { ignoreFailure } from "../ignore-failure";
 import { useLatest, useInstance } from "../component-refs";
 import { dropIndicator, firstHalf, moveDragged, wordTargets, type Drag, type LineDrag } from "./creator-drag";
 import { focusWithoutScroll } from "../focus";
@@ -590,7 +591,7 @@ export function TtmlCreator({
     const controller = new AbortController();
     const { signal } = controller;
     const detect = async () => {
-      const result = tempoAudioSource ? await findTempos(trackUri, trackDuration, undefined, signal).catch(() => undefined) : undefined;
+      const result = tempoAudioSource ? await findTempos(trackUri, trackDuration, undefined, signal).catch(ignoreFailure) : undefined;
       if (signal.aborted) return;
       const audioBeat = result?.candidates[0];
       const analysis = audioBeat ? undefined : await host.analysis(trackId);
@@ -1482,7 +1483,7 @@ export function TtmlCreator({
     setTranslating(true);
     try {
       const match = hasLyssnaSession()
-        ? await matchFor(track).then(page => page.lookup("translation")).catch(() => undefined)
+        ? await matchFor(track).then(page => page.lookup("translation")).catch(ignoreFailure)
         : undefined;
       if (current.current.uri !== uri || lockText.current) return;
       const aligned = match?.original && match.english ? fillGeniusTranslations(before, match.original, match.english) : before;

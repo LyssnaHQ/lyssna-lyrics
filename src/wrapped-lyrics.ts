@@ -1,3 +1,4 @@
+import { ignoreFailure } from "./ignore-failure";
 import { setBounded } from "./bounded-cache";
 import type { Host, Track } from "./host";
 import { enabledSources, readLyricsSelection, songLyricSource } from "./lyric-sources";
@@ -33,7 +34,7 @@ export function wrappedLyricTrack(song: WrappedSong): Track | null {
 }
 
 export async function wrappedTrackDuration(id: string, fallback = 0) {
-  const duration = (await spotifyTrackMetadata(id).catch(() => undefined))?.duration_ms;
+  const duration = (await spotifyTrackMetadata(id).catch(ignoreFailure))?.duration_ms;
   return typeof duration === "number" && Number.isFinite(duration) && duration > 0 ? duration : fallback;
 }
 
@@ -51,7 +52,7 @@ function loadWrappedLyrics(host: Host, track: Track, duration: number, settings:
   if (cached && cached.expires > Date.now()) return cached.pending;
   const entry: CacheEntry = {
     expires: Date.now() + preloadLifetimeMs,
-    pending: readLyricsSelection(track, duration, sources, host, options).catch(() => undefined).then(selection => {
+    pending: readLyricsSelection(track, duration, sources, host, options).catch(ignoreFailure).then(selection => {
       entry.expires = Date.now() + (selection?.lyrics ? preloadLifetimeMs : 30_000);
       return selection;
     }),

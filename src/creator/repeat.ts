@@ -1,3 +1,4 @@
+import { ignoreFailure } from "../ignore-failure";
 import { deleteIfCurrent } from "../bounded-cache";
 import { checkLocalPlayback, playbackIsLocal, useLocalDevice } from "../spotify-connect";
 import { useEffect } from "react";
@@ -193,7 +194,7 @@ export function useCreatorRepeat(host: Host, notify: (message: string, error?: b
         if (!ownsSession()) return;
         try { if (repeatChange) await restoreRepeat(host, repeatChange); } catch { /* Spotify can reject the old mode. */ }
         if (ownsSession()) await restoreContext?.();
-      }).catch(() => {}).finally(() => {
+      }).catch(ignoreFailure).finally(() => {
         if (ownsSession()) sessions.delete(host);
         deleteIfCurrent(pendingRestores, host, restored);
       });

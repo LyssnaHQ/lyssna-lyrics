@@ -1,3 +1,4 @@
+import { ignoreFailure } from "./ignore-failure";
 import { useEffect, useRef } from "react";
 import type { Host } from "./host";
 import { sendLyssnaExternalPlay, sendLyssnaPlay } from "./lyssna-api";
@@ -49,7 +50,7 @@ export function useLyssnaPlay(host: Host, trackId: string, songId: string | unde
           area.checkVisibility?.({ visibilityProperty: true, opacityProperty: true }) !== false) {
           sendLyssnaPlay(songId, token);
         }
-      }).catch(() => {});
+      }).catch(ignoreFailure);
       else sendLyssnaPlay(songId);
     };
     const observer = new IntersectionObserver(([entry]) => {

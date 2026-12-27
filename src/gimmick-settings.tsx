@@ -1,3 +1,4 @@
+import { ignoreFailure } from "./ignore-failure";
 import { Dropdown } from "./dropdown";
 import { useContext, useEffect, useState } from "react";
 import { FeedbackNotice } from "./feedback-notice";
@@ -40,7 +41,7 @@ async function readTarget(track: Track, host: Host): Promise<Target> {
   const songId = match?.song?.id;
   if (songId) isrc ??= normalizeIsrc(match?.isrcs?.[0]);
   if (!songId) {
-    if (!isrc && !track.local) isrc = normalizeIsrc(await host.lookupIsrc(track.id).catch(() => undefined)) ?? normalizeIsrc(match?.isrcs?.[0]);
+    if (!isrc && !track.local) isrc = normalizeIsrc(await host.lookupIsrc(track.id).catch(ignoreFailure)) ?? normalizeIsrc(match?.isrcs?.[0]);
     if (!isrc) throw new Error("Lyssna couldn’t find a song or ISRC for this recording.");
     return { isrc };
   }

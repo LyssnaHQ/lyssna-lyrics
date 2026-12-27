@@ -1,3 +1,4 @@
+import { ignoreFailure } from "./ignore-failure";
 import { codePointCount } from "./code-points";
 import { deleteIfCurrent, setBounded } from "./bounded-cache";
 import { cancelImmediateEvent } from "./listen";
@@ -508,7 +509,7 @@ export function getHost() {
     if (!request || (!about && !(npv && trackId))) return;
 
     const pending = (async () => {
-      const aboutPhoto = about ? await request(about, { artistUri }).then(firstGalleryImage).catch(() => undefined) : undefined;
+      const aboutPhoto = about ? await request(about, { artistUri }).then(firstGalleryImage).catch(ignoreFailure) : undefined;
       if (aboutPhoto) return aboutPhoto;
       if (npv && trackId) return firstGalleryImage(await request(npv, npvArtistVariables(artistUri, trackId)));
     })().catch(() => {
@@ -557,7 +558,7 @@ export function getHost() {
     },
     setWindowButtonsVisible(visible: boolean) {
       if (!nativeWindow?.setWindowButtonsVisibility) return;
-      windowButtonUpdate = windowButtonUpdate.catch(() => {}).then(() => nativeWindow.setWindowButtonsVisibility?.(visible));
+      windowButtonUpdate = windowButtonUpdate.catch(ignoreFailure).then(() => nativeWindow.setWindowButtonsVisibility?.(visible));
       return windowButtonUpdate;
     },
     async copyText(text: string, view: Window = window) {
@@ -688,7 +689,7 @@ export function getHost() {
     async lookupAlbumPreview(uri: string) {
       const { definitions, request } = graph();
       if (definitions?.getAlbum && request) {
-        const result = await request(definitions.getAlbum, { uri, locale: "", offset: 0, limit: 10 }).catch(() => undefined);
+        const result = await request(definitions.getAlbum, { uri, locale: "", offset: 0, limit: 10 }).catch(ignoreFailure);
         const album = result?.data?.albumUnion;
         if (album?.name) {
           const track = album.tracksV2?.items?.find(({ track }) =>
@@ -739,7 +740,7 @@ export function getHost() {
         const active = getConnectDevicesApi()?.getActiveDevice?.();
         if (!active) return;
         if ("then" in active) {
-          void active.catch(() => {});
+          void active.catch(ignoreFailure);
           return;
         }
         if (!active.id || !isLocalDevice(active)) return;
@@ -822,7 +823,7 @@ export function getHost() {
       const enforceVolume = () => {
         volumeWrite = volumeWrite.then(async () => {
           if (lockedVolume === level && !atTarget(this.volume())) await writeVolume(level, level, valid);
-        }).catch(() => {});
+        }).catch(ignoreFailure);
       };
       enforceVolume();
       const unwatch = this.watchVolume((current) => {
@@ -847,7 +848,7 @@ export function getHost() {
           } finally {
             if (lockedVolume === undefined) volumeBeforeLock = undefined;
           }
-        }).catch(() => {});
+        }).catch(ignoreFailure);
         return volumeWrite;
       };
     },

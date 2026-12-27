@@ -1,3 +1,4 @@
+import { ignoreFailure } from "./ignore-failure";
 import { safeAvatarUrl } from "./avatar-url";
 import type { Host } from "./host";
 import { within } from "./remote-lyrics";
@@ -110,7 +111,7 @@ function normalizeTrackName(name: string) {
 
 export async function findUnisonSpotifyTrack(song: UnisonSubmission, host: Host, signal: AbortSignal) {
   const details = await readPublicData<{ videoId?: unknown; isrc?: unknown }>(`/lyrics/${song.id}`,
-    AbortSignal.any([signal, AbortSignal.timeout(3_000)])).catch(() => undefined);
+    AbortSignal.any([signal, AbortSignal.timeout(3_000)])).catch(ignoreFailure);
   if (signal.aborted) return;
   const isrc = details?.videoId === song.videoId ? normalizeIsrc(publicText(details.isrc)) : undefined;
   if (isrc) {

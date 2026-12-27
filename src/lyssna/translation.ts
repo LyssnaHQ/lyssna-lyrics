@@ -1,3 +1,4 @@
+import { ignoreFailure } from "../ignore-failure";
 import { setBounded } from "../bounded-cache";
 const endpoint = "https://translate.googleapis.com/translate_a/single";
 const cache = new Map<string, { expires: number; request: Promise<Map<string, string>> }>();
@@ -53,7 +54,7 @@ async function translate(lines: string[], language: string) {
     const batch = lines.slice(start, end);
     const url = new URL(prefix + encoded.slice(start, end).join("%0A"));
     start = end;
-    const result = await translateBatch(batch, url).catch(() => undefined);
+    const result = await translateBatch(batch, url).catch(ignoreFailure);
     if (!result) break;
     if (result.length !== batch.length) continue;
     batch.forEach((line, index) => {

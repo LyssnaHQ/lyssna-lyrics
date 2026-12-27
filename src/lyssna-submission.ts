@@ -1,3 +1,4 @@
+import { ignoreFailure } from "./ignore-failure";
 import { retryAfterMs } from "./retry-after";
 import { assistRequest } from "./assist-request";
 import type { AssistHints } from "./creator/assist";
@@ -50,17 +51,17 @@ export async function submissionBody(ttml: string, track: Track, host: Host, app
   format?: FormatOptions, assist?: AssistHints) {
   const local = !!localSongTags(track.id);
   const localIsrc = local ? normalizeIsrc(track.isrc) : undefined;
-  const validIsrc = localIsrc ?? appleOriginal?.isrc ?? await host.lookupIsrc(track.id, track.isrc).catch(() => undefined);
+  const validIsrc = localIsrc ?? appleOriginal?.isrc ?? await host.lookupIsrc(track.id, track.isrc).catch(ignoreFailure);
   let original = local && appleOriginal?.isrc !== localIsrc ? undefined : appleOriginal;
   if (original && original.timing_kind !== "word") {
     // Older drafts kept the source reference without its timing kind.
-    const source = await readLyssnaLyrics({ ...track, isrc: original.isrc }, host.lookupIsrc, "apple_music").catch(() => undefined);
+    const source = await readLyssnaLyrics({ ...track, isrc: original.isrc }, host.lookupIsrc, "apple_music").catch(ignoreFailure);
     if (source === undefined) throw new Error("Couldn’t check the original Apple Music sync. Your draft is still saved. Try again later.");
     const verified = source?.appleOriginal;
     original = verified?.apple_id === original.apple_id && verified.sha256 === original.sha256 ? verified : undefined;
   }
   const links = validIsrc ? [{ platform: "isrc", external_id: validIsrc }] : [];
-  const metadata = local ? undefined : await spotifyTrackMetadata(track.id).catch(() => undefined);
+  const metadata = local ? undefined : await spotifyTrackMetadata(track.id).catch(ignoreFailure);
   const extraIsrcs = [...new Set([validIsrc, ...(metadata?.isrcs ?? [])].filter((value): value is string => !!value))];
   if (!local) links.push({ platform: "spotify", external_id: track.id });
   const artists = track.artistLinks?.map(({ name }) => name).filter(Boolean);
@@ -84,7 +85,7 @@ export async function checkUploadHistory() {
     if (session !== lyssnaSessionIdentity() || readActAs()?.id !== actingAs?.id)
       throw new Error("The account changed. Reopen the submission to review it again.");
   };
-  const history = await lyssnaAccountRequest(withActAs("/v1/me/submissions?limit=1", actingAs)).catch(() => undefined);
+  const history = await lyssnaAccountRequest(withActAs("/v1/me/submissions?limit=1", actingAs)).catch(ignoreFailure);
   if (!hasLyssnaSession()) throw new Error(submissionErrors.unauthorized);
   if (history?.status === 403) throw new Error(submissionErrors.insufficient_scope);
   if (uploadLimited("history", history)) throw new Error("Lyssna is rate limiting uploads. Try again later.");
@@ -111,7 +112,7 @@ export async function submitLyssnaTtml(file: File, track: Track, host: Host, con
 
   const actingAs = readActAs();
   const path = actingAs ? withActAs("/v1/submissions", actingAs) : "/v1/submissions";
-  const accountId = (cachedLyssnaProfile() ?? await readLyssnaProfile().catch(() => undefined))?.id;
+  const accountId = (cachedLyssnaProfile() ?? await readLyssnaProfile().catch(ignoreFailure))?.id;
   const { payload, body, original, validIsrc } = await submissionBody(ttml, track, host, appleOriginal, format, assist);
   const send = (payload: object) => {
     review.assertCurrent();
@@ -164,7 +165,7 @@ export async function submitLyssnaTtml(file: File, track: Track, host: Host, con
       if (!artwork) return;
       const picture = await new Promise<Blob | null>(resolve => artwork.canvas.toBlob(resolve, "image/png"));
       if (picture) await lyssnaAccountRequest(`/v1/songs/${songId}/cover`, picture, "PUT");
-    }).catch(() => {});
+    }).catch(ignoreFailure);
   }
   return { approved: status === "approved", message };
 }

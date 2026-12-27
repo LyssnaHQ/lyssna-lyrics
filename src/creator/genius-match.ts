@@ -1,3 +1,4 @@
+import { ignoreFailure } from "../ignore-failure";
 import { readLocal, removeLocal, writeLocalJson } from "../local-storage";
 import { readActAs } from "../lyssna-act-as";
 import { canReview } from "./review-api";
@@ -23,7 +24,7 @@ const noPage = "This recording is marked as having no Genius page.";
 async function checkResponse(response?: Response) {
   if (response?.ok) return;
   if (response?.status === 403) {
-    const body = await response.json().catch(() => undefined);
+    const body = await response.json().catch(ignoreFailure);
     throw new GeniusLookupError(body?.error === "match_locked" || body?.code === "match_locked"
       ? "Only reviewers can change this Genius match." : "Your account needs permission to submit Genius matches.");
   }
@@ -176,7 +177,7 @@ export function geniusMatch(track: Track, isrc?: string) {
       if (tried.has(query.toString())) continue;
       if (Date.now() >= deadline) throw new TemporaryGeniusError("Genius lookup timed out.");
       tried.add(query.toString());
-      let response = signed ? await lyssnaAccountRequest(`/v1/genius/${endpoint}?${query}`).catch(() => undefined) : undefined;
+      let response = signed ? await lyssnaAccountRequest(`/v1/genius/${endpoint}?${query}`).catch(ignoreFailure) : undefined;
       if (response?.status === 429 || response?.status === 503) throw new GeniusLookupError("Genius is busy. Try again later.");
       if (shared && !direct && response?.status === 404) {
         // A missing search result and an explicit "no page" share a 404.

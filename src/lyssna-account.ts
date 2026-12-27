@@ -1,3 +1,4 @@
+import { ignoreFailure } from "./ignore-failure";
 import { onAbort } from "./listen";
 import { removeLocal, readLocalJson, writeLocalJson, tryWriteLocal } from "./local-storage";
 import { clearActAs } from "./lyssna-act-as";
@@ -510,6 +511,6 @@ export async function lyssnaSignOut() {
     clearActAs();
     logDiagnostic?.("api", "account-cleared", { reason: "sign_out" });
     await saveTokens();
-    if (previous) await lyssnaRequest("/v1/auth/logout", { body: {}, accessToken: previous.access_token, waitForInstall: true }).catch(() => {});
+    if (previous) await lyssnaRequest("/v1/auth/logout", { body: {}, accessToken: previous.access_token, waitForInstall: true }).catch(ignoreFailure);
   });
 }

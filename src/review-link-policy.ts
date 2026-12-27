@@ -1,3 +1,4 @@
+import { ignoreFailure } from "./ignore-failure";
 import { readLocalJson, writeLocalJson } from "./local-storage";
 type LinkHost = { domain: string; blocked_paths: string[]; blocked_params: string[] };
 type LinkPolicy = { version: string; hosts: LinkHost[] };
@@ -43,7 +44,7 @@ function refresh() {
     version = next.version;
     try { writeLocalJson(storageKey, next); } catch { /* The in-memory copy is usable. */ }
     listeners.forEach(listener => listener());
-  }).catch(() => {}).finally(() => {
+  }).catch(ignoreFailure).finally(() => {
     pending = undefined;
     if (!currentReviewLinkPolicy()) retryAt = Date.now() + 15_000;
     if (version !== requestedVersion && !currentReviewLinkPolicy()) {

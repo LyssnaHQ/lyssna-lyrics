@@ -1,3 +1,4 @@
+import { ignoreFailure } from "./ignore-failure";
 import { focusWithoutScroll } from "./focus";
 import { motionPreference } from "./motion-preference";
 import { cancelImmediateEvent, listen } from "./listen";
@@ -476,7 +477,7 @@ export function LyricsView({ host, options, close, parent, view = window, fullsc
 
   function toggleFullscreen(mode: FullscreenMode) {
     if (externalCinema) {
-      if (parent.matches(":fullscreen")) void exitDisplayFullscreen().catch(() => {});
+      if (parent.matches(":fullscreen")) void exitDisplayFullscreen().catch(ignoreFailure);
       else requestDisplayFullscreen(parent);
       return;
     }
@@ -489,7 +490,7 @@ export function LyricsView({ host, options, close, parent, view = window, fullsc
     onEnterImmersive?.();
     setFullscreenMode(mode);
     if (mode === "display") requestDisplayFullscreen(parent);
-    else void exitDisplayFullscreen().catch(() => {});
+    else void exitDisplayFullscreen().catch(ignoreFailure);
   }
 
   useLayoutEffect(() => {
@@ -564,7 +565,7 @@ export function LyricsView({ host, options, close, parent, view = window, fullsc
         if (!active || permission.state !== "granted") return;
         automaticFullscreen = true;
         resume();
-      }).catch(() => {});
+      }).catch(ignoreFailure);
     page.addEventListener("visibilitychange", resume);
     view.addEventListener("focus", resume);
     return () => {

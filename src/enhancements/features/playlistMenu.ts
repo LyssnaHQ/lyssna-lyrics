@@ -1,3 +1,4 @@
+import { ignoreFailure } from "../../ignore-failure";
 import {
   SETTINGS_CHANGED_EVENT,
   getSelectedPlaylistFolders,
@@ -44,7 +45,7 @@ async function preloadCovers(signal: AbortSignal) {
       for (const [uri, source] of entries) {
         if (signal.aborted) return;
         if (readyPlaylistCover(uri, source)) continue;
-        await warmPlaylistCover(uri, source, signal).catch(() => {});
+        await warmPlaylistCover(uri, source, signal).catch(ignoreFailure);
       }
     }
     await Promise.all(Array.from({ length: Math.min(4, covers.size) }, worker));
