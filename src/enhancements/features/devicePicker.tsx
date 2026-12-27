@@ -1,4 +1,5 @@
 import { cancelEvent } from "../../listen";
+import { lyricsSelector } from "../dom";
 import { Spicetify } from "../compat";
 import type { Host, Root } from "../../host";
 import { getConnectDevicesApi, isLocalDevice, transferPlayback, type ConnectDevice } from "../../spotify-connect";
@@ -445,7 +446,7 @@ export function startDevicePickerController(host: Host) {
         if (!(node instanceof Element)) continue;
         if (target !== previous) {
           previous = target;
-          inLyrics = target instanceof Element && !!target.closest(".lyssna-lyrics-view, #LyssnaLyricsPage, #SpicyLyricsPage");
+          inLyrics = target instanceof Element && !!target.closest(lyricsSelector);
         }
         if (inLyrics) break;
 

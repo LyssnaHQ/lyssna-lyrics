@@ -1,8 +1,7 @@
-import { changedTreeMatches } from "./dom";
+import { changedTreeMatches, lyricsSelector } from "./dom";
 
 const MENU = "#context-menu, [role='menu']";
-const LYRICS = ".lyssna-lyrics-view, #LyssnaLyricsPage, #SpicyLyricsPage";
-const SCOPE = MENU + ", " + LYRICS;
+const SCOPE = MENU + ", " + lyricsSelector;
 const listeners = new Set<() => void>();
 let observer: MutationObserver | undefined;
 
@@ -16,7 +15,7 @@ function affectsMenu(records: MutationRecord[]) {
       previous = target;
       const scope = target?.closest(SCOPE);
       // Menus nested inside the lyrics view also belong to the plugin.
-      if (scope && !scope.closest(LYRICS)) return true;
+      if (scope && !scope.closest(lyricsSelector)) return true;
       inLyrics = !!scope;
     }
     if (!inLyrics && changedTreeMatches(record, MENU)) return true;

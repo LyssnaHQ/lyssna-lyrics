@@ -1,11 +1,20 @@
 import { focusWithoutScroll } from "../focus";
 import { collapseWhitespace } from "../whitespace";
 import { cancelEvent } from "../listen";
+
+export const lyricsSelector = ".lyssna-lyrics-view, #LyssnaLyricsPage, #SpicyLyricsPage";
+
 export function someNode(nodes: NodeList, accept: (node: Node) => boolean) {
   for (let i = 0; i < nodes.length; i++) {
     if (accept(nodes[i])) return true;
   }
   return false;
+}
+
+const isElement = (node: Node) => node.nodeType === Node.ELEMENT_NODE;
+
+export function elementsChanged(record: MutationRecord) {
+  return someNode(record.addedNodes, isElement) || someNode(record.removedNodes, isElement);
 }
 
 // Mutation records already contain two live lists. Check each directly

@@ -1,11 +1,5 @@
-import { someNode } from "./enhancements/dom";
+import { elementsChanged } from "./enhancements/dom";
 import { lyssnaPerformanceEnabled, subscribeSettings } from "./enhancements/config";
-
-const isElement = (node: Node) => node.nodeType === Node.ELEMENT_NODE;
-
-function elementsChanged(record: MutationRecord) {
-  return someNode(record.addedNodes, isElement) || someNode(record.removedNodes, isElement);
-}
 
 /** Elapsed time and other text replacements cannot move a playbar slot. */
 export function watchPlaybar(view: Window & typeof globalThis, sync: () => void) {

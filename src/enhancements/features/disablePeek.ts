@@ -1,7 +1,7 @@
 import { focusWithoutScroll } from "../../focus";
 import { cancelImmediateEvent } from "../../listen";
 import { playbarSelectors } from "../../playbar-controls";
-import { changedTreeMatches, findElement } from "../dom";
+import { changedTreeMatches, elementsChanged, findElement, lyricsSelector } from "../dom";
 import { Spicetify, type PlaybarButton } from "../compat";
 import { SETTINGS_CHANGED_EVENT, getSettings } from "../config";
 
@@ -15,7 +15,6 @@ const sidebarSelectors = {
   content: ".Root__right-sidebar-peekContent, [aria-hidden], [inert], [hidden]",
   show: 'button.Root__right-sidebar-overlayButton, button[aria-label="Show Now Playing view" i]',
   close: '[data-testid="PanelHeader_CloseButton"] button',
-  lyrics: ".lyssna-lyrics-view, #LyssnaLyricsPage, #SpicyLyricsPage",
 } as const;
 const QUEUE_TARGET_SELECTOR = playbarSelectors.queue + ", " + sidebarSelectors.close;
 const PANEL_SELECTOR = `#Desktop_PanelContainer_Id, ${sidebarSelectors.view}`;
@@ -26,7 +25,7 @@ const NATIVE_PLAYBAR_BUTTON_SELECTOR =
   `${NATIVE_NPV_BUTTON_SELECTOR}, button[data-testid="cover-art-button"]`;
 const STRUCTURAL_SELECTOR =
   `${PANEL_SELECTOR}, ${playbarSelectors.bar}, ${PLAYBAR_ANCHOR_SELECTOR}, ${playbarSelectors.extra}, ${sidebarSelectors.main}, ${sidebarSelectors.show}`;
-const IGNORED_SELECTOR = `${sidebarSelectors.proxy}, ${sidebarSelectors.lyrics}`;
+const IGNORED_SELECTOR = `${sidebarSelectors.proxy}, ${lyricsSelector}`;
 const ACTIVE_CLASSES = ["main-genericButton-buttonActive", "main-genericButton-buttonActiveDot"];
 const ENABLED_CLASS = "spotify-plus-disable-peek";
 const BUTTON_WAIT_TIMEOUT = 1200;
@@ -464,6 +463,31 @@ function scheduleSync() {
   });
 }
 
+// Both observers ignore the plugin's own lyrics. Only the sidebar observer
+// watches attributes. The body observer also ignores the replacement button.
+function affectsPeek(records: MutationRecord[], sidebar?: HTMLElement) {
+  const ignore = sidebar ? lyricsSelector : IGNORED_SELECTOR;
+  const selector = sidebar ? PANEL_SELECTOR : STRUCTURAL_SELECTOR;
+  const ignoreRoot = sidebar ? undefined : sidebarSelectors.proxy;
+  let previous: Node | undefined;
+  let ignored = false;
+  for (const record of records) {
+    if (record.type === "childList" && !elementsChanged(record)) continue;
+    const target = record.target;
+    if (previous !== target) {
+      previous = target;
+      ignored = target instanceof Element && !!target.closest(ignore);
+    }
+    if (ignored) continue;
+
+    if (record.type === "attributes") {
+      if (target === sidebar || (target instanceof Element &&
+          (target.matches(PANEL_SELECTOR) || target.querySelector(PANEL_SELECTOR)))) return true;
+    } else if (changedTreeMatches(record, selector, ignoreRoot)) return true;
+  }
+  return false;
+}
+
 function observeSidebar() {
   const sidebar = findSidebar();
   if (sidebar) {
@@ -482,20 +506,7 @@ function observeSidebar() {
   if (!sidebar) return;
 
   sidebarObserver = new MutationObserver((mutations) => {
-    const relevant = mutations.some((mutation) => {
-      if (mutation.target instanceof Element && mutation.target.closest(sidebarSelectors.lyrics)) return false;
-      if (mutation.type === "attributes") {
-        return (
-          mutation.target === sidebar ||
-          (mutation.target instanceof Element &&
-            (mutation.target.matches(PANEL_SELECTOR) || Boolean(mutation.target.querySelector(PANEL_SELECTOR))))
-        );
-      }
-
-      return changedTreeMatches(mutation, PANEL_SELECTOR);
-    });
-
-    if (relevant) scheduleSync();
+    if (affectsPeek(mutations, sidebar)) scheduleSync();
   });
   sidebarObserver.observe(sidebar, {
     attributes: true,
@@ -509,24 +520,10 @@ function startBodyObserver() {
   if (bodyObserver) return;
 
   bodyObserver = new MutationObserver((mutations) => {
-    if ((observedSidebar && !observedSidebar.isConnected) || (observedControls && !observedControls.isConnected)) {
-      scheduleSync();
-      return;
-    }
-
-    if (proxyButton && !proxyButton.element.isConnected) {
-      scheduleSync();
-      return;
-    }
-
-    const relevant = mutations.some((mutation) => {
-      if (mutation.target instanceof Element && mutation.target.closest(IGNORED_SELECTOR)) {
-        return false;
-      }
-      return changedTreeMatches(mutation, STRUCTURAL_SELECTOR, sidebarSelectors.proxy);
-    });
-
-    if (relevant) scheduleSync();
+    if ((observedSidebar && !observedSidebar.isConnected) ||
+        (observedControls && !observedControls.isConnected) ||
+        (proxyButton && !proxyButton.element.isConnected) ||
+        affectsPeek(mutations)) scheduleSync();
   });
   bodyObserver.observe(document.body, {
     childList: true,
