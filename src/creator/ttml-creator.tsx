@@ -709,6 +709,10 @@ export function TtmlCreator({
 
   const editedFor = useRef<string | undefined>(undefined);
   const sourceLyrics = state.lyrics && canSeed(state.lyrics) ? state.lyrics : undefined;
+  // Keep one immutable import for seeding and for the live comparison.
+  const sourceLines = useMemo(() => state.lyrics_uri === track?.uri && sourceLyrics?.lines.length
+    ? automationPaused ? fromLyrics(sourceLyrics, { preserveSpans: true }) : joinWords(fromLyrics(sourceLyrics))
+    : undefined, [state.lyrics_uri, sourceLyrics, track?.uri, joinWords, automation.hyphens, automationPaused]);
   useEffect(() => {
     const draft = initialDraft.current;
     const lyrics = sourceLyrics;
@@ -739,12 +743,12 @@ export function TtmlCreator({
       editedFor.current === track.uri ||
       resettingSource || waiting || draftPaused || !automation.lyrics ||
       state.lyrics_uri !== track.uri ||
-      !lyrics?.lines.length ||
+      !lyrics || !sourceLines ||
       lyrics.instrumental
     )
       return;
     if (lines.length || text.trim() || loadDraft(track.uri)) return;
-    const seeded = automate ? prepareNewDraft(fromLyrics(lyrics)) : fromLyrics(lyrics, { preserveSpans: true });
+    const seeded = automate ? prepareNewDraft(sourceLines) : sourceLines;
     if (!seeded.length) return;
     const seededText = toText(seeded);
     initialDraft.current = { uri: track.uri, lines: seeded, stored: false };
@@ -763,6 +767,7 @@ export function TtmlCreator({
     resettingSource, waiting, draftPaused, automate, automation.lyrics,
     reviewing,
     sourceLyrics,
+    sourceLines,
     state.lyrics_uri,
     lines.length,
     text,
@@ -1911,15 +1916,14 @@ export function TtmlCreator({
   const [checkedSource, setCheckedSource] = useState<{ uri: string; basedOn?: Lyrics; lines: CreatorLine[]; name: string }>();
   const availableSource = state.lyrics_uri === track?.uri && sourceLyrics?.lines.length &&
     sourceLyrics.source !== "Imported TTML" && sourceLyrics.source !== "Imported LRC" ? sourceLyrics : undefined;
-  const sourceLines = useMemo(() => state.lyrics_uri === track?.uri && sourceLyrics?.lines.length
-    ? automationPaused ? fromLyrics(sourceLyrics, { preserveSpans: true }) : joinWords(fromLyrics(sourceLyrics))
-    : undefined, [state.lyrics_uri, sourceLyrics, track?.uri, joinWords, automation.hyphens, automationPaused]);
   const previewSourceLines = activeReview?.lines ?? sourceLines;
   useLayoutEffect(() => {
     const initial = initialDraft.current;
     if (!track || initial?.uri !== track.uri || lines !== linesRef.current) return;
     const edited = lyricsDifferForPreview(initial.lines, lines);
-    const matchesSource = !!previewSourceLines && !lyricsDifferForPreview(previewSourceLines, lines);
+    const matchesSource = previewSourceLines === initial.lines
+      ? !edited
+      : !!previewSourceLines && !lyricsDifferForPreview(previewSourceLines, lines);
     showLive(track.uri, {
       songwriters: previewWriters,
       lines,
