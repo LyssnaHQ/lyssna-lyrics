@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useLayoutEffect, useMemo, useRef } from "react";
 import { useRomanizedLyrics } from "../lyssna/romanization";
 import { romanizeRequest } from "./ttml-readings";
 import { romanParts, type CreatorLine } from "./ttml-creator-model";
@@ -6,31 +6,57 @@ import { romanParts, type CreatorLine } from "./ttml-creator-model";
 export const creatorRomanizationKey = "lyssna.ttml-romanization-view";
 
 export function useCreatorRomanization(lines: CreatorLine[], enabled: boolean, romajiAsWritten: boolean) {
-  // Only the text and its word boundaries matter to the romanizer. Timing edits reuse the request.
-  const source = useMemo(() => enabled ? JSON.stringify(lines.map(({ romanization, units }) => ({
-    background: false, opposite: false, romanization, units: units.map(({ text, joined }) => ({ text, joined })),
-  }))) : undefined, [enabled, lines]);
-  const request = useMemo(() => source ? romanizeRequest(JSON.parse(source) as CreatorLine[], true) : undefined, [source]);
+  // Compare against the last committed draft. Timing edits keep both the
+  // in-flight request and the display, while manual readings only affect display.
+  const previous = useRef<{
+    lines: CreatorLine[];
+    request: ReturnType<typeof romanizeRequest>;
+    romanized: ReturnType<typeof useRomanizedLyrics>;
+    readings: string[][];
+  }>(undefined);
+  const request = useMemo(() => {
+    if (!enabled) return;
+    const last = previous.current;
+    if (last && sameCreatorText(last.lines, lines, "request")) return last.request;
+    return romanizeRequest(lines.map(({ romanization, units }) => ({
+      background: false, opposite: false, romanization, units,
+    })), true);
+  }, [enabled, lines]);
   const romanized = useRomanizedLyrics(request, enabled, false, romajiAsWritten);
 
-  return useMemo(() => enabled ? lines.map((line, index) => {
-    const generated = romanized?.lines[index]?.words;
-    return line.units.map((unit, at) => {
-      const reading = unit.roman ? romanParts(unit).join("") : generated?.length === line.units.length ? generated[at].text.trim() : "";
-      return reading !== unit.text ? reading : "";
+  const readings = useMemo(() => {
+    if (!enabled) return;
+    const last = previous.current;
+    if (last && last.romanized === romanized && sameCreatorText(last.lines, lines)) return last.readings;
+    return lines.map((line, index) => {
+      const generated = romanized?.lines[index]?.words;
+      return line.units.map((unit, at) => {
+        const reading = unit.roman ? romanParts(unit).join("") : generated?.length === line.units.length ? generated[at].text.trim() : "";
+        return reading !== unit.text ? reading : "";
+      });
     });
-  }) : undefined, [enabled, lines, romanized]);
+  }, [enabled, lines, romanized]);
+  useLayoutEffect(() => {
+    previous.current = request && readings ? { lines, request, romanized, readings } : undefined;
+  }, [lines, request, romanized, readings]);
+  return readings;
 }
 
-export function sameCreatorText(before: CreatorLine[], after: CreatorLine[]) {
-  return before.length === after.length && before.every((line, index) => {
-    const next = after[index];
-    return line === next || (line.translation === next.translation && line.romanization === next.romanization &&
-      line.part === next.part && line.singer === next.singer && line.spaceAfter === next.spaceAfter &&
-      line.units.length === next.units.length && line.units.every((unit, at) => {
-        const other = next.units[at];
-        return unit === other || (unit.text === other.text && unit.joined === other.joined &&
-          unit.explicitSpace === other.explicitSpace && unit.roman === other.roman && unit.romanSpaced === other.romanSpaced);
-      }));
-  });
+export function sameCreatorText(before: CreatorLine[], after: CreatorLine[], mode: "draft" | "request" = "draft") {
+  if (before.length !== after.length) return false;
+  for (let i = 0; i < before.length; i++) {
+    const line = before[i], next = after[i];
+    if (line === next) continue;
+    if (line.romanization !== next.romanization || line.units.length !== next.units.length) return false;
+    if (mode === "draft" && (line.translation !== next.translation || line.part !== next.part ||
+        line.singer !== next.singer || line.spaceAfter !== next.spaceAfter)) return false;
+    for (let at = 0; at < line.units.length; at++) {
+      const unit = line.units[at], other = next.units[at];
+      if (unit === other) continue;
+      if (unit.text !== other.text || unit.joined !== other.joined) return false;
+      if (mode === "draft" && (unit.explicitSpace !== other.explicitSpace || unit.roman !== other.roman ||
+          unit.romanSpaced !== other.romanSpaced)) return false;
+    }
+  }
+  return true;
 }
