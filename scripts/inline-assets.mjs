@@ -3,6 +3,22 @@ import { readFile } from "node:fs/promises";
 import { packAsset } from "./pack-asset.mjs";
 import { build, minify } from "vite";
 
+// Keep the font revision independent of plugin releases. These URLs are
+// immutable so the browser can reuse each weight and Unicode range across
+// updates. Bump the pin only after the new WOFF2 files are public.
+const fontRevision = "3aa73f575ffa16d37712d21759271625fa7c3cdc";
+const fontCdn = `https://cdn.jsdelivr.net/gh/LyssnaHQ/lyssna-lyrics@${fontRevision}/src/fonts/`;
+const fontMirror = `https://raw.githubusercontent.com/LyssnaHQ/lyssna-lyrics/${fontRevision}/src/fonts/`;
+
+// Rewrite before Vite inlines the files. Keep the same format hint for
+// both hosts, including variable fonts. Never embed a private build URL.
+function hostedFonts(css) {
+  const result = css.replace(/url\((["']?)\.\/([\w-]+\.woff2)\1\)(\s*format\([^)]+\))/g,
+    (_, quote, file, format) => `url(${fontCdn}${file})${format},url(${fontMirror}${file})${format}`);
+  if (/url\((?!https:\/\/)/.test(result)) throw new Error("Unsupported font source");
+  return result;
+}
+
 // Compile the worker independently so it stays out of the main execution
 // context. The plugin loader only downloads a single file.
 async function bundleWorker(entry, format = "es", define) {
@@ -34,6 +50,8 @@ export function inlineAssets() {
     },
     async load(id) {
       const [path, query] = id.split("?");
+      if (query === "inline" && path.endsWith(".css") && path.includes("/src/fonts/"))
+        return hostedFonts(await readFile(path, "utf8"));
       if (query === "raw" && path.endsWith(".glsl")) {
         // These shaders have no preprocessor directives or block comments.
         // Keep arithmetic tokens separate, including adjacent minus signs.
