@@ -26,27 +26,14 @@ import { presetOf } from "./animator-tuning";
 import { LyricWord } from "./lyric-word";
 import { gravityRainbow, rainbowMode } from "./rainbow-text";
 import { LyricCountdown } from "./lyric-countdown";
-import {
-  gravityAnchor, gravityRole, prepareGravity, visibleGravity,
-  type Entity, type Role,
-} from "./gravity-timeline";
+import { gravityRole, prepareGravity, type Entity, type Role } from "./gravity-timeline";
+import { useGravityWords } from "./use-gravity-words";
 import { activeLines, lineClock } from "./lyric-timeline";
 import { GRAVITY } from "./space-gravity";
 import { runGravityScene, type GravityBody, type GravityView } from "./gravity-scene";
 import type { Line, Lyrics } from "./types";
 import { HighlighterWords, nextMarkerStarts, type InkFrames } from "./highlighter";
 import type { VisualiserFrame } from "./visualiser-frame";
-
-/** Groups shown words by their source line, keeping first-seen order. */
-function groupByLine(entities: Entity[]) {
-  const groups = new Map<number, Entity[]>();
-  for (const entity of entities) {
-    const group = groups.get(entity.line) ?? [];
-    group.push(entity);
-    groups.set(entity.line, group);
-  }
-  return [...groups.entries()];
-}
 
 let kept: { signature: string; bodies: Map<string, GravityBody> } | undefined;
 
@@ -181,63 +168,9 @@ export function SpaceGravityLyrics({
   const boundary = lineClock(prepared.boundaries, time);
   const annotationLines = useMemo(() => hasAnnotations ? activeLines(lyrics.lines, boundary) : [],
     [hasAnnotations, lyrics.lines, boundary]);
-  const anchor = useMemo(() => gravityAnchor(prepared, boundary), [prepared, boundary]);
-  const anchorLine = anchor.line;
-  const visible = useMemo(() => visibleGravity(prepared, boundary, count, currentLineOnly, anchor),
-    [prepared, boundary, count, currentLineOnly, anchor]);
-  const shownKeys = useMemo(() => {
-    const keys = new Set(visible.map(entity => entity.key));
-    if (waitKey) keys.add(waitKey);
-    return keys;
-  }, [visible, waitKey]);
-  // Each departing batch keeps its own fade, even when more words leave.
-  const [leaving, setLeaving] = useState(() => new Map<Entity, number>());
-  const [fadeTimers] = useState(() => new Set<number>());
-  const previous = useRef<{ prepared: typeof prepared; visible: Entity[] }>(undefined);
-  useEffect(() => {
-    return () => {
-      for (const timer of fadeTimers) window.clearTimeout(timer);
-      fadeTimers.clear();
-    };
-  }, [prepared]);
-  useEffect(() => {
-    const before = previous.current;
-    previous.current = { prepared, visible };
-    if (before?.prepared !== prepared) {
-      setLeaving((current) => current.size ? new Map() : current);
-      return;
-    }
-    const now = new Set(visible);
-    const gone = before.visible.filter((entity) => !now.has(entity));
-    if (!gone.length) return;
-    const timer = window.setTimeout(() => {
-      fadeTimers.delete(timer);
-      setLeaving((current) => {
-        // A word that leaves again after a seek belongs to its newer batch.
-        const expired = gone.filter((entity) => current.get(entity) === timer);
-        if (!expired.length) return current;
-        const remaining = new Map(current);
-        for (const entity of expired) remaining.delete(entity);
-        return remaining;
-      });
-    }, GRAVITY.presenceFadeMs + 40);
-    fadeTimers.add(timer);
-    setLeaving((current) => {
-      const fading = new Map(current);
-      for (const entity of gone) fading.set(entity, timer);
-      return fading;
-    });
-  }, [prepared, visible]);
-  // Keep departing nodes mounted until the fade timer takes ownership.
-  const shownLines = useMemo(() => {
-    const shown = [...visible];
-    if (previous.current?.prepared === prepared) {
-      for (const entity of leaving.keys()) if (!shownKeys.has(entity.key)) shown.push(entity);
-      if (currentLineOnly) for (const entity of previous.current.visible)
-        if (!leaving.has(entity) && !shownKeys.has(entity.key)) shown.push(entity);
-    }
-    return groupByLine(shown);
-  }, [visible, prepared, leaving, shownKeys, currentLineOnly]);
+  const { anchorLine, shownKeys, shownLines } = useGravityWords(
+    prepared, boundary, count, currentLineOnly, waitKey,
+  );
 
   const rainbowWords = useMemo(() => rainbow ? gravityRainbow() : undefined, [rainbow]);
   useLayoutEffect(() => rainbowWords?.flush());
