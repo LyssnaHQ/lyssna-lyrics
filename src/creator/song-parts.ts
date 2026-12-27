@@ -55,7 +55,9 @@ export function songSection(header: string): SongSection | undefined {
 export const sectionLabel = (section: SongSection) =>
   section.singer ? `${section.part} - ${section.singer}` : section.part;
 
-export const SONG_PARTS = Object.keys(parts);
+// The standalone companion supplies just the keys at build time. Direct
+// users of the aliases still pull in the complete dictionary.
+export const SONG_PARTS = (import.meta.env.LYSSNA_SONG_PARTS as string[] | undefined) ?? Object.keys(parts);
 
 export const songPartKey = (text: string) => text.toLowerCase().replace(/[\s\p{Dash_Punctuation}]+/gu, "");
 const hyphenatedParts = new Map(SONG_PARTS.filter(part => part.includes("-")).map(part => [songPartKey(part), part]));
@@ -70,12 +72,13 @@ export function normalizeSongPart(part: string): string {
 }
 
 const plainPartName = (text: string) => text.toLowerCase().replace(/[-–—\s]+/g, " ");
-const bareParts = new Map(SONG_PARTS.map((part) => [plainPartName(part), part]));
+let bareParts: Map<string, string> | undefined;
 
 export function bareSongPart(line: string): string | undefined {
   let name = line.trim();
   if (name.endsWith(":")) name = name.slice(0, -1).trimEnd();
   name = name.replace(/\s\d+$/, "").trimEnd();
+  bareParts ??= new Map(SONG_PARTS.map(part => [plainPartName(part), part]));
   return bareParts.get(plainPartName(name)) ?? hyphenatedParts.get(songPartKey(name));
 }
 
