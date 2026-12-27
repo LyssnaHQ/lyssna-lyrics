@@ -450,7 +450,9 @@ export function TtmlCreator({
   }, []);
   // Keep the draft loader stable when preferences change during an edit.
   const joinEnabled = useLatest(!automationPaused && automation.hyphens);
-  const joinWords = useCallback((input: CreatorLine[]) => joinEnabled.current ? joinHyphenated(input) : input, []);
+  const [joinedLines] = useState(() => new WeakSet<CreatorLine>());
+  const joinWords = useCallback((input: CreatorLine[]) =>
+    joinEnabled.current ? joinHyphenated(input, joinedLines) : input, [joinedLines]);
   const [learned, setLearned] = useState(readLearnedSplits);
   const [assist, setAssist] = useState<DraftAssist>();
   const record = useCallback((features: DraftAssist["features"], page?: DraftAssist["genius"]) =>

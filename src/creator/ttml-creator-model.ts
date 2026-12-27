@@ -728,23 +728,29 @@ export function unknownSections(text: string): string[] {
  * and files written before such words ran on. The same lines come back
  * when nothing needed joining.
  */
-export function joinHyphenated(lines: CreatorLine[]): CreatorLine[] {
-  let changed = false;
-  const fixed = lines.map((line) => {
-    if (lineTimingOnly(line) || !line.units.some((unit, index) => openBefore(line.units, index)))
-      return line;
-    changed = true;
-    return {
-      ...line,
-      units: line.units.map((unit, index) =>
-        openBefore(line.units, index) ? { ...unit, joined: true } : unit,
-      ),
-    };
-  });
-  return changed ? fixed : lines;
+export function joinHyphenated(lines: CreatorLine[], checked?: WeakSet<CreatorLine>): CreatorLine[] {
+  let fixed = lines;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (checked?.has(line)) continue;
+    let units = line.units;
+    if (!lineTimingOnly(line)) {
+      for (let at = 1; at < units.length; at++) {
+        const unit = units[at];
+        if (unit.joined || unit.explicitSpace || !runsOn(units[at - 1].text)) continue;
+        if (units === line.units) units = units.slice();
+        units[at] = { ...unit, joined: true };
+      }
+    }
+    if (units !== line.units) {
+      if (fixed === lines) fixed = lines.slice();
+      fixed[i] = { ...line, units };
+    }
+    // Only the normalized result is reusable. Undo can bring back the original.
+    checked?.add(fixed[i]);
+  }
+  return fixed;
 }
-const openBefore = (units: CreatorUnit[], index: number) =>
-  index > 0 && !units[index].joined && !units[index].explicitSpace && runsOn(units[index - 1].text);
 
 export function detectLineSync(lines: CreatorLine[]) {
   return lines.some(line => line.units.length && line.lineTiming) && !lines.some(hasWordTiming);
