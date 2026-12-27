@@ -1,7 +1,7 @@
 import { clamp01 } from "./unit-interval";
 import { focusWithoutScroll } from "./focus";
 import { preventDefault } from "./listen";
-import { memo, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { memo, useLayoutEffect, useRef, useState, type ReactNode, type RefObject, type UIEventHandler } from "react";
 import { createPortal } from "./host-dom";
 
 const REVEAL_DISTANCE = 280;
@@ -272,3 +272,17 @@ export const OverlayScrollbar = memo(function OverlayScrollbar({ scroll, label, 
     }} />;
   return edgeSelector ? edge && createPortal(rail, edge) : rail;
 });
+
+export function SettingsScrollArea({ scroll, label, contentKey, onScroll, children }: {
+  scroll: RefObject<HTMLDivElement | null>;
+  label: string;
+  contentKey?: string;
+  onScroll?: UIEventHandler<HTMLDivElement>;
+  children: ReactNode;
+}) {
+  return <div className="settings-scroll-frame">
+    <div className="lyrics-settings-scroll overlay-scroll-content" ref={scroll} onScroll={onScroll}>{children}</div>
+    <OverlayScrollbar scroll={scroll} label={label} contentKey={contentKey}
+      alignTo=".lyrics-settings-group, .settings-source-card" observeContent fadeEdges />
+  </div>;
+}

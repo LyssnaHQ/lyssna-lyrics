@@ -6,11 +6,11 @@ import { createIcon } from "./icon";
 import { previewSeason, useNewYear } from "./new-year";
 import { Dropdown } from "./dropdown";
 import { dismissOnBackdrop } from "./backdrop";
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject, type UIEventHandler } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import {
   Activity, AlignLeft, AppWindow, Archive, ChevronLeft, ChevronUp, FileText, FlaskConical, Hammer,
   HardDrive, Keyboard, ListMusic, ListOrdered, Palette, PenLine, Pin, RefreshCw, RotateCcw, Search,
-  Settings2, SlidersHorizontal, Snowflake, Trash2, UserRound, WandSparkles, Wrench, X, type LucideIcon,
+  Settings2, SlidersHorizontal, Snowflake, UserRound, WandSparkles, Wrench, X, type LucideIcon,
 } from "lucide-react";
 import EnhancementsSection, { PerformanceSettings, performanceSettingsEntry } from "./enhancements/section";
 import { getSettings as readSpotifyTweaks, useStarryNightInstalled } from "./enhancements/config";
@@ -31,27 +31,14 @@ import { AccountSettings, useSettingsAccount } from "./account-settings";
 import { StoredDataSettings } from "./creator/stored-data-settings";
 import { recordingOutputs, watchRecordingOutputs } from "./creator/recording-output";
 import { usesMeasuredSpotifyVolume } from "./creator/spotify-volume-curve";
-import { activeHiddenBuildKey, forgetHiddenBuild, readSavedHiddenBuilds, rememberHiddenBuild } from "./hidden-builds";
-import { OverlayScrollbar } from "./overlay-scrollbar";
+import { SettingsScrollArea } from "./overlay-scrollbar";
+import { channelLabels, useBuildChannels, type BuildOptions } from "./build-channels";
 import { SupportLinks } from "./support-links";
-import { showContextMenu, popoverClosed, useAnchoredPopover } from "./anchored-popover";
+import { showContextMenu, popoverClosed } from "./anchored-popover";
 import { FeedbackNotice, type Feedback, type ReportFeedback } from "./feedback-notice";
 import type { Host, Track } from "./host";
 
-export type Channel = "stable" | "beta" | "canary";
-export const channelLabels: Record<Channel, string> = { stable: "Stable", beta: "Beta", canary: "Canary" };
-export type BuildOptions = {
-  channel: Channel;
-  channels: Record<Channel, string | null>;
-  selectChannel: (channel: Channel) => Promise<void>;
-  hiddenVersion?: string;
-  selectHiddenBuild?: (key: string) => Promise<void>;
-  clearHiddenBuild?: () => void;
-  lyssnaSignIn?: boolean;
-  patchNotesUrl?: string;
-  latestVersion?: (signal: AbortSignal) => Promise<string | null>;
-  showLoading?: () => () => void;
-};
+export { channelLabels, type BuildOptions, type Channel } from "./build-channels";
 
 const Firework = createIcon("firework", [
   ["path", { d: "M12 22v-8m0-8V2M9 7 6 4m9 3 3-3M8 10Q4 8 2 11m14-1q4-2 6 1M9 13q-3 1-3 4m9-4q3 1 3 4", key: "burst" }],
@@ -117,20 +104,6 @@ function writePlace(place: Place) {
 
 const sourceSearch = Object.values(lyricSources).flatMap(({ name, help }) => [name, help]).join(" ");
 
-function SettingsScrollArea({ scroll, label, contentKey, onScroll, children }: {
-  scroll: RefObject<HTMLDivElement | null>;
-  label: string;
-  contentKey?: string;
-  onScroll?: UIEventHandler<HTMLDivElement>;
-  children: ReactNode;
-}) {
-  return <div className="settings-scroll-frame">
-    <div className="lyrics-settings-scroll overlay-scroll-content" ref={scroll} onScroll={onScroll}>{children}</div>
-    <OverlayScrollbar scroll={scroll} label={label} contentKey={contentKey}
-      alignTo=".lyrics-settings-group, .settings-source-card" observeContent fadeEdges />
-  </div>;
-}
-
 export function SettingsPanel({ host, settings, change, close, options, track, view = window, developerMode, initialSubmenu, removeRecording, canvasFrame, creatorSections, controlsAction }: {
   host: Host;
   settings: Settings;
@@ -168,12 +141,6 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
   const [badgeMenu, setBadgeMenu] = useState<{ category: Tab; x: number; y: number; trigger: HTMLButtonElement }>();
   const badgePopover = useRef<HTMLDivElement>(null);
   const [tuning, setTuning] = useState(false);
-  const [switching, setSwitching] = useState(false);
-  const [buildKey, setBuildKey] = useState("");
-  const [buildError, setBuildError] = useState("");
-  const [savedBuilds, setSavedBuilds] = useState(readSavedHiddenBuilds);
-  const [showChannels, setShowChannels] = useState(false);
-  const [channelError, setChannelError] = useState("");
   const [transferring, setTransferring] = useState(false);
   const [resetQueued, setResetQueued] = useState(false);
   const [resetError, setResetError] = useState(false);
@@ -195,10 +162,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
   const cancelReset = useRef<HTMLButtonElement>(null);
   const resetTitle = useId();
   const resetDescription = useId();
-  const channelsTrigger = useRef<HTMLButtonElement>(null);
-  const channelsPopover = useRef<HTMLDivElement>(null);
   const scroll = useRef<HTMLDivElement>(null);
-  const channelScroll = useRef<HTMLDivElement>(null);
   const mainScroll = useRef(initial.scroll);
   const submenuScroll = useRef(initial.submenuScroll ?? 0);
   const parentSubmenu = useRef<{ key: Submenu; scroll: number }>(undefined);
@@ -231,8 +195,6 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
   const version = options.hiddenVersion ?? options.channels[options.channel];
   const diagnosticLogging = useSyncExternalStore(subscribeDiagnosticLogging, diagnosticLoggingEnabled);
   const activeBuild = options.hiddenVersion ? "Hidden build" : channelLabels[options.channel];
-  const { selectHiddenBuild, clearHiddenBuild } = options;
-  const activeHiddenKey = activeHiddenBuildKey();
   const hidden = new Set(settings.hidden_settings.filter(id => id !== "source-order" && id !== "seasonal"));
   const hiding = {
     allow: settings.settings_allow_hiding,
@@ -247,7 +209,8 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
     dialog.showModal();
     return () => dialog.close();
   }, [tuning]);
-  useAnchoredPopover(view, showChannels, channelsTrigger, channelsPopover, { alignRightTo: ".build-channel-actions" });
+  const { showChannels, openChannels, channelsTrigger, channelPanel, dismissChannels } =
+    useBuildChannels(view, options, channelsId);
 
   useLayoutEffect(() => {
     if (scroll.current) scroll.current.scrollTop = submenu ? submenuScroll.current : mainScroll.current;
@@ -319,56 +282,6 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
 
   function submenuButton(menu: Submenu, title: string) {
     return <button type="button" className="pill outline" id={`lyssna-open-${menu}`} onClick={() => openSubmenu(menu)}>{title}</button>;
-  }
-
-  function openChannels() {
-    if (showChannels) {
-      setShowChannels(false);
-      return;
-    }
-    setChannelError("");
-    setBuildError("");
-    try {
-      setSavedBuilds(activeHiddenKey ? rememberHiddenBuild(activeHiddenKey, options.hiddenVersion) : readSavedHiddenBuilds());
-    } catch (error) {
-      setBuildError(error instanceof Error ? error.message : "Couldn’t load saved build keys.");
-    }
-    setShowChannels(true);
-  }
-
-  function addHiddenBuild() {
-    const key = buildKey.trim();
-    if (switching || !key || !selectHiddenBuild) return;
-    void runBuildAction(async () => {
-      const saved = readSavedHiddenBuilds().some(build => build.key === key);
-      // Save before switching because the launcher reloads after validating the key.
-      setSavedBuilds(rememberHiddenBuild(key));
-      try { await selectHiddenBuild(key); }
-      catch (error) {
-        if (!saved) setSavedBuilds(forgetHiddenBuild(key));
-        throw error;
-      }
-      setBuildKey("");
-    }, setBuildError);
-  }
-
-  function removeHiddenBuild(key: string) {
-    void runBuildAction(() => {
-      setSavedBuilds(forgetHiddenBuild(key));
-      if (key === activeHiddenKey) clearHiddenBuild?.();
-    }, setBuildError);
-  }
-
-  async function runBuildAction(action: () => void | Promise<void>, reportError: (message: string) => void) {
-    setSwitching(true);
-    reportError("");
-    try {
-      await action();
-    } catch (error) {
-      reportError(error instanceof Error ? error.message : "Couldn’t load that build.");
-    } finally {
-      setSwitching(false);
-    }
   }
 
   async function transfer(file?: File) {
@@ -831,79 +744,14 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
           <span>{activeBuild}{version ? ` · v${version}` : ""}</span><ChevronUp size={13} aria-hidden="true" />
         </button>
       </footer>}
-      <div ref={channelsPopover} id={channelsId} className="lyrics-settings lyssna-build-channels"
-        popover="auto" role="dialog" aria-label="Build Channels"
-        onToggle={event => {
-          if (event.currentTarget.matches(":popover-open")) {
-            focusWithoutScroll(event.currentTarget.querySelector<HTMLButtonElement>("button:not(:disabled)"));
-          } else setShowChannels(false);
-        }}>
-        <SettingsScrollArea scroll={channelScroll} label="Scroll build channels">
-          <div className="lyrics-settings-group">
-            {(Object.keys(options.channels) as Channel[]).map((channel) => {
-              const current = channel === options.channel && !clearHiddenBuild;
-              const buildVersion = options.channels[channel];
-              return <SettingRow key={channel} label={channelLabels[channel]}
-                help={buildVersion ? <span title={`v${buildVersion}`}>v{buildVersion}</span> : "No build published."}>
-                <div className="build-channel-actions">
-                  <button type="button" className="pill outline build-channel-switch" disabled={switching || current || !buildVersion}
-                    onClick={() => void runBuildAction(() => options.selectChannel(channel), setChannelError)}>
-                    {current ? "Current" : clearHiddenBuild ? "Switch and reload" : "Switch"}
-                  </button>
-                </div>
-              </SettingRow>;
-            })}
-            {selectHiddenBuild && savedBuilds.map(build => {
-              const selected = build.key === activeHiddenKey;
-              const current = selected && !!options.hiddenVersion;
-              const ending = build.key.slice(-4);
-              const name = build.version ? `v${build.version}` : "Hidden build";
-              return <SettingRow key={build.key} label={<span title={name}>{name}</span>}
-                help={`${selected && !current ? "Unavailable · " : ""}Key ending in ${ending}`}>
-                <div className="build-channel-actions">
-                  <button type="button" className="pill outline build-channel-remove" disabled={switching} title="Remove saved build"
-                    aria-label={`Remove hidden build ending in ${ending}`} onClick={() => removeHiddenBuild(build.key)}>
-                    <Trash2 size={15} aria-hidden="true" />
-                  </button>
-                  <button type="button" className="pill outline build-channel-switch" disabled={switching || current}
-                    aria-label={current ? "Current hidden build" : `Switch to hidden build ending in ${ending}`}
-                    onClick={() => void runBuildAction(() => selectHiddenBuild(build.key), setBuildError)}>
-                    {current ? "Current" : selected ? "Retry" : "Switch"}
-                  </button>
-                </div>
-              </SettingRow>;
-            })}
-          </div>
-          {selectHiddenBuild && showChannels && (
-            <form className="lyssna-build-key-form" aria-label="Add hidden build key" onSubmit={(event) => {
-              preventDefault(event);
-              addHiddenBuild();
-            }}>
-              <input type="password" autoComplete="off" aria-label="Hidden build key" placeholder="Paste hidden build key"
-                value={buildKey} disabled={switching} maxLength={64} onChange={(event) => {
-                  setBuildKey(event.target.value);
-                  setBuildError("");
-                }} />
-              <div className="build-key-actions">
-                {clearHiddenBuild && !savedBuilds.some(build => build.key === activeHiddenKey) &&
-                  <button type="button" className="pill outline build-channel-remove" disabled={switching}
-                    title="Remove active build key" aria-label="Remove active build key"
-                    onClick={() => void runBuildAction(clearHiddenBuild, setBuildError)}><Trash2 size={15} aria-hidden="true" /></button>}
-                <button type="submit" className="pill outline" disabled={switching || !buildKey.trim()}>Apply and reload</button>
-              </div>
-            </form>
-          )}
-          {buildError && <FeedbackNotice tone="error">{buildError}</FeedbackNotice>}
-          {channelError && <FeedbackNotice tone="error">{channelError}</FeedbackNotice>}
-        </SettingsScrollArea>
-      </div>
+      {channelPanel}
     </section>}
   </div>;
   return tuning ? content : <dialog ref={modal} className="lyssna-settings-dialog" aria-labelledby={titleId}
     onCancel={(event) => {
       preventDefault(event);
-      if (channelsPopover.current?.matches(":popover-open")) setShowChannels(false);
-      else if (submenu) back();
+      if (dismissChannels()) return;
+      if (submenu) back();
       else close();
     }}>{content}
     <dialog ref={resetDialog} style={fonts} className={`dialog load-ttml settings-reset-dialog${settings.liquid_glass ? " liquid-glass" : ""}`}
