@@ -2,7 +2,7 @@ use std::cell::RefCell;
 
 use serde::Deserialize;
 
-use crate::{Line, Options, romanize_lines};
+use crate::{Line, Options, SongScript, romanize_lines};
 
 #[derive(Deserialize)]
 struct Request {
@@ -30,7 +30,15 @@ pub extern "C" fn romanize() -> usize {
     let Ok(request) = request else {
         return 0;
     };
-    let output = serde_json::to_vec(&romanize_lines(&request.lines, request.options));
+    // The worker reads a signed i32. Reserve negative lengths for
+    // dictionary requests, keeping zero for malformed input.
+    let lines = match romanize_lines(&request.lines, request.options) {
+        Ok(lines) => lines,
+        Err(SongScript::Chinese) => return (-1_isize) as usize,
+        Err(SongScript::Japanese) => return (-2_isize) as usize,
+        Err(_) => return 0,
+    };
+    let output = serde_json::to_vec(&lines);
     OUTPUT.with_borrow_mut(|buffer| {
         *buffer = output.unwrap_or_default();
         buffer.len()

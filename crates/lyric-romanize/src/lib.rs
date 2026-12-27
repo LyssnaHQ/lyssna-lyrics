@@ -13,7 +13,9 @@
 //! reading, and the readings go back to the syllable each one starts in.
 
 mod hebrew;
+#[cfg(feature = "japanese")]
 mod hepburn;
+#[cfg(feature = "japanese")]
 pub mod japanese;
 
 use serde::{Deserialize, Serialize};
@@ -29,6 +31,7 @@ pub enum SongScript {
     Greek,
 }
 
+#[cfg(feature = "japanese")]
 pub(crate) fn is_space(c: char) -> bool {
     js_space(c)
 }
@@ -108,6 +111,7 @@ pub(crate) struct Cell {
     pub start: bool,
 }
 
+#[cfg(feature = "chinese")]
 fn read_chinese(cells: &mut [Cell]) {
     if !cells.iter().any(|cell| is_han(cell.char)) {
         return;
@@ -695,8 +699,10 @@ pub fn romanize_pieces(pieces: &[&str], readers: Readers) -> Vec<String> {
         })
         .collect();
     if readers.japanese {
+        #[cfg(feature = "japanese")]
         japanese::read(&mut cells, readers.as_written);
     } else if readers.chinese {
+        #[cfg(feature = "chinese")]
         read_chinese(&mut cells);
     }
     read_korean(&mut cells);
@@ -1025,7 +1031,10 @@ fn romanize_line(line: &Line, readers: Readers) -> Option<RomanizedLine> {
 /// Each line romanized, or None where it reads the same: supplied
 /// romanization first, then the song's converters over each word (or each
 /// line without word timing).
-pub fn romanize_lines(lines: &[Line], options: Options) -> Vec<Option<RomanizedLine>> {
+fn romanize_lines(
+    lines: &[Line],
+    options: Options,
+) -> Result<Vec<Option<RomanizedLine>>, SongScript> {
     let texts = lines.iter().flat_map(|line| {
         std::iter::once(line.text.as_str()).chain(line.words.iter().map(|word| word.text.as_str()))
     });
@@ -1044,10 +1053,15 @@ pub fn romanize_lines(lines: &[Line], options: Options) -> Vec<Option<RomanizedL
             ukrainian: texts.flat_map(str::chars).any(|c| "іїєґІЇЄҐ".contains(c)),
         }
     };
-    lines
-        .iter()
-        .map(|line| romanize_line(line, readers))
-        .collect()
+    // The worker can only guess which dictionary to fetch. Ask for
+    // the right one before doing any work on the individual lines.
+    if readers.japanese && !cfg!(feature = "japanese") {
+        return Err(SongScript::Japanese);
+    }
+    if readers.chinese && !cfg!(feature = "chinese") {
+        return Err(SongScript::Chinese);
+    }
+    Ok(lines.iter().map(|line| romanize_line(line, readers)).collect())
 }
 
 pub fn js_space(c: char) -> bool {
