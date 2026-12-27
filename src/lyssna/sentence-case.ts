@@ -51,16 +51,16 @@ function sentenceCase(text: string) {
       (!afterTitle && /\.(?=\s|["'”’])/u.test(gap));
     const end = start + words[i][0].length;
     let run = 1;
-    while (run < guide.maxWords && i + run < words.length) {
+    let key = keys[i];
+    while (run < guide.maxWords && i + run < words.length && guide.mayContinue(key)) {
       const prev = words[i + run - 1];
       if (!/^\s+$/u.test(text.slice(prev.index + prev[0].length, words[i + run].index))) break;
-      run++;
+      key += " " + keys[i + run++];
     }
     // Longest whitespace-separated phrase wins. Apply casing one token at a
     // time so spacing, apostrophes and timed syllable offsets remain intact.
     let name: string | undefined;
     for (; run > 0; run--) {
-      const key = keys.slice(i, i + run).join(" ");
       name = guide.terms[key];
       if (name) break;
       if (guide.ambiguous[key]) {
@@ -73,6 +73,7 @@ function sentenceCase(text: string) {
         if (stem) { name = stem + suffix; break; }
       }
       if (name) break;
+      if (run > 1) key = key.slice(0, -1 - keys[i + run - 1].length);
     }
     if (!begins && elision && /['‘’]$/u.test(gap)) name = undefined;
     const parts = name?.split(" ");
@@ -80,8 +81,8 @@ function sentenceCase(text: string) {
       for (const part of parts) {
         const word = words[i++];
         const original = word[0];
-        const styled = part.replace(/./gu, (ch, offset) =>
-          ch === "'" && guide.apostrophes.includes(original[offset]) ? original[offset] : ch);
+        const styled = part.includes("'") ? part.replace(/./gu, (ch, offset) =>
+          ch === "'" && guide.apostrophes.includes(original[offset]) ? original[offset] : ch) : part;
         result += text.slice(at, word.index) + (styled.length === original.length ? styled : original);
         at = word.index + original.length;
       }
