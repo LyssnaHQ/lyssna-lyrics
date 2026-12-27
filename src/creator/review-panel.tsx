@@ -1,3 +1,4 @@
+import { isNumber } from "../value-types";
 import { ignoreFailure } from "../ignore-failure";
 import { useLatest } from "../component-refs";
 import { popoverClosed } from "../anchored-popover";
@@ -97,7 +98,7 @@ import {
 } from "./review-api";
 
 const ago = (at: string | number) => {
-  const minutes = Math.max(0, (Date.now() - (typeof at === "number" ? at : Date.parse(at))) / 60000);
+  const minutes = Math.max(0, (Date.now() - (isNumber(at) ? at : Date.parse(at))) / 60000);
   if (minutes < 60) return `${Math.round(minutes)}m ago`;
   if (minutes < 60 * 24) return `${Math.round(minutes / 60)}h ago`;
   return `${Math.round(minutes / 60 / 24)}d ago`;

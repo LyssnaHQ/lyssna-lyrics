@@ -1,3 +1,4 @@
+import { isString } from "../value-types";
 import { collapseWhitespace } from "../whitespace";
 import { artistNames, voicesOf } from "./song-parts";
 
@@ -20,7 +21,7 @@ export function voicePalette(lines: readonly { voiceColors?: VoiceColors }[]) {
   for (const line of lines) {
     if (!line.voiceColors) continue;
     for (const [name, color] of Object.entries(line.voiceColors)) {
-      if (typeof color === "string" && validVoiceColor(color)) colors.set(voiceKey(name), color);
+      if (isString(color) && validVoiceColor(color)) colors.set(voiceKey(name), color);
     }
   }
   return colors;

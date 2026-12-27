@@ -1,3 +1,4 @@
+import { isString } from "../value-types";
 import { ignoreFailure } from "../ignore-failure";
 import { setBounded } from "../bounded-cache";
 const endpoint = "https://translate.googleapis.com/translate_a/single";
@@ -32,7 +33,7 @@ async function translateBatch(lines: string[], url: URL) {
   const result: unknown = await response.json();
   const parts: unknown = Array.isArray(result) ? result[0] : undefined;
   if (!Array.isArray(parts)) return [];
-  const joined = (column: 0 | 1) => parts.map(part => Array.isArray(part) && typeof part[column] === "string" ? part[column] : "")
+  const joined = (column: 0 | 1) => parts.map(part => Array.isArray(part) && isString(part[column]) ? part[column] : "")
     .join("").trim().split(/\r?\n/).map(lineText);
   const originals = joined(1);
   if (originals.length !== lines.length || originals.some((line, index) => line !== lines[index])) return [];

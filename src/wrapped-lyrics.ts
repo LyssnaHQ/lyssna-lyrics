@@ -1,3 +1,4 @@
+import { isNumber } from "./value-types";
 import { ignoreFailure } from "./ignore-failure";
 import { setBounded } from "./bounded-cache";
 import type { Host, Track } from "./host";
@@ -35,7 +36,7 @@ export function wrappedLyricTrack(song: WrappedSong): Track | null {
 
 export async function wrappedTrackDuration(id: string, fallback = 0) {
   const duration = (await spotifyTrackMetadata(id).catch(ignoreFailure))?.duration_ms;
-  return typeof duration === "number" && Number.isFinite(duration) && duration > 0 ? duration : fallback;
+  return isNumber(duration) && Number.isFinite(duration) && duration > 0 ? duration : fallback;
 }
 
 function loadWrappedLyrics(host: Host, track: Track, duration: number, settings: Settings, cache: WrappedLyricCache) {

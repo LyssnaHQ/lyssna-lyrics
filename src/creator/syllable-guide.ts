@@ -1,3 +1,4 @@
+import { isNumber, isString } from "../value-types";
 import { cachedGuide } from "../cached-guide";
 
 type Pattern = { source: string; flags: string };
@@ -15,7 +16,7 @@ type Guide = {
 
 const key = "lyssna.syllables.en.v1";
 function pattern({ source, flags }: Pattern) {
-  if (typeof source !== "string" || !source || source.length > 2048 || typeof flags !== "string" || !/^[iu]*$/.test(flags))
+  if (!isString(source) || !source || source.length > 2048 || !isString(flags) || !/^[iu]*$/.test(flags))
     throw new Error("Invalid syllable pattern");
   return new RegExp(source, flags);
 }
@@ -24,17 +25,17 @@ function compile(guide: Guide, etag?: string) {
   const { rules, dictionary, version, speech, count } = guide;
   // Guides cached before these fields shipped use the original limits.
   const { ing_shift_ms = 50, alignment_tolerance_chars = 1 } = rules;
-  if (guide.format !== 1 || guide.language !== "en" || !version || typeof version !== "string" ||
+  if (guide.format !== 1 || guide.language !== "en" || !version || !isString(version) ||
       speech.engine !== "compromise-speech" || speech.version !== "0.2.0" ||
       ![ing_shift_ms, alignment_tolerance_chars].every(n => Number.isSafeInteger(n) && n >= 0) ||
       ![rules.min_piece_ms, rules.min_split_ms, rules.initials_max_letters].every(n => Number.isSafeInteger(n) && n > 0) ||
       !Number.isFinite(rules.hyphen_bonus) || !Array.isArray(rules.fallbacks) ||
-      !rules.fallbacks.every(f => typeof f.suffix === "string" && f.suffix && typeof f.replace === "string") ||
+      !rules.fallbacks.every(f => isString(f.suffix) && f.suffix && isString(f.replace)) ||
       !count || typeof dictionary !== "object" || Array.isArray(dictionary) || Object.keys(dictionary).length !== count)
     throw new Error("Unsupported syllable guide");
   // Other extensions can add enumerable Object.prototype keys, which for...in would visit.
   for (const [word, value] of Object.entries(dictionary)) {
-    if (Number.isInteger(value) && typeof value === "number" && value >= 0 && value < word.length) continue;
+    if (Number.isInteger(value) && isNumber(value) && value >= 0 && value < word.length) continue;
     if (!Array.isArray(value) || !value.length || !value.every(n => Number.isInteger(n) && n > 0) ||
         value.reduce((a, b) => a + b, 0) >= word.length) throw new Error("Invalid syllable entry");
   }

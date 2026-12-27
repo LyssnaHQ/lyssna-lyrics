@@ -1,3 +1,4 @@
+import { isString } from "../value-types";
 import { ignoreFailure } from "../ignore-failure";
 import { cancelEvent, preventDefault } from "../listen";
 import { useCallback, useId, useLayoutEffect, useRef, useState } from "react";
@@ -220,9 +221,9 @@ export function OffsetCalibration({ nextKey, currentOffset, onStart, onApply, on
         const result = assessRound(session);
         logCreatorTiming?.(view, "calibration-round", {
           round: first ? 2 : 1, attempts: session.attempts, taps: taps.size, clock: session.clock,
-          ...(typeof result === "string" ? { reason: result } : result),
+          ...(isString(result) ? { reason: result } : result),
         });
-        if (typeof result === "string") return retry(result);
+        if (isString(result)) return retry(result);
         if (!first) {
           stop();
           setFirst(result);

@@ -1,3 +1,4 @@
+import { isNumber, isString } from "./value-types";
 import { ignoreFailure } from "./ignore-failure";
 import { catalogueId } from "./spotify-song";
 import { bytesToHex } from "./hex";
@@ -13,7 +14,7 @@ const cache = new Map<string, Promise<TrackMetadata | undefined>>();
 const canonicalIsrc = /^[A-Z]{2}[A-Z0-9]{3}\d{7}$/;
 
 export function normalizeIsrc(value?: string) {
-  if (typeof value !== "string") return;
+  if (!isString(value)) return;
   if (value.length === 12 && canonicalIsrc.test(value)) return value;
   const isrc = value.trim().replaceAll("-", "").toUpperCase();
   if (isrc.length === 12 && canonicalIsrc.test(isrc)) return isrc;
@@ -81,7 +82,7 @@ function readFields(bytes: Uint8Array, handlers: Record<number, (field: Field) =
 }
 
 const fieldText = (field: Field | undefined) => field instanceof Uint8Array ? decoder.decode(field) : "";
-const signed = (field: Field) => typeof field === "number" ? (field >>> 1) ^ -(field & 1) : undefined;
+const signed = (field: Field) => isNumber(field) ? (field >>> 1) ^ -(field & 1) : undefined;
 
 // Artist and external ID records both store their data in fields 1 and 2.
 // Keep the last occurrence of each, including when they arrive out of order.

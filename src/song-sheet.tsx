@@ -1,3 +1,4 @@
+import { isString } from "./value-types";
 import { ignoreFailure } from "./ignore-failure";
 import { focusFirstButton, focusWithoutScroll } from "./focus";
 import { catalogueId } from "./spotify-song";
@@ -41,7 +42,7 @@ export const SongSheetContext = createContext<((target: SheetTarget) => void) | 
 export function SongSheetScope({ children, container }: { children: ReactNode; container?: HTMLElement }) {
   const [target, setTarget] = useState<SheetTarget>();
   const close = useCallback(() => setTarget(undefined), []);
-  const sheet = typeof target === "string" ? <SongSheet key={target} url={target} onClose={close} />
+  const sheet = isString(target) ? <SongSheet key={target} url={target} onClose={close} />
     : target && <UnisonProfileSheet key={`${target.submitter.keyId}:${target.videoId}`} profile={target} onClose={close} />;
   return <SongSheetContext.Provider value={setTarget}>
     {children}
@@ -254,13 +255,13 @@ function SongSheet({ url, onClose }: { url: string; onClose: () => void }) {
     const receive = (event: MessageEvent) => {
       if (event.origin !== site || event.source !== frame.current?.contentWindow) return;
       if (event.data?.type === "lyssna:sheet-close") onClose();
-      if (event.data?.type === "lyssna:sheet-ready" && typeof event.data.path === "string" &&
+      if (event.data?.type === "lyssna:sheet-ready" && isString(event.data.path) &&
           sheetPath.test(event.data.path)) {
         setStatus("ready");
         setPage(site + event.data.path);
         syncActions();
       }
-      if (event.data?.type === "lyssna:sheet-navigate" && typeof event.data.href === "string") {
+      if (event.data?.type === "lyssna:sheet-navigate" && isString(event.data.href)) {
         let target: URL;
         try { target = new URL(event.data.href, site); }
         catch { return; }
@@ -277,7 +278,7 @@ function SongSheet({ url, onClose }: { url: string; onClose: () => void }) {
         visited.current.pop();
         navigate(visited.current.at(-1)!);
       }
-      if (event.data?.type === "lyssna:sheet-play" && typeof event.data.id === "string" &&
+      if (event.data?.type === "lyssna:sheet-play" && isString(event.data.id) &&
           catalogueId.test(event.data.id)) {
         const host = getHost();
         const id = event.data.id;

@@ -1,3 +1,4 @@
+import { isNumber } from "./value-types";
 import { ignoreFailure } from "./ignore-failure";
 import { collapseWhitespace } from "./whitespace";
 import { setBounded } from "./bounded-cache";
@@ -30,7 +31,7 @@ function metadata(track: Track, duration: number, tags = localSongTags(track.id)
   const normalizedArtist = recordingName(artist);
   const key = JSON.stringify([track.id, normalizedTitle, normalizedArtist, album, tags?.duration ?? Math.round(length)]);
   const fits = (name?: string, artists?: (string | undefined)[], ms?: number) =>
-    typeof ms === "number" && ms > 0 && Math.abs(ms - length) <= 2000 &&
+    isNumber(ms) && ms > 0 && Math.abs(ms - length) <= 2000 &&
     recordingName(name) === normalizedTitle &&
     !!artists?.some(name => recordingName(name) === normalizedArtist);
   return { title, artist, album, key, length, fits };

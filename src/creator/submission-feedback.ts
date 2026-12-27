@@ -1,3 +1,4 @@
+import { isString } from "../value-types";
 import { ignoreFailure } from "../ignore-failure";
 import { indexById } from "../index-by-id";
 import { readLocal, tryWriteLocal } from "../local-storage";
@@ -183,8 +184,8 @@ export async function readSyncFeedback(id: string, actingAs?: ActAs) {
 }
 
 function feedbackReviewer(username: unknown, avatarUrl: unknown): FeedbackReviewer | undefined {
-  if (typeof username !== "string" || !username.trim()) return;
-  const avatar = typeof avatarUrl === "string" && avatarUrl.startsWith("https://") ? avatarUrl : undefined;
+  if (!isString(username) || !username.trim()) return;
+  const avatar = isString(avatarUrl) && avatarUrl.startsWith("https://") ? avatarUrl : undefined;
   return { username: username.trim(), avatar };
 }
 

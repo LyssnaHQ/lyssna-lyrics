@@ -1,3 +1,4 @@
+import { isString } from "../value-types";
 import { createContext, useContext, type ReactNode } from "react";
 import { Clock, EyeOff, type LucideIcon } from "lucide-react";
 import { dismissSettingsBadges, settingsBadgeExpiry, settingsBadgeLabel, submenuBadgeIds } from "../settings-badges";
@@ -117,16 +118,17 @@ export function SettingRow({
   const location = useContext(SettingLocation);
   const hiding = useContext(HiddenSettings);
   if (hideId && hiding.allow && hiding.hidden.has(hideId)) return null;
+  const labelText = isString(label) ? label : undefined;
   if (query && !matchesSetting(query,
-    typeof label === "string" ? label : undefined,
-    typeof help === "string" ? help : undefined,
+    labelText,
+    isString(help) ? help : undefined,
     keywords, location,
   )) return null;
   if (tile) return <div className="setting-row setting-tile">
     {children}
-    {settingId && <SettingBadge id={settingId} name={typeof label === "string" ? label : undefined} />}
+    {settingId && <SettingBadge id={settingId} name={labelText} />}
   </div>;
-  const hideLabel = `Hide ${typeof label === "string" ? label : "this setting"}`;
+  const hideLabel = `Hide ${labelText ?? "this setting"}`;
   return (
     <div
       className={`setting-row ${stacked ? "stacked" : ""} ${unavailable ? "unavailable" : ""}`}
@@ -135,7 +137,7 @@ export function SettingRow({
         <span className="setting-label">
           {label}
           {settingId && <>
-            <SettingBadge id={settingId} name={typeof label === "string" ? label : undefined} />
+            <SettingBadge id={settingId} name={labelText} />
             <SubmenuBadge id={settingId} />
           </>}
           {labelAction}

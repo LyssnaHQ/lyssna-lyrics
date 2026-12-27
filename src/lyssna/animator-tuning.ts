@@ -1,3 +1,4 @@
+import { isNumber, isString } from "../value-types";
 import { decodeBase64 } from "../inline-assets";
 
 /** Animator presets and Custom tuning (reimplemented from
@@ -152,7 +153,7 @@ function clampValue(item: AnimatorParameter, value: number) {
 
 export function animatorValue(id: AnimatorParameterId, value: unknown) {
   const item = parameter(id);
-  return typeof value === "number" && Number.isFinite(value) ? clampValue(item, value) : item.defaultValue;
+  return isNumber(value) && Number.isFinite(value) ? clampValue(item, value) : item.defaultValue;
 }
 
 // Apply only known, finite values in parameter order. Imports need to
@@ -161,7 +162,7 @@ function applyValues(input: unknown, target: Partial<AnimatorValues>) {
   if (!input || typeof input !== "object" || Array.isArray(input)) return;
   for (const item of ANIMATOR_PARAMETERS) {
     const value = (input as Record<string, unknown>)[item.id];
-    if (typeof value === "number" && Number.isFinite(value)) target[item.id] = clampValue(item, value);
+    if (isNumber(value) && Number.isFinite(value)) target[item.id] = clampValue(item, value);
   }
 }
 
@@ -179,7 +180,7 @@ function completeValues(input: unknown) {
 
 function hasPresetName(input: unknown): input is { id: string; name: string; values?: unknown } {
   const preset = input as Partial<SavedAnimatorPreset> | null;
-  return !!preset && typeof preset === "object" && typeof preset.id === "string" && typeof preset.name === "string";
+  return !!preset && typeof preset === "object" && isString(preset.id) && isString(preset.name);
 }
 
 export function cleanSavedPresets(input: unknown): SavedAnimatorPreset[] {
@@ -353,7 +354,7 @@ export function importCode(
   code: string,
 ): { settings: AnimatorSettings; name: string } {
   const input = parseShareCode(code);
-  const baseName = (typeof input.name === "string" && input.name.trim().slice(0, 80)) || "Imported Preset";
+  const baseName = (isString(input.name) && input.name.trim().slice(0, 80)) || "Imported Preset";
   const saved = cleanSavedPresets(settings.saved);
   const taken = new Set(saved.map((preset) => preset.name.toLocaleLowerCase()));
   let name = baseName,

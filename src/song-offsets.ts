@@ -1,3 +1,4 @@
+import { isNumber } from "./value-types";
 import { catalogueId, isSongUri, spotifySongKey, spotifySongUri } from "./spotify-song";
 
 type Format = "cloud" | "backup";
@@ -22,7 +23,7 @@ export function importSongOffsets(offsets: Record<string, unknown>, format: Form
   const result: SongOffsets = {};
   for (const uri of Object.keys(offsets)) {
     const value = offsets[uri];
-    if (typeof value !== "number") continue;
+    if (!isNumber(value)) continue;
     if (format === "backup" && (!Number.isFinite(value) || Math.abs(value) > 10_000)) continue;
     const id = format === "backup" && catalogueId.test(uri) ? uri : spotifySongKey(uri);
     if (id) result[id] = value;

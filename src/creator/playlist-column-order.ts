@@ -1,3 +1,4 @@
+import { isStringArray } from "../value-types";
 import { cancelImmediateEvent } from "../listen";
 import { readLocal, writeLocalJson } from "../local-storage";
 const orderKey = "lyssna:playlist-column-order";
@@ -5,7 +6,7 @@ const orderKey = "lyssna:playlist-column-order";
 function savedOrder(): string[] {
   try {
     const value = JSON.parse(readLocal(orderKey) || "[]");
-    if (Array.isArray(value) && value.every(key => typeof key === "string")) return value;
+    if (isStringArray(value)) return value;
   } catch { /* Ignore invalid preferences. */ }
   return [];
 }

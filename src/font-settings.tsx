@@ -1,3 +1,4 @@
+import { isString } from "./value-types";
 import { useId, useRef, useState, type CSSProperties } from "react";
 import { pageZoom, useDisplayScale } from "./display-scale";
 import { FeedbackNotice } from "./feedback-notice";
@@ -14,7 +15,7 @@ const lyricFallback = '"Lyssna Inter", "Lyssna Vazirmatn", "Segoe UI", sans-seri
 const fontToggle = { lyric_font: "lyrics_font_enabled", ui_font: "custom_fonts_enabled" } as const;
 
 function fontChoice(value?: string) {
-  const family = typeof value === "string" ? value.trim() : "";
+  const family = isString(value) ? value.trim() : "";
   if (!family || family.length > 100 || /[\x00-\x1f\x7f]/.test(family) || /^(Lyssna|SpotiFlex)Font_/i.test(family) || /^(?:app )?default$/i.test(family)) return "";
   if (/^spotify\s*mix(?:\s*ui)?$/i.test(family)) return spotifyMix;
   return family;

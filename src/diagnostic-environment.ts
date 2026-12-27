@@ -1,3 +1,4 @@
+import { isString } from "./value-types";
 import { within } from "./request-timeout";
 import { marketplaceIndex } from "./marketplace-index";
 import { spicetify, spotikit } from "./host";
@@ -10,16 +11,16 @@ type PlatformData = {
   app_platform?: unknown;
 };
 
-const version = (value: unknown) => typeof value === "string" &&
+const version = (value: unknown) => isString(value) &&
   /^\d+(?:\.\d+){1,5}(?:\.g[0-9a-f]{5,16})?(?:-[a-z0-9.-]{1,24})?$/i.test(value) ? value : undefined;
 
 function label(value: unknown) {
-  return typeof value === "string" && /^[\p{L}\p{N}][\p{L}\p{M}\p{N} ._()+&'-]{0,95}$/u.test(value.trim())
+  return isString(value) && /^[\p{L}\p{N}][\p{L}\p{M}\p{N} ._()+&'-]{0,95}$/u.test(value.trim())
     ? value.trim() : undefined;
 }
 
 function filename(value: unknown) {
-  if (typeof value !== "string") return;
+  if (!isString(value)) return;
   try {
     const url = /^https?:\/\//i.test(value);
     const path = url ? new URL(value).pathname : value.split(/[?#]/u, 1)[0];
@@ -29,7 +30,7 @@ function filename(value: unknown) {
 }
 
 function installedItems(value: unknown) {
-  const items = typeof value === "string" ? value.split("|") : Array.isArray(value) ? value : [];
+  const items = isString(value) ? value.split("|") : Array.isArray(value) ? value : [];
   const names = items.map((item: unknown) => {
     if (item && typeof item === "object") {
       const addon = item as { id?: unknown; name?: unknown };
@@ -46,11 +47,11 @@ async function marketplaceExtensions(view: Window) {
   try {
     const encoded = await within(marketplaceIndex(view, marketplaceInstallKey), 500, view)
       ?? view.localStorage.getItem(marketplaceInstallKey);
-    const list: unknown = typeof encoded === "string" ? JSON.parse(encoded) : undefined;
+    const list: unknown = isString(encoded) ? JSON.parse(encoded) : undefined;
     if (!Array.isArray(list)) return [];
     // Marketplace keys include author and path. Keep only the project and entry filename.
     const names = list.flatMap((key: unknown) => {
-      const match = typeof key === "string" && /^marketplace:installed:[^/]+\/([^/]+)\/(.+)$/u.exec(key);
+      const match = isString(key) && /^marketplace:installed:[^/]+\/([^/]+)\/(.+)$/u.exec(key);
       if (!match) return [];
       const project = label(match[1]);
       const entry = filename(match[2]);

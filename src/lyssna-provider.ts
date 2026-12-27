@@ -1,3 +1,4 @@
+import { isString } from "./value-types";
 import { ignoreFailure } from "./ignore-failure";
 import { indexById } from "./index-by-id";
 import { catalogueId } from "./spotify-song";
@@ -142,7 +143,7 @@ export function readLyssnaPendingAuthor(revisionId: string) {
     const profile = await lyssnaRequest(`/v1/users/${author_id}`);
     if (!profile?.ok) return;
     const { username, avatar_url } = await profile.json() as { username?: string; avatar_url?: string | null };
-    if (typeof username !== "string" || !username.trim()) return;
+    if (!isString(username) || !username.trim()) return;
     return { user_id: author_id, username, avatar_url: avatar_url ?? undefined, share: 0 };
   }
 }
@@ -381,7 +382,7 @@ function isAppleOnlyLookup(path: string) {
 function validAnswer(value: LyricsView) {
   // a recording a reviewer marked instrumental counts as synced and has no song
   if (value.instrumental === true && !value.song) return value.source === "lyssna" && !!normalizeIsrc(value.isrc);
-  if (typeof value.ttml !== "string" || !Number.isFinite(value.offset_ms)) return false;
+  if (!isString(value.ttml) || !Number.isFinite(value.offset_ms)) return false;
   if (value.source === "apple_music") return /^\d{1,15}$/.test(value.apple_id ?? "");
   return uuid.test(value.song?.id ?? "");
 }
@@ -837,7 +838,7 @@ async function parseLyrics(value: LyricsView, isrc?: string, duration?: number):
   }
   const apple = value.source === "apple_music";
   const sourceName = apple ? lyssnaAppleSource : "Lyssna";
-  const creditText = typeof value.credit?.text === "string" ? value.credit.text.trim() : undefined;
+  const creditText = isString(value.credit?.text) ? value.credit.text.trim() : undefined;
   const credit = apple ? creditText?.replace(/Apple Music(?:\s+\(via Lyssna\)|\s+via Lyssna)/i, sourceName) : creditText;
   const attribution = value.song && {
     songId: value.song.id,

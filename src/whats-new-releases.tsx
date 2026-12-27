@@ -1,3 +1,4 @@
+import { isBoolean } from "./value-types";
 import { ignoreFailure } from "./ignore-failure";
 import { showContextMenu } from "./anchored-popover";
 import { cancelEvent } from "./listen";
@@ -248,7 +249,7 @@ function WhatsNewReleases({ host, active, scroll, openNative, releaseBadge }: {
         const library = host.spotifyLibrary;
         if (saved[item.uri] === undefined || !library) return;
         void library.contains(item.uri).then(([stored]) => {
-          if (typeof stored === "boolean") setSaved(before => ({ ...before, [item.uri]: stored }));
+          if (isBoolean(stored)) setSaved(before => ({ ...before, [item.uri]: stored }));
         }).catch(ignoreFailure);
       }}
       onSave={async () => {

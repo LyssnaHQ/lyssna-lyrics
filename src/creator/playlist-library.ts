@@ -1,3 +1,4 @@
+import { isNumber, isString } from "../value-types";
 import { ignoreFailure } from "../ignore-failure";
 import { artistLabel } from "../spotify-song";
 import { diagnosticLoggingEnabled, logDiagnostic } from "../diagnostics";
@@ -30,9 +31,9 @@ export async function readRecordedPlaylist(id: string, signal: AbortSignal): Pro
       tracks.push({ position: tracks.length + 1, uri: row?.uri ?? "", uid: row?.uid, title: row?.name ?? "",
         isrc: row?.metadata?.isrc ?? row?.external_ids?.isrc ?? row?.externalIds?.isrc ?? row?.isrc,
         artists: artistLabel(row?.artists, true), album: row?.album?.name,
-        duration: typeof row?.duration === "number" ? row.duration : row?.duration?.milliseconds ?? row?.duration_ms,
+        duration: isNumber(row?.duration) ? row.duration : row?.duration?.milliseconds ?? row?.duration_ms,
         addedAt: row?.addedAt ?? row?.added_at ?? row?.dateAdded ?? null,
-        addedBy: typeof row?.addedBy === "string" ? row.addedBy : row?.addedBy?.uri });
+        addedBy: isString(row?.addedBy) ? row.addedBy : row?.addedBy?.uri });
     }
     if (!items.length || tracks.length >= (page.totalLength ?? (items.length < 200 ? tracks.length : Infinity))) break;
   }

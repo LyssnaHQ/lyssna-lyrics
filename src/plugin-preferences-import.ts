@@ -1,3 +1,4 @@
+import { isString, isStringArray } from "./value-types";
 import { storage } from "./enhancements/compat";
 import { enhancementPreferences, hasLegacyLoader, initializeEnhancementPreferences, saveEnhancementPreferences } from "./enhancements/config";
 import { isRecord, standalonePreferences, type SettingsRecord } from "./lyssna/transfer-format";
@@ -11,9 +12,9 @@ function standaloneSpicyInstalled() {
   if (globals._spicy_lyrics || globals.SpicyLyrics) return true;
   if (Array.from(document.scripts).some((script) => spicyName.test(script.src))) return true;
   const extensions = spicetify()?.Config?.extensions ?? spotikit()?.Config?.extensions;
-  if (typeof extensions === "string") return spicyName.test(extensions);
+  if (isString(extensions)) return spicyName.test(extensions);
   return Array.isArray(extensions) && extensions.some((entry: unknown) => {
-    if (typeof entry === "string") return spicyName.test(entry);
+    if (isString(entry)) return spicyName.test(entry);
     if (!entry || typeof entry !== "object") return false;
     const addon = entry as { name?: string; id?: string; path?: string; enabled?: boolean };
     return addon.enabled !== false && [addon.name, addon.id, addon.path].some((value) => value && spicyName.test(value));
@@ -35,8 +36,8 @@ function select(record: SettingsRecord | undefined, keys: string[]) {
 
 function sourceList(value: unknown) {
   try {
-    const items: unknown = typeof value === "string" ? JSON.parse(value) : value;
-    if (Array.isArray(items) && items.every((item) => typeof item === "string")) return items;
+    const items: unknown = isString(value) ? JSON.parse(value) : value;
+    if (isStringArray(items)) return items;
   } catch { /* Skip an invalid list while importing other preferences. */ }
 }
 

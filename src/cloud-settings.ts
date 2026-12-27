@@ -1,3 +1,4 @@
+import { isNumber, isString } from "./value-types";
 import { createChangeListeners } from "./change-listeners";
 import { readLocal, removeLocal, writeLocalJson } from "./local-storage";
 import { useSyncExternalStore } from "react";
@@ -24,7 +25,7 @@ function pairing(): Pairing | undefined {
     const cached = lastPairing?.deref();
     if (cached?.raw === raw) return cached.saved;
     const saved = JSON.parse(raw);
-    if (typeof saved?.account === "string") {
+    if (isString(saved?.account)) {
       lastPairing = new WeakRef({ raw, saved });
       return saved;
     }
@@ -171,7 +172,7 @@ export function startCloudSettings() {
       stopEvents ??= watchLyssnaEvents("/v1/me/sync/events", (event, data) => {
         if (!active() || !isRecord(data)) return;
         const rev = event === "state" ? data.settings_rev : event === "settings" ? data.rev : undefined;
-        if (typeof rev !== "number" || !Number.isSafeInteger(rev) || rev < 0) return;
+        if (!isNumber(rev) || !Number.isSafeInteger(rev) || rev < 0) return;
         incoming = rev;
         // A PATCH may still be in flight when its own event arrives.
         if (running || rev !== pairing()?.rev) void run();

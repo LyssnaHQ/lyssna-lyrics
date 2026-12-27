@@ -1,3 +1,4 @@
+import { isString } from "../value-types";
 import { readLocal, writeLocal, removeLocal, tryReadLocal } from "../local-storage";
 import { GRADES, REJECT_REASONS, type RejectReason, type ReviewAction, type ReviewSubmission } from "./review-api";
 
@@ -28,7 +29,7 @@ export function readReviewDecisionDraft(key: string | undefined): ReviewDecision
   try { saved = JSON.parse(readReviewDraftText(key)); }
   catch { /* Start with the default decision. */ }
   return {
-    note: typeof saved?.note === "string" ? saved.note.slice(0, reviewNoteLimit) : "",
+    note: isString(saved?.note) ? saved.note.slice(0, reviewNoteLimit) : "",
     outcome: saved?.outcome === "request-changes" || saved?.outcome === "reject" ? saved.outcome : "approve",
     grade: GRADES.find(([grade]) => grade === saved?.grade)?.[0] ?? 3,
     reason: REJECT_REASONS.find(([reason]) => reason === saved?.reason)?.[0] ?? "low_effort",

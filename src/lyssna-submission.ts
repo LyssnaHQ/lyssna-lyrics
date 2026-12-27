@@ -1,3 +1,4 @@
+import { isString } from "./value-types";
 import { ignoreFailure } from "./ignore-failure";
 import { retryAfterMs } from "./retry-after";
 import { assistRequest } from "./assist-request";
@@ -136,7 +137,7 @@ export async function submitLyssnaTtml(file: File, track: Track, host: Host, con
     if (uploadLimited("submission", response)) throw new Error("Lyssna is rate limiting uploads. Try again later.");
     if (!hasLyssnaSession()) throw new Error(submissionErrors.unauthorized);
     if (response && response.status >= 500) throw new Error("Couldn’t confirm the upload. Check your submissions on Lyssna before trying again.");
-    if (typeof problem?.message === "string" && problem.message.trim() && problem.message.length <= 200) {
+    if (isString(problem?.message) && problem.message.trim() && problem.message.length <= 200) {
       throw new Error(problem.message);
     }
     throw new Error("Couldn’t upload to Lyssna. Try again later.");
@@ -145,7 +146,7 @@ export async function submitLyssnaTtml(file: File, track: Track, host: Host, con
     id?: string; submission_id?: string; updated?: boolean; status?: string; song_id?: string; song_title?: string; kind?: string;
     head_revision_id?: string; base_revision_id?: string;
   } | null;
-  const title = typeof result?.song_title === "string" && result.song_title ? result.song_title : track.title || "This song";
+  const title = isString(result?.song_title) && result.song_title ? result.song_title : track.title || "This song";
   const status = result?.status;
   const submissionId = result?.submission_id || result?.id || result?.head_revision_id;
   if (!local && !actingAs && accountId && submissionId) rememberSubmittedTrack(accountId, submissionId, track.id);

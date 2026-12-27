@@ -1,3 +1,4 @@
+import { isString } from "../value-types";
 import { ttmlParagraphs } from "./ttml-export";
 import { hasLyssnaSession, lyssnaAccountRequest } from "../lyssna-account";
 import { lyssnaRequest } from "../lyssna-api";
@@ -77,7 +78,7 @@ function splitReplacement(line: CreatorLine, issue: FormatIssue, pieces: Piece[]
   const [start, end] = issue.spans;
   if (!Array.isArray(current) || !Array.isArray(suggested) || current.length < 2 ||
       !Number.isInteger(start) || !Number.isInteger(end) || start < baseSpan || end - start + 1 !== current.length ||
-      !suggested.every(part => typeof part === "string" && part.trim()) || current.join("") !== suggested.join("")) return;
+      !suggested.every(part => isString(part) && part.trim()) || current.join("") !== suggested.join("")) return;
   const first = pieces[start - baseSpan];
   const last = pieces[end - baseSpan];
   if (!first || !last || last.i - first.i !== end - start || first.start > issue.start || last.end < issue.end) return;

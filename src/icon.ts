@@ -1,3 +1,4 @@
+import { isString } from "./value-types";
 import { createElement, forwardRef } from "react";
 import type { SVGProps } from "react";
 import type shapes from "../vendor/lucide-react-1.76.0/icons.json";
@@ -18,7 +19,7 @@ export function packedIcon(name: keyof typeof shapes) {
 function renderShapes(nodes: LucideIconNode[], fixed: boolean) {
   const stroke = fixed ? { vectorEffect: "non-scaling-stroke" } : undefined;
   return nodes.map((node, key) =>
-    typeof node === "string"
+    isString(node)
       ? createElement("path", { key, ...stroke, d: node })
       : createElement(node[0], { key, ...stroke, ...node[1] }));
 }

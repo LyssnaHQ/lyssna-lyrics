@@ -1,3 +1,4 @@
+import { isString } from "./value-types";
 import { readLocalJson, writeLocalJson, tryReadLocal } from "./local-storage";
 type SavedHiddenBuild = { key: string; version?: string };
 
@@ -14,7 +15,7 @@ export function readSavedHiddenBuilds(): SavedHiddenBuild[] {
   try {
     const value: unknown = readLocalJson(savedKey, []);
     if (Array.isArray(value)) return value.filter((item): item is SavedHiddenBuild =>
-      typeof item?.key === "string" && keyPattern.test(item.key) && (item.version === undefined || typeof item.version === "string"));
+      isString(item?.key) && keyPattern.test(item.key) && (item.version === undefined || isString(item.version)));
   } catch { /* Unavailable storage leaves the launcher in charge of the active build. */ }
   return [];
 }

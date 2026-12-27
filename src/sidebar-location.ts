@@ -1,3 +1,4 @@
+import { isString } from "./value-types";
 import { removeLocal, readLocalJson, writeLocalJson } from "./local-storage";
 type SidebarDetail = { id: string; fromFeedback?: boolean };
 type SidebarSection = "review" | "sync-feedback";
@@ -11,7 +12,7 @@ export function readSidebarDetail(section: SidebarSection, account?: string, act
   if (!account) return;
   try {
     const saved = readLocalJson(locationKey(section, account, actingAs));
-    if (typeof saved?.id === "string" && submissionId.test(saved.id)) {
+    if (isString(saved?.id) && submissionId.test(saved.id)) {
       return { id: saved.id, fromFeedback: saved.fromFeedback === true };
     }
   } catch { /* Open the list when storage is unavailable. */ }

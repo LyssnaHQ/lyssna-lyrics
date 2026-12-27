@@ -1,3 +1,4 @@
+import { isString } from "../value-types";
 import { ignoreFailure } from "../ignore-failure";
 import { readLocal, removeLocal, writeLocalJson } from "../local-storage";
 import { readActAs } from "../lyssna-act-as";
@@ -122,7 +123,7 @@ export function geniusMatch(track: Track, isrc?: string) {
   async function update(editor: GeniusLink, value: string | null | undefined) {
     if (editor.session !== lyssnaSessionIdentity() || editor.shared !== (!!path && hasLyssnaSession()))
       throw new GeniusLookupError("Account changed. Reopen the Genius menu.");
-    const input = typeof value === "string" ? parseLink(value) : undefined;
+    const input = isString(value) ? parseLink(value) : undefined;
     if (editor.shared && path && !(editor.localOnly && value === undefined)) {
       if (editor.locked || readActAs()) throw new GeniusLookupError("This Genius match is locked.");
       const response = value === undefined ? await lyssnaAccountRequest(path, undefined, "DELETE")

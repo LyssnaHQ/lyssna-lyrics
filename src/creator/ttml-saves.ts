@@ -1,3 +1,4 @@
+import { isString } from "../value-types";
 import { databaseOpener, requestResult, transactionDone } from "../indexed-db";
 import { localDate } from "../local-date";
 import { readLocal, tryReadLocal, tryWriteLocal } from "../local-storage";
@@ -89,7 +90,7 @@ export function parseDraft(raw: string | null): Draft | null {
   if (!raw) return null;
   try {
     const draft = JSON.parse(unpackText(raw)) as Draft;
-    return Array.isArray(draft.lines) && typeof draft.text === "string"
+    return Array.isArray(draft.lines) && isString(draft.text)
       ? draft
       : null;
   } catch {

@@ -1,3 +1,4 @@
+import { isBoolean, isString } from "../../value-types";
 import { subscribeSettings } from "../config";
 import { readMarketplaceCard, type MarketplaceIndex, type MarketplaceRepository } from "./marketplaceIndex";
 
@@ -33,7 +34,7 @@ function findGrid(footer: HTMLElement) {
     if (grid?.CONFIG?.visual && typeof grid.loadAmount === "function" && typeof grid.loadPage === "function" &&
       typeof grid.fetchRepoCards === "function" && typeof grid.isStaleRequest === "function" &&
       typeof grid.render === "function" && typeof grid.setState === "function" &&
-      typeof grid.state?.rest === "boolean" && typeof grid.state.searchValue === "string" &&
+      isBoolean(grid.state?.rest) && isString(grid.state.searchValue) &&
       Array.isArray(grid.cardList)) return grid as MarketplaceGrid;
   }
 }

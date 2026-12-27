@@ -1,3 +1,4 @@
+import { isString } from "./value-types";
 import { cloneElement, isValidElement, type ComponentProps, type ReactElement, type ReactNode } from "react";
 import { Pin } from "lucide-react";
 import { SettingRow } from "./lyssna/setting-row";
@@ -70,7 +71,7 @@ export function prepareSettingsRows(sections: Section[], {
   }
   const hiddenSettings = !restoring ? [] : [...hidden].map((id) => {
     const row = hiddenRows.get(id) ?? <SettingRow key={id} label={id.replaceAll("_", " ")} />;
-    const label = typeof row.props.label === "string" ? row.props.label : id;
+    const label = isString(row.props.label) ? row.props.label : id;
     return cloneElement(row, { settingId: id, labelAction: <button type="button" className="pill outline setting-restore"
       aria-label={`Show ${label} in Settings`} onClick={() => change({ hidden_settings: settings.hidden_settings.filter((item) => item !== id) })}>Show</button> });
   });

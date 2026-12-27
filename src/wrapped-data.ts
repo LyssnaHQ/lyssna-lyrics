@@ -1,3 +1,4 @@
+import { isNumber, isString } from "./value-types";
 import { cataloguePlaylist, catalogueTrack } from "./spotify-song";
 const wrappedPayloadLimit = 1024 * 1024;
 
@@ -60,7 +61,7 @@ function record(value: unknown): Record<string, unknown> {
 }
 
 function text(value: unknown, limit = 500) {
-  return typeof value === "string" ? value.trim().slice(0, limit) : "";
+  return isString(value) ? value.trim().slice(0, limit) : "";
 }
 
 function select<T>(items: unknown, limit: number, read: (item: unknown) => T | undefined): T[] {
@@ -75,12 +76,12 @@ function select<T>(items: unknown, limit: number, read: (item: unknown) => T | u
 }
 
 const color = (value: unknown) =>
-  typeof value === "string" && /^#(?:[\da-f]{6}|[\da-f]{8})$/i.test(value) ? value : undefined;
-const spotifyTrack = (value: unknown): value is string => typeof value === "string" && catalogueTrack.test(value);
-const integer = (value: unknown) => typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : undefined;
+  isString(value) && /^#(?:[\da-f]{6}|[\da-f]{8})$/i.test(value) ? value : undefined;
+const spotifyTrack = (value: unknown): value is string => isString(value) && catalogueTrack.test(value);
+const integer = (value: unknown) => isNumber(value) && Number.isSafeInteger(value) && value >= 0 ? value : undefined;
 
 export function wrappedImage(value: unknown, texture = false) {
-  if (typeof value !== "string" || value.length > 500) return;
+  if (!isString(value) || value.length > 500) return;
   if (!texture) {
     const image = /^spotify:image:([a-f\d]+)$/i.exec(value)?.[1];
     if (image) return `https://i.scdn.co/image/${image}`;
@@ -106,8 +107,8 @@ function song(value: unknown): WrappedSong | undefined {
   const start = source.start_ms;
   return {
     uri, title, artists: text(source.artists), image: wrappedImage(source.image),
-    preview: typeof preview === "string" && /^https:\/\/p\.scdn\.co\/mp3-preview\/[a-zA-Z0-9]{1,80}$/.test(preview) ? preview : undefined,
-    startMs: typeof start === "number" && Number.isSafeInteger(start) && start >= 0 && start <= 3_600_000 ? start : undefined,
+    preview: isString(preview) && /^https:\/\/p\.scdn\.co\/mp3-preview\/[a-zA-Z0-9]{1,80}$/.test(preview) ? preview : undefined,
+    startMs: isNumber(start) && Number.isSafeInteger(start) && start >= 0 && start <= 3_600_000 ? start : undefined,
   };
 }
 
@@ -137,7 +138,7 @@ const campaignAudio2026: Readonly<Record<string, string>> = {
 };
 
 function wrappedAudioUrl(value: unknown) {
-  if (typeof value !== "string" || value.length > 2048) return;
+  if (!isString(value) || value.length > 2048) return;
   const url = URL.parse(value);
   if (url?.protocol !== "https:" || url.username || url.password || url.port) return;
   if (url.hostname === campaignAudioHost && /^\/wrapped-\d{4}\/tracks\/[\w-]+\.mp3$/.test(url.pathname) ||
@@ -158,7 +159,7 @@ export function isListeningPlaceStory(story: WrappedStory) {
 }
 
 function spotifyMediaUrl(value: unknown) {
-  if (typeof value !== "string" || value.length > 2048) return;
+  if (!isString(value) || value.length > 2048) return;
   const url = URL.parse(value);
   if (url?.protocol === "https:" && !url.username && !url.password && !url.port &&
     /\.(?:scdn\.co|spotifycdn\.com)$/.test(url.hostname)) return url.href;
@@ -167,7 +168,7 @@ function spotifyMediaUrl(value: unknown) {
 function storyVideo(value: unknown, scene = false): WrappedVideo | undefined {
   if (!value) return;
   const media = record(value);
-  const manifest = typeof media.url === "string" ? URL.parse(media.url) : undefined;
+  const manifest = isString(media.url) ? URL.parse(media.url) : undefined;
   const manifestId = manifest?.origin === "https://spclient.wg.spotify.com" && !manifest.username && !manifest.password
     ? /^\/manifests\/v9\/(?:hls|json)\/sources\/([a-f\d]{32})\/(?:master\.m3u8|options\/supports_drm)$/i.exec(manifest.pathname)?.[1]
     : undefined;
@@ -181,7 +182,7 @@ function storyVideo(value: unknown, scene = false): WrappedVideo | undefined {
 }
 
 function packPicture(value: unknown) {
-  const url = typeof value === "string" ? value : record(value).url;
+  const url = isString(value) ? value : record(value).url;
   return wrappedImage(url) ?? wrappedImage(url, true);
 }
 
@@ -310,7 +311,7 @@ function story(value: unknown): WrappedStory | undefined {
   const facts = select(source.facts, 60, (item) => {
     const fact = record(item);
     const name = text(fact.name, 60);
-    if (name && typeof fact.value === "number" && Number.isFinite(fact.value)) return { name, value: fact.value };
+    if (name && isNumber(fact.value) && Number.isFinite(fact.value)) return { name, value: fact.value };
   });
   const pictures = select(source.pictures, 30, (item) => {
     const picture = record(item);

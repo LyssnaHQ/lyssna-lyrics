@@ -1,3 +1,4 @@
+import { isBoolean } from "../value-types";
 import { ignoreFailure } from "../ignore-failure";
 import { codePointCount } from "../code-points";
 import { focusFirstButton, focusWithoutScroll } from "../focus";
@@ -134,7 +135,7 @@ function loadChoices<K extends string>(
     if (saved && typeof saved === "object")
       for (const name of Object.keys(defaults) as K[]) {
         const value = (saved as Record<string, unknown>)[name];
-        if (typeof value === "boolean") next[name] = value;
+        if (isBoolean(value)) next[name] = value;
       }
   } catch {
     // Unreadable choices fall back to the defaults.

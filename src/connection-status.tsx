@@ -1,3 +1,4 @@
+import { isString } from "./value-types";
 import { ignoreFailure } from "./ignore-failure";
 import { useEffect, useRef, useState } from "react";
 import { Copy, RefreshCw } from "lucide-react";
@@ -36,7 +37,7 @@ async function measure(label: string, request: () => Promise<Response | string |
     if (!response) return { label, health: "degraded", detail: "Unavailable" };
     const ms = Math.round(performance.now() - start);
     // Cross-origin sites may only expose whether a connection was made.
-    if (typeof response === "string" || response.type === "opaque") return { label, health: "ok", ms, detail: "Reachable" };
+    if (isString(response) || response.type === "opaque") return { label, health: "ok", ms, detail: "Reachable" };
     const status = response.status;
     const health = response.ok ? "ok" : status >= 500 ? "down" : "degraded";
     const pop = response.headers.get("lyssna-pop") || undefined;

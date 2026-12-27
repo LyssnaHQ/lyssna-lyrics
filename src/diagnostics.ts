@@ -1,3 +1,4 @@
+import { isBoolean, isNumber, isString } from "./value-types";
 import { ignoreFailure } from "./ignore-failure";
 import { createChangeListeners } from "./change-listeners";
 import { downloadStoredFile } from "./download";
@@ -46,8 +47,8 @@ function plainFields(fields: DiagnosticFields): DiagnosticFields {
   for (const key in fields) {
     if (!Object.hasOwn(fields, key)) continue;
     const value = fields[key];
-    if (value === null || typeof value === "string" || typeof value === "boolean" ||
-      (typeof value === "number" && Number.isFinite(value))) result[key] = value;
+    if (value === null || isString(value) || isBoolean(value) ||
+      (isNumber(value) && Number.isFinite(value))) result[key] = value;
   }
   return result;
 }

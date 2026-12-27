@@ -1,3 +1,4 @@
+import { isBoolean } from "./value-types";
 import { readLocal, writeLocalJson } from "./local-storage";
 import { applySourcePreferences, offsetDefaults, sourceDefaults } from "./lyric-lookup-settings";
 import { readSettingsRecord, settingsKey, type StoredSettings } from "./settings-record";
@@ -15,12 +16,12 @@ export type SectionDisplay = "off" | "colors" | "on";
 
 export function normalizeSectionDisplay(value: unknown): SectionDisplay | undefined {
   if (value === "off" || value === "colors" || value === "on") return value;
-  if (typeof value === "boolean") return value ? "on" : "off";
+  if (isBoolean(value)) return value ? "on" : "off";
 }
 
 export function normalizeAppleAnimatedArtwork(value: unknown, legacy: unknown): AppleAnimatedArtwork | undefined {
   if (value === "off" || value === "canvas" || value === "cover") return value;
-  if (typeof legacy === "boolean") return legacy ? "canvas" : "off";
+  if (isBoolean(legacy)) return legacy ? "canvas" : "off";
 }
 
 export const defaults = {

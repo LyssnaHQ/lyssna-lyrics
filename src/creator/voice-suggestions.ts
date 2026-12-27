@@ -1,3 +1,4 @@
+import { isString } from "../value-types";
 import { createChangeListeners } from "../change-listeners";
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { lyssnaRequest } from "../lyssna-api";
@@ -37,8 +38,8 @@ const update = (next: Partial<typeof state>) => {
 
 export function learnVoiceColors(answer?: VoiceColorAnswer | null) {
   const found = Object.values(answer ?? {}).filter(
-    (each) => typeof each?.name === "string" && !!each.name && !changedHere.has(artistKey(each.name)) &&
-      typeof each.color === "string" && validVoiceColor(each.color),
+    (each) => isString(each?.name) && !!each.name && !changedHere.has(artistKey(each.name)) &&
+      isString(each.color) && validVoiceColor(each.color),
   );
   if (!found.length) return;
   const stored = new Map(state.stored);

@@ -1,10 +1,11 @@
+import { isBoolean } from "./value-types";
 import { readSettingsRecord, type StoredSettings } from "./settings-record";
 
 export type AppleSyncPreference = "off" | "community" | "apple";
 
 export function normalizeAppleSyncPreference(value: unknown, legacy: unknown): AppleSyncPreference | undefined {
   if (value === "off" || value === "community" || value === "apple") return value;
-  if (typeof legacy === "boolean") return legacy ? "apple" : "off";
+  if (isBoolean(legacy)) return legacy ? "apple" : "off";
 }
 
 export const offsetDefaults = {

@@ -1,3 +1,4 @@
+import { isBoolean, isNumber, isString } from "./value-types";
 import { ignoreFailure } from "./ignore-failure";
 import { onAbort } from "./listen";
 import { removeLocal, readLocalJson, writeLocalJson, tryWriteLocal } from "./local-storage";
@@ -49,10 +50,10 @@ let queued: Promise<unknown> = Promise.resolve();
 
 function tokens(value: unknown): value is Tokens {
   const item = value as Partial<Tokens> | null;
-  return !!item && typeof item.access_token === "string" && !!item.access_token &&
-    typeof item.refresh_token === "string" && !!item.refresh_token &&
-    typeof item.access_expires_at === "string" && Number.isFinite(Date.parse(item.access_expires_at)) &&
-    typeof item.refresh_expires_at === "string" && Number.isFinite(Date.parse(item.refresh_expires_at));
+  return !!item && isString(item.access_token) && !!item.access_token &&
+    isString(item.refresh_token) && !!item.refresh_token &&
+    isString(item.access_expires_at) && Number.isFinite(Date.parse(item.access_expires_at)) &&
+    isString(item.refresh_expires_at) && Number.isFinite(Date.parse(item.refresh_expires_at));
 }
 
 function readLocalTokens() {
@@ -199,12 +200,12 @@ export async function beginLyssnaHandoff(signal: AbortSignal): Promise<SignInHan
   if (response.status === 422 && (await responseProblem(response))?.error === "invalid_scope") return;
   if (!response.ok) throw await lyssnaResponseError(response, "start sign-in");
   const data = await response.json().catch(() => null);
-  const approval = typeof data?.approval_url === "string" ? URL.parse(data.approval_url) : null;
+  const approval = isString(data?.approval_url) ? URL.parse(data.approval_url) : null;
   if (approval?.origin !== website || approval.pathname !== "/connect/approve" || approval.username || approval.password ||
-    typeof data.request_id !== "string" || !/^[A-Za-z0-9_-]{16,256}$/.test(data.request_id) ||
+    !isString(data.request_id) || !/^[A-Za-z0-9_-]{16,256}$/.test(data.request_id) ||
     approval.searchParams.get("request") !== data.request_id ||
-    typeof data.poll_token !== "string" || !data.poll_token ||
-    typeof data.check_code !== "string" || !/^[BCDFGHJKLMNPQRSTVWXZ]{4}$/.test(data.check_code) ||
+    !isString(data.poll_token) || !data.poll_token ||
+    !isString(data.check_code) || !/^[BCDFGHJKLMNPQRSTVWXZ]{4}$/.test(data.check_code) ||
     !Number.isSafeInteger(data.expires_in) || data.expires_in < 1 ||
     !Number.isSafeInteger(data.interval) || data.interval < 1 || data.interval >= data.expires_in) {
     throw new Error("Lyssna returned an incomplete sign-in request (HANDOFF_RESPONSE_INVALID).");
@@ -282,7 +283,7 @@ async function acceptSignIn(response: Response, signal: AbortSignal, reconnect?:
   if (!tokens(next)) throw new Error("Lyssna returned an incomplete sign-in (TOKEN_RESPONSE_INVALID).");
 
   if (reconnect) {
-    if (typeof next.scope !== "string" || ("sync" in reconnect ? missingSyncScope(next.scope) : missingStaffScopes(next.scope, reconnect.moderate))) {
+    if (!isString(next.scope) || ("sync" in reconnect ? missingSyncScope(next.scope) : missingStaffScopes(next.scope, reconnect.moderate))) {
       throw new Error("sync" in reconnect ? "Lyssna did not grant sync access." : "Lyssna did not grant staff access.");
     }
     const identity = await lyssnaRequest("/v1/me", { accessToken: next.access_token, signal, waitForInstall: true, reportUnavailable: true });
@@ -346,7 +347,7 @@ function missingSyncScope(granted: string) {
 
 export function lyssnaNeedsSyncAccess() {
   const granted = readTokens()?.scope;
-  return typeof granted === "string" && missingSyncScope(granted);
+  return isString(granted) && missingSyncScope(granted);
 }
 
 function missingStaffScopes(granted: string, moderate: boolean) {
@@ -357,7 +358,7 @@ function missingStaffScopes(granted: string, moderate: boolean) {
 
 export function lyssnaNeedsStaffAccess(moderate: boolean) {
   const granted = readTokens()?.scope;
-  return typeof granted === "string" && missingStaffScopes(granted, moderate);
+  return isString(granted) && missingStaffScopes(granted, moderate);
 }
 
 export function subscribeLyssnaAccount(update: () => void) {
@@ -491,16 +492,16 @@ async function fetchLyssnaProfile(): Promise<LyssnaProfile | undefined> {
     tier?: { name?: string; level?: number };
   } | null;
   const user = profile?.user;
-  if (typeof user?.username !== "string" || !user.username) return;
+  if (!isString(user?.username) || !user.username) return;
   return {
-    id: typeof user.id === "string" && user.id ? user.id : undefined,
+    id: isString(user.id) && user.id ? user.id : undefined,
     username: user.username,
-    avatarUrl: typeof user.avatar_url === "string" && user.avatar_url.startsWith("https://") ? user.avatar_url : undefined,
-    role: typeof user.role === "string" && user.role ? user.role : undefined,
-    reputation: typeof user.reputation === "number" && Number.isFinite(user.reputation) ? user.reputation : undefined,
-    tier: typeof profile?.tier?.name === "string" && profile.tier.name ? profile.tier.name : undefined,
-    tierLevel: typeof profile?.tier?.level === "number" && Number.isInteger(profile.tier.level) ? profile.tier.level : undefined,
-    emailVerified: typeof user.email_verified === "boolean" ? user.email_verified : undefined,
+    avatarUrl: isString(user.avatar_url) && user.avatar_url.startsWith("https://") ? user.avatar_url : undefined,
+    role: isString(user.role) && user.role ? user.role : undefined,
+    reputation: isNumber(user.reputation) && Number.isFinite(user.reputation) ? user.reputation : undefined,
+    tier: isString(profile?.tier?.name) && profile.tier.name ? profile.tier.name : undefined,
+    tierLevel: isNumber(profile?.tier?.level) && Number.isInteger(profile.tier.level) ? profile.tier.level : undefined,
+    emailVerified: isBoolean(user.email_verified) ? user.email_verified : undefined,
   };
 }
 

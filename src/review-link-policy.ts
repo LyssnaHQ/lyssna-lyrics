@@ -1,3 +1,4 @@
+import { isString, isStringArray } from "./value-types";
 import { ignoreFailure } from "./ignore-failure";
 import { readLocalJson, writeLocalJson } from "./local-storage";
 type LinkHost = { domain: string; blocked_paths: string[]; blocked_params: string[] };
@@ -5,13 +6,12 @@ type LinkPolicy = { version: string; hosts: LinkHost[] };
 
 const storageKey = "lyssna-lyrics.review.link-policy";
 const listeners = new Set<() => void>();
-const stringList = (value: unknown): value is string[] => Array.isArray(value) && value.every(item => typeof item === "string");
 
 function parsePolicy(value: unknown): LinkPolicy | undefined {
   const policy = value as Partial<LinkPolicy> | undefined;
-  if (policy && typeof policy.version === "string" && policy.version && Array.isArray(policy.hosts) &&
-      policy.hosts.every(host => host && typeof host.domain === "string" && host.domain &&
-        stringList(host.blocked_paths) && stringList(host.blocked_params))) return policy as LinkPolicy;
+  if (policy && isString(policy.version) && policy.version && Array.isArray(policy.hosts) &&
+      policy.hosts.every(host => host && isString(host.domain) && host.domain &&
+        isStringArray(host.blocked_paths) && isStringArray(host.blocked_params))) return policy as LinkPolicy;
 }
 
 function storedPolicy() {

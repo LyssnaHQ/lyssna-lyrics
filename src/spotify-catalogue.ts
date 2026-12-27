@@ -1,3 +1,4 @@
+import { isString } from "./value-types";
 import { setBounded } from "./bounded-cache";
 import { catalogueId, catalogueTrack } from "./spotify-song";
 import type { SpotifyGraph, SpotifyHttp, TtmlTrack } from "./host";
@@ -17,8 +18,8 @@ export function catalogueArtists(artists?: CatalogueArtists) {
 
 function isTtmlTrack(value: unknown): value is TtmlTrack {
   const track = value as Partial<TtmlTrack> | null;
-  return !!track && typeof track.uri === "string" && catalogueTrack.test(track.uri) &&
-    typeof track.name === "string" && Array.isArray(track.artists);
+  return !!track && isString(track.uri) && catalogueTrack.test(track.uri) &&
+    isString(track.name) && Array.isArray(track.artists);
 }
 
 const webTracks = new Map<string, { expires: number; result: Promise<TtmlTrack | undefined> }>();

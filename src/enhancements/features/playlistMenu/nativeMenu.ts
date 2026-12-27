@@ -1,3 +1,4 @@
+import { isBoolean, isString } from "../../../value-types";
 import { collapseWhitespace } from "../../../whitespace";
 import { Spicetify } from "../../compat";
 import { menuActionLabel, menuSelectors, getEncoreSubmenu, normalizeText, openEncoreSubmenu } from "../../dom";
@@ -25,7 +26,7 @@ const playlistMetadataEligibilityCache = new Map<string, boolean | Promise<boole
 const playlistContentsUriCache = new Map<string, Promise<Set<string>>>();
 
 function isTrackUri(value: unknown): value is string {
-  return typeof value === "string" && /^spotify:track:[A-Za-z0-9]+$/.test(value);
+  return isString(value) && /^spotify:track:[A-Za-z0-9]+$/.test(value);
 }
 
 function findInMenu<T>(root: HTMLElement, inspect: (element: HTMLElement) => T | null) {
@@ -129,9 +130,9 @@ export async function getPlaylistTrackUriSet(playlistUri: string) {
       const uris = new Set<string>();
       for (const item of items) {
         const uri =
-          typeof item?.uri === "string"
+          isString(item?.uri)
             ? item.uri
-            : typeof item?.link === "string"
+            : isString(item?.link)
               ? item.link
               : null;
         if (isTrackUri(uri)) {
@@ -154,7 +155,7 @@ function playlistUriInText(text: string | null) {
 }
 
 function findPlaylistUriInValue(value: unknown, seen: Set<object>): string | null {
-  if (typeof value === "string") return playlistUriInText(value);
+  if (isString(value)) return playlistUriInText(value);
   if (!value || typeof value !== "object" || seen.has(value)) return null;
   seen.add(value);
   const values = Array.isArray(value) ? value : Object.values(value);
@@ -421,7 +422,7 @@ export async function extractDirectAddablePlaylistEntries(popupMenu: HTMLElement
       const playlistUri = getPlaylistUriFromRow(row);
       if (playlistUri) {
         const allowed = playlistEligibility(playlistUri);
-        if (!(typeof allowed === "boolean" ? allowed : await allowed)) continue;
+        if (!(isBoolean(allowed) ? allowed : await allowed)) continue;
       }
 
       entries[index] = {

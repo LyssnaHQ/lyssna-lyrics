@@ -1,3 +1,4 @@
+import { isNumber, isString } from "./value-types";
 import { ignoreFailure } from "./ignore-failure";
 import { focusWithoutScroll } from "./focus";
 import { cancelEvent, preventDefault } from "./listen";
@@ -58,7 +59,7 @@ const playlistConsole = window as Window & {
 };
 
 function playlistUri(link: string) {
-  if (typeof link !== "string") throw new TypeError("Use a Spotify playlist link or URI.");
+  if (!isString(link)) throw new TypeError("Use a Spotify playlist link or URI.");
   const supplied = link.trim();
   const existing = /^spotify:playlist:([a-z\d]{22})$/i.exec(supplied)?.[1];
   if (existing) return `spotify:playlist:${existing}`;
@@ -397,7 +398,7 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
     }
     const commands = {
       add(title: string, spotifyLink?: string) {
-        if (typeof title !== "string" || !title.trim()) throw new TypeError("Enter a playlist name.");
+        if (!isString(title) || !title.trim()) throw new TypeError("Enter a playlist name.");
         title = title.trim();
         const entries = visible();
         if (entries.length >= 5) throw new Error("Remove a playlist to free up a spot first.");
@@ -417,11 +418,11 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
         return update();
       },
       remove(rankOrTitle: number | string) {
-        if (typeof rankOrTitle !== "number" && typeof rankOrTitle !== "string") {
+        if (!isNumber(rankOrTitle) && !isString(rankOrTitle)) {
           throw new TypeError("Use a playlist rank or full name.");
         }
         const entries = visible();
-        const matches = typeof rankOrTitle === "number"
+        const matches = isNumber(rankOrTitle)
           ? entries.filter((_, index) => index + 1 === rankOrTitle)
           : entries.filter(entry => entry.title.toLowerCase() === rankOrTitle.trim().toLowerCase());
         if (!matches.length) throw new Error("Playlist not found in the current Wrapped ranking.");

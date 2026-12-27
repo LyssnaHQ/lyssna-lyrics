@@ -1,3 +1,4 @@
+import { isString } from "../value-types";
 import { ignoreFailure } from "../ignore-failure";
 import { stopPropagation } from "../listen";
 import { tryReadLocal, tryWriteLocal } from "../local-storage";
@@ -166,7 +167,7 @@ export async function recoverRecordingOutput(host: Host) {
   try { token = sessionStorage.getItem(recoveryKey); } catch { return; }
   if (!token) return;
   const { recording, original, volume } = JSON.parse(token);
-  if (!recording || typeof recording !== "string" || typeof original !== "string" ||
+  if (!recording || !isString(recording) || !isString(original) ||
       !Number.isFinite(volume) || volume < 0 || volume > 1) return forgetOutput(token);
   if (await api.getSelectedAudioOutputDevice() !== recording) return forgetOutput(token);
   rememberSwitch();

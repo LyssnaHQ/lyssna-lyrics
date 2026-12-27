@@ -1,3 +1,4 @@
+import { isString } from "../value-types";
 import { ignoreFailure } from "../ignore-failure";
 import { removeLocal, readLocalJson, writeLocalJson } from "../local-storage";
 import { catalogueTrack } from "../spotify-song";
@@ -143,7 +144,7 @@ async function ready() {
     try {
       const aliases = readLocalJson(aliasCache, []);
       for (const [uri, code] of aliases) {
-        if (catalogueTrack.test(uri) && typeof code === "string" && normalizeIsrc(code) === code &&
+        if (catalogueTrack.test(uri) && isString(code) && normalizeIsrc(code) === code &&
             releases.has(code) && !codes.has(uri)) remember(uri, code);
       }
     } catch { /* Resolve missing codes through Spotify. */ }

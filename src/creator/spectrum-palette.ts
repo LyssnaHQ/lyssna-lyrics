@@ -1,3 +1,4 @@
+import { isString } from "../value-types";
 import { bytesToHex } from "../hex";
 import { readLocalJson } from "../local-storage";
 export const LEVEL_SPAN = 4;
@@ -35,7 +36,7 @@ export function validPalette(value: unknown): value is Palette {
 export function validColorStops(value: unknown): value is ColorStop[] {
   return Array.isArray(value) && value.length >= 2 && value.length <= MAX_STOPS && value.every(stop =>
     stop && Number.isFinite(stop.position) && stop.position >= 0 && stop.position <= 1 &&
-    typeof stop.color === "string" && /^#[0-9a-f]{6}$/i.test(stop.color));
+    isString(stop.color) && /^#[0-9a-f]{6}$/i.test(stop.color));
 }
 
 const styles = {

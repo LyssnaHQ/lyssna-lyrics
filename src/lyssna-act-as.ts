@@ -1,3 +1,4 @@
+import { isNumber, isString } from "./value-types";
 import { removeLocal, readLocalJson, writeLocalJson, tryReadLocal } from "./local-storage";
 /**
  * Admins can act as another Lyssna account, including a reserved account. The choice expires after four hours
@@ -18,7 +19,7 @@ export function readActAs(): ActAs | undefined {
     if (!memoryOnly) stored = readLocalJson(key);
   } catch { /* Memory only. */ }
   const item = stored as Partial<ActAs> | null | undefined;
-  if (!item || typeof item.id !== "string" || typeof item.username !== "string" || typeof item.until !== "number") return;
+  if (!item || !isString(item.id) || !isString(item.username) || !isNumber(item.until)) return;
   if (item.until <= Date.now() || !/^[0-9a-f-]{36}$/i.test(item.id)) {
     clearActAs();
     return;

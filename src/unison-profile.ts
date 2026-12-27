@@ -1,3 +1,4 @@
+import { isNumber, isString } from "./value-types";
 import { ignoreFailure } from "./ignore-failure";
 import { safeAvatarUrl } from "./avatar-url";
 import type { Host } from "./host";
@@ -26,11 +27,11 @@ async function readPublicData<T>(path: string, signal: AbortSignal): Promise<T |
 }
 
 function publicText(value: unknown) {
-  return typeof value === "string" ? value.trim() || undefined : undefined;
+  return isString(value) ? value.trim() || undefined : undefined;
 }
 
 function count(value: unknown) {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : undefined;
+  return isNumber(value) && Number.isSafeInteger(value) && value >= 0 ? value : undefined;
 }
 
 export async function readUnisonProfile(keyId: string, signal: AbortSignal) {
@@ -95,7 +96,7 @@ export async function readUnisonSubmissions(keyId: string, signal: AbortSignal):
     const id = count(row?.id);
     const title = publicText(row?.song);
     const videoId = row?.videoId;
-    if (id === undefined || !title || typeof videoId !== "string" || !videoIdPattern.test(videoId) || row.hidden === true) return [];
+    if (id === undefined || !title || !isString(videoId) || !videoIdPattern.test(videoId) || row.hidden === true) return [];
     return [{
       id, title, videoId, artist: publicText(row.artist), album: publicText(row.album), duration: count(row.duration),
       artwork: `${site}/artwork/image?v=${videoId}`,

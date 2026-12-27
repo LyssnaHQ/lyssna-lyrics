@@ -1,3 +1,4 @@
+import { isString } from "../../value-types";
 import { ignoreFailure } from "../../ignore-failure";
 import { playlistPath } from "../../spotify-song";
 import { localQueue } from "./playlist-queue";
@@ -163,7 +164,7 @@ export function startLocalPlaylistPlayback(host: Host) {
       if (nativeLabel !== header.written) header.label = nativeLabel;
       nextHeader.setAttribute(headerAccent, playing ? "true" : "false");
       const label = playing ? nextProps.ariaPauseLabel : nextProps.ariaPlayLabel;
-      if (typeof label === "string") {
+      if (isString(label)) {
         nextHeader.setAttribute("aria-label", label);
         header.written = label;
       }

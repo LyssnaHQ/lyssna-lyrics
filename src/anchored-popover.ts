@@ -1,3 +1,4 @@
+import { isString } from "./value-types";
 import { useLayoutEffect, type RefObject } from "react";
 import { focusFirstButton } from "./focus";
 
@@ -31,7 +32,7 @@ export function useAnchoredPopover(view: Window, open: boolean, trigger: RefObje
       const below = (owner.innerHeight - box.bottom) / zoom - gap;
       if (matchWidth) element.style.width = `${box.width / zoom}px`;
       const opensAbove = matchWidth ? below < Math.min(element.scrollHeight, 224) && above > below : above >= below;
-      const aligned = typeof alignRightTo === "string" ? element.querySelector(alignRightTo) : null;
+      const aligned = isString(alignRightTo) ? element.querySelector(alignRightTo) : null;
       const width = element.offsetWidth;
       const rightOffset = aligned ? aligned.getBoundingClientRect().right - element.getBoundingClientRect().left : width;
       const anchorLeft = alignRightTo ? box.right - rightOffset : box.left / zoom;

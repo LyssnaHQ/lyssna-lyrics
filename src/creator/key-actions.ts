@@ -1,3 +1,4 @@
+import { isString } from "../value-types";
 import { readLocalJson, writeLocalJson } from "../local-storage";
 import { creatorPreferenceChanged } from "./preference-event";
 
@@ -64,7 +65,7 @@ export function loadKeys(): KeyMap {
     const keys = { ...DEFAULT_KEYS };
     for (const [action] of KEY_ACTIONS)
       if (
-        typeof saved?.[action] === "string" &&
+        isString(saved?.[action]) &&
         saved[action] &&
         !RESERVED.has(saved[action])
       )

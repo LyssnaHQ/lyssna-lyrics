@@ -1,3 +1,4 @@
+import { isString } from "../value-types";
 import { ignoreFailure } from "../ignore-failure";
 import { collapseWhitespace } from "../whitespace";
 import { Spicetify } from "./compat";
@@ -21,7 +22,7 @@ function toFolderEntry(label: string, path: string): PlaylistFolderEntry {
 }
 
 function readString(value: unknown) {
-  return typeof value === "string" ? collapseWhitespace(value) : "";
+  return isString(value) ? collapseWhitespace(value) : "";
 }
 
 const childKeys = ["items", "children", "rows", "entries"];

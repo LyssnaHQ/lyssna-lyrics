@@ -1,3 +1,4 @@
+import { isString } from "../value-types";
 import { ChevronDown } from "lucide-react";
 import { capital, plain, reducedGroups, summaryParts, type CreditRow } from "./credit-breakdown";
 import { type ReactNode, useEffect, useRef, useState } from "react";
@@ -101,7 +102,7 @@ export function CreditPreview(props: Props) {
       <div className="submit-check-bar" />
     </div>
   </section>;
-  if (typeof result === "string") return <p className="submit-check-note" role="status">{result}</p>;
+  if (isString(result)) return <p className="submit-check-note" role="status">{result}</p>;
   return <Credit estimate={result} />;
 }
 

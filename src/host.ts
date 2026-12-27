@@ -1,3 +1,4 @@
+import { isBoolean, isNumber, isString } from "./value-types";
 import { ignoreFailure } from "./ignore-failure";
 import { codePointCount } from "./code-points";
 import { deleteIfCurrent, setBounded } from "./bounded-cache";
@@ -313,8 +314,8 @@ const lyricsRoute = (location?: HistoryLocation) => /^\/(?:lyrics|spicylyrics|ly
 
 function customAppRoutes(config?: HostConfig) {
   const configured = config?.custom_apps ?? config?.customApps;
-  const entries: unknown[] = typeof configured === "string" ? configured.split("|") : Array.isArray(configured) ? configured : [];
-  return entries.filter((entry): entry is string => typeof entry === "string")
+  const entries: unknown[] = isString(configured) ? configured.split("|") : Array.isArray(configured) ? configured : [];
+  return entries.filter(isString)
     .map((entry) => entry.trim().toLowerCase()).filter(Boolean);
 }
 
@@ -550,7 +551,7 @@ export function getHost() {
     },
     get developerMode() {
       const flag = kit?.Platform.isDeveloperMode ?? spice?.Platform?.isDeveloperMode ?? spice?._platform?.isDeveloperMode;
-      return typeof flag === "boolean" ? flag : undefined;
+      return isBoolean(flag) ? flag : undefined;
     },
     notifyError(message: string) {
       if (spice?.showNotification) spice.showNotification(message, true);
@@ -635,7 +636,7 @@ export function getHost() {
       const id = cataloguePlaylist.exec(uri)?.[1];
       if (!id || !spotifyWeb) return;
       const images = await spotifyWeb.get(`https://api.spotify.com/v1/playlists/${id}/images`) as SpotifyImage[] | undefined;
-      return Array.isArray(images) ? images.find(image => typeof image?.url === "string")?.url : undefined;
+      return Array.isArray(images) ? images.find(image => isString(image?.url))?.url : undefined;
     },
     async searchTrackSuggestions(searchTerm: string): Promise<TtmlTrack[]> {
       const { definitions, request } = graph();
@@ -712,7 +713,7 @@ export function getHost() {
       const state = playerState();
       if (state?.isPaused ?? state?.is_paused) {
         const paused = state.positionAsOfTimestamp ?? state.position_as_of_timestamp;
-        if (typeof paused === "number" && Number.isFinite(paused) && paused >= 0) return paused;
+        if (isNumber(paused) && Number.isFinite(paused) && paused >= 0) return paused;
       }
       return kit ? kit.Player.position : spice?.Player.getProgress() ?? 0;
     },
@@ -972,19 +973,19 @@ export function getHost() {
     },
     spotifyUsername() {
       const value = kit?.Platform.username ?? spice?.Platform?.username;
-      return typeof value === "string" && value ? value : undefined;
+      return isString(value) && value ? value : undefined;
     },
     rightSidebarPanel() {
       try {
         const panel = layoutStorage?.getItem("ui.right_sidebar_content");
-        return typeof panel === "string" ? panel : undefined;
+        return isString(panel) ? panel : undefined;
       } catch { return undefined; }
     },
     rightSidebarWidth: layoutStorage && typeof layoutStorage.getItem === "function" && typeof layoutStorage.setItem === "function"
       ? {
         read() {
           const width = layoutStorage.getItem("panel-width");
-          return typeof width === "number" && Number.isFinite(width) && width > 0 ? width : undefined;
+          return isNumber(width) && Number.isFinite(width) && width > 0 ? width : undefined;
         },
         save(width: number) {
           layoutStorage.setItem("panel-width", width);

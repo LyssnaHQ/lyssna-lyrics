@@ -1,3 +1,4 @@
+import { isNumber } from "./value-types";
 import { createChangeListeners } from "./change-listeners";
 import { readLocal, readLocalJson, writeLocalJson } from "./local-storage";
 import { shortcutBadge, shortcutGroups } from "./creator/creator-shortcuts";
@@ -141,7 +142,7 @@ function update(next: BadgeState) {
   let earliest = Infinity;
   const ids = next.pending.filter(id => {
     const deadline = next.expires?.[id];
-    if (typeof deadline !== "number" || !Number.isFinite(deadline)) return true;
+    if (!isNumber(deadline) || !Number.isFinite(deadline)) return true;
     if (deadline <= now) return false;
     expires[id] = deadline;
     earliest = Math.min(earliest, deadline);

@@ -1,3 +1,4 @@
+import { isNumber } from "./value-types";
 import type { Host } from "./host";
 
 export type Filter = "all" | "ALBUM" | "EPISODE";
@@ -34,6 +35,6 @@ export async function releasePage(host: Host, offset: number, filter: Filter = "
   return {
     items: feed.items,
     unseen: feed.items.flatMap(item => item.id && item.state?.state === "NEW" ? [item.id] : []),
-    next: typeof next === "number" && next > offset ? next : undefined,
+    next: isNumber(next) && next > offset ? next : undefined,
   };
 }

@@ -1,3 +1,4 @@
+import { isBoolean } from "./value-types";
 import { focusWithoutScroll } from "./focus";
 import { onAbort, cancelImmediateEvent } from "./listen";
 import { readLocal, tryWriteLocal } from "./local-storage";
@@ -242,7 +243,7 @@ function startPlugin(host: Host, options: BuildOptions) {
       stopPlaylistRecordings = undefined;
     }
     const diagnosticsByDefault = !options.hiddenVersion && (options.channel === "beta" || options.channel === "canary");
-    setDiagnosticLogging(typeof settings.diagnostic_logging === "boolean" ? settings.diagnostic_logging : diagnosticsByDefault);
+    setDiagnosticLogging(isBoolean(settings.diagnostic_logging) ? settings.diagnostic_logging : diagnosticsByDefault);
     document.documentElement.toggleAttribute(popupGlassAttribute, !!settings.liquid_glass);
     detached?.view.document.documentElement.toggleAttribute(popupGlassAttribute, !!settings.liquid_glass);
     autoRecord = settings.ttml_creator && settings.auto_record;

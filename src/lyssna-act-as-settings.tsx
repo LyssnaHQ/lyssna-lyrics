@@ -1,3 +1,4 @@
+import { isString } from "./value-types";
 import { localDate } from "./local-date";
 import { useEffect, useRef, useState } from "react";
 import { FeedbackNotice, type Feedback } from "./feedback-notice";
@@ -15,7 +16,7 @@ async function findAccounts(query: string): Promise<Match[]> {
   if (!response?.ok) throw new Error(response?.status === 403 ? "Only admins can act as another user." : "Couldn’t search Lyssna. Try again.");
   const list: unknown = await response.json().catch(() => null);
   if (!Array.isArray(list)) return [];
-  return list.filter((item): item is Match => typeof item?.id === "string" && typeof item?.username === "string");
+  return list.filter((item): item is Match => isString(item?.id) && isString(item?.username));
 }
 
 export function ActAsSettings() {

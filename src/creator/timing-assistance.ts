@@ -1,3 +1,5 @@
+import { isNumber } from "../value-types";
+
 export const timingAssistanceKey = "lyssna.ttml-timing-assistance";
 
 export const timingAssistanceModes = {
@@ -17,7 +19,7 @@ export const defaultTimingAssistance: TimingAssistance = { mode: "off", softness
 export function readTimingAssistance(stored: string | null): TimingAssistance {
   try {
     const saved = JSON.parse(stored ?? "null");
-    const percent = (value: unknown, fallback: number) => typeof value === "number" && Number.isFinite(value)
+    const percent = (value: unknown, fallback: number) => isNumber(value) && Number.isFinite(value)
       ? Math.min(100, Math.max(0, Math.round(value))) : fallback;
     return {
       mode: saved?.mode === "spectrum" || saved?.mode === "beat" ? saved.mode : "off",

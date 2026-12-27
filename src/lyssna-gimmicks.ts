@@ -1,3 +1,4 @@
+import { isBoolean, isString } from "./value-types";
 import { removeLocal, readLocalJson, writeLocalJson } from "./local-storage";
 type GimmickState = { fits: boolean; starts: string; ends: string; countdown_to?: string };
 export type SongGimmicks = { winter?: GimmickState; new_year?: GimmickState };
@@ -9,9 +10,9 @@ export function localGimmickTime(value: string) {
 function gimmick(value: unknown): GimmickState | undefined {
   if (!value || typeof value !== "object") return;
   const { fits, starts, ends, countdown_to } = value as Partial<GimmickState>;
-  if (typeof fits !== "boolean" || typeof starts !== "string" || typeof ends !== "string" ||
+  if (!isBoolean(fits) || !isString(starts) || !isString(ends) ||
       !(localGimmickTime(ends) > localGimmickTime(starts))) return;
-  return { fits, starts, ends, countdown_to: typeof countdown_to === "string" && Number.isFinite(localGimmickTime(countdown_to))
+  return { fits, starts, ends, countdown_to: isString(countdown_to) && Number.isFinite(localGimmickTime(countdown_to))
     ? countdown_to : undefined };
 }
 

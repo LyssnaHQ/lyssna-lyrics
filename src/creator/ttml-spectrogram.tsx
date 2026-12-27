@@ -1,3 +1,4 @@
+import { isBoolean, isNumber } from "../value-types";
 import { useCommittedRef, useLatest } from "../component-refs";
 import { setTimeLabel } from "../time-label";
 import { bytesToHex } from "../hex";
@@ -90,8 +91,6 @@ function useStored<T>(
   }, [key]);
   return [value, set] as const;
 }
-const isNumber = (value: unknown) => typeof value === "number";
-const isBoolean = (value: unknown) => typeof value === "boolean";
 
 interface Drag {
   at: Cursor;

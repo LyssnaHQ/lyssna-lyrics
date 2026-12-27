@@ -1,3 +1,5 @@
+import { isString } from "./value-types";
+
 export const playlistContentsChanged = "lyssna-lyrics:playlist-contents-changed";
 
 export function playlistId(input: string) {
@@ -29,7 +31,7 @@ export function spotifySongUri(key: string) {
 export function artistLabel(artists?: readonly { name?: string }[], skipEmpty = false) {
   if (!artists?.length) return "";
   const single = artists.length === 1 && artists[0]?.name;
-  if (typeof single === "string") return single;
+  if (isString(single)) return single;
   const names = artists.map(artist => artist.name);
   return (skipEmpty ? names.filter(Boolean) : names).join(", ");
 }

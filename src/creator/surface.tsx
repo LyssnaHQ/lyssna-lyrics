@@ -1,3 +1,4 @@
+import { isNumber } from "../value-types";
 import { ignoreFailure } from "../ignore-failure";
 import { useCommittedRef } from "../component-refs";
 import { createChangeListeners } from "../change-listeners";
@@ -572,7 +573,7 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
     const marker = element ? playbackClock.readMedia(element, replay?.startMs ?? 0, now, at)
       : playbackClock.read(audioForSong?.url ?? current?.uri, spotifyPosition, now, rate, paused, at,
         audioForSong ? undefined : spotifyCommand.current?.wanted === false ? "pausing" : "spotify",
-        typeof frame === "number" ? frame : undefined);
+        isNumber(frame) ? frame : undefined);
     // Visual holds and resume corrections must not shift a user's timing key.
     const visualCorrection = playbackClock.holdingLatePause() || (rate && playbackClock.smoothingResume());
     const position = purpose === "tap" && visualCorrection && Number.isFinite(spotifyPosition)

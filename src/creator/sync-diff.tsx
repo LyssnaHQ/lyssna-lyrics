@@ -1,3 +1,4 @@
+import { isString } from "../value-types";
 import { useEffect, useMemo, useState } from "react";
 import type { Host } from "../host";
 import { parseLocalTtml } from "../local-lyrics";
@@ -95,7 +96,7 @@ function Side({ line, row, label }: { line: Line; row: Row; label: string }) {
 }
 
 export function SyncDiff({ comparison }: { comparison: NonNullable<SyncComparison> }) {
-  if (typeof comparison === "string") return <p role="status" className={`submit-check-note${comparison === "loading" ? " loading" : ""}`}>{comparison === "loading"
+  if (isString(comparison)) return <p role="status" className={`submit-check-note${comparison === "loading" ? " loading" : ""}`}>{comparison === "loading"
     ? "Comparing syncs..." : "The original sync could not be verified. Review your draft before submitting."}</p>;
   const { counts, rows, shift, kind } = comparison;
   const label = kind === "Apple Music" ? "Apple" : kind === "community sync" ? "Lyssna" : "Previous";

@@ -1,3 +1,4 @@
+import { isNumber, isString } from "../value-types";
 import { catalogueTrack, spotifySongUri } from "../spotify-song";
 
 type Fiber = { memoizedProps?: Record<string, unknown>; return?: Fiber; alternate?: Fiber; stateNode?: { current?: Fiber } };
@@ -51,17 +52,17 @@ function readTrackRow(row: HTMLElement, committed: boolean) {
     if (!props) continue;
     const item = props.item as { uri?: string; uid?: string } | undefined;
     const candidate = props.uri ?? item?.uri;
-    if (typeof candidate !== "string") continue;
+    if (!isString(candidate)) continue;
     if (candidate !== uri) {
       if (!catalogueTrack.test(candidate)) continue;
       if (uri) break;
       uri = candidate;
     }
     const rowUid = props.uid ?? item?.uid;
-    if (typeof rowUid === "string") uid ??= rowUid;
+    if (isString(rowUid)) uid ??= rowUid;
     unavailable ||= props.isPlayable === false;
-    if (typeof props.contextUri === "string") context ??= props.contextUri;
-    if (typeof props.index === "number") index ??= props.index;
+    if (isString(props.contextUri)) context ??= props.contextUri;
+    if (isNumber(props.index)) index ??= props.index;
     restricted ||= !!(props.isArtistBanned || props.isBannedInContext || props.ageRestricted);
   }
   if (!uri && dataUri === undefined) {

@@ -1,3 +1,4 @@
+import { isNumber, isString } from "./value-types";
 import { setBounded } from "./bounded-cache";
 import type { Track } from "./host";
 import type { Line, Lyrics } from "./lyssna/types";
@@ -88,9 +89,9 @@ async function fetchUnison(url: URL, duration: number, signal: AbortSignal): Pro
   } } | null;
   if (result?.success !== true || !result.data) return;
   const { lyrics: text, format, videoId, submitter } = result.data;
-  if (typeof text !== "string" || !text.trim() || typeof videoId !== "string" || !/^[\w-]{11}$/.test(videoId) ||
-      typeof submitter?.keyId !== "string" || !/^[a-f\d]{64}$/i.test(submitter.keyId) ||
-      typeof submitter.displayName !== "string" || !submitter.displayName.trim()) return;
+  if (!isString(text) || !text.trim() || !isString(videoId) || !/^[\w-]{11}$/.test(videoId) ||
+      !isString(submitter?.keyId) || !/^[a-f\d]{64}$/i.test(submitter.keyId) ||
+      !isString(submitter.displayName) || !submitter.displayName.trim()) return;
 
   const source = "Unison";
   const parsed = format === "ttml" ? parseLocalTtml(text, duration)
@@ -99,8 +100,8 @@ async function fetchUnison(url: URL, duration: number, signal: AbortSignal): Pro
   if (!parsed?.lines.length) return;
   const lyrics: Lyrics = { ...parsed, source, unison: { videoId, submitter: {
     keyId: submitter.keyId, displayName: submitter.displayName.trim(), avatar: safeAvatarUrl(submitter.avatarUrl),
-    level: typeof submitter.level === "number" && Number.isSafeInteger(submitter.level) && submitter.level >= 0 ? submitter.level : undefined,
-    badgeCount: typeof submitter.badgeCount === "number" && Number.isSafeInteger(submitter.badgeCount) && submitter.badgeCount >= 0 ? submitter.badgeCount : undefined,
+    level: isNumber(submitter.level) && Number.isSafeInteger(submitter.level) && submitter.level >= 0 ? submitter.level : undefined,
+    badgeCount: isNumber(submitter.badgeCount) && Number.isSafeInteger(submitter.badgeCount) && submitter.badgeCount >= 0 ? submitter.badgeCount : undefined,
   } } };
   const etag = response.headers.get("ETag");
   if (etag) {
@@ -118,9 +119,9 @@ export function parseSpotifyLyrics(response: unknown, duration: number): Lyrics 
   const lines: Line[] = [];
   for (const raw of lyrics.lines.slice(0, 2000)) {
     const row = raw as { words?: unknown; startTimeMs?: unknown } | null;
-    const text = typeof row?.words === "string" ? row.words.trim() : "";
+    const text = isString(row?.words) ? row.words.trim() : "";
     if (!text || /^[\s♪♫♬]+$/u.test(text)) continue;
-    const time = typeof row?.startTimeMs === "string" || typeof row?.startTimeMs === "number" ? Number(row.startTimeMs) : NaN;
+    const time = isString(row?.startTimeMs) || isNumber(row?.startTimeMs) ? Number(row.startTimeMs) : NaN;
     if (synced && (!Number.isFinite(time) || time < 0)) continue;
     lines.push({ text, start_ms: synced ? time : 0, end_ms: 0, words: [],
       translation: "", romanization: "", background: false, opposite: false });

@@ -1,3 +1,4 @@
+import { isString } from "../../value-types";
 import { ignoreFailure } from "../../ignore-failure";
 import type { Host } from "../../host";
 import { Spicetify } from "../compat";
@@ -11,10 +12,10 @@ type Listens = { count: number; note?: string; text?: string };
 
 function readListens(attributes?: Record<string, string>): Listens | undefined {
   const value = attributes?.playCount;
-  if (typeof value !== "string" || !/^\d+$/.test(value)) return;
+  if (!isString(value) || !/^\d+$/.test(value)) return;
   const count = Number(value);
   if (!Number.isSafeInteger(count)) return;
-  const note = typeof attributes?.recsplanation === "string" ? attributes.recsplanation.trim() : undefined;
+  const note = isString(attributes?.recsplanation) ? attributes.recsplanation.trim() : undefined;
   return { count, note: note && note.length <= 300 ? note : undefined };
 }
 
@@ -23,7 +24,7 @@ function rowUid(row: HTMLElement, playlist: string, track: string) {
     const item = props.item as { uri?: string; uid?: string } | undefined;
     if ((props.uri ?? item?.uri) !== track || (props.contextUri && props.contextUri !== playlist)) continue;
     const uid = props.uid ?? item?.uid;
-    if (typeof uid === "string") return uid;
+    if (isString(uid)) return uid;
   }
 }
 

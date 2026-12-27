@@ -1,3 +1,4 @@
+import { isBoolean, isString } from "./value-types";
 import { readLocalJson, writeLocalJson } from "./local-storage";
 const key = "lyssna-lyrics.v1.view-session";
 const previousKey = "lyssna-lyrics.v1.active-view";
@@ -8,8 +9,8 @@ export type ViewSession = { route?: string; lyrics: boolean; fullscreenMode?: Fu
 export function readViewSession(): ViewSession | undefined {
   try {
     const saved = readLocalJson(key);
-    if (typeof saved?.lyrics === "boolean") {
-      const route = typeof saved.route === "string" && /^\/(?!\/)[^\\\x00-\x1f]*$/.test(saved.route)
+    if (isBoolean(saved?.lyrics)) {
+      const route = isString(saved.route) && /^\/(?!\/)[^\\\x00-\x1f]*$/.test(saved.route)
         ? saved.route
         : undefined;
       const fullscreenMode = saved.lyrics && saved.fullscreen === true

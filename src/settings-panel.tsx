@@ -1,3 +1,4 @@
+import { isString } from "./value-types";
 import { focusWithoutScroll } from "./focus";
 import { readLocalJson, writeLocalJson } from "./local-storage";
 import { cancelEvent, cancelImmediateEvent, listen, preventDefault, stopPropagation } from "./listen";
@@ -86,7 +87,7 @@ const oldTabs: Record<string, Tab> = {
 function readPlace(remember: boolean): Place {
   try {
     const place = remember && readLocalJson(placeKey);
-    if (place && typeof place.tab === "string") {
+    if (place && isString(place.tab)) {
       if (place.submenu === "seasonal" || place.tab === "Seasonal effects") {
         const scroll = place.submenu === "seasonal" ? place.submenuScroll : place.scroll;
         return { tab: "Seasonal effects", scroll: Number.isFinite(scroll) ? scroll : 0 };

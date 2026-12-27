@@ -1,3 +1,4 @@
+import { isString } from "./value-types";
 import { focusWithoutScroll } from "./focus";
 import { cancelEvent, listen, preventDefault, stopPropagation } from "./listen";
 import { Children, isValidElement, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -22,7 +23,7 @@ function dropdownOptions(children: ReactNode, value: Props["value"]) {
   const add = (child: ReactNode) => {
     if (!isValidElement<OptionProps>(child)) return;
     const { value, children: text, disabled, title } = child.props;
-    const label = typeof text === "string" ? text : Children.toArray(text).join("");
+    const label = isString(text) ? text : Children.toArray(text).join("");
     options.push({ id: String(value ?? label), label, disabled, title });
   };
   // Read flat lists directly. React can traverse nested options without cloning them.

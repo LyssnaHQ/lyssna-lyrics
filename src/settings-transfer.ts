@@ -1,3 +1,4 @@
+import { isBoolean, isNumber, isString, isStringArray } from "./value-types";
 import { listLocalLyrics, saveLocalLyrics } from "./local-lyrics";
 import { orderedSources, sourceIds } from "./lyric-sources";
 import { cleanAnimatorValues, cleanSavedPresets } from "./lyssna/animator-tuning";
@@ -48,20 +49,20 @@ export function validatePreferences(input: Record<string, unknown>) {
     if (Object.hasOwn(choices, key)) {
       if (choices[key as keyof typeof choices].includes(String(value))) patch[key] = value;
     } else if (Array.isArray(fallback)) {
-      if (Array.isArray(value) && value.every((item) => typeof item === "string")) patch[key] = value;
-    } else if (typeof fallback === "number") {
-      if (typeof value === "number" && Number.isFinite(value) && Math.abs(value) <= 10_000) patch[key] = value;
-    } else if (typeof fallback === "string") {
-      if (typeof value === "string" && value.length <= 100) patch[key] = value;
-    } else if (typeof fallback === "boolean" || key === "diagnostic_logging") {
-      if (typeof value === "boolean") patch[key] = value;
+      if (isStringArray(value)) patch[key] = value;
+    } else if (isNumber(fallback)) {
+      if (isNumber(value) && Number.isFinite(value) && Math.abs(value) <= 10_000) patch[key] = value;
+    } else if (isString(fallback)) {
+      if (isString(value) && value.length <= 100) patch[key] = value;
+    } else if (isBoolean(fallback) || key === "diagnostic_logging") {
+      if (isBoolean(value)) patch[key] = value;
     } else if (isRecord(value)) {
       patch[key] = value;
     }
   }
   // Older backups used a single toggle that always prompted at startup.
   if (patch.auto_record === true && patch.auto_record_prompt === undefined) patch.auto_record_prompt = true;
-  if (patch.lyrics_font_enabled === undefined && typeof patch.custom_fonts_enabled === "boolean") {
+  if (patch.lyrics_font_enabled === undefined && isBoolean(patch.custom_fonts_enabled)) {
     patch.lyrics_font_enabled = patch.custom_fonts_enabled;
   }
   if (Array.isArray(patch.lyrics_source_order)) patch.lyrics_source_order = orderedSources(patch.lyrics_source_order);

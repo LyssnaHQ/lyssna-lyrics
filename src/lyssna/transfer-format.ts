@@ -1,3 +1,4 @@
+import { isBoolean, isNumber, isString } from "../value-types";
 import { exceedsUtf8Limit } from "../utf8-limit";
 
 // Version 1 wire format shared by both Lyssna apps.
@@ -80,7 +81,7 @@ export function parseTransfer(text: string): SettingsTransfer {
     const offsets = value.plugin.songOffsets as SettingsRecord;
     for (const uri of Object.keys(offsets)) {
       const offset = offsets[uri];
-      if (!uri || uri.length > 512 || typeof offset !== "number" || !Number.isFinite(offset) || Math.abs(offset) > 10_000) throw new Error("Invalid per-song offset.");
+      if (!uri || uri.length > 512 || !isNumber(offset) || !Number.isFinite(offset) || Math.abs(offset) > 10_000) throw new Error("Invalid per-song offset.");
     }
   }
   if (value.standalone !== undefined) {
@@ -88,18 +89,18 @@ export function parseTransfer(text: string): SettingsTransfer {
     requireRecord(value.standalone.settings, "standalone settings");
     if (value.standalone.storage !== undefined) {
       requireRecord(value.standalone.storage, "window preferences");
-      if (Object.entries(value.standalone.storage).some(([key, item]) => !key.startsWith("lyssna.") || typeof item !== "string")) throw new Error("Invalid window preferences.");
+      if (Object.entries(value.standalone.storage).some(([key, item]) => !key.startsWith("lyssna.") || !isString(item))) throw new Error("Invalid window preferences.");
     }
   }
   if (!Array.isArray(value.lyrics) || value.lyrics.length > 10_000) throw new Error("Invalid local lyrics database (maximum 10,000 songs).");
   const seen = new Set<string>();
   for (const item of value.lyrics) {
     requireRecord(item, "lyric entry");
-    if (typeof item.uri !== "string" || item.uri.length > 512 || /[\x00-\x1f]/.test(item.uri)) throw new Error("Invalid lyric track URI.");
-    if (item.key !== undefined && (typeof item.key !== "string" || !/^[a-f0-9]{64}$/.test(item.key))) throw new Error("Invalid lyric key.");
+    if (!isString(item.uri) || item.uri.length > 512 || /[\x00-\x1f]/.test(item.uri)) throw new Error("Invalid lyric track URI.");
+    if (item.key !== undefined && (!isString(item.key) || !/^[a-f0-9]{64}$/.test(item.key))) throw new Error("Invalid lyric key.");
     if (!item.uri && !item.key) throw new Error("A lyric entry has no track association.");
-    if (!["ttml", "lrc", "json"].includes(String(item.kind)) || typeof item.text !== "string" || exceedsUtf8Limit(item.text, 2_000_000)) throw new Error("Invalid lyric file (maximum 2 MB per song).");
-    for (const key of ["name", "artists", "image"]) if (item[key] !== undefined && (typeof item[key] !== "string" || (item[key] as string).length > 4096)) throw new Error("Invalid lyric metadata.");
+    if (!["ttml", "lrc", "json"].includes(String(item.kind)) || !isString(item.text) || exceedsUtf8Limit(item.text, 2_000_000)) throw new Error("Invalid lyric file (maximum 2 MB per song).");
+    for (const key of ["name", "artists", "image"]) if (item[key] !== undefined && (!isString(item[key]) || (item[key] as string).length > 4096)) throw new Error("Invalid lyric metadata.");
     const identity = item.uri || String(item.key);
     if (seen.has(identity)) throw new Error("The export contains duplicate lyric tracks.");
     seen.add(identity);
@@ -156,12 +157,12 @@ function mapped(input: SettingsRecord, toStandalone: boolean): SettingsRecord {
     if (match) output[toStandalone ? standalone : plugin] = toStandalone ? match[1] : plugin === "hideHidingIcon" ? match[0] === "true" : match[0];
   }
   const size = input[toStandalone ? "lyricsSize" : "lyric_size"];
-  if (typeof size === "number" && Number.isFinite(size)) output[toStandalone ? "lyric_size" : "lyricsSize"] = toStandalone ? Math.min(72, Math.max(18, size * 36 / 100)) : Math.min(200, Math.max(60, size * 100 / 36));
+  if (isNumber(size) && Number.isFinite(size)) output[toStandalone ? "lyric_size" : "lyricsSize"] = toStandalone ? Math.min(72, Math.max(18, size * 36 / 100)) : Math.min(200, Math.max(60, size * 100 / 36));
   for (const [plugin, standalone] of [["lyricsSourceOrder", "lyrics_source_order"], ["disabledLyricsSources", "lyrics_sources_disabled"]]) {
     const value = input[toStandalone ? plugin : standalone];
     if (value === undefined) continue;
-    const list: unknown = toStandalone && typeof value === "string" ? JSON.parse(value) : value;
-    if (!Array.isArray(list) || list.some(item => typeof item !== "string")) throw new Error("Invalid lyrics source preferences.");
+    const list: unknown = toStandalone && isString(value) ? JSON.parse(value) : value;
+    if (!Array.isArray(list) || list.some(item => !isString(item))) throw new Error("Invalid lyrics source preferences.");
     output[toStandalone ? standalone : plugin] = toStandalone ? list : JSON.stringify(list);
   }
   const animatorFields = [["animatorPreset", "preset"], ["animatorDetail", "detail"], ["animatorCustom", "custom"], ["savedAnimatorPresets", "saved"], ["selectedAnimatorPresetId", "selected"]];
@@ -175,13 +176,13 @@ function mapped(input: SettingsRecord, toStandalone: boolean): SettingsRecord {
     }
   }
   if (toStandalone && Object.keys(animator).length) output.lyrics_animator = animator;
-  if (toStandalone && typeof input.customFontEnabled === "boolean") {
+  if (toStandalone && isBoolean(input.customFontEnabled)) {
     output.lyrics_font_enabled = input.customFontEnabled;
-    output.lyric_font = typeof input.customFont === "string" ? input.customFont : "";
+    output.lyric_font = isString(input.customFont) ? input.customFont : "";
   }
-  if (!toStandalone && typeof input.lyric_font === "string") {
+  if (!toStandalone && isString(input.lyric_font)) {
     output.customFont = input.lyric_font;
-    output.customFontEnabled = typeof input.lyrics_font_enabled === "boolean"
+    output.customFontEnabled = isBoolean(input.lyrics_font_enabled)
       ? input.lyrics_font_enabled : input.custom_fonts_enabled !== false && !!input.lyric_font;
   }
   return output;
@@ -192,7 +193,7 @@ export function pluginPreferences(file: SettingsTransfer): PluginPreferences {
   if (file.source === "plugin" || !file.standalone) return own;
   const standalone = file.standalone.settings;
   const uiState = { ...own.uiState };
-  for (const [plugin, key] of [["romanization", "romanized"], ["isNowBarOpen", "now_playing_open"], ["forceCompactMode", "lyrics_compact"]]) if (typeof standalone[key] === "boolean") uiState[plugin] = standalone[key];
+  for (const [plugin, key] of [["romanization", "romanized"], ["isNowBarOpen", "now_playing_open"], ["forceCompactMode", "lyrics_compact"]]) if (isBoolean(standalone[key])) uiState[plugin] = standalone[key];
   const songOffsets = isRecord(standalone.lyric_song_offsets) ? standalone.lyric_song_offsets as Record<string, number> : own.songOffsets;
   const enhancements = { ...own.enhancements };
   if (isRecord(standalone.spotify_plus) && Array.isArray(standalone.spotify_plus.playlist_folders)) enhancements.playlistOverrideFolderIds = standalone.spotify_plus.playlist_folders;
@@ -205,8 +206,8 @@ export function standalonePreferences(file: SettingsTransfer): SettingsRecord {
   const plugin = file.plugin;
   const result = { ...own, ...mapped(plugin.settings, true) };
   const savedFontToggle = own.lyrics_font_enabled ?? own.custom_fonts_enabled;
-  if (typeof savedFontToggle === "boolean") result.lyrics_font_enabled = savedFontToggle;
-  for (const [key, standalone] of [["romanization", "romanized"], ["isNowBarOpen", "now_playing_open"], ["forceCompactMode", "lyrics_compact"]]) if (typeof plugin.uiState[key] === "boolean") result[standalone] = plugin.uiState[key];
+  if (isBoolean(savedFontToggle)) result.lyrics_font_enabled = savedFontToggle;
+  for (const [key, standalone] of [["romanization", "romanized"], ["isNowBarOpen", "now_playing_open"], ["forceCompactMode", "lyrics_compact"]]) if (isBoolean(plugin.uiState[key])) result[standalone] = plugin.uiState[key];
   result.lyric_song_offsets = plugin.songOffsets;
   if (Array.isArray(plugin.enhancements.playlistOverrideFolderIds)) result.spotify_plus = { playlist_folders: plugin.enhancements.playlistOverrideFolderIds };
   return result;

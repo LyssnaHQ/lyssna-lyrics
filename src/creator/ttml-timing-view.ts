@@ -1,3 +1,4 @@
+import { isString } from "../value-types";
 import { readLocalJson, writeLocalJson } from "../local-storage";
 import { MAX_BPM, MIN_BPM, type Beat } from "./beat-tempo";
 
@@ -11,7 +12,7 @@ function readEntries(): [string, TimingView][] {
   try {
     const parsed: unknown = readLocalJson(key, []);
     if (Array.isArray(parsed)) return parsed.filter((entry): entry is [string, TimingView] =>
-      Array.isArray(entry) && typeof entry[0] === "string" && !!entry[1] && typeof entry[1] === "object");
+      Array.isArray(entry) && isString(entry[0]) && !!entry[1] && typeof entry[1] === "object");
   } catch { /* The editor can open without saved preferences. */ }
   return [];
 }

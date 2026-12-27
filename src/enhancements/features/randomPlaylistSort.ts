@@ -1,3 +1,4 @@
+import { isNumber, isString } from "../../value-types";
 import { focusWithoutScroll } from "../../focus";
 import { sortedQueue, type PlaylistTrack, type SkipTarget } from "./playlist-queue";
 import { setBounded } from "../../bounded-cache";
@@ -45,7 +46,7 @@ const playbackButton = "data-lyssna-random-playback-button";
 const randomNumber = () => crypto.getRandomValues(new Uint32Array(1))[0];
 
 function trackDuration(track: Track) {
-  return typeof track.duration === "number" ? track.duration : track.duration?.milliseconds ?? track.duration_ms;
+  return isNumber(track.duration) ? track.duration : track.duration?.milliseconds ?? track.duration_ms;
 }
 
 function matchesPlaylistItem(row: HTMLElement, playlist: string, uid: string) {
@@ -62,7 +63,7 @@ function sortControl(trigger: HTMLElement, playlist: string) {
   for (const props of rowProps(trigger, 75, true)) {
     const value = props.value as (SortControl & { list?: { uri?: string }; playlist?: { metadata?: { uri?: string } } }) | undefined;
     const uri = value?.list?.uri ?? value?.playlist?.metadata?.uri ?? props.uri;
-    if (typeof uri === "string" && cataloguePlaylist.test(uri)) {
+    if (isString(uri) && cataloguePlaylist.test(uri)) {
       if (uri !== playlist) return;
       matchesPlaylist = true;
     }

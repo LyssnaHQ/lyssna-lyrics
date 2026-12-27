@@ -1,3 +1,4 @@
+import { isBoolean, isString, isStringArray } from "../value-types";
 import { ignoreFailure } from "../ignore-failure";
 import { readLocal } from "../local-storage";
 import { listen } from "../listen";
@@ -62,9 +63,9 @@ export function useStarryNightInstalled() {
     void marketplaceIndex(window, key).catch(ignoreFailure).then(value => {
       if (!live) return;
       try {
-        const list = JSON.parse(typeof value === "string" ? value : readLocal(key) ?? "[]");
+        const list = JSON.parse(isString(value) ? value : readLocal(key) ?? "[]");
         setInstalled(Array.isArray(list) && list.some(item =>
-          typeof item === "string" && /\/StarryNight\/user\.css$/i.test(item)));
+          isString(item) && /\/StarryNight\/user\.css$/i.test(item)));
       } catch { setInstalled(false); }
     });
     return () => { live = false; };
@@ -77,8 +78,8 @@ export interface PlaylistFolderEntry { id: string; label: string; path: string; 
 
 export function configuredExtensions() {
   const extensions = Spicetify.Config?.extensions;
-  return (Array.isArray(extensions) ? extensions : typeof extensions === "string" ? extensions.split("|") : [])
-    .filter((name): name is string => typeof name === "string");
+  return (Array.isArray(extensions) ? extensions : isString(extensions) ? extensions.split("|") : [])
+    .filter(isString);
 }
 
 export function hasStandaloneSpotifyPlus() {
@@ -107,7 +108,7 @@ export function enhancementPreferences(saved: Record<string, unknown>) {
   for (const key of Object.keys(defaults) as EnhancementKey[]) {
     const setting = saved[key];
     const fallback = defaults[key];
-    if (Array.isArray(fallback) ? Array.isArray(setting) && setting.every((item) => typeof item === "string") : typeof setting === typeof fallback) {
+    if (Array.isArray(fallback) ? isStringArray(setting) : typeof setting === typeof fallback) {
       (patch as Record<string, unknown>)[key] = setting;
     }
   }
@@ -161,7 +162,7 @@ export function saveEnhancementPreferences(patch: Partial<EnhancementSettings>) 
 }
 
 export function applySpotifyTweaksPreset(useDefaults: boolean) {
-  const toggles = Object.entries(defaults).filter(([key, value]) => typeof value === "boolean" && !Object.hasOwn(performanceDefaults, key));
+  const toggles = Object.entries(defaults).filter(([key, value]) => isBoolean(value) && !Object.hasOwn(performanceDefaults, key));
   saveEnhancementPreferences({
     ...Object.fromEntries(toggles.map(([key, value]) => [key, useDefaults && value])),
     enhanceSpotifyPerformance: true,
@@ -195,9 +196,9 @@ function readFolderPlaylists(items: unknown) {
   const playlists: PlaylistFolderPlaylistEntry[] = [];
   if (!Array.isArray(items)) return playlists;
   for (const item of items) {
-    if (typeof item === "string") playlists.push({ name: item, uri: null });
-    else if (typeof item?.name === "string") {
-      playlists.push({ name: item.name, uri: typeof item.uri === "string" ? item.uri : null });
+    if (isString(item)) playlists.push({ name: item, uri: null });
+    else if (isString(item?.name)) {
+      playlists.push({ name: item.name, uri: isString(item.uri) ? item.uri : null });
     }
   }
   return playlists;
@@ -213,7 +214,7 @@ function folderSnapshot(): FolderSnapshot {
   const saved = parse(value);
   if (Array.isArray(saved)) {
     for (const folder of saved) {
-      if (typeof folder?.id !== "string" || typeof folder.label !== "string" || typeof folder.path !== "string") continue;
+      if (!isString(folder?.id) || !isString(folder.label) || !isString(folder.path)) continue;
       const entry = {
         id: folder.id, label: folder.label, path: folder.path,
         playlists: readFolderPlaylists(folder.playlists),

@@ -1,3 +1,4 @@
+import { isString } from "../../value-types";
 import { onAbort } from "../../listen";
 import type { Host } from "../../host";
 import { getSettings, subscribeSettings } from "../config";
@@ -96,7 +97,7 @@ export function deferMarketplaceCatalog(host: Host) {
     const send = () => Reflect.apply(postMessage!, this, args);
     // Marketplace's catalog worker accepts a single GitHub manifest URL. Gate the handoff too,
     // since Marketplace may have started its repository search before loading Lyssna.
-    if (args.length === 1 && typeof message === "string" && manifest.test(message) && enabled()) {
+    if (args.length === 1 && isString(message) && manifest.test(message) && enabled()) {
       const stack = new Error().stack ?? "";
       const startup = marketplaceStartup.test(stack);
       if (startup || (!marketplaceOpen() && marketplaceScript.test(stack))) {

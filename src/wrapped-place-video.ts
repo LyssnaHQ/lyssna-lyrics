@@ -1,3 +1,4 @@
+import { isString } from "./value-types";
 import { onAbort } from "./listen";
 import { createEmbeddedWorker } from "./inline-assets";
 import decoderSource from "./wrapped-place-decoder.worker.ts?packed-worker";
@@ -80,7 +81,7 @@ export async function playSoftwareScene({ canvas, paused, onTime, onFailure, onE
     }
 
     worker.onmessage = ({ data }: MessageEvent<VideoFrame | null | string>) => {
-      if (typeof data === "string" || (!data && !started)) {
+      if (isString(data) || (!data && !started)) {
         fail();
       } else if (data) {
         next = data;

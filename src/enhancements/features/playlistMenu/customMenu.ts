@@ -1,3 +1,4 @@
+import { isString } from "../../../value-types";
 import { cancelEvent } from "../../../listen";
 import { getPlaylistImageFromGraphQL, getPlaylistImageSource, readyPlaylistCover } from "../../playlist-artwork";
 import { playlistMenuCover } from "../../playlistFolders";
@@ -155,7 +156,7 @@ function insertPlaylistImage(row: HTMLElement, source: string | HTMLCanvasElemen
   imageSlot.className = "spotify-plus-playlist-menu-image-slot";
   if (!encore) imageSlot.classList.add("djsDgqLgMea1jkvv2gAS");
   let image: HTMLImageElement | HTMLCanvasElement;
-  if (typeof source === "string") {
+  if (isString(source)) {
     const img = document.createElement("img");
     if (fallbackUri) img.onerror = async () => {
       img.onerror = null;

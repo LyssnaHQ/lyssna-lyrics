@@ -1,3 +1,5 @@
+import { isNumber } from "../value-types";
+
 // Default mappings and spacing rules from transliteration 2.7.0 (MIT).
 // Keep its Han ranges stable across Chromium versions.
 const hanPattern = /[\u2E80-\u2E99\u2E9B-\u2EF3\u2F00-\u2FD5\u3005\u3007\u3021-\u3029\u3038-\u303B\u3400-\u4DBF\u4E00-\u9FFC\uF900-\uFA6D\uFA70-\uFAD9\u{16FF0}-\u{16FF1}\u{20000}-\u{2A6DD}\u{2A700}-\u{2B734}\u{2B740}-\u{2B81D}\u{2B820}-\u{2CEA1}\u{2CEB0}-\u{2EBE0}\u{2F800}-\u{2FA1D}\u{30000}-\u{3134A}]/u;
@@ -67,7 +69,7 @@ export function offlineReader(buffer: ArrayBuffer) {
     }
     const index = code >>> 8;
     let page = pages[index];
-    if (typeof page === "number") {
+    if (isNumber(page)) {
       page = pages[index] = unpackPage(packed!, page);
       if (--remaining === 0) packed = undefined;
     }

@@ -1,3 +1,4 @@
+import { isString } from "./value-types";
 import { ignoreFailure } from "./ignore-failure";
 import type { Host } from "./host";
 import { hasLyssnaSession, subscribeLyssnaAccount } from "./lyssna-account";
@@ -74,7 +75,7 @@ export function uploadAsTopbar(host: Host) {
       if (!response?.ok || active !== next) return;
       const profile = await response.json() as { avatar_url?: unknown } | null;
       const url = profile?.avatar_url;
-      if (active !== next || typeof url !== "string" || !url.startsWith("https://")) return;
+      if (active !== next || !isString(url) || !url.startsWith("https://")) return;
       avatarUrl = url;
       if (badge) showAvatar(badge.node, url);
     }).catch(ignoreFailure);

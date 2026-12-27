@@ -1,3 +1,4 @@
+import { isString } from "../value-types";
 import { cachedGuide } from "../cached-guide";
 
 type Guide = {
@@ -12,15 +13,15 @@ type Guide = {
 function compile(guide: Guide, etag?: string) {
   const { version, terms, ambiguous, rules } = guide;
   const { token, normalize, apostrophes, possessives, max_words } = rules;
-  if (guide.format !== 1 || guide.language !== "en" || typeof version !== "string" || !version ||
-      normalize !== "NFC" || typeof token.source !== "string" || !token.source || token.source.length > 2048 ||
-      token.flags !== "u" || typeof apostrophes !== "string" || !Number.isInteger(max_words) ||
+  if (guide.format !== 1 || guide.language !== "en" || !isString(version) || !version ||
+      normalize !== "NFC" || !isString(token.source) || !token.source || token.source.length > 2048 ||
+      token.flags !== "u" || !isString(apostrophes) || !Number.isInteger(max_words) ||
       max_words < 1 || max_words > 32 || !Array.isArray(possessives) ||
-      !possessives.every(s => typeof s === "string" && s.length > 0) ||
+      !possessives.every(s => isString(s) && s.length > 0) ||
       !guide.count || Object.keys(terms).length + Object.keys(ambiguous).length !== guide.count)
     throw new Error("Unsupported capitalization guide");
   for (const map of [terms, ambiguous]) {
-    if (typeof map !== "object" || Array.isArray(map) || !Object.values(map).every(v => typeof v === "string" && v))
+    if (typeof map !== "object" || Array.isArray(map) || !Object.values(map).every(v => isString(v) && v))
       throw new Error("Invalid capitalization entries");
     Object.setPrototypeOf(map, null);
   }

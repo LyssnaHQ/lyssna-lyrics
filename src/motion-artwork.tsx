@@ -1,3 +1,4 @@
+import { isString } from "./value-types";
 import { ignoreFailure } from "./ignore-failure";
 import { onAbort } from "./listen";
 import { useLatest } from "./component-refs";
@@ -173,7 +174,7 @@ function startCoverLoad(key: string, source: string, format: "mp4" | "webm", tra
 }
 
 function normalizeUpc(value: unknown) {
-  if (typeof value !== "string" || !/^\d{8,14}$/.test(value)) return;
+  if (!isString(value) || !/^\d{8,14}$/.test(value)) return;
   // Read from the check digit so omitted leading zeros never change the weights.
   let check = 0;
   for (let i = value.length - 1; i >= 0; i--) {
@@ -207,7 +208,7 @@ function albumUpc(album: string) {
 }
 
 function appleVideo(value: unknown) {
-  if (typeof value !== "string") return;
+  if (!isString(value)) return;
   const url = new URL(value);
   if (url.protocol === "https:" && url.hostname === "mvod.itunes.apple.com" && !url.port &&
     !url.username && !url.password && url.pathname.toLowerCase().endsWith(".mp4")) return url.href;

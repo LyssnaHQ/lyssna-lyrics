@@ -1,3 +1,4 @@
+import { isString } from "../value-types";
 import { ignoreFailure } from "../ignore-failure";
 import { useLatest, useInstance } from "../component-refs";
 import { dropIndicator, firstHalf, moveDragged, wordTargets, type Drag, type LineDrag } from "./creator-drag";
@@ -964,7 +965,7 @@ export function TtmlCreator({
   const [ignoredGenius, setIgnoredGenius] = useState<string[]>(() => {
     try {
       const stored: unknown = JSON.parse(tryReadLocal(IGNORED_GENIUS) ?? "[]");
-      return Array.isArray(stored) ? stored.filter((item): item is string => typeof item === "string") : [];
+      return Array.isArray(stored) ? stored.filter(isString) : [];
     } catch { return []; }
   });
   const reviewedChanges = useMemo(() => reviewingGenius &&
