@@ -6,9 +6,9 @@ import type { RecordingMetadata } from "./recording-metadata";
 import { id3Tag, tagWav } from "./recording-tags";
 
 export const recordingExportKey = "lyssna.ttml-recording-export";
-export const recordingFormats = { flac: "FLAC", wav: "WAV", mp3: "MP3", ogg: "Ogg Vorbis" } as const;
-export const recordingFormatOptions = Object.entries(recordingFormats);
+const recordingFormats = { flac: "FLAC", wav: "WAV", mp3: "MP3", ogg: "Ogg Vorbis" } as const;
 export type RecordingFormat = keyof typeof recordingFormats;
+export const recordingFormatOptions = Object.entries(recordingFormats) as [RecordingFormat, string][];
 const mediaTypes = { flac: "audio/flac", mp3: "audio/mpeg", ogg: "audio/ogg" } as const;
 
 export function recordingExportEnabled() {

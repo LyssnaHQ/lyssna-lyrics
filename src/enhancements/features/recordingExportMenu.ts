@@ -4,9 +4,9 @@ import type { Host } from "../../host";
 import { noticeSurface } from "../../notice-surface";
 import { isSongUri } from "../../spotify-song";
 import { recordingKey } from "../../creator/recording-identity";
-import { couldBeComplete, isRecordingComplete, listRecordedTracks, savedAudioCleared, savedAudioUpdated,
+import { couldBeComplete, isRecordingComplete, recordedTracksByKey, savedAudioCleared, savedAudioUpdated,
   type RecordingUpdate } from "../../creator/captured-replay";
-import { recordingExportEnabled, recordingFormats, type RecordingFormat } from "../../creator/recording-export";
+import { recordingExportEnabled, recordingFormatOptions } from "../../creator/recording-export";
 import { exportSingle } from "../../creator/stored-export";
 import { createContextMenuItem, createContextMenuSubMenu } from "./contextMenu";
 
@@ -46,8 +46,8 @@ export function startRecordingExportMenu(host: Host, removeRecording: (uri: stri
   const saved = new Map<string, string | undefined>();
   const complete = new Map<string, number | undefined>();
   const visible = (uris: string[]) => uris.length === 1 && complete.has(recordingKey(uris[0])) && recordingExportEnabled();
-  const formats = (Object.keys(recordingFormats) as RecordingFormat[]).map(format =>
-    createContextMenuItem(recordingFormats[format], uris => {
+  const formats = recordingFormatOptions.map(([format, label]) =>
+    createContextMenuItem(label, uris => {
       if (!visible(uris)) return;
       const uri = uris[0];
       void exportSingle(host, { key: uri, duration: complete.get(recordingKey(uri)) }, format, "complete").catch(error =>
@@ -67,19 +67,24 @@ export function startRecordingExportMenu(host: Host, removeRecording: (uri: stri
   let deleted: Set<string> | undefined = new Set();
   let cleared = false;
   async function load() {
-    const tracks = await listRecordedTracks();
+    const tracks = await recordedTracksByKey();
     if (cleared) return;
-    for (const { key, duration, coverage, track } of tracks) {
-      if (deleted?.has(key) || !isSongUri(key)) continue;
-      saved.set(key, track?.title);
-      if (coverage.sealed) complete.set(key, duration);
+    const pending = [];
+    for (const item of tracks.values()) {
+      const { key, duration, coverage } = item;
+      if (!isSongUri(key)) continue;
+      if (!deleted?.has(key)) {
+        saved.set(key, item.track?.title);
+        if (coverage.sealed) complete.set(key, duration);
+      }
+      if (!coverage.sealed && duration && couldBeComplete(coverage.frames, duration, coverage.sampleRate))
+        pending.push(item);
     }
-    // Some older recordings predate the verified completion flag.
-    for (const { key, duration, coverage } of tracks) {
+    // Keep newest-first verification without sorting the entire library.
+    pending.sort((a, b) => b.savedAt - a.savedAt);
+    for (const { key, duration } of pending) {
       if (cleared) return;
-      if (coverage.sealed || !duration || !isSongUri(key) ||
-          !couldBeComplete(coverage.frames, duration, coverage.sampleRate)) continue;
-      if (await isRecordingComplete(key, duration).catch(() => false) && !cleared && !deleted?.has(key)) complete.set(key, duration);
+      if (await isRecordingComplete(key, duration!).catch(() => false) && !cleared && !deleted?.has(key)) complete.set(key, duration);
     }
   }
   window.addEventListener(savedAudioUpdated, event => {
