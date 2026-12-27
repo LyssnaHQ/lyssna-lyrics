@@ -1547,9 +1547,12 @@ export function TtmlCreator({
   };
   const wordTarget = wordTargets(lines, drag, over, land);
   const dropClass = dropIndicator(drop);
-  const wordDragClass = (at: Cursor) => {
-    const moving = drag?.kind === "word" && ((drag.at.line === at.line && drag.at.unit === at.unit) || (drag.group && inGroup(at)));
-    return (moving ? " dragging" : "") + dropClass("unit", at.line, at.unit);
+  const wordClass = (at: Cursor, current?: boolean) => {
+    const chosen = group.length > 0 && inGroup(at);
+    const css = current || chosen ? " chosen" : "";
+    if (!drop && !drag) return css;
+    const moving = drag?.kind === "word" && ((drag.at.line === at.line && drag.at.unit === at.unit) || (drag.group && chosen));
+    return css + (moving ? " dragging" : "") + dropClass("unit", at.line, at.unit);
   };
   const voiceGroup = (index: number, word?: { at: Cursor; targets: Cursor[] }): MenuAction[][] => {
     const voices = sectionSingers[index];
@@ -3658,11 +3661,7 @@ export function TtmlCreator({
                           const editing = !textLocked &&
                             inline?.line === lineIndex &&
                             inline.unit === unitIndex;
-                          const chosen =
-                            (cursor.line === lineIndex &&
-                              cursor.unit === unitIndex &&
-                              !spaces.length) ||
-                            inGroup(at);
+                          const current = cursor.line === lineIndex && cursor.unit === unitIndex && !spaces.length;
                           const handlers = wordTarget?.(at, "chip");
                           const hasGap = unitIndex > 0 && !unit.joined;
                           const gap = hasGap ? wordTarget?.(at, "gap") : undefined;
@@ -3710,7 +3709,7 @@ export function TtmlCreator({
                                   />
                                 ) : (
                                   <button
-                                    className={`ttml-chip${unit.joined ? " joined" : ""}${chosen ? " chosen" : ""}${wordDragClass(at)}`}
+                                    className={`ttml-chip${unit.joined ? " joined" : ""}${wordClass(at, current)}`}
                                     title={
                                       textLocked ? unit.text : unit.joined
                                         ? "Syllable. Double-click to edit; right-click to make it its own word."
@@ -3872,7 +3871,7 @@ export function TtmlCreator({
                         return (
                           <button
                             key={unitIndex}
-                            className={`ttml-unit${unit.joined ? " joined" : ""}${timed(unit) ? " timed" : unit.start !== undefined ? " started" : ""}${selected ? " selected" : ""}${live ? " live" : ""}${inGroup(at) ? " chosen" : ""}${wordDragClass(at)}`}
+                            className={`ttml-unit${unit.joined ? " joined" : ""}${timed(unit) ? " timed" : unit.start !== undefined ? " started" : ""}${selected ? " selected" : ""}${live ? " live" : ""}${wordClass(at)}`}
                             style={color}
                             aria-label={unit.text}
                             aria-current={selected || undefined}
