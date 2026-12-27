@@ -37,6 +37,31 @@ export function alignRainbowText(blocks: Iterable<HTMLElement>) {
   for (const [glyph, hue] of glow) setPaint(glyph, "--rainbow-glow-ink", `oklch(0.82 0.15 ${fixed(hue, 2)})`);
 }
 
+// Word layout effects queue their first measurement. Flush once from the
+// stage after all children have committed so one write cannot force the
+// next word to lay out again. Subsequent size changes arrive together.
+export function gravityRainbow() {
+  const pending = new Set<HTMLElement>();
+  let resize: ResizeObserver | undefined;
+  return {
+    observe(word: HTMLElement) {
+      pending.add(word);
+      const observer = resize ??= new ResizeObserver(entries =>
+        alignRainbowText(entries.map(entry => entry.target as HTMLElement)));
+      observer.observe(word);
+      return () => {
+        pending.delete(word);
+        observer.unobserve(word);
+      };
+    },
+    flush() {
+      if (!pending.size) return;
+      alignRainbowText(pending);
+      pending.clear();
+    },
+  };
+}
+
 export function watchLyricRows(scroll: HTMLElement, rainbow: boolean) {
   const view = scroll.ownerDocument.defaultView;
   if (!view) return;

@@ -24,7 +24,7 @@ import type { AnimatorSettings } from "./animator-tuning";
 import { LyricAnimator } from "./lyric-animator";
 import { presetOf } from "./animator-tuning";
 import { LyricWord } from "./lyric-word";
-import { alignRainbowText, rainbowMode } from "./rainbow-text";
+import { gravityRainbow, rainbowMode } from "./rainbow-text";
 import { LyricCountdown } from "./lyric-countdown";
 import {
   gravityAnchor, gravityRole, prepareGravity, visibleGravity,
@@ -69,7 +69,7 @@ const GravityWord = memo(function GravityWord({
   exiting: boolean;
   markerLine?: Line;
   followingStart?: number;
-  rainbow: boolean;
+  rainbow?: ReturnType<typeof gravityRainbow>;
   /** Song time for the Highlighter's pen: -Infinity before the word,
    *  Infinity after it, so only the sung word changes per frame. */
   inkTime: number | "live";
@@ -89,12 +89,7 @@ const GravityWord = memo(function GravityWord({
   const attach = useCallback((node: HTMLButtonElement | null) => { element.current = node; wordRef(node); }, [wordRef]);
   useLayoutEffect(() => {
     const word = element.current;
-    if (!rainbow || !word) return;
-    const align = () => alignRainbowText([word]);
-    align();
-    const resize = new ResizeObserver(align);
-    resize.observe(word);
-    return () => resize.disconnect();
+    if (word) return rainbow?.observe(word);
   }, [rainbow, entity, ink]);
   return (
     <button
@@ -243,6 +238,9 @@ export function SpaceGravityLyrics({
     }
     return groupByLine(shown);
   }, [visible, prepared, leaving, shownKeys, currentLineOnly]);
+
+  const rainbowWords = useMemo(() => rainbow ? gravityRainbow() : undefined, [rainbow]);
+  useLayoutEffect(() => rainbowWords?.flush());
 
   const [elements] = useState(() => new Map<string, HTMLElement>());
   const stageView = useRef<GravityView>(undefined);
@@ -410,7 +408,7 @@ export function SpaceGravityLyrics({
                     exiting={exiting}
                     markerLine={markerEnabled ? line : undefined}
                     followingStart={entity.background ? undefined : markerStarts?.[index]}
-                    rainbow={rainbow}
+                    rainbow={rainbowWords}
                     inkFrames={inkFrames}
                     inkTime={
                       !markerEnabled || time < entity.start
