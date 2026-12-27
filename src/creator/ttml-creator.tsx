@@ -1,4 +1,4 @@
-import { isString } from "../value-types";
+import { GeniusReview, readIgnoredGenius, type DraftReview } from "./genius-review-dialog";
 import { ignoreFailure } from "../ignore-failure";
 import { useLatest, useInstance } from "../component-refs";
 import { dropIndicator, firstHalf, moveDragged, wordTargets, type Drag, type LineDrag } from "./creator-drag";
@@ -120,11 +120,7 @@ import {
   applySections,
   fillSectionSingers,
   type GeniusKind,
-  addMissing,
   bracketsToBackground,
-  fixFromGenius,
-  geniusChanges,
-  type GeniusChanges,
   breakLine,
   clampCursor,
   clearAll,
@@ -256,7 +252,6 @@ import {
   type SplitChoice,
   SplitDialog,
   ReadingSplitDialog,
-  GeniusReview,
   ReplaceDialog,
   type ReplaceChoice,
   WordMenu,
@@ -266,7 +261,6 @@ const MIN_SPEED = 0.25;
 const MAX_SPEED = 1.5;
 const clampSpeed = (value: number) =>
   Math.min(MAX_SPEED, Math.max(MIN_SPEED, Math.round(value * 20) / 20));
-const IGNORED_GENIUS = "lyssna.ttml-ignored-genius";
 const AUTO_SPLIT_KEY = "lyssna.ttml-auto-split-new-drafts";
 const SPECTROGRAM_KEY = "lyssna.ttml-spectrogram";
 const SYNC_ROMAN_KEY = "lyssna.ttml-sync-roman";
@@ -953,25 +947,13 @@ export function TtmlCreator({
   const geniusMenu = useRef<HTMLSpanElement>(null);
   useCreatorMenuDismiss(geniusOpen, () => setGeniusOpen(false), geniusMenu);
   const [fetchingGenius, setFetchingGenius] = useState(false);
-  const [geniusReview, setGeniusReview] = useState<{
-    uri: string;
-    before: CreatorLine[];
-    applied: CreatorLine[];
-    text: string;
-    page?: DraftAssist["genius"];
-    kind: GeniusKind;
-  }>();
+  const [geniusReview, setGeniusReview] = useState<DraftReview>();
+  const [ignoredGenius, setIgnoredGenius] = useState(readIgnoredGenius);
   const reviewingGenius = geniusReview?.uri === track?.uri ? geniusReview : undefined;
-  const [ignoredGenius, setIgnoredGenius] = useState<string[]>(() => {
-    try {
-      const stored: unknown = JSON.parse(tryReadLocal(IGNORED_GENIUS) ?? "[]");
-      return Array.isArray(stored) ? stored.filter(isString) : [];
-    } catch { return []; }
-  });
-  const reviewedChanges = useMemo(() => reviewingGenius &&
-    geniusChanges(reviewingGenius.before, lines, reviewingGenius.text, reviewingGenius.kind),
-  [lines, reviewingGenius]);
-  const ignoreKey = (difference: GeniusChanges["differs"][number]) => JSON.stringify([track?.uri, difference.text, difference.genius]);
+  const closeGeniusReview = useCallback(() => {
+    setGeniusReview(undefined);
+    scrolledAt.current = Date.now();
+  }, []);
   const [linkEditor, setLinkEditor] = useState<GeniusLink & { uri: string; match: ReturnType<typeof geniusMatch> }>();
   const [linkBusy, setLinkBusy] = useState(false);
   const editLink = async () => {
@@ -2499,6 +2481,10 @@ export function TtmlCreator({
     useRowWindow(window, editable, track?.uri, lines.length);
   const rowSlot = useMemo(createRowSlots, [windowRows, trackUri]);
   const { centre, cancelGlide } = useRowScroll(list, editorScale, !!state.settings.reduce_motion);
+  const goToReviewLine = useCallback((line: number) => {
+    setCursor({ line, unit: 0 });
+    centre(line);
+  }, [centre]);
   const manualScroll = () => {
     scrolledAt.current = Date.now();
     cancelGlide();
@@ -4199,24 +4185,16 @@ export function TtmlCreator({
           scrolledAt.current = Date.now() + 7000;
           window.requestAnimationFrame(() => centre(line, true));
         }} />}
-      {reviewingGenius && reviewedChanges && <GeniusReview
-        changes={{ ...reviewedChanges, differs: reviewedChanges.differs.filter(item => !ignoredGenius.includes(ignoreKey(item))) }}
-        onIgnore={(item) => {
-          const next = [...ignoredGenius, ignoreKey(item)].slice(-500);
-          setIgnoredGenius(next);
-          saveCreatorPreference(IGNORED_GENIUS, JSON.stringify(next));
-        }}
-        onGo={(line) => { setCursor({ line, unit: 0 }); centre(line); }}
-        onKeep={() => { setGeniusReview(undefined); scrolledAt.current = Date.now(); }}
-        canUndo={reviewingGenius.before !== reviewingGenius.applied && lines === reviewingGenius.applied}
-        onUndo={() => { undo(); setGeniusReview(undefined); scrolledAt.current = Date.now(); }}
-        onMakeLeads={(chosen, background) => setLines(lines.map((line, index) => chosen.includes(index) ? { ...line, background } : line))}
-        onFix={(at, genius) => {
-          const fixed = fixFromGenius(lines[at], genius);
-          if (fixed) record(["genius_lyrics"], reviewingGenius.page);
-          if (fixed) setLines(lines.map((line, index) => index === at ? fixed : line));
-        }}
-        onAddMissing={() => setLines(addMissing(lines, reviewedChanges.missing))}
+      {reviewingGenius && <GeniusReview
+        review={reviewingGenius}
+        ignored={ignoredGenius}
+        setIgnored={setIgnoredGenius}
+        lines={lines}
+        setLines={setLines}
+        record={record}
+        onGo={goToReviewLine}
+        onKeep={closeGeniusReview}
+        onUndo={undo}
       />}
       {splittingReading && lines[splittingReading.line]?.units[splittingReading.unit]?.roman && <ReadingSplitDialog
         word={lines[splittingReading.line].units[splittingReading.unit].text}
