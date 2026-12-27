@@ -54,7 +54,7 @@ export function attachEmDash(window: CreatorWindow, root: HTMLElement) {
 interface EditShortcuts {
   linesRef: RefObject<CreatorLine[]>;
   stateRef: RefObject<{ cursor: Cursor }>;
-  history: RefObject<{ past: readonly unknown[]; future: readonly unknown[] }>;
+  canRestore(action: "undo" | "redo"): boolean;
   textRedoField: RefObject<HTMLInputElement | undefined>;
   setMenu(value: null): void;
   selectAllLines(): void;
@@ -63,7 +63,7 @@ interface EditShortcuts {
 }
 
 export function attachEditShortcuts(window: CreatorWindow, root: HTMLElement, {
-  linesRef, stateRef, history, textRedoField, setMenu, selectAllLines, undo, redo,
+  linesRef, stateRef, canRestore, textRedoField, setMenu, selectAllLines, undo, redo,
 }: EditShortcuts) {
   const { document } = window;
   const pressed = new Map<string, "draft" | "text" | "outside">();
@@ -137,7 +137,7 @@ export function attachEditShortcuts(window: CreatorWindow, root: HTMLElement, {
       focusWithoutScroll(root.querySelector<HTMLElement>(`.ttml-line[data-line="${stateRef.current.cursor.line}"]`));
       return;
     }
-    if (!history.current[action === "redo" ? "future" : "past"].length) return;
+    if (!canRestore(action)) return;
     field?.blur();
     setMenu(null);
     if (action === "redo") redo();

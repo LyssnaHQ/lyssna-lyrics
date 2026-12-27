@@ -21,6 +21,7 @@ import { fileName, toTtml, untimedFormatTtml } from "./ttml-export";
 import { applyRomanized, romanizeRequest, readingsFrom } from "./ttml-readings";
 import { lineText, missingTranslations, readTranslation } from "../lyssna/translation";
 import { saveCreatorPreference } from "./preference-event";
+import { createDraftHistory, type HistoryAction } from "./draft-history";
 import { assistHints, recordAssist, type DraftAssist, type AssistHints } from "./assist";
 import { CreditPreview } from "./credit-preview";
 import {
@@ -273,20 +274,11 @@ const REPLAY_ON_DOUBLE_CLICK_KEY = "lyssna.ttml-replay-on-double-click";
 const WORD_ROMAN_KEY = "lyssna.ttml-word-roman";
 const SHOW_FIX_SPLITS_KEY = "lyssna.ttml-show-fix-ing-splits";
 type Tab = "write" | "sync" | "preview";
-const HISTORY_LIMIT = 200;
 const VOICE_CLASS = ["", " sung-second", " sung-third"];
 const WORD_VOICE_CLASS = [" sung-first", " sung-second", " sung-third"];
 const voiceColorStyle = (rgb?: string) => rgb ? { "--ttml-voice-rgb": rgb } as CSSProperties : undefined;
 const SECTION_NAMES = ["Intro", "Verse", "Pre-Chorus", "Chorus", "Post-Chorus", "Hook", "Bridge",
   "Breakdown", "Interlude", "Instrumental", "Pre-Drop", "Drop", "Post-Drop", "Outro", "Non-Lyrical Vocals"];
-
-type DraftHistory = {
-  assist?: DraftAssist;
-  lines: CreatorLine[];
-  timingCursor?: Cursor;
-  structure?: boolean;
-  draft?: { assist?: DraftAssist; text: string; metadata?: MetaEntry[]; appleOriginal?: Lyrics["appleOriginal"] };
-};
 
 const AUTHOR_KEY = "lyssna.ttml-author";
 const loadAuthor = (): MetaEntry[] => {
@@ -558,10 +550,7 @@ export function TtmlCreator({
   const scrolledAt = useRef(0);
   const timingScrollFromLine = useRef<number | undefined>(undefined);
   const previewReturn = useRef<"position" | "centering" | undefined>("position");
-  const history = useRef<{ past: DraftHistory[]; future: DraftHistory[] }>({
-    past: [],
-    future: [],
-  });
+  const [history] = useState(createDraftHistory);
   const [offset, setOffset] = useState(
     () => Number(tryReadLocal(OFFSET_KEY)) || 0,
   );
@@ -706,10 +695,10 @@ export function TtmlCreator({
     // Opening at the song's position keeps a line picked elsewhere, such
     // as one clicked in the Lyrics page preview.
     setCursor(cursorAt(loaded, read()));
-    history.current = { past: [], future: [] };
+    history.clear();
     setTextMode(false);
     return () => { flushDraft(false); snapshot(true); };
-  }, [track, flushDraft, snapshot, replaceLines, joinWords, waiting]);
+  }, [track, flushDraft, snapshot, replaceLines, joinWords, history, waiting]);
 
   useEffect(() => {
     const leave = () => { flushDraft(false); snapshot(true); };
@@ -830,10 +819,7 @@ export function TtmlCreator({
         saved.current.content = draftContent(tagged, taggedText, draft.metadata);
       }
       if (!seed.automatic || lines !== seed.lines) {
-        history.current.past = [...history.current.past.slice(-HISTORY_LIMIT), {
-          lines, draft: { text, metadata: draft.metadata, assist: draft.assist, appleOriginal: draft.appleOriginal },
-        }];
-        history.current.future = [];
+        history.rememberDraft(lines, draft);
       }
       record(automation.singers ? ["genius_sections", "genius_voices"] : ["genius_sections"], page);
       replaceLines(tagged);
@@ -860,7 +846,7 @@ export function TtmlCreator({
     else load();
     return () => { active = false; window.clearTimeout(retry); finish(); };
   }, [resettingSource, draftAutomation, automationPaused, beginTask, track, draftPreview, reviewing, textMode, lines, text, fetchGenius, reviewEditor, replaceLines, root,
-    automation.sections, automation.singers, suggestDuet, primaryShare, window, notify]);
+    automation.sections, automation.singers, suggestDuet, primaryShare, history, window, notify]);
 
   const lastPosition = useRef<{ track: Track | undefined; position: number; seek: number }>(undefined);
   useEffect(() => {
@@ -899,11 +885,10 @@ export function TtmlCreator({
       }
       // Repeated snaps and clearing an empty timing can produce fresh but identical lines.
       if (sameDraftLines(previous, value)) return;
-      history.current.past = [...history.current.past.slice(-HISTORY_LIMIT), { lines: previous, timingCursor, structure, assist: current.current.assist }];
-      history.current.future = [];
+      history.remember({ lines: previous, timingCursor, structure, assist: current.current.assist });
       replaceLines(value);
     },
-    [replaceLines, joinWords],
+    [replaceLines, joinWords, history],
   );
   // These actions add source text or combine existing units. They never
   // write the displayed romanization back into the source lyrics.
@@ -912,18 +897,10 @@ export function TtmlCreator({
     setLines(next, undefined, { colors: voicePalette(next) });
     setLineSync(detectLineSync(next));
   }, [setLines]);
-  const restoreHistory = useCallback((from: "past" | "future", to: "past" | "future") => {
-    const entry = history.current[from].at(-1);
-    if (!entry || (lockText.current && (entry.draft || (!entry.structure && !sameCreatorText(linesRef.current, entry.lines))))) return;
-    history.current[from].pop();
-    const { text, metadata, assist, appleOriginal } = current.current;
+  const restoreHistory = useCallback((action: HistoryAction) => {
     const at = stateRef.current.cursor;
-    history.current[to].push({
-      lines: linesRef.current, assist,
-      structure: entry.structure,
-      timingCursor: entry.timingCursor && at,
-      draft: entry.draft && { text, metadata, assist, appleOriginal },
-    });
+    const entry = history.restore(action, linesRef.current, current.current, at, lockText.current);
+    if (!entry) return;
     setAssist(entry.draft ? entry.draft.assist : entry.assist);
     replaceLines(entry.lines, entry.draft ? "detect" : undefined);
     const restored = entry.timingCursor ?? clampCursor(entry.lines, at);
@@ -939,9 +916,9 @@ export function TtmlCreator({
       setMetadata(entry.draft.metadata);
       setAppleOriginal(entry.draft.appleOriginal);
     }
-  }, [replaceLines]);
-  const undo = useCallback(() => restoreHistory("past", "future"), [restoreHistory]);
-  const redo = useCallback(() => restoreHistory("future", "past"), [restoreHistory]);
+  }, [history, replaceLines]);
+  const undo = useCallback(() => restoreHistory("undo"), [restoreHistory]);
+  const redo = useCallback(() => restoreHistory("redo"), [restoreHistory]);
 
   const [geniusOpen, setGeniusOpen] = useState(false);
   const geniusMenu = useRef<HTMLSpanElement>(null);
@@ -1974,10 +1951,7 @@ export function TtmlCreator({
       setClearArmed(true);
       return;
     }
-    history.current.past = [...history.current.past.slice(-HISTORY_LIMIT), {
-      lines, draft: { text, metadata, assist, appleOriginal },
-    }];
-    history.current.future = [];
+    history.remember({ lines, draft: { text, metadata, assist, appleOriginal } });
     editedFor.current = track.uri;
     replaceLines([], "detect");
     setText("");
@@ -2061,10 +2035,7 @@ export function TtmlCreator({
         notify(manualStart ? `Loaded lyrics from ${name}.` : `Current source: ${name}. Auto fetch paused.`);
         return;
       }
-      history.current.past = [...history.current.past.slice(-HISTORY_LIMIT), {
-        lines: draft.lines, draft: { text: draft.text, metadata: draft.metadata, assist: draft.assist, appleOriginal: draft.appleOriginal },
-      }];
-      history.current.future = [];
+      history.rememberDraft(draft.lines, draft);
       editedFor.current = track.uri;
       if (!activeReview) setDraftReview(undefined);
       replaceLines(seeded, "detect");
@@ -2213,9 +2184,9 @@ export function TtmlCreator({
   useLayoutEffect(() => {
     if (!track || draftPreview || textMode || previewing || waiting) return;
     return attachEditShortcuts(window, root, {
-      linesRef, stateRef, history, textRedoField, setMenu, selectAllLines, undo, redo,
+      linesRef, stateRef, canRestore: history.canRestore, textRedoField, setMenu, selectAllLines, undo, redo,
     });
-  }, [track, draftPreview, textMode, previewing, waiting, root, window, document, undo, redo, selectAllLines]);
+  }, [track, draftPreview, textMode, previewing, waiting, root, window, document, history, undo, redo, selectAllLines]);
   useEffect(() => {
     if (!editable || waiting || tryReadLocal(TOUR_KEY)) return;
     // Seen once is enough, even if the walkthrough is never finished.
@@ -2700,7 +2671,7 @@ export function TtmlCreator({
       setAssist(fromSongDraft ? previous?.assist : resume?.assist);
       setAppleOriginal(undefined);
       const next = fromSongDraft ?? (resume ? resumeReviewLines(loaded, resume.lines) : loaded);
-      history.current = { past: [], future: [] };
+      history.clear();
       replaceLines(next, "detect");
       setDraftReview({ id: binding.id, revision: binding.revision, submitterId });
       setText(resume?.text ?? toText(next));
@@ -2719,7 +2690,7 @@ export function TtmlCreator({
       notify(`Couldn’t open the submission: ${String(error)}`, true);
     });
     return () => { live = false; };
-  }, [pendingReview, waiting, playing, track, draftPreview, activeReview, reviewEditor, replaceLines, notify, flushDraft, read, seek]);
+  }, [pendingReview, waiting, playing, track, draftPreview, activeReview, reviewEditor, replaceLines, notify, flushDraft, history, read, seek]);
   const reviewTtml = useMemo(
     () => activeReview && done && songMetadata ? toTtml(lines, songMetadata, entries) : "",
     [activeReview, done, songMetadata, lines, entries],
@@ -2797,10 +2768,7 @@ export function TtmlCreator({
       if (track && !activeReview && next.some(line => line.part && !line.singer)) {
         sectionSeed.current = { uri: track.uri, lines: next, text: importedText, automatic: false };
       }
-      history.current.past = [...history.current.past.slice(-HISTORY_LIMIT), {
-        lines: previous.lines, draft: { text: previous.text, metadata: previous.metadata, assist: previous.assist, appleOriginal: previous.appleOriginal },
-      }];
-      history.current.future = [];
+      history.rememberDraft(previous.lines, previous);
       if (!activeReview) {
         setReviewEdit(undefined);
         setDraftReview(undefined);
