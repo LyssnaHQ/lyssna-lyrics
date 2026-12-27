@@ -149,7 +149,7 @@ export function startRandomPlaylistSort(host: Host) {
   const enabled = () => getSetting("randomPlaylistSort");
   let recordingEnabled = readSettingFlag("playlist_recording_progress");
   const custom = (uri: string, query?: Query): query is SortedQuery => cataloguePlaylist.test(uri) &&
-    ((recordingEnabled && !!query?.sort?.lyssnaRecorded) || (enabled() && Number.isSafeInteger(query?.sort?.lyssnaRandomSeed)));
+    ((recordingEnabled && !!query?.sort?.lyssnaRecorded) || (Number.isSafeInteger(query?.sort?.lyssnaRandomSeed) && enabled()));
   type Entry = { coverage: RecordingCoverage; duration?: number };
   let scores: Promise<Map<string, Entry>> | undefined;
   function recordingScores() {
@@ -236,7 +236,7 @@ export function startRandomPlaylistSort(host: Host) {
     for (const [key, entry] of snapshots) if (entry.uri === uri) snapshots.delete(key);
     refreshProgressSort(uri);
   });
-  const nativeQuery = (query?: Query) => ({ ...query, sort: undefined });
+  const nativeQuery = (query: Query, limit: number) => ({ ...query, sort: undefined, offset: 0, limit });
 
   async function sortedPage<K extends "items" | "data", P extends Rows & Record<K, PlaylistEntry[]>>(
     uri: string, query: Query | undefined, key: K, reader: (uri: string, query?: Query) => Promise<P>,
@@ -245,7 +245,7 @@ export function startRandomPlaylistSort(host: Host) {
     if (!custom(uri, query)) return reader(uri, query);
     const direction = query.sort.lyssnaRecorded;
     const seed = launchSeed ^ (query.sort.lyssnaRandomSeed ?? 0);
-    const options = { ...nativeQuery(query), offset: 0, limit: -1 };
+    const options = nativeQuery(query, -1);
     const cacheKey = JSON.stringify([key, uri, direction, seed, options]);
     let entry = snapshots.get(cacheKey);
     if (!entry || entry.expires <= Date.now()) {
@@ -287,27 +287,28 @@ export function startRandomPlaylistSort(host: Host) {
       ...(Object.hasOwn(result, "mayHaveMore") && { mayHaveMore: end < result.totalLength }) };
   }
 
-  playlists.getContents = (uri, query) => sortedPage(uri, query, "items", readContents);
-  playlists.getPlaylist = async (uri, metadata, query) => {
-    if (!custom(uri, query)) return readPlaylist(uri, metadata, query);
-    const [playlist, contents] = await Promise.all([
-      readPlaylist(uri, metadata, { ...nativeQuery(query), offset: 0, limit: 0 }),
-      sortedPage(uri, query, "items", readContents),
-    ]);
-    return { ...playlist, contents };
-  };
+  // Both Spotify APIs request metadata and a page together. Keep their
+  // different response fields and use the original methods for native sorts.
+  function withSortedPage<T, K extends keyof T>(
+    read: (uri: string, metadata?: unknown, query?: Query) => Promise<T>,
+    page: (uri: string, query?: Query) => Promise<T[K]>, key: K,
+  ) {
+    return async (uri: string, metadata?: unknown, query?: Query) => {
+      if (!custom(uri, query)) return read(uri, metadata, query);
+      const [result, rows] = await Promise.all([read(uri, metadata, nativeQuery(query, 0)), page(uri, query)]);
+      return { ...result, [key]: rows };
+    };
+  }
+
+  const getContents: PlaylistAPI["getContents"] = (uri, query) => sortedPage(uri, query, "items", readContents);
+  playlists.getContents = getContents;
+  playlists.getPlaylist = withSortedPage(readPlaylist, getContents, "contents");
   if (lists?.getList && lists.getListContents) {
     const readList = lists.getList.bind(lists);
     const readListContents = lists.getListContents.bind(lists);
-    lists.getListContents = (uri, query) => sortedPage(uri, query, "data", readListContents);
-    lists.getList = async (uri, metadata, query) => {
-      if (!custom(uri, query)) return readList(uri, metadata, query);
-      const [list, items] = await Promise.all([
-        readList(uri, metadata, { ...nativeQuery(query), offset: 0, limit: 0 }),
-        sortedPage(uri, query, "data", readListContents),
-      ]);
-      return { ...list, items };
-    };
+    const getListContents: ListAPI["getListContents"] = (uri, query) => sortedPage(uri, query, "data", readListContents);
+    lists.getListContents = getListContents;
+    lists.getList = withSortedPage(readList, getListContents, "items");
   }
 
   player.play = async (source, origin, options) => {
