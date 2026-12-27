@@ -25,6 +25,15 @@ export function formatBytes(bytes: number | null | undefined) {
   return `${megabyteFormat.format(megabytes)} MB`;
 }
 
+// Thumbnails share the viewport and threshold. Drop the observer along
+// with the last thumbnail, including when switching back to saved audio.
+const thumbnails = new Map<Element, (visible: boolean) => void>();
+let visibility: IntersectionObserver | undefined;
+
+function updateThumbnails(entries: IntersectionObserverEntry[]) {
+  for (const { target, isIntersecting } of entries) thumbnails.get(target)?.(isIntersecting);
+}
+
 function StoredMotionThumbnail({ entryKey, reduceMotion }: { entryKey: string; reduceMotion: boolean }) {
   const frame = useRef<HTMLSpanElement>(null);
   const video = useRef<HTMLVideoElement>(null);
@@ -35,9 +44,14 @@ function StoredMotionThumbnail({ entryKey, reduceMotion }: { entryKey: string; r
     const element = frame.current;
     if (!element) return;
     if (typeof IntersectionObserver !== "function") { setVisible(true); return; }
-    const observer = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting));
+    const observer = visibility ??= new IntersectionObserver(updateThumbnails);
+    thumbnails.set(element, setVisible);
     observer.observe(element);
-    return () => observer.disconnect();
+    return () => {
+      thumbnails.delete(element);
+      observer.unobserve(element);
+      if (!thumbnails.size) visibility = undefined;
+    };
   }, []);
   useEffect(() => {
     if (!visible) { setReady(false); setSource(undefined); return; }
