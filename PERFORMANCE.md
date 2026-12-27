@@ -602,6 +602,10 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 48a25321 | Read Greek letter pairs in one pass | 2,509,404 | 1,330.00 |
 | b0463616 | Carry Cyrillic spelling across syllables | 2,509,404 | 1,330.00 |
 | 1ddde067 | Stream Korean pronunciation into timed pieces | 2,509,404 | 1,330.00 |
+| 404278b7 | Match supplied timing in order and skip unchanged lines | 2,509,404 | 1,330.00 |
+| 62ecae41 | Group supplied syllables without temporary strings | 2,509,404 | 1,330.00 |
+| 4125cacb | Reuse the reading response buffer | 2,509,404 | 1,330.00 |
+| 784fc5fc | Write JSON directly to the reusable buffer | 2,509,404 | 1,330.00 |
 
 ## Clean builds at 6761838c
 
@@ -1756,6 +1760,13 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - **Alternatives.** Two fallback searches raised the mixed untimed median from 3.098 to 3.335 ms. One pass took 2.958 in the follow-up comparison. Explicit Hangul run indexing added 54 raw bytes and took 3.349 ms for timed lines vs 3.173 with split slices, so the shorter version stayed. Cyrillic no longer reads every prefix twice. A synthetic 1,024-letter uppercase word with 1,024 timings went from 88.745 to 0.738 ms for one pass, comparing 48a25321 and b0463616. This is a stress case.
 - **Output.** Compared the shipped engine byte for byte against the rebuilt engine for 337,500 Greek, 193,440 Cyrillic and 57,516 Korean lines including all precomposed Hangul syllables. Rebuilt the four release variants and repeated the 590 mixed requests, 350 Japanese songs, 523,389 Chinese inputs and 857,980 Japanese dictionary and pair lines. All matched.
 - **Delivery.** Private gzip sizes went from 295,792 to 290,718 bytes for base, 1,561,303 to 1,553,885 for Chinese and 5,632,732 to 5,623,586 for Japanese. The normal plugin with its existing fallback stayed at 2,509,404 bytes. Verified the three hosted hashes and cross-origin headers.
+
+## Timed and supplied readings
+
+- **Changes.** The supplied reading module walks chronological timestamps once. Reordered pieces can use a binary search when source times are sorted. Unsorted sources still select the last qualifying word in input order. Empty syllables keep their source, timed strings move into results, and estimated word boundaries share one calculation. Reuse the output buffer and skip allocations for unchanged ASCII lines.
+- **Timing.** Compared 1ddde067 with 784fc5fc by median time over 29 alternating Node rounds after two warmups, seven passes per sample. Of 16 generated reading workloads, 15 improved. For 60 lines of eight words, unchanged ASCII went from 1.047 to 0.837 ms, explicit timing from 3.285 to 2.932 and supplied syllables with mixed source scripts from 2.798 to 2.502. A 1,024-word source took 6.712 vs 4.672 with ordered pieces, 5.471 vs 4.024 with reversed pieces and 4.389 vs 4.442 with unsorted source times. In separate multilingual runs 16 of 21 medians fell. Some small differences varied between runs.
+- **Memory and size.** Reusing the response allocation lowered the WASM memory high-water mark from 36,175,872 to 30,605,312 bytes after 480 lines of 60 words with explicit timing. Serializing a lazy line iterator used the same memory for that sequence, added 1,511 raw WASM bytes and gave inconsistent timing. Kept direct serialization. Hosted gzip sizes are 290,691, 1,553,877 and 5,623,899 bytes. Japanese grew 313 bytes. The normal plugin was unchanged.
+- **Output.** All 12,840,816 output bytes matched the pinned engine for 14,010 generated lines with 159,089 source words, including duplicate timestamps, reversed ordering, Unicode spaces and empty readings. Repeated the multilingual, Chinese and Japanese comparisons with the rebuilt release variants. Clean archive matched the local plugin hash. Verified hosted assets and CORS.
 
 ## Follow-up measurements
 
