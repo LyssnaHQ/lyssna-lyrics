@@ -11,9 +11,13 @@ interface TrailPose {
   angle: number;
   band: number;
   center?: string;
+  incoming: boolean;
+  next: number;
 }
 
 interface TrailLink {
+  a: TrailPose;
+  b: TrailPose;
   from: Entity;
   to: Entity;
   begin: number;
@@ -35,8 +39,7 @@ class LinkSheet {
   links = new Map<string, TrailLink>();
   drawn = new Map<string, TrailLink>();
   poses = new Map<string, TrailPose>();
-  next = new Map<string, TrailLink>();
-  incoming = new Set<string>();
+  passes: TrailLink[] = [];
   run: TrailLink[] = [];
 }
 
@@ -57,6 +60,8 @@ function wordPose(body: Body, word: HTMLElement): TrailPose {
     exit: project(ink?.exit, 1),
     angle,
     band: body.height * body.scale * 0.84,
+    incoming: false,
+    next: -1,
   };
 }
 
@@ -74,13 +79,14 @@ function timeLink(from: Entity, to: Entity, a: TrailPose, b: TrailPose): TrailLi
   const wordLength = Math.hypot(b.exit.x - b.entry.x, b.exit.y - b.entry.y);
   const curveLength = Math.max(1, distance * 1.2);
   return {
-    from, to, finish, reveal: 0, trim: 0,
+    a, b, from, to, finish, reveal: 0, trim: 0,
     begin: Math.max(depart, finish - travel),
     wordAt: Math.min(0.9, Math.max(0.45, curveLength / (curveLength + wordLength))),
   };
 }
 
-function trailCurve(link: TrailLink, a: TrailPose, b: TrailPose, fraction: number, dt?: number) {
+function trailCurve(link: TrailLink, fraction: number, dt?: number) {
+  const { a, b } = link;
   const start = a.exit, end = b.entry;
   const reach = Math.min(160, Math.hypot(end.x - start.x, end.y - start.y) * 0.45);
   const swing = ((link.from.seed % 200) / 100 - 1) * Math.PI / 12;
@@ -100,8 +106,8 @@ function samePose(a: TrailPose, b: TrailPose) {
     a.exit.x === b.exit.x && a.exit.y === b.exit.y;
 }
 
-function passGeometry(link: TrailLink, a: TrailPose, b: TrailPose, joined: boolean, dt?: number) {
-  const { reveal, wordAt, still } = link;
+function passGeometry(link: TrailLink, joined: boolean, dt?: number) {
+  const { a, b, reveal, wordAt, still } = link;
   // Reduced motion has no spring state. The tail can retract without
   // changing the path, even as the stroke width and dash offset change.
   if (dt === undefined) {
@@ -111,7 +117,7 @@ function passGeometry(link: TrailLink, a: TrailPose, b: TrailPose, joined: boole
   } else link.still = undefined;
 
   let geometry = `M${center(a)}L${coordinates(a.exit)}`;
-  geometry += trailCurve(link, a, b, Math.min(1, reveal / wordAt), dt);
+  geometry += trailCurve(link, Math.min(1, reveal / wordAt), dt);
   if (reveal >= wordAt) {
     const tip = joined ? center(b)
       : coordinates(interpolatePoint(b.entry, b.exit, (reveal - wordAt) / (1 - wordAt)));
@@ -170,10 +176,9 @@ export function drawLinks(
 ) {
   let state = sheets.get(sheet);
   if (!state) sheets.set(sheet, state = new LinkSheet());
-  const { poses, next, incoming, drawn, run } = state;
+  const { poses, passes, drawn, run } = state;
   poses.clear();
-  next.clear();
-  incoming.clear();
+  passes.length = 0;
   drawn.clear();
   const pose = (key: string) => {
     const cached = poses.get(key);
@@ -196,18 +201,23 @@ export function drawLinks(
       if (time < link.begin) continue;
       link.trim = tailTrim(link, time);
       if (link.trim >= 1) continue;
-      next.set(from.key, link);
-      incoming.add(to.key);
+      // Each word has at most one predecessor and one successor.
+      // Index this frame's passes on the poses we already share at joins.
+      link.a = a;
+      link.b = b;
+      a.next = passes.length;
+      b.incoming = true;
+      passes.push(link);
     }
   }
 
-  for (const [head, first] of next) {
-    if (incoming.has(head)) continue;
+  for (const first of passes) {
+    if (first.a.incoming) continue;
     run.length = 0;
-    for (let link: TrailLink | undefined = first; link; link = next.get(link.to.key)) {
-      link.reveal = linkReveal(link, time);
-      run.push(link);
-      if (link.reveal < 1) break;
+    for (let pass = first; ; pass = passes[pass.b.next]) {
+      pass.reveal = linkReveal(pass, time);
+      run.push(pass);
+      if (pass.reveal < 1 || pass.b.next < 0) break;
     }
     for (let index = 0; index < run.length; index++) {
       const link = run[index];
@@ -216,9 +226,8 @@ export function drawLinks(
       const countTrim = replacement ? Math.min(1, replacement.reveal / replacement.wordAt) : 0;
       const trim = Math.max(link.trim, countTrim);
       if (trim >= 1) continue;
-      const a = pose(link.from.key)!;
-      const b = pose(link.to.key)!;
-      const geometry = passGeometry(link, a, b, index + 1 < run.length, dt);
+      const { a, b } = link;
+      const geometry = passGeometry(link, index + 1 < run.length, dt);
       // Keep this trail behind the timed pen. A link can retract or
       // disappear mid-word without changing the word's marker shape.
       paintPass(sheet, link, geometry, Math.min(a.band, b.band) * width, trim);
