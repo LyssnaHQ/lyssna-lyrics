@@ -617,6 +617,7 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 66c7316e | Skip downloads for complete readings | 1,572,248 | 718.19 |
 | e1337451 | Load optional panels on demand | 1,448,955 | 711.84 |
 | 79bc5f8d | Keep companion builds standalone | 1,448,955 | 711.84 |
+| 40a12e1a | Skip unchanged word timing repairs | 1,447,243 | 711.39 |
 
 ## Clean builds at 6761838c
 
@@ -1824,6 +1825,13 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - In 43 alternating Node VM rounds after three warmups, median main module startup fell from 33.997 to 30.199 ms. First imports took 7.129 ms for Creator, 2.095 for Settings, 2.403 for Review and 2.274 for Wrapped. Opening all four increased the total from 41.229 to 44.254 ms. These timings exclude React rendering and Spotify. Reopens used the same module.
 - Packed the shared binding names into a small table and let native imports resolve live bindings. Keeping the literal imports cost about 5 kB extra before adding script tokens. Encoding repeated operators and keywords cut another 2,536 bytes. Including notices, Node gzip fell from 726,794 to 722,743 bytes. Brotli quality 4 rose from 715,144 to 716,035 and quality 5 from 681,595 to 687,875. Service compression can differ.
 - Verified exact Blob contents, live logger toggling, three simultaneous imports, URL cleanup, retry after import failure, close during load, a hidden review sidebar and cached reopen using the built module in Node and React in LinkeDOM. A clean build caught Vite splitting the companion entries. Scoped grouping to the Spotify entry and guarded the Beat Saber output. A second clean build matched the main SHA-256 and produced the 60,956-byte Beat Saber and 32,245-byte seasonal artifacts. All five hosted reader files matched and 590 requests produced the same 17,826,625 bytes as the pinned reader.
+
+## Playback timing estimates and repairs
+
+- Compared 79bc5f8d to 40a12e1a. The server returned the previous private build in 718,785 Brotli bytes, down 1,900 despite the increase at some local Brotli levels. The timing change removes 1,712 bytes from the standard file and 1,708 from the private build. Separate modules handle bracket matching, vocal timing and provider repairs. Timed inputs can now bypass conversion. The estimator uses typed line timings and checks track duration before segmenting untimed lyrics.
+- Production Vite timing modules agreed on 3,310 generated inputs with 53,639 lines, 156,842 supplied words, 35,883,964 output bytes and 1,579 unchanged references. Included standalone and multiline backing parts, mixed voices, readings, invalid timestamps, short clips, synthetic beat and loudness data, static lyrics and optional syllable splitting. The Apple split predicate agreed with the word splitter for 608,719 strings with hyphens, mixed whitespace, surrogate fragments and Unicode.
+- Median of 33 alternating pairs after four warmups, 25 calls over 150 ten-word rows. Plain Apple Music took 2.359 to 0.760 ms, supplied readings 2.845 to 0.748, dense combined words 8.811 to 7.862 and bracketed parts 5.070 to 4.503. Plain lrc.red took 1.586 to 0.407, bracketed parts 3.981 to 3.891 and brackets confined to existing backing vocals 1.439 to 0.241. Kept the shared word boundary helper. Preallocating the output word array roughly doubled the cost of the bracket examples even when concatenating the line text in the loop.
+- In 29 alternating pairs after three warmups, 12 estimates over 90 ten-word rows took 1.611 to 1.558 ms with line times, 2.407 to 2.236 for static lyrics, 3.382 to 3.292 with audio analysis and 1.256 to 0.007 for static clips below the existing eight-second minimum. A clean install reproduced the plugin and both companion builds. The panel import and reader comparisons still passed.
 
 ## Follow-up measurements
 
