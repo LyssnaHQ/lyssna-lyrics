@@ -441,6 +441,10 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | f735844d | Consume ordered matches for Genius vocal parts | 2,527,352 | 1,337.17 |
 | 227b1e85 | Link Genius words by draft position | 2,527,411 | 1,337.23 |
 | 2f99f86f | Compare edited units and sweep backing runs | 2,527,562 | 1,337.31 |
+| 9456529b | Scope export workers and review state | 2,527,449 | 1,337.27 |
+| b0d0dd3d | Scan waveform magnitudes and mix common tempo rates | 2,527,866 | 1,337.40 |
+| c38b082b | Cache gravity nodes and compare coordinates before CSS | 2,528,050 | 1,337.50 |
+| 31ded6e3 | Keep gravity refs on mounted components | 2,528,015 | 1,337.50 |
 
 ## Clean builds at 6761838c
 
@@ -1218,6 +1222,12 @@ Local minified Vite and Node comparisons used simulated events and in-memory res
 - **Corrections.** Extracted timed corrections and gap detection. Compared 28,401 lines and unit reuse against dc0ab0b7 in minified Vite builds. 8,434 returned a correction. Over 13 alternating Node pairs, 1,500 Latin corrections took 12.39 vs 4.19 ms, mixed scripts 6.48 vs 4.26 ms and CJK 9.22 vs 5.52 ms. Repeatedly editing a single unit slowed 20 runs of 700 insertions from 6.63 to 7.99 ms. Assembling each changed unit once took 3.08 vs the original 6.86 ms on the rerun.
 - **Review.** Avoiding numeric coercion for short names reversed a CJK regression of 9.96 to 14.91 ms. Replaced two alignment maps with draft indices and direct token links. Matched 56,800 tokenizations, excluding the new unset match field. Compared 1,200 reviews including 7,211 gaps or differences against dc0ab0b7, plus section placement, singer fill, lyrics and translations on 580 drafts apiece. Over 13 alternating pairs, four aligned 260-line reviews took 12.71 vs 8.78 ms, four edited 160-line reviews 11.42 vs 9.11, three 170-line CJK reviews 13.12 vs 10.28 and two reviews of 28 long lines 14.37 vs 9.65. Three edited draft conversions took 4.73 vs 3.73 ms for lyrics, 3.37 vs 2.68 for translations and 9.89 vs 8.83 for sections. Kept these changes at a combined cost of 282 bytes.
 - **Bracket runs.** Compared 4,800 applications against 227b1e85, including 3,220 changed drafts and 1,435 splits. Over 15 pairs of four conversions, 350 plain lines took 6.87 vs 4.60 ms and 300 metadata-rich lines took 8.23 vs 4.01. Three conversions of 1,400 alternating lead and backing words took 13.11 vs 2.69 ms over 13 pairs. Synthetic inputs only. No live lyrics service or Spotify session.
+
+## Importing audio and painting floating words
+
+- **Internal state.** Compared 4,400 lyric and section reviews, simulated playbar creation and removal, and ten sequential export worker scenarios including transfer failures, crashes, aborts and cleanup. Native private fields saved 69 bytes. Keeping the worker local to its export saved another 44.
+- **Audio imports.** Matched 1,000 waveform and tempo input buffers against 9456529b in isolated minified builds. Covered 12 rates, up to four channels and nonzero byte offsets. Matched another 120 comparisons with cancellation, channel detachment, NaN and signed or unsigned silence. Benchmarks replace yields and tempo analysis with stubs. Over 13 alternating pairs for 60 s of stereo with 3,600 waveform buckets, 48 kHz waveform CPU time fell from 3.67 to 2.94 ms and tempo preparation from 3.19 to 2.11 ms. At 44.1 kHz the corresponding medians were 3.36 vs 2.71 and 3.48 vs 2.11 ms. Six one-second waveforms at 16,000 buckets took 5.02 vs 5.06 ms. Four-way peak unrolling slowed the 48 kHz run to 5.82 ms. Generic mixing kept the variable loop for less common rates. For 25 seconds at 96 kHz, mixing took 1.95 vs 2.01 ms.
+- **Gravity.** Matched 4,000 frame snapshots against b0d0dd3d with seeded motion, DOM and resize mocks, stage changes, delayed measures, reattachment, links and rotation. A simulated style setter read a character near the end of every transform to include string flattening. Over 15 alternating pairs, 1,000 moving frames with 18 words took 8.63 vs 8.28 ms and 420 with 50 words 10.84 vs 9.86 ms. At reduced motion, 3,600 frames with 50 words took 2.89 vs 0.60 ms. A separate React hook simulation compared 4,917 snapshots with seeks, song changes and 561 countdown renders. At most 35 nodes were mounted. The parent retained up to 3,854 word callbacks for 550 lines. Removed the map, keeping refs in mounted components. Both observers and element maps cleared on teardown. Excludes browser rendering and GPU work.
 
 ## Follow-up measurements
 
