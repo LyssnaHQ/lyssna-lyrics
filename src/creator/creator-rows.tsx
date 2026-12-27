@@ -8,13 +8,37 @@ import {
 const noTimings: ReturnType<typeof romanPieces> = [];
 const noReading = { parts: [] as string[], timings: noTimings };
 
+function sortTimes(times: number[]) {
+  return [...new Set(times)].sort((a, b) => a - b);
+}
+
+// Compact shared endpoints in place. Within a split word, each new tap
+// moves just before its end. Use a full sort for larger overlaps.
+function orderedTimes(times: number[]) {
+  // Preserve the insertion order used by Array.sort on invalid times.
+  if (times.includes(NaN)) return sortTimes(times);
+  let count = 0;
+  for (let i = 0; i < times.length; i++) {
+    const time = times[i] || 0;
+    if (!count || time > times[count - 1]) times[count++] = time;
+    else if (time < times[count - 1]) {
+      if (count < 2 || time <= times[count - 2]) return sortTimes(times);
+      times[count] = times[count - 1];
+      times[count - 1] = time;
+      count++;
+    }
+  }
+  times.length = count;
+  return times;
+}
+
 function readRowTiming(line: CreatorLine) {
-  const times = new Set<number>();
+  const times: number[] = [];
   let hasEnd = false;
   if (line.lineTiming && !line.units.every(timed)) {
-    times.add(line.lineTiming.start);
+    times.push(line.lineTiming.start);
     if (line.lineTiming.end !== undefined) {
-      times.add(line.lineTiming.end);
+      times.push(line.lineTiming.end);
       hasEnd = true;
     }
   }
@@ -23,9 +47,9 @@ function readRowTiming(line: CreatorLine) {
   let hasJapanese = false;
   const readings = line.units.map(unit => {
     hasJapanese ||= hasKana(unit);
-    if (unit.start !== undefined) times.add(unit.start);
+    if (unit.start !== undefined) times.push(unit.start);
     if (unit.end !== undefined) {
-      times.add(unit.end);
+      times.push(unit.end);
       hasEnd = true;
     }
     if (!unit.roman) return noReading;
@@ -34,16 +58,14 @@ function readRowTiming(line: CreatorLine) {
     if (parts.length < 2) return { parts, timings: noTimings };
     hasSplitReadings = true;
     const timings = romanPieces(unit, parts);
-    for (const { start, end } of timings) {
-      times.add(start);
-      times.add(end);
-    }
+    // The word already supplied both endpoints. Adjacent pieces meet.
+    for (let i = 1; i < timings.length; i++) times.push(timings[i].start);
     return { parts, timings };
   });
   const span = lineSpan(line);
   // An open line uses its last start for layout. Only show authored ends.
   return { span, pillEnd: hasEnd ? span?.end : undefined, readings,
-    times: [...times].sort((a, b) => a - b), hasReadings, hasSplitReadings, hasJapanese };
+    times: orderedTimes(times), hasReadings, hasSplitReadings, hasJapanese };
 }
 
 const timingByLine = new WeakMap<CreatorLine, ReturnType<typeof readRowTiming>>();
@@ -79,22 +101,23 @@ export function useRowTiming(lines: CreatorLine[]) {
   // Only timing boundaries change editor rows. The playhead, elapsed time,
   // and inline preview use the full clock.
   return useMemo(() => {
-    const spans: ReturnType<typeof lineSpan>[] = [];
-    const rows: ReturnType<typeof readRowTiming>[] = [];
+    const spans = new Array<ReturnType<typeof lineSpan>>(lines.length);
+    const rows = new Array<ReturnType<typeof readRowTiming>>(lines.length);
     const splitRows: number[] = [];
     let hasReadings = false;
     let hasLineTiming = false;
     let hasJapanese = false;
     let count = 0;
-    for (const line of lines) {
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
       let row = timingByLine.get(line);
       if (!row) {
         row = readRowTiming(line);
         timingByLine.set(line, row);
       }
-      spans.push(row.span);
-      if (row.hasSplitReadings) splitRows.push(rows.length);
-      rows.push(row);
+      spans[i] = row.span;
+      if (row.hasSplitReadings) splitRows.push(i);
+      rows[i] = row;
       count += row.times.length;
       hasReadings ||= row.hasReadings;
       hasJapanese ||= row.hasJapanese;
