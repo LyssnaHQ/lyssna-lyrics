@@ -1,186 +1,43 @@
 import { ignoreFailure } from "../ignore-failure";
 import { useCommittedRef } from "../component-refs";
-import { dateAndTime } from "../local-date";
+import { formatBytes, StoredDataItem, type SelectionModifiers } from "./stored-data-item";
 import { cancelEvent, listen, preventDefault, stopPropagation } from "../listen";
 import { Dropdown } from "../dropdown";
-import { memo, useCallback, useEffect, useId, useRef, useState } from "react";
-import { Download, ImageDown, Music2, Play, Trash2, Search, ListMusic, X } from "lucide-react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { Search, ListMusic, X } from "lucide-react";
 import { SettingRow, Toggle } from "../lyssna/setting-row";
 import { playlistFiles, readRecordedPlaylist, type RecordedPlaylist } from "./playlist-library";
-import { useStoredList, timestamp, type Entry } from "./use-stored-list";
+import { useStoredList, type Entry } from "./use-stored-list";
 import { matchRecordingRows } from "./recording-identity";
-import { exportStored, exportSingle } from "./stored-export";
+import { exportStored } from "./stored-export";
 import { cacheRecordedSongs, clearRecordedSongDetails } from "./recording-store";
-import { savedAudioCleared, type RecordedSongInfo, previousPercent, recordingLabel, recordingPercent, savedAudioUpdated,
+import { savedAudioCleared, type RecordedSongInfo, savedAudioUpdated,
   clearRecordedAudio, clearV1RecordedAudio, listRecordedTracks, savedAudioBytes } from "./captured-replay";
 import type { Host } from "../host";
-import { artistLabel, catalogueId, localSongTags, playlistId, spotifySongKey, spotifySongUri } from "../spotify-song";
+import { artistLabel, playlistId, spotifySongKey, spotifySongUri } from "../spotify-song";
 import { clearMotionArtworkCache, removeMotionArtworkCache } from "../motion-artwork";
-import { cachedMotionArtworkBytes, listStoredMotionArtwork, motionArtworkBudget, readStoredMotionArtwork } from "../motion-artwork-storage";
+import { cachedMotionArtworkBytes, listStoredMotionArtwork, motionArtworkBudget } from "../motion-artwork-storage";
 import { stopCreatorCaptures } from "./capture-sessions";
-import { downloadStoredFile } from "../download";
 import { recordingExportEnabled, recordingFormatOptions, type RecordingFormat } from "./recording-export";
-import { exportSpectrogram } from "./spectrogram-export";
 import { within } from "./current-lyrics";
 import { FeedbackNotice, type ReportFeedback } from "../feedback-notice";
 
-const megabyteFormat = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
-function formatBytes(bytes: number | null | undefined) {
-  if (bytes === undefined) return "Calculating…";
-  if (bytes === null) return "Size unavailable";
-  const megabytes = bytes / 1_000_000;
-  if (megabytes > 0 && megabytes < 0.1) return `<${megabyteFormat.format(0.1)} MB`;
-  return `${megabyteFormat.format(megabytes)} MB`;
-}
-
+let coverHelp: string | undefined;
 const rows = [
   { id: "audio", label: "Saved audio", help: "Recordings saved on this device for playback and export.", bytes: savedAudioBytes, clear: clearRecordedAudio, list: listRecordedTracks },
-  { id: "cover", label: "Animated cover art", help: `Up to ${formatBytes(motionArtworkBudget)} of animated covers saved on this device for reuse across restarts.`, bytes: cachedMotionArtworkBytes, clear: clearMotionArtworkCache, list: listStoredMotionArtwork },
+  {
+    id: "cover", label: "Animated cover art",
+    get help() {
+      return coverHelp ??= `Up to ${formatBytes(motionArtworkBudget)} of animated covers saved on this device for reuse across restarts.`;
+    },
+    bytes: cachedMotionArtworkBytes, clear: clearMotionArtworkCache, list: listStoredMotionArtwork,
+  },
 ] as const;
 
 type Cache = (typeof rows)[number];
 type CacheId = Cache["id"];
 const pageSize = 24;
 type Deletion = { row: Cache; details?: boolean; items?: Entry[]; v1?: boolean; title?: string };
-
-function StoredMotionThumbnail({ entryKey, reduceMotion }: { entryKey: string; reduceMotion: boolean }) {
-  const frame = useRef<HTMLSpanElement>(null);
-  const video = useRef<HTMLVideoElement>(null);
-  const [visible, setVisible] = useState(false);
-  const [source, setSource] = useState<string>();
-  const [ready, setReady] = useState(false);
-  useEffect(() => {
-    const element = frame.current;
-    if (!element) return;
-    if (typeof IntersectionObserver !== "function") { setVisible(true); return; }
-    const observer = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting));
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, []);
-  useEffect(() => {
-    if (!visible) { setReady(false); setSource(undefined); return; }
-    let active = true;
-    let url: string | undefined;
-    void readStoredMotionArtwork(entryKey, { touch: false }).then((blob) => {
-      if (active && blob) setSource(url = URL.createObjectURL(blob));
-    }).catch(ignoreFailure);
-    return () => {
-      active = false;
-      if (url) URL.revokeObjectURL(url);
-    };
-  }, [entryKey, visible]);
-  useEffect(() => {
-    const element = video.current;
-    if (!element) return;
-    if (visible && !reduceMotion) void element.play().catch(ignoreFailure);
-    else element.pause();
-  }, [visible, reduceMotion, source]);
-  return <span ref={frame} className="stored-data-motion" data-ready={ready || undefined}>
-    {source && <video ref={video} src={source} muted loop playsInline preload="auto"
-      onLoadedData={() => setReady(true)} onError={() => setReady(false)} />}
-  </span>;
-}
-
-type SelectionModifiers = { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean };
-
-const StoredDataItem = memo(function StoredDataItem({
-  host, cache, entry, index, busy, exportBusy, canExport, format, reduceMotion, fallbackCover,
-  changeFormat, remove, runExport, play, checked, check,
-}: {
-  host: Host; cache: Cache; entry: Entry; busy: boolean; exportBusy: boolean; format: RecordingFormat; reduceMotion: boolean;
-  index: number; canExport: boolean; fallbackCover?: string;
-  checked: boolean; check(index: number, event: SelectionModifiers): void;
-  changeFormat(format: RecordingFormat): void;
-  remove(deletion: Deletion): void;
-  runExport(job: () => Promise<void>, single: boolean): void;
-  play(uri: string): void;
-}) {
-  const [details, setDetails] = useState<{ title: string; artists?: string; cover?: string;
-    album?: string; playUri?: string }>();
-  const [failedCover, setFailedCover] = useState<string>();
-  const [albumId, extension] = entry.key.split(":");
-  const albumUri = cache.id === "cover" && catalogueId.test(albumId) ? `spotify:album:${albumId}` : undefined;
-  const trackId = spotifySongKey(entry.key);
-  const local = localSongTags(entry.key);
-  useEffect(() => {
-    let active = true;
-    if (albumUri && !entry.track) {
-      void within(host.lookupAlbumPreview(albumUri), 5000).then((album) => {
-        if (active && album) setDetails({ title: album.track?.name ?? album.title, album: album.title,
-          artists: album.artists ? artistLabel(album.artists) : undefined, cover: album.cover, playUri: album.track?.uri });
-      });
-    }
-    return () => { active = false; };
-  }, [host, albumUri, entry.track, trackId]);
-  const title = entry.track?.title || details?.title || local?.title || (cache.id === "cover" ? "Unknown album" : `Track ${trackId ?? entry.key}`);
-  const album = entry.track?.album || details?.album;
-  const artists = [entry.track?.artists || details?.artists || local?.artist, album && album !== title ? album : undefined]
-    .filter(Boolean).join(" · ");
-  const cover = entry.track?.cover || details?.cover || fallbackCover;
-  const playUri = trackId ? entry.key : entry.track?.uri || details?.playUri || albumUri;
-  const playLabel = playUri === albumUri ? `Play album ${album ?? title} on Spotify` : `Play ${title} on Spotify`;
-  const percent = entry.coverage?.sealed ? 100 : recordingPercent(entry.coverage, entry.duration || local?.duration || 0, false);
-  const fileDetails = [cache.id === "cover" ? extension?.toUpperCase() : undefined, percent && recordingLabel(percent, previousPercent(entry.coverage, entry.duration || local?.duration || 0)),
-    entry.bytes !== undefined ? formatBytes(entry.bytes) : undefined].filter(Boolean).join(" · ");
-  const filename = [title === "Unknown album" ? albumId : title, artists].filter(Boolean).join(" - ");
-  async function exportSpectrum() {
-    const image = await exportSpectrogram(entry.key);
-    downloadStoredFile(image, `${filename} - Spectrogram`, "png");
-  }
-  async function exportItem() {
-    if (!recordingExportEnabled()) return;
-    await exportSingle(host, {
-      key: entry.key, duration: local?.duration ?? entry.duration,
-      track: { title: cache.id === "cover" ? filename : title, artists: entry.track?.artists || details?.artists || local?.artist, cover },
-    }, cache.id === "cover" ? "cover" : format, "saved");
-  }
-  return <li className="stored-data-item" data-checked={checked || undefined}
-    onClick={event => {
-      if (busy || (event.target as Element).closest("button, .stored-data-actions")) return;
-      check(index, event);
-    }}>
-    <span className="load-ttml-art stored-data-art">
-      <span className="stored-data-poster" aria-hidden="true">
-        {cover && failedCover !== cover ? <img src={cover} alt="" loading="lazy" decoding="async" onError={() => setFailedCover(cover)} />
-          : <Music2 size={18} />}
-        {cache.id === "cover" && <StoredMotionThumbnail entryKey={entry.key} reduceMotion={reduceMotion} />}
-      </span>
-      {playUri && <button type="button" className="stored-data-play" disabled={busy} aria-label={playLabel}
-        title={playLabel} onClick={() => play(playUri)}><Play size={17} fill="currentColor" aria-hidden="true" /></button>}
-    </span>
-    <div className="stored-data-track" role="button" tabIndex={busy ? -1 : 0}
-      aria-pressed={checked} aria-disabled={busy} aria-label={`Select ${title}`}
-      onKeyDown={event => {
-        if (busy || (event.key !== " " && event.key !== "Enter")) return;
-        cancelEvent(event);
-        if (!event.repeat) check(index, event);
-      }}>
-      <div className="stored-data-title">
-        <strong title={title}>{title}</strong>
-        {entry.version && <span className="stored-data-version">v{entry.version}</span>}
-      </div>
-      {(artists || fileDetails) && <small className="stored-data-meta">
-        {artists && <span className="stored-data-artists" title={artists}>{artists}</span>}
-        {fileDetails && <span className="stored-data-file-details">{fileDetails}</span>}
-      </small>}
-      {timestamp(entry) > 0 && <small className="stored-data-meta">
-        {cache.id === "audio" ? "Recorded" : "Last used"} {dateAndTime(timestamp(entry))}
-      </small>}
-    </div>
-    <div className="load-ttml-row-actions stored-data-actions">
-      {canExport && <>
-        {cache.id === "audio" && <Dropdown className="settings-select" aria-label={`Export format for ${title}`} value={format} disabled={exportBusy}
-          onChange={choice => changeFormat(choice as RecordingFormat)} options={recordingFormatOptions} />}
-        <button type="button" disabled={exportBusy} title={cache.id === "audio" ? "Export audio" : "Export cover"}
-          aria-label={`Export ${title}`} onClick={() => runExport(exportItem, true)}><Download size={15} aria-hidden="true" /></button>
-        {cache.id === "audio" && <button type="button" disabled={busy || exportBusy} title="Export spectrogram"
-          aria-label={`Export spectrogram for ${title}`} onClick={() => runExport(exportSpectrum, true)}><ImageDown size={15} aria-hidden="true" /></button>}
-      </>}
-      <button type="button" className="stored-data-delete" disabled={busy} title="Delete" aria-label={`Delete ${title}`}
-        onClick={() => remove({ row: cache, items: [entry], title })}><Trash2 size={15} aria-hidden="true" /></button>
-    </div>
-  </li>;
-});
 
 // Scrolling, filtering and reopening the panel can change the requested page
 // while Spotify is responding. Finish and persist that batch before starting another.
@@ -238,8 +95,12 @@ export function StoredDataSettings({ host, notice, reduceMotion, removeRecording
   const [loading, setLoading] = useState(false);
   const lookup = useRef<AbortController | undefined>(undefined);
   useEffect(() => () => { lookup.current?.abort(); }, []);
+  const audio = selected?.id === "audio";
+  const removeItem = useCallback((entry: Entry, title: string) => {
+    if (selected) setDeletion({ row: selected, items: [entry], title });
+  }, [selected]);
   const { ordered, sorted, chosen, searching, pending, unavailable, batchKeys } = useStoredList({
-    entries, playlist, songs, audio: selected?.id === "audio", sort, query, limit, checked,
+    entries, playlist, songs, audio, sort, query, limit, checked,
   });
   function selectAll(all: boolean) {
     anchor.current = all ? sorted[0]?.key : undefined;
@@ -294,10 +155,10 @@ export function StoredDataSettings({ host, notice, reduceMotion, removeRecording
         next.delete(uri);
         return next;
       });
-      setEntries(previous => selected?.id === "audio" && previous ? previous.filter(item => uri && item.key !== uri) : previous);
+      setEntries(previous => audio && previous ? previous.filter(item => uri && item.key !== uri) : previous);
     };
     return listen(window, savedAudioCleared, removed);
-  }, [selected]);
+  }, [audio]);
   useEffect(() => {
     const element = sentinel.current;
     if (!element) return;
@@ -328,17 +189,17 @@ export function StoredDataSettings({ host, notice, reduceMotion, removeRecording
       (items) => {
         if (!active) return;
         setEntries(items);
-        if (selected.id === "audio" && items.every(item => item.bytes !== undefined)) {
-          const audio = items.reduce((total, item) => total + (item.bytes ?? 0), 0);
-          setSizes(previous => previous.audio === audio ? previous : { ...previous, audio });
+        if (audio && items.every(item => item.bytes !== undefined)) {
+          const bytes = items.reduce((total, item) => total + (item.bytes ?? 0), 0);
+          setSizes(previous => previous.audio === bytes ? previous : { ...previous, audio: bytes });
         }
       },
       () => { if (active) setEntries(null); },
     );
     return () => { active = false; };
-  }, [selected, revision, recordingRevision, selected?.id === "audio" && sizes.audio === undefined]);
+  }, [selected, revision, recordingRevision, audio && sizes.audio === undefined]);
   useEffect(() => {
-    if (selected?.id !== "audio" || busy) return;
+    if (!audio || busy) return;
     let timer = 0;
     const changed = () => {
       if (!timer) timer = window.setTimeout(() => {
@@ -348,7 +209,7 @@ export function StoredDataSettings({ host, notice, reduceMotion, removeRecording
     };
     window.addEventListener(savedAudioUpdated, changed);
     return () => { window.clearTimeout(timer); window.removeEventListener(savedAudioUpdated, changed); };
-  }, [selected, busy]);
+  }, [audio, busy]);
 
   function manage(row: Cache) {
     resetPlaylist();
@@ -406,7 +267,7 @@ export function StoredDataSettings({ host, notice, reduceMotion, removeRecording
       setBusy("details");
       detailsGeneration++;
       detailsRequest = undefined;
-      if (selected?.id === "audio") manage(selected);
+      if (audio) manage(selected);
       setSongs(new Map());
       try {
         await clearRecordedSongDetails();
@@ -465,7 +326,7 @@ export function StoredDataSettings({ host, notice, reduceMotion, removeRecording
   // still need metadata. Only pass the matching row its fallback image.
   const visible = sorted.length > limit ? sorted.slice(0, limit) : sorted;
   const canExport = !!entries?.length && recordingExportEnabled();
-  const current = selected?.id === "audio" && visible.some(item => !item.track?.cover) ? host.track() : null;
+  const current = audio && visible.some(item => !item.track?.cover) ? host.track() : null;
   const playing = current && spotifySongUri(current.id);
 
   return <>
@@ -505,17 +366,17 @@ export function StoredDataSettings({ host, notice, reduceMotion, removeRecording
           onChange={value => { setSort(value); setLimit(pageSize); }}
           options={[
             ...(playlist ? [["playlist", "Playlist order"]] as const : []),
-            ["recent", selected.id === "audio" ? "Last recorded" : "Last used"],
+            ["recent", audio ? "Last recorded" : "Last used"],
             ["old", "Oldest first"],
             ["size", "Largest first"],
             ["small", "Smallest first"],
-            ...(selected.id === "audio" ? [["complete", "Most recorded"], ["partial", "Least recorded"]] as const : []),
+            ...(audio ? [["complete", "Most recorded"], ["partial", "Least recorded"]] as const : []),
           ]} />
-        {selected.id === "audio" && entries?.some((entry) => entry.version === 1) &&
+        {audio && entries?.some((entry) => entry.version === 1) &&
           <button type="button" className="pill outline" disabled={!!busy} onClick={() => setDeletion({ row: selected, v1: true })}>Clear v1 recordings</button>}
       </div>
       {entries?.length ? <>
-        {selected.id === "audio" && <div className="stored-data-toolbar">
+        {audio && <div className="stored-data-toolbar">
           <Search size={16} aria-hidden="true" />
           <input type="text" aria-label="Search saved audio" placeholder="Search by song, artist or album" value={query}
             disabled={!!busy} onChange={event => { setQuery(event.target.value); selectAll(false); setLimit(pageSize); }} />
@@ -525,7 +386,7 @@ export function StoredDataSettings({ host, notice, reduceMotion, removeRecording
             onClick={() => { if (showPlaylist && (playlist || loading)) resetPlaylist(); setShowPlaylist(!showPlaylist); }}>
             <ListMusic size={16} aria-hidden="true" />Playlist</button>}
         </div>}
-        {playlistProgress && showPlaylist && selected.id === "audio" && <div className="stored-data-toolbar">
+        {playlistProgress && showPlaylist && audio && <div className="stored-data-toolbar">
           <input type="text" aria-label="Spotify playlist link" placeholder="Paste a Spotify playlist link" value={link}
             disabled={!!busy} onChange={event => { resetPlaylist(); setLink(event.target.value); }}
             onKeyDown={event => { if (event.key === "Enter") { preventDefault(event); void filterPlaylist(); } }} />
@@ -543,7 +404,7 @@ export function StoredDataSettings({ host, notice, reduceMotion, removeRecording
             onClick={() => selectAll(false)}>Clear selection</button>}
           <span className="stored-data-count" role="status">{chosen.length ? chosen.length + " selected" : ""}</span>
           {canExport && <>
-            {selected.id === "audio" && <Dropdown className="settings-select" aria-label="Batch export format"
+            {audio && <Dropdown className="settings-select" aria-label="Batch export format"
               value={format} disabled={!!busy} onChange={choice => setFormat(choice as RecordingFormat)}
               options={recordingFormatOptions} />}
             <button type="button" className="pill outline" disabled={!!busy || !sorted.length}
@@ -557,8 +418,8 @@ export function StoredDataSettings({ host, notice, reduceMotion, removeRecording
         {!!sorted.length && <ul>{visible.map((entry, index) => <StoredDataItem key={entry.key} host={host}
           checked={checked.has(entry.key)} check={selectRow} index={index} canExport={canExport}
           fallbackCover={entry.key === playing ? current?.cover : undefined}
-          cache={selected} entry={entry} busy={!!busy} exportBusy={singleBusy || (!!busy && busy !== "export")} format={format} reduceMotion={reduceMotion} changeFormat={setFormat}
-          remove={setDeletion} runExport={runExport} play={play} />)}</ul>}
+          audio={audio} entry={entry} busy={!!busy} exportBusy={singleBusy || (!!busy && busy !== "export")} format={format} reduceMotion={reduceMotion} changeFormat={setFormat}
+          remove={removeItem} runExport={runExport} play={play} />)}</ul>}
         {!sorted.length && (!searching || !pending) && <p role="status">{searching ? "No matching songs." : "No saved recordings in this playlist."}</p>}
         {sorted.length > limit && <div ref={sentinel} role="status">Loading more...</div>}
       </> : entries === null ? <FeedbackNotice tone="error">Couldn’t list saved items.</FeedbackNotice>
