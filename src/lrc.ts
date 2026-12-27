@@ -1,3 +1,4 @@
+import { TimeFields } from "./time-fields";
 import type { Line, Lyrics } from "./lyssna/types";
 
 function line(text: string, start_ms = 0): Line {
@@ -19,14 +20,15 @@ export function importedLrc(text: string, duration: number) {
 export function fromLrc(source: string, synced: string, plain: string | undefined, duration: number): Lyrics | undefined {
   const offset = Number(/^\[offset:([+-]?\d+)\]/im.exec(synced)?.[1] ?? 0);
   const lines: Line[] = [];
-  const stamp = /\[(\d+):(\d{2})(\.\d+)?\]/g;
-  for (const raw of synced.includes("[") ? synced.split("\n") : []) {
+  for (const raw of /\[\d/.test(synced) ? synced.split("\n") : []) {
     const first = lines.length;
+    const fields = new TimeFields(raw);
     let prefix = 0;
-    let tag;
-    while ((tag = stamp.exec(raw))) {
-      if (tag.index === prefix) prefix = stamp.lastIndex;
-      const start = (60 * Number(tag[1]) + Number(tag[2]) + Number(tag[3] ?? 0)) * 1000;
+    for (let open; (open = fields.next("[")) >= 0;) {
+      const start = fields.clock("lrc");
+      if (start === undefined) continue;
+      if (open === prefix) prefix = fields.at;
+      if (prefix === raw.length) break;
       lines.push(line("", Math.max(0, Math.round(start + offset))));
     }
     if (lines.length === first) continue;

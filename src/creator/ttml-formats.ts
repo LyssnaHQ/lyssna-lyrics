@@ -86,11 +86,9 @@ function eslrcWords(row: string) {
   let at = 0;
   let start = 0;
   for (let open; (open = fields.next("[")) >= 0;) {
-    const minutes = fields.read(":");
-    if (minutes === undefined) continue;
-    const seconds = fields.read("]", true);
-    if (seconds === undefined) continue;
-    const end = Math.round((minutes * 60 + seconds) * 1000);
+    const time = fields.clock("eslrc");
+    if (time === undefined) continue;
+    const end = Math.round(time);
     if (at && at < open) words.push({ text: row.slice(at, open), joined: false, start, end });
     at = fields.at;
     start = end;
