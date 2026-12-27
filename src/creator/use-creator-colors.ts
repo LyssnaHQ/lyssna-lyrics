@@ -34,6 +34,29 @@ function createVoiceSelector() {
   };
 }
 
+// Only copy headings whose suggested colors differ from the draft. Keep
+// unchanged copies stable so the TTML exporter can reuse their paragraphs.
+function colorOverlay(rows: VoiceRow[], painted: VoiceRow[]) {
+  if (painted === rows) return;
+  const changes: { index: number; source?: CreatorLine; result?: CreatorLine }[] = [];
+  painted.forEach((row, index) => {
+    if (row !== rows[index]) changes.push({ index });
+  });
+  return (lines: CreatorLine[]) => {
+    const result = lines.slice();
+    for (const change of changes) {
+      const { index } = change;
+      const line = lines[index];
+      if (change.source !== line || !change.result) {
+        change.source = line;
+        change.result = { ...line, voiceColors: painted[index].voiceColors };
+      }
+      result[index] = change.result;
+    }
+    return result;
+  };
+}
+
 export function useCreatorColors(
   lines: CreatorLine[],
   trackUri: string | undefined,
@@ -58,10 +81,8 @@ export function useCreatorColors(
     return applyVoicePalette(draft, palette);
   }, [suggestColors, stored, dismissed]);
   const painted = useMemo(() => withColors(rows, voices), [rows, voices, withColors]);
-  const colored = useMemo(() => {
-    if (painted === rows) return lines;
-    return lines.map((line, i) => painted[i] === rows[i] ? line : { ...line, voiceColors: painted[i].voiceColors });
-  }, [lines, painted, rows]);
+  const overlay = useMemo(() => colorOverlay(rows, painted), [rows, painted]);
+  const colored = useMemo(() => overlay?.(lines) ?? lines, [lines, overlay]);
   const singerColors = useMemo(() => resolveSongVoices(painted.map((line, index) => {
     const voice = sectionSingers[index].indexOf(line.sungBy ?? "");
     return { section: line.part, section_singer: line.singer, voiceColors: line.voiceColors,
