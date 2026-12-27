@@ -83,10 +83,12 @@ export interface HeadingVoice {
 // Shared voices keep one color and timing identity. Only the displayed
 // heading counts their individual members when placing the final "&".
 export function headingArtists(voices: readonly HeadingVoice[]): HeadingVoice[] {
-  const artists = voices.flatMap(voice =>
-    artistNames(voice.name).map(name => ({ name, rgb: voice.rgb })),
-  );
-  return artists.map((artist, index) => ({ ...artist, before: singerSeparator(index, artists.length) }));
+  const artists: HeadingVoice[] = [];
+  for (const { name, rgb } of voices) {
+    for (const artist of artistNames(name)) artists.push({ name: artist, rgb, before: "" });
+  }
+  for (let i = 1; i < artists.length; i++) artists[i].before = singerSeparator(i, artists.length);
+  return artists;
 }
 
 export interface LineVoice {

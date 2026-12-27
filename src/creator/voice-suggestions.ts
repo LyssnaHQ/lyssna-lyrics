@@ -10,7 +10,7 @@ import {
   artistKey,
   suggestVoiceColors,
   validVoiceColor,
-  voiceKey,
+  hasMultipleVoices,
   type StoredVoiceColor,
 } from "./voice-palette";
 
@@ -134,16 +134,12 @@ export function useStoredVoiceColors(uri?: string) {
 /** Asks for the colours of a song's artists once a run of edits settles. */
 export function useVoiceColorFetch(voices: readonly string[], beginTask?: () => () => void) {
   const names = useMemo(() => {
-    if (new Set(voices.map(voiceKey).filter(Boolean)).size < 2) return "";
-    return JSON.stringify(
-      [
-        ...new Map(
-          voices
-            .flatMap((voice) => artistNames(voice))
-            .map((name) => [artistKey(name), name] as const),
-        ),
-      ].sort(([a], [b]) => (a < b ? -1 : 1)),
-    );
+    if (!hasMultipleVoices(voices)) return "";
+    const artists = new Map<string, string>();
+    for (const voice of voices) {
+      for (const name of artistNames(voice)) artists.set(artistKey(name), name);
+    }
+    return JSON.stringify([...artists].sort(([a], [b]) => a < b ? -1 : 1));
   }, [voices]);
   useEffect(() => {
     if (!names) return;
@@ -156,12 +152,15 @@ export function useVoiceColorFetch(voices: readonly string[], beginTask?: () => 
   }, [names, beginTask]);
 }
 
-export const headingVoices = (
-  lines: readonly { part?: string; singer?: string }[],
-) =>
-  lines.flatMap((line) =>
-    line.part && line.singer ? voicesOf(line.singer) : [],
-  );
+export function headingVoices(lines: readonly { part?: string; singer?: string }[], skip?: number) {
+  const voices: string[] = [];
+  lines.forEach((line, index) => {
+    if (index !== skip && line.part && line.singer) {
+      for (const voice of voicesOf(line.singer)) voices.push(voice);
+    }
+  });
+  return voices;
+}
 
 /** A song's picks with the suggestions it shows where nothing is picked. */
 export function shownVoicePalette(

@@ -15,6 +15,17 @@ function groupKey(voice: string, names: string[]) {
   return names.map(name => name.toLowerCase()).sort().join(" & ");
 }
 
+export function hasMultipleVoices(voices: readonly string[]) {
+  let first: string | undefined;
+  for (const voice of voices) {
+    const key = voiceKey(voice);
+    if (!key) continue;
+    first ??= key;
+    if (key !== first) return true;
+  }
+  return false;
+}
+
 export type VoiceColors = Record<string, string>;
 export function sameVoiceColors(a?: VoiceColors, b?: VoiceColors) {
   return a === b || !!a && !!b && JSON.stringify(a) === JSON.stringify(b);

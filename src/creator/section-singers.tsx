@@ -1,4 +1,3 @@
-import { rgbHex } from "../color";
 import { cancelEvent, preventDefault, stopPropagation } from "../listen";
 import { Fragment, useMemo, useRef, useState, useSyncExternalStore, type DragEvent } from "react";
 import { cachedLyssnaProfile, subscribeLyssnaAccount } from "../lyssna-account";
@@ -9,9 +8,10 @@ import { SingerColor } from "./singer-color";
 import { SuggestionInput } from "../suggestion-input";
 import { useCreatorEnvironment } from "./environment";
 import { artistNames, singerList, singerSeparator, voicesOf } from "./song-parts";
-import { artistKey, suggestVoiceColors, voiceKey } from "./voice-palette";
+import { artistKey, hasMultipleVoices, suggestVoiceColors, voiceKey } from "./voice-palette";
 import { headingVoices, useStoredVoiceColors, useVoiceColorFetch } from "./voice-suggestions";
-import { resolveSongVoices, type HeadingVoice } from "../lyssna/voice-colors";
+import { automaticSingerColors, singerChoices } from "./section-singer-options";
+import type { HeadingVoice } from "../lyssna/voice-colors";
 import type { CreatorLine } from "./ttml-creator-model";
 
 export interface SingerBox {
@@ -64,8 +64,9 @@ export function SectionSingers({ boxes, lines, sectionIndex, artists, colors, ur
   const active = boxes.find(box => box.id === editingColor);
   const reviewer = useSyncExternalStore(subscribeLyssnaAccount, () => canReview(cachedLyssnaProfile()?.role));
   const acting = useSyncExternalStore(subscribeActAs, () => !!readActAs());
-  const voices = useMemo(() => [...headingVoices(lines.filter((_, i) => i !== sectionIndex)),
-    ...boxes.map(box => box.name.trim()).filter(Boolean)], [lines, sectionIndex, boxes]);
+  const selected = useMemo(() => boxes.map(box => box.name.trim()).filter(Boolean), [boxes]);
+  const others = useMemo(() => headingVoices(lines, sectionIndex), [lines, sectionIndex]);
+  const voices = useMemo(() => others.concat(selected), [others, selected]);
   useVoiceColorFetch(voices);
   const { stored, dismissed } = useStoredVoiceColors(uri);
   const suggestions = useMemo(() => {
@@ -84,40 +85,14 @@ export function SectionSingers({ boxes, lines, sectionIndex, artists, colors, ur
   const suggested = (box: SingerBox) => applySuggestions && !boxColor(box, colors) &&
     !(box.automatic ?? dismissed.has(voiceKey(box.name))) && suggestions.has(voiceKey(box.name));
   const members = active ? artistNames(active.name) : [];
-  const artist = reviewer && !acting && members.length === 1 && new Set(voices.map(voiceKey)).size > 1 ? members[0] : undefined;
-  const names = singerList(boxes.map(box => box.name.trim()).filter(Boolean));
-  const automatic = useMemo(() => {
-    const sections = lines.flatMap((line, index) => index === sectionIndex
-      ? [{ section: line.part || "New", section_singer: names }]
-      : line.part ? [{ section: line.part, section_singer: line.singer }] : []);
-    const palette = new Map<string, string>();
-    for (const line of resolveSongVoices(sections)) {
-      for (const { name, rgb } of line.headingVoices ?? []) {
-        const [r, g, b] = rgb.split(" ").map(Number);
-        palette.set(voiceKey(name), rgbHex(r, g, b));
-      }
-    }
-    return palette;
-  }, [lines, names, sectionIndex]);
+  const artist = reviewer && !acting && members.length === 1 && hasMultipleVoices(voices) ? members[0] : undefined;
+  const names = singerList(selected);
+  const automatic = useMemo(() => automaticSingerColors(lines, sectionIndex, names), [lines, names, sectionIndex]);
+  const choices = useMemo(() => singerChoices(lines, artists), [lines, artists]);
   const options = useMemo(() => {
-    const seen = new Set(boxes.map(box => box.name.trim().toLowerCase()));
-    const names: string[] = [];
-    const include = (name?: string) => {
-      if (!name) return;
-      for (const value of [name, ...artistNames(name)]) {
-        if (seen.has(value.toLowerCase())) continue;
-        seen.add(value.toLowerCase());
-        names.push(value);
-      }
-    };
-    for (const line of lines) {
-      if (line.singer) voicesOf(line.singer).forEach(include);
-      include(line.sungBy);
-      for (const unit of line.units) include(unit.sungBy);
-    }
-    for (const artist of artists) include(artist.name);
-    return names;
-  }, [artists, boxes, lines]);
+    const hidden = new Set(selected.map(name => name.toLowerCase()));
+    return choices.filter(name => !hidden.has(name.toLowerCase()));
+  }, [choices, selected]);
   const nextId = useRef(boxes.length);
   const shared = sharedVoice(boxes);
   const [drag, setDrag] = useState<number>();
