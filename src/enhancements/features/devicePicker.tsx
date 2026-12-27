@@ -438,17 +438,25 @@ export function startDevicePickerController(host: Host) {
   const observer = new MutationObserver((mutations) => {
     let sidebarAdded = false;
     let tooltipAdded = false;
-    for (const mutation of mutations) {
-      if (!mutation.addedNodes.length) continue;
-      if (mutation.target instanceof Element && mutation.target.closest(".lyssna-lyrics-view, #LyssnaLyricsPage, #SpicyLyricsPage")) continue;
-      for (const node of mutation.addedNodes) {
+    let previous: Node | undefined;
+    let inLyrics = false;
+    for (const { target, addedNodes } of mutations) {
+      for (const node of addedNodes) {
         if (!(node instanceof Element)) continue;
-        sidebarAdded ||= node.matches(CONNECT_SIDEBAR_SELECTOR) ||
-          !!(node.firstElementChild && node.querySelector(CONNECT_SIDEBAR_SELECTOR));
-        if (node instanceof HTMLElement && node.matches(CONNECT_BUTTON_SELECTOR) && !node.matches(CONNECT_PROXY_SELECTOR)) {
+        if (target !== previous) {
+          previous = target;
+          inLyrics = target instanceof Element && !!target.closest(".lyssna-lyrics-view, #LyssnaLyricsPage, #SpicyLyricsPage");
+        }
+        if (inLyrics) break;
+
+        if (node.localName === "button" && node instanceof HTMLElement &&
+            node.matches(CONNECT_BUTTON_SELECTOR) && !node.matches(CONNECT_PROXY_SELECTOR)) {
           installManagedButton(node, host);
         }
-        if (node.firstElementChild) installManagedButtons(node, host);
+        sidebarAdded ||= node.localName === "aside" && node.matches(CONNECT_SIDEBAR_SELECTOR);
+        if (!node.firstElementChild) continue;
+        sidebarAdded ||= !!node.querySelector(CONNECT_SIDEBAR_SELECTOR);
+        installManagedButtons(node, host);
         if (popupRoot) tooltipAdded ||= isConnectTooltipRoot(node) || !!node.querySelector("[data-tippy-root]");
       }
     }
