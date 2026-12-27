@@ -17,12 +17,11 @@ const NUMBERS = [
   "ten",
 ];
 // Numbers written either way ("4", "four") aren't a real difference.
-const asNumber = (word: string) => {
-  const number = NUMBERS.indexOf(word);
-  return number >= 0 ? String(number) : word;
-};
+// Every supported name has at least three letters, every numeral at most two digits.
+const spells = (digits: string, name: string) =>
+  digits.length <= 2 && name.length >= 3 && NUMBERS[+digits] === name && String(+digits) === digits;
 export const looseWord = (a: string, b: string) =>
-  sameWord(a, b) || asNumber(a) === asNumber(b);
+  sameWord(a, b) || spells(a, b) || spells(b, a);
 
 const ownCharacters = new RegExp(OWN_WORD, "gu");
 const core = (text: string) => text.match(/[\p{L}\p{N}][\p{L}\p{N}\p{M}'’-]*/u)?.[0] ?? "";

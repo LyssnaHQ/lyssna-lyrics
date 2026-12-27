@@ -28,9 +28,10 @@ import { selectedUnitsByLine } from "./creator-selection";
 import { dropEndComma, inheritOpeningCase, withoutPickedUnits } from "./word-placement";
 export { breakLine, moveSpace, moveWord, moveWords, removeSpaces, toggleJoin, wordBounds } from "./word-placement";
 import { balanceStyles, headerStyles, plain, styleVoice, tokenize, unmark, type Token } from "./genius-tokens";
-import { fixFromGenius, looseWord } from "./genius-fixes";
+import { geniusGaps, type MissingLine } from "./genius-gaps";
+export type { MissingLine } from "./genius-gaps";
 export { fixFromGenius } from "./genius-fixes";
-import { alignWords, sameWord } from "./word-alignment";
+import { alignWords } from "./word-alignment";
 import { lyricDirection } from "../lyssna/text-direction";
 import { capitalFirst, splitBrackets } from "./import-lyrics";
 export { bracketsToBackground, canSeed, fromLyrics, restoreGeneratedBackgroundOrder, splitBrackets } from "./import-lyrics";
@@ -290,7 +291,9 @@ function namedVerses(text: string) {
   );
 }
 
-type GeniusWord = {
+export type GeniusWord = {
+  /** Matched draft line, if any. */
+  draftLine?: number;
   sourceLine: number;
   word: string;
   voices: string[];
@@ -414,11 +417,17 @@ function alignGenius(
   const tokensOf = lines.map(line => tokenize(line));
   const ours = tokensOf.flat();
   const match = new Map<Token, GeniusWord>();
+  // Alignment visits draft tokens in order, skipping any empty lines.
+  let line = 0;
+  let end = tokensOf[0]?.length ?? 0;
   for (const [j, i] of alignWords(
     ours.map((token) => token.word),
     theirs.map((word) => word.word),
-  ))
+  )) {
+    while (i >= end) end += tokensOf[++line].length;
+    theirs[j].draftLine = line;
     match.set(ours[i], theirs[j]);
+  }
   return { tokensOf, match, groupSize, theirs, lyrics };
 }
 
@@ -438,139 +447,7 @@ export function fillGeniusTranslations(lines: CreatorLine[], original: string, e
   });
 }
 
-export interface MissingLine {
-  /** The draft line it goes after; -1 is before the first. */
-  after: number;
-  text: string;
-  background: boolean;
-  voice?: string;
-}
-
-/**
- * What Genius sings that the draft leaves out: a bracketed part or the
- * rest of a Genius line with none of its words in the draft. Each goes
- * after the draft line holding the Genius words just before it.
- */
-function vocalParts(raw: string) {
-  if (!/[(（]/.test(raw)) return [{ text: raw, background: false }];
-  // Bracketed parts and the words between them, as Genius sets them.
-  const parts: { text: string; background: boolean }[] = [];
-  let depth = 0;
-  let start = 0;
-  function end(at: number, background: boolean) {
-    const text = raw.slice(start, at);
-    if (text.trim()) parts.push({ text, background });
-    start = at + 1;
-  }
-  for (let i = 0; i < raw.length; i++) {
-    const char = raw[i];
-    if (char === "(" || char === "（") {
-      if (depth++ === 0) end(i, false);
-    } else if ((char === ")" || char === "）") && depth > 0) {
-      if (--depth === 0) end(i, true);
-    }
-  }
-  end(raw.length, depth > 0);
-  return parts;
-}
-
-/**
- * Where Genius and the draft part ways: Genius parts the draft leaves out,
- * and draft lines missing some of Genius's words or characters
- * ("パレー" where Genius has "パレード").
- */
-function geniusGaps(lines: CreatorLine[], { tokensOf, match, theirs, lyrics }: ReturnType<typeof alignGenius>) {
-  const lineOf = new Map<GeniusWord, number>();
-  tokensOf.forEach((tokens, index) => {
-    for (const token of tokens) {
-      const found = match.get(token);
-      if (found) lineOf.set(found, index);
-    }
-  });
-  const missing: MissingLine[] = [];
-  const differs = new Map<number, string[]>();
-  let next = 0;
-  let after = -1;
-  for (const { raw, size } of lyrics) {
-    if (!size) continue;
-    const parts = vocalParts(raw);
-    for (const each of parts) {
-      const words = parts.length === 1 ? size : tokenize(each.text).length;
-      const own = theirs.slice(next, next + words);
-      next += words;
-      if (!own.length) continue;
-      let first = lines.length, last = -1, kept = 0;
-      for (const word of own) {
-        const line = lineOf.get(word);
-        if (line === undefined) continue;
-        first = Math.min(first, line);
-        last = Math.max(last, line);
-        kept++;
-      }
-      // A backing line comes after its lead in the draft even where Genius
-      // brackets it first, so the in-order match can miss it; its words in
-      // a line nearby mean it's there.
-      const nearby = () =>
-        tokensOf
-          .slice(Math.max(0, after - 4), Math.max(0, after + 5))
-          .some((tokens) => {
-            const left = tokens.map((token) => token.word);
-            let found = 0;
-            for (const word of own) {
-              const at = left.findIndex((each) => sameWord(each, word.word));
-              if (at < 0) continue;
-              left.splice(at, 1);
-              found++;
-            }
-            return found * 2 >= own.length;
-          });
-      const bare = unmark(each.text)
-        .trim()
-        .replace(/^[,，、\s]+|[,，、\s]+$/gu, "")
-        .replace(/^\p{Ll}/u, (letter) => letter.toUpperCase());
-      if (kept * 4 < own.length && !nearby()) {
-        if (bare)
-          missing.push({
-            after,
-            text: bare,
-            background: each.background,
-            voice: own[0].voice,
-          });
-      } else if (kept && bare) {
-        // Consume each nearby occurrence at most once, in draft order.
-        const near: string[] = [];
-        for (let i = Math.max(0, first - 1); i <= last + 1 && i < tokensOf.length; i++)
-          for (const token of tokensOf[i]) near.push(token.word);
-        for (const word of own) {
-          const found = near.findIndex(each => looseWord(each, word.word));
-          if (found >= 0) {
-            near.splice(found, 1);
-            continue;
-          }
-          const parts = differs.get(first) ?? [];
-          parts.push(each.background ? `(${bare})` : bare);
-          differs.set(first, parts);
-          break;
-        }
-      }
-      after = Math.max(after, last);
-    }
-  }
-  return {
-    missing,
-    differs: [...differs]
-      .sort((a, b) => a[0] - b[0])
-      .map(([line, parts]) => {
-        const genius = parts.join(" ");
-        return {
-          line,
-          text: lines[line].units.map((unit) => unit.text).join(" "),
-          genius,
-          fixable: !!fixFromGenius(lines[line], genius),
-        };
-      }),
-  };
-}
+export type GeniusAlignment = ReturnType<typeof alignGenius>;
 
 /** Adds Genius lines the draft left out, untimed, where they go. */
 export function addMissing(
