@@ -216,8 +216,6 @@ function serializeTtml(
 ): string {
   const { paragraphs, wordTimed } = ttmlParagraphs(lines, rows);
   if (cache) cache.length = paragraphs.length;
-  let singer: string | undefined;
-  let voices: string[] = [];
   const opposite = lines.some((line) => line.opposite);
   let end = 0;
   let readings = "";
@@ -225,60 +223,43 @@ function serializeTtml(
   // would force the engine to copy all the text again on each keystroke.
   let directional = false;
   let lyssna = lines.some(line => line.part && line.singer);
-  const sections: {
-    section?: SongSection;
-    begin: number;
-    end: number;
-    voices: string[];
-    content: RenderedParagraph[];
-  }[] = [];
-  paragraphs.forEach((paragraph, index) => {
-    const { begin, finish } = paragraph;
-    end = Math.max(end, finish);
-    if (paragraph.section) {
-      singer = paragraph.section.singer;
-      voices = singer ? voicesOf(singer) : [];
-    }
-    const result = renderParagraph(paragraph, index, singer, voices, cache?.[index]);
-    if (cache) cache[index] = result;
-    if (result.reading) readings += result.reading;
-    directional ||= result.directional;
-    lyssna ||= result.lyssna;
-    const last = sections.at(-1);
-    if (!last || paragraph.section)
-      sections.push({
-        section: paragraph.section,
-        begin,
-        end: finish,
-        voices,
-        content: [result],
-      });
-    else {
-      last.end = Math.max(last.end, finish);
-      last.content.push(result);
-    }
-  });
-  // Apple's attribute is itunes:songPart. Spicy Lyrics drops every line of
-  // a section marked Instrumental, so sung lines never carry that mark.
+  const palette = voicePalette(lines);
+  let metadata = '<ttm:agent type="person" xml:id="v1"></ttm:agent>';
+  if (opposite) metadata += '<ttm:agent type="other" xml:id="v2"></ttm:agent>';
+
   let body = "";
-  for (const { section, begin, end, content } of sections) {
-    const header = `<div begin="${formatTime(begin)}" end="${formatTime(end)}"${section && section.part.toLowerCase() !== "instrumental" ? ` itunes:songPart="${escape(section.part)}"` : ""}${section?.singer ? ` lyssna:singer="${escape(section.singer)}"` : ""}>`;
+  let index = 0;
+  while (index < paragraphs.length) {
+    // Look ahead for the section end before writing its opening tag.
+    const { section, begin, finish } = paragraphs[index];
+    let sectionEnd = finish;
+    let next = index + 1;
+    while (next < paragraphs.length && !paragraphs[next].section) {
+      sectionEnd = Math.max(sectionEnd, paragraphs[next++].finish);
+    }
+    end = Math.max(end, sectionEnd);
+    const singer = section?.singer;
+    const voices = singer ? voicesOf(singer) : [];
+    // Spicy Lyrics drops every line marked Instrumental.
+    const songPart = section && section.part.toLowerCase() !== "instrumental"
+      ? ` itunes:songPart="${escape(section.part)}"` : "";
+    const vocalist = singer ? ` lyssna:singer="${escape(singer)}"` : "";
+    const header = `<div begin="${formatTime(begin)}" end="${formatTime(sectionEnd)}"${songPart}${vocalist}>`;
     directional ||= header.includes("tts:direction=");
     lyssna ||= header.includes("lyssna:voice");
     body += header;
-    for (const part of content) {
+    for (; index < next; index++) {
+      const part = renderParagraph(paragraphs[index], index, singer, voices, cache?.[index]);
+      if (cache) cache[index] = part;
+      if (part.reading) readings += part.reading;
+      directional ||= part.directional;
+      lyssna ||= part.lyssna;
       part.bodyOffset = body.length;
       body += part.xml;
     }
     body += "</div>";
-  }
-  if (!body) body = `<div begin="${formatTime(0)}" end="${formatTime(0)}"></div>`;
-  const songwriters = songwriterNames(entries) ?? [];
-  const palette = voicePalette(lines);
-  let metadata = '<ttm:agent type="person" xml:id="v1"></ttm:agent>';
-  if (opposite) metadata += '<ttm:agent type="other" xml:id="v2"></ttm:agent>';
-  for (const { voices } of sections) {
-    if (!palette.size) break;
+
+    if (!palette.size) continue;
     for (const voice of voices) {
       const key = voiceKey(voice);
       const color = palette.get(key);
@@ -287,6 +268,8 @@ function serializeTtml(
       palette.delete(key);
     }
   }
+  if (!body) body = `<div begin="${formatTime(0)}" end="${formatTime(0)}"></div>`;
+  const songwriters = songwriterNames(entries) ?? [];
   metadata += amllMetadata(entries, meta);
   let readingOffset = 0;
   if (songwriters.length || readings.length) {
