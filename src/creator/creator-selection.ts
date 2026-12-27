@@ -96,10 +96,28 @@ export function selectedUnitsByLine(selection: readonly Cursor[]) {
   return byLine;
 }
 
+function fitsWordMask(unit: number) {
+  return unit >= 0 && unit < 32 && Number.isInteger(unit);
+}
+
 export function indexSelection(selection: readonly Cursor[]) {
   if (!selection.length) return () => false;
-  const byLine = selectedUnitsByLine(selection);
-  return ({ line, unit }: Cursor) => byLine.get(line)?.has(unit) ?? false;
+  // Most selections span consecutive lines with at most 32 units each.
+  // Keep a single bit per unit, with a set fallback for wider or sparse ranges.
+  const first = selection[0].line;
+  const last = selection[selection.length - 1].line;
+  const count = last - first + 1;
+  const masks = new Uint32Array(count > 0 && count <= selection.length ? count : 0);
+  for (const { line, unit } of selection) {
+    const row = line - first;
+    if (row < 0 || row >= masks.length || !Number.isInteger(row) || !fitsWordMask(unit)) {
+      const byLine = selectedUnitsByLine(selection);
+      return ({ line, unit }: Cursor) => byLine.get(line)?.has(unit) ?? false;
+    }
+    masks[row] |= 1 << unit;
+  }
+  return ({ line, unit }: Cursor) =>
+    line >= first && line <= last && fitsWordMask(unit) && !!(masks[line - first] & (1 << unit));
 }
 
 export function selectRange(lines: CreatorLine[], from: Cursor, to: Cursor) {
