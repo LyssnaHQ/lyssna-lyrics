@@ -5,37 +5,52 @@ import { capitalGuide } from "./capital-guide";
 // Judge the sync as a whole. A quiet backing vocal or an all-caps hook
 // shouldn't cause us to restyle a songwriter's existing capitalization.
 export function needsSentenceCase(lines: Line[]) {
-  let startsUpper = 0;
-  let startsLower = 0;
+  const upperStarts: string[] = [];
+  let lowerStarts = 0;
   let hasLower = false;
-  let titleLines = 0;
-  const main = lines.filter(line => !line.background || line.standaloneBackground);
-  for (const line of main.length ? main : lines) {
+  const hasLead = lines.some(line => !line.background || line.standaloneBackground);
+  for (const line of lines) {
+    if (hasLead && line.background && !line.standaloneBackground) continue;
     const first = line.text.match(/[\p{Lu}\p{Lt}\p{Ll}]/u)?.[0];
     if (!first) continue;
-    hasLower ||= /\p{Ll}/u.test(line.text);
-    if (/\p{Ll}/u.test(first)) {
-      startsLower++;
-      continue;
-    }
-    startsUpper++;
-    const words = [...line.text.matchAll(capitalGuide().pattern)];
-    if (words.length > 3 && words.every(word => /^\p{Lu}/u.test(word[0]))) titleLines++;
+    if (/\p{Ll}/u.test(first)) lowerStarts++;
+    else upperStarts.push(line.text);
+    hasLower ||= lowerStarts > 0 || /\p{Ll}/u.test(line.text);
   }
-  const total = startsUpper + startsLower;
-  return total > 0 && (!hasLower || startsLower > startsUpper || titleLines > total / 2);
+  if (lowerStarts >= upperStarts.length) return lowerStarts > upperStarts.length;
+  if (!hasLower) return true;
+
+  // Only uppercase starts can count as title lines. Stop once a strict
+  // majority is either guaranteed or out of reach.
+  const pattern = capitalGuide().pattern;
+  const half = (upperStarts.length + lowerStarts) / 2;
+  let titles = 0;
+  for (let i = 0; i < upperStarts.length; i++) {
+    if (titles + upperStarts.length - i <= half) break;
+    if (isTitleLine(upperStarts[i], pattern) && ++titles > half) return true;
+  }
+  return false;
 }
 
-function isTitleCase(words: RegExpMatchArray[]) {
-  return words.length > 3 && words.filter(w => /^\p{Lu}/u.test(w[0])).length > words.length * .6;
+function isTitleLine(text: string, pattern: RegExp) {
+  let count = 0;
+  for (const word of text.matchAll(pattern)) {
+    if (!/^\p{Lu}/u.test(word[0])) return false;
+    count++;
+  }
+  return count > 3;
 }
 
 function sentenceCase(text: string) {
   const guide = capitalGuide();
   const words = [...text.matchAll(guide.pattern)];
-  const keys = words.map(word => guide.fold(word[0]));
+  let capitals = 0;
+  const keys = words.map(word => {
+    if (words.length > 3 && /^\p{Lu}/u.test(word[0])) capitals++;
+    return guide.fold(word[0]);
+  });
   const shouting = !/\p{Ll}/u.test(text) && /[A-Z]{2}/.test(text);
-  const titleCase = isTitleCase(words);
+  const titleCase = capitals > words.length * .6;
   let result = "";
   let at = 0;
   for (let i = 0; i < words.length; i++) {
