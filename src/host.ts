@@ -410,6 +410,18 @@ export function getHost() {
   // SpotiKit can expose a newer display track than the queue state.
   // Keep the same priority for metadata, identity checks and audio capture.
   const displayTrack = () => kit?.Player.track ?? currentTrack();
+  // Control events often reuse the same track, including when Spotify
+  // updates the track object in place. Cache by URI, never by object.
+  let lastUri: string | undefined;
+  let lastId: string | undefined;
+  function trackId() {
+    const uri = displayTrack()?.uri;
+    if (uri !== lastUri) {
+      lastId = spotifySongKey(uri);
+      lastUri = uri;
+    }
+    return lastId;
+  }
   async function lookupAlbum(uri?: string) {
     const id = catalogueAlbum.exec(uri ?? "")?.[1];
     if (!spotifyWeb || !id) return;
@@ -567,11 +579,8 @@ export function getHost() {
       if (clipboard?.copy) await clipboard.copy(text);
       else await view.navigator.clipboard.writeText(text);
     },
-    trackId: () => spotifySongKey(displayTrack()?.uri),
-    trackUri() {
-      const uri = displayTrack()?.uri;
-      return isSongUri(uri) ? uri : undefined;
-    },
+    trackId,
+    trackUri: () => trackId() ? lastUri : undefined,
     track: () => playbackTrack(displayTrack()),
     // Only a deliberate lyric click may seek the active Spotify Connect session.
     // Recording, repeat recovery and other automatic seeks stay local.
