@@ -24,6 +24,7 @@ mod ipadic;
 #[cfg(feature = "japanese")]
 pub mod japanese;
 mod korean;
+mod supplied;
 
 pub use cyrillic::romanize_cyrillic_word;
 pub use greek::romanize_greek;
@@ -350,117 +351,11 @@ impl Default for Options {
     }
 }
 
-/// JavaScript's Math.round, so estimated timing matches the web view's.
-fn js_round(value: f64) -> f64 {
-    (value + 0.5).floor()
-}
-
-fn romanize_item(text: &str, readers: Readers) -> String {
+fn romanize_item(text: &str, readers: Readers) -> Cow<'_, str> {
     if text.is_ascii() {
-        return text.to_owned();
+        return Cow::Borrowed(text);
     }
-    romanize_pieces(&[text], readers).remove(0)
-}
-
-/// The provider reads each syllable separately and joins the readings with
-/// single spaces, empty for syllables it left unread. When the pieces match
-/// the syllables one to one, each reading keeps its syllable's own timing.
-fn per_syllable(line: &Line) -> Option<Vec<&str>> {
-    if line.words.len() < 2 {
-        return None;
-    }
-    let parts: Vec<&str> = line.romanization.split(' ').collect();
-    (parts.len() == line.words.len()).then_some(parts)
-}
-
-/// Words separated by spaces, each keeping the spaces before it.
-fn spaced_units(text: &str) -> Vec<String> {
-    let mut units = Vec::new();
-    let mut current = String::new();
-    let mut seen = false;
-    for c in text.chars() {
-        if c.is_whitespace() && seen {
-            units.push(std::mem::take(&mut current));
-            seen = false;
-        }
-        current.push(c);
-        seen |= !c.is_whitespace();
-    }
-    if seen {
-        units.push(current);
-    }
-    units
-}
-
-/// Prefer authored word spans. Otherwise mark a line-wide allocation estimated.
-fn supplied_words(line: &Line, text: &str) -> Vec<RomanizedWord> {
-    if line.words.is_empty() {
-        return Vec::new();
-    }
-    let units = spaced_units(text);
-    let sizes =
-        word_group_sizes(line.words.iter().map(|word| word.text.as_str()));
-    if sizes.len() == units.len() {
-        let mut first = 0;
-        return sizes
-            .iter()
-            .zip(units)
-            .map(|(&size, text)| {
-                let group = &line.words[first..first + size];
-                let word = RomanizedWord {
-                    text,
-                    start_ms: group
-                        .iter()
-                        .map(|word| word.start_ms)
-                        .fold(f64::INFINITY, f64::min),
-                    end_ms: group
-                        .iter()
-                        .map(|word| word.end_ms)
-                        .fold(f64::NEG_INFINITY, f64::max),
-                    from: Some(first),
-                    estimated: false,
-                };
-                first += size;
-                word
-            })
-            .collect();
-    }
-    let start = line
-        .words
-        .iter()
-        .map(|word| word.start_ms)
-        .fold(f64::INFINITY, f64::min);
-    let end = line
-        .words
-        .iter()
-        .map(|word| word.end_ms)
-        .fold(f64::NEG_INFINITY, f64::max);
-    let weights: Vec<f64> = units
-        .iter()
-        .map(|unit| unit.trim().chars().count().max(1) as f64)
-        .collect();
-    let total: f64 = weights.iter().sum();
-    let mut used = 0.0;
-    let count = units.len();
-    units
-        .into_iter()
-        .enumerate()
-        .map(|(index, text)| {
-            let from = start + js_round((end - start) * used / total);
-            used += weights[index];
-            RomanizedWord {
-                text,
-                start_ms: from,
-                end_ms: if index == count - 1 {
-                    end
-                } else {
-                    start + js_round((end - start) * used / total)
-                },
-                from: None,
-                estimated: true,
-            }
-        })
-        .collect()
+    Cow::Owned(romanize_pieces(&[text], readers).remove(0))
 }
 
 impl RomanizedLine {
@@ -471,42 +366,6 @@ impl RomanizedLine {
         }
         Self { text, words }
     }
-}
-
-/// A reading can have several timed pieces for one source word. Advance
-/// through chronological inputs once. Keep the last qualifying source in
-/// original order when a provider supplies overlapping or unsorted times.
-fn timed_reading(words: &[Word], pieces: Vec<Word>) -> RomanizedLine {
-    let ordered = words.is_sorted_by(|a, b| a.start_ms <= b.start_ms);
-    let forward = ordered && pieces.is_sorted_by(|a, b| a.start_ms <= b.start_ms);
-    let mut next = 0;
-    let readings = pieces
-        .into_iter()
-        .map(|piece| {
-            let limit = piece.start_ms + 1.0;
-            let from = if words.is_empty() {
-                None
-            } else if forward {
-                while next < words.len() && words[next].start_ms <= limit {
-                    next += 1;
-                }
-                Some(next.saturating_sub(1))
-            } else if ordered {
-                let end = words.partition_point(|word| word.start_ms <= limit);
-                Some(end.saturating_sub(1))
-            } else {
-                Some(words.iter().rposition(|word| word.start_ms <= limit).unwrap_or(0))
-            };
-            RomanizedWord {
-                text: piece.text,
-                start_ms: piece.start_ms,
-                end_ms: piece.end_ms,
-                from,
-                estimated: false,
-            }
-        })
-        .collect();
-    RomanizedLine::from_words(readings)
 }
 
 fn matches_words(mut text: &str, words: &[Word]) -> bool {
@@ -521,59 +380,10 @@ fn matches_words(mut text: &str, words: &[Word]) -> bool {
 
 fn romanize_line(line: Line, readers: Readers) -> Option<RomanizedLine> {
     if !line.romanization_words.is_empty() {
-        return Some(timed_reading(&line.words, line.romanization_words));
+        return Some(supplied::timed(&line.words, line.romanization_words));
     }
-    let authored = line.romanization.trim();
-    if !authored.is_empty() {
-        if let Some(syllables) = per_syllable(&line) {
-            let texts: Vec<String> = line
-                .words
-                .iter()
-                .zip(&syllables)
-                .map(|(word, syllable)| {
-                    let reading = syllable.trim();
-                    romanize_item(
-                        if reading.is_empty() {
-                            word.text.trim()
-                        } else {
-                            reading
-                        },
-                        readers,
-                    )
-                })
-                .collect();
-            let words: Vec<RomanizedWord> = line
-                .words
-                .iter()
-                .enumerate()
-                .map(|(index, word)| {
-                    let text = texts[index].trim();
-                    // Readings stand apart as the provider's line did;
-                    // untouched syllables keep their own joins.
-                    let spaced = index > 0
-                        && (word.text.starts_with(char::is_whitespace)
-                            || text != word.text.trim()
-                            || texts[index - 1].trim() != line.words[index - 1].text.trim());
-                    RomanizedWord {
-                        text: if spaced {
-                            format!(" {text}")
-                        } else {
-                            text.to_owned()
-                        },
-                        start_ms: word.start_ms,
-                        end_ms: word.end_ms,
-                        from: Some(index),
-                        estimated: false,
-                    }
-                })
-                .collect();
-            return Some(RomanizedLine::from_words(words));
-        }
-        let supplied = romanize_item(authored, readers);
-        return Some(RomanizedLine {
-            words: supplied_words(&line, &supplied),
-            text: supplied,
-        });
+    if !line.romanization.trim().is_empty() {
+        return Some(supplied::read(&line.words, line.romanization, readers));
     }
     // The whole line is read at once so a word split over syllables keeps
     // its reading.
@@ -581,7 +391,7 @@ fn romanize_line(line: Line, readers: Readers) -> Option<RomanizedLine> {
         if line.text.is_ascii() {
             return None;
         }
-        let text = romanize_item(&line.text, readers);
+        let text = romanize_item(&line.text, readers).into_owned();
         return (text != line.text).then_some(RomanizedLine {
             text,
             words: Vec::new(),
