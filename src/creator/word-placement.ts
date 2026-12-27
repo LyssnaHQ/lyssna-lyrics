@@ -171,15 +171,24 @@ export function moveWord(
     .filter((line) => line.units.length || line.part);
 }
 
+const comparePosition = (a: Cursor, b: Cursor) => a.line - b.line || a.unit - b.unit;
+
+// Range selections already follow reading order. Only sort a copy for
+// out-of-order picks, keeping the original selection anchor intact.
+export function inReadingOrder(from: Cursor[]) {
+  for (let i = 1; i < from.length; i++) {
+    if (comparePosition(from[i - 1], from[i]) > 0) return from.slice().sort(comparePosition);
+  }
+  return from;
+}
+
 function gather(lines: CreatorLine[], from: Cursor[]) {
   const taken = new Set<CreatorUnit>();
   const words: CreatorUnit[] = [];
   const openings: number[] = [];
   let capital = false;
   let previous: Cursor | null = null;
-  for (const at of [...from].sort(
-    (a, b) => a.line - b.line || a.unit - b.unit,
-  )) {
+  for (const at of inReadingOrder(from)) {
     const unit = lines[at.line]?.units[at.unit];
     if (!unit || taken.has(unit)) continue;
     // Syllables picked side by side stay one word; anything else moves as

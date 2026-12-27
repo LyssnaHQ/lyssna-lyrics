@@ -1,5 +1,11 @@
 import type { CreatorLine, Cursor } from "./ttml-creator-model";
 
+export function lineRange(start: number, end: number) {
+  const picked = new Set<number>();
+  for (let line = start; line < end; line++) picked.add(line);
+  return picked;
+}
+
 export function selectedLineIndexes(lines: CreatorLine[], picked: ReadonlySet<number>, active: number) {
   const indexes = [...picked].filter((index) => lines[index]).sort((a, b) => a - b);
   return indexes.length ? indexes : lines[active] ? [active] : [];

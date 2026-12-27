@@ -1,13 +1,13 @@
 import { GeniusReview, readIgnoredGenius, type DraftReview } from "./genius-review-dialog";
 import { ignoreFailure } from "../ignore-failure";
 import { useLatest, useInstance } from "../component-refs";
-import { dropIndicator, firstHalf, moveDragged, wordTargets, type Drag, type LineDrag } from "./creator-drag";
+import { dragText, dropIndicator, firstHalf, lineDrag, moveDragged, wordDrag, wordTargets, type Drag, type LineDrag } from "./creator-drag";
 import { focusWithoutScroll } from "../focus";
 import { artistLabel } from "../spotify-song";
 import { tryReadLocal } from "../local-storage";
 import { downloadBlob } from "../download";
 import { blurOnEnter, cancelEvent, cancelImmediateEvent, captureKeys, listen, preventDefault, stopPropagation } from "../listen";
-import { indexSelection, selectedLineIndexes, selectRange } from "./creator-selection";
+import { indexSelection, lineRange, selectedLineIndexes, selectRange } from "./creator-selection";
 import { attachLineClipboard } from "./line-clipboard";
 import { attachEditShortcuts, attachEmDash, editorSelection, shortcutId, shortcutOverlays, shortcutTargets } from "./edit-shortcuts";
 import { problems, useRowTiming } from "./timing-progress";
@@ -1312,7 +1312,7 @@ export function TtmlCreator({
     const next = insertLineCopies(linesRef.current, after, copies, keepSections);
     setStructure(next);
     if (next.length !== linesRef.current.length) return;
-    pastedSelection.current = new Set(copies.map((_, i) => after + 1 + i));
+    pastedSelection.current = lineRange(after + 1, after + 1 + copies.length);
     pickedFrom.current = after + copies.length;
     setCursor(clampCursor(next, { line: after + 1, unit }));
     setGroup([]);
@@ -1322,9 +1322,7 @@ export function TtmlCreator({
   const selectAllLines = useCallback(() => {
     setGroup([]);
     setSpaces([]);
-    const all = new Set<number>();
-    for (let i = 0; i < linesRef.current.length; i++) all.add(i);
-    setPicked(all);
+    setPicked(lineRange(0, linesRef.current.length));
   }, []);
   useEffect(() => {
     setPicked(pastedSelection.current ?? new Set());
@@ -1334,17 +1332,18 @@ export function TtmlCreator({
     setGroup([]);
     setSpaces([]);
     const anchor = picked.size ? pickedFrom.current : cursor.line;
-    const [from, to] = [anchor, index].sort((a, b) => a - b);
     pickedFrom.current = index;
     setPicked((old) => {
       const next = new Set(old);
-      if (range) for (let at = from; at <= to; at++) next.add(at);
-      else if (!next.delete(index)) next.add(index);
+      if (range) {
+        const end = Math.max(anchor, index);
+        for (let at = Math.min(anchor, index); at <= end; at++) next.add(at);
+      } else if (!next.delete(index)) next.add(index);
       return next;
     });
   };
   const sectionLines = (index: number) =>
-    new Set(Array.from({ length: sectionEnd(lines, index) - index }, (_, offset) => index + offset));
+    lineRange(index, sectionEnd(lines, index));
   const selectSection = (index: number) => {
     setGroup([]);
     setSpaces([]);
@@ -1525,52 +1524,23 @@ export function TtmlCreator({
     event.dataTransfer.setData("text/plain", "");
     if (next.kind === "word") {
       // Shows every word being moved, not just the block under the pointer.
-      const units = lines[next.at.line]?.units ?? [];
-      const { start, end } = wordBounds(units, next.at.unit);
-      const text = next.group
-        ? [...next.group]
-            .sort((a, b) => a.line - b.line || a.unit - b.unit)
-            .map((at) => lines[at.line]?.units[at.unit]?.text ?? "")
-            .join(" ")
-        : units
-            .slice(start, end)
-            .map((unit) => unit.text)
-            .join("");
       const ghost = document.createElement("div");
       ghost.className = "ttml-drag-ghost";
-      ghost.textContent = text;
+      ghost.textContent = dragText(lines, next);
       root.append(ghost);
       event.dataTransfer.setDragImage(ghost, 12, 16);
       setTimeout(() => ghost.remove());
     }
     setDrag(next);
   };
-  const dragLines = (event: ReactDragEvent, line: number) => {
-    const selected = picked.has(line) ? picked : new Set([line]);
-    const sections = new Set<number>();
-    if (selected.size > 1) for (const index of selected) {
-      if (lines[index]?.part && [...sectionLines(index)].every(member => selected.has(member))) sections.add(index);
-    }
-    startDrag(event, { kind: "line", line, selected, sections });
-  };
+  const dragLines = (event: ReactDragEvent, line: number) =>
+    startDrag(event, lineDrag(lines, picked, line));
   const dragSection = (event: ReactDragEvent, line: number) =>
     startDrag(event, event.shiftKey
       ? { kind: "line", line, selected: sectionLines(line), sections: new Set([line]) }
       : { kind: "heading", line });
-  // The picked words, or the selected word when none are picked.
-  const pickedWords = () => (group.length ? group : [cursor]);
-  const dragWords = (event: ReactDragEvent, at: Cursor) => {
-    const words = pickedWords();
-    const carry = words.some(
-      (each) => each.line === at.line && each.unit === at.unit,
-    );
-    startDrag(
-      event,
-      carry && words.length > 1
-        ? { kind: "word", at, group: words }
-        : { kind: "word", at },
-    );
-  };
+  const dragWords = (event: ReactDragEvent, at: Cursor) =>
+    startDrag(event, wordDrag(at, group.length > 1 && inGroup(at) ? group : undefined));
   const over = (event: ReactDragEvent, key: string) => {
     cancelEvent(event);
     event.dataTransfer.dropEffect = "move";
@@ -1591,7 +1561,7 @@ export function TtmlCreator({
     const result = moveLines(lines, moving.selected, before, joinSection, moving.sections);
     if (!result) return;
     setLines(result.lines);
-    setPicked(new Set(Array.from({ length: result.count }, (_, index) => result.start + index)));
+    setPicked(lineRange(result.start, result.start + result.count));
     pickedFrom.current = result.order.indexOf(moving.line);
     setCursor((at) => clampCursor(result.lines, { ...at, line: result.order.indexOf(at.line) }));
   };
@@ -3754,17 +3724,8 @@ export function TtmlCreator({
                                   onClick={(event) => pickSpace(event, at)}
                                   onDragStart={(event) => {
                                     // A picked space drags the picked words with it.
-                                    const words = pickedWords();
-                                    if (isSpace(at) && words.length)
-                                      startDrag(event, {
-                                        kind: "word",
-                                        at: words[0],
-                                        ...(words.length > 1 && {
-                                          group: words,
-                                        }),
-                                      });
-                                    else
-                                      startDrag(event, { kind: "space", at });
+                                    if (isSpace(at)) dragWords(event, group[0] ?? cursor);
+                                    else startDrag(event, { kind: "space", at });
                                   }}
                                   onDragOver={gap?.onDragOver}
                                   onDrop={gap?.onDrop}

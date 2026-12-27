@@ -1,9 +1,41 @@
 import type { DragEvent as ReactDragEvent } from "react";
 import type { CreatorLine, Cursor } from "./ttml-creator-model";
-import { moveSpace, moveWord, moveWords, wordBounds } from "./word-placement";
+import { joinText } from "../lyssna/word-groups";
+import { sectionEnd } from "./song-parts";
+import { inReadingOrder, moveSpace, moveWord, moveWords, wordBounds } from "./word-placement";
 
 export type LineDrag = { kind: "line"; line: number; selected: ReadonlySet<number>; sections: ReadonlySet<number> };
-export type Drag = LineDrag | { kind: "heading"; line: number } | { kind: "word" | "space"; at: Cursor; group?: Cursor[] };
+type UnitDrag = { kind: "word" | "space"; at: Cursor; group?: Cursor[] };
+export type Drag = LineDrag | { kind: "heading"; line: number } | UnitDrag;
+
+export function lineDrag(lines: CreatorLine[], picked: ReadonlySet<number>, line: number): LineDrag {
+  const selected = picked.has(line) ? picked : new Set([line]);
+  const sections = new Set<number>();
+  if (selected.size > 1) {
+    for (const index of selected) {
+      if (!lines[index]?.part) continue;
+      const end = sectionEnd(lines, index);
+      let member = index + 1;
+      while (member < end && selected.has(member)) member++;
+      if (member === end) sections.add(index);
+    }
+  }
+  return { kind: "line", line, selected, sections };
+}
+
+// Keep one reading order for both the preview and the eventual drop.
+export function wordDrag(at: Cursor, group?: Cursor[]): UnitDrag {
+  return group ? { kind: "word", at, group: inReadingOrder(group) } : { kind: "word", at };
+}
+
+export function dragText(lines: CreatorLine[], { at, group }: UnitDrag) {
+  if (group) return group
+    .map(word => lines[word.line]?.units[word.unit]?.text ?? "")
+    .join(" ");
+  const units = lines[at.line]?.units ?? [];
+  const { start, end } = wordBounds(units, at.unit);
+  return joinText(units, start, Math.min(end, units.length));
+}
 
 export const firstHalf = (event: ReactDragEvent, vertical: boolean) => {
   const box = event.currentTarget.getBoundingClientRect();
@@ -12,7 +44,7 @@ export const firstHalf = (event: ReactDragEvent, vertical: boolean) => {
     : (event.clientX < box.left + box.width / 2) !== event.currentTarget.matches(":dir(rtl)");
 };
 
-export function moveDragged(lines: CreatorLine[], drag: { at: Cursor; group?: Cursor[] }, to: Cursor) {
+export function moveDragged(lines: CreatorLine[], drag: UnitDrag, to: Cursor) {
   return drag.group ? moveWords(lines, drag.group, to) : moveWord(lines, drag.at, to);
 }
 
