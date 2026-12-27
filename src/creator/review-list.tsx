@@ -276,7 +276,13 @@ function ReviewSongRow({ interacted, host, submission, ignored, showDecision, ac
   const row = useRef<HTMLSpanElement>(null);
   const track = useReviewTrack(host, submission, row);
   const decision = showDecision ? reviewDecisionLabel(submission.status) : undefined;
-  return (
+  // Keep relative times and lock ownership current even when the list
+  // rerenders with the same submissions.
+  const submitted = ago(submission.submitted_at);
+  const decided = decision && (activity > reviewTime(submission) ? ` · Active ${ago(activity)}` :
+    submission.decided_at && ` · ${ago(submission.decided_at)}`);
+  const mine = !showDecision && lock && lock.user.id === cachedLyssnaProfile()?.id;
+  return useMemo(() => (
     <>
       {showDecision && !track ? <span className="review-cover review-cover-pending" aria-hidden="true" />
         : <TrackArtwork className="review-cover" src={track?.cover} />}
@@ -285,7 +291,7 @@ function ReviewSongRow({ interacted, host, submission, ignored, showDecision, ac
         {track?.artists && <span>{track.artists}</span>}
         <small className="review-byline">
           {submission.instrumental ? "Instrumental" : submission.kind === "edit" ? "Edit" : "New"} · <ReviewUsername username={submission.submitter_name} /> ·{" "}
-          <span>{submitterRole(submission)} · {ago(submission.submitted_at)}</span>
+          <span>{submitterRole(submission)} · {submitted}</span>
           {submission.major_rewrite
             ? " · Major rewrite"
             : submission.light_review
@@ -296,12 +302,11 @@ function ReviewSongRow({ interacted, host, submission, ignored, showDecision, ac
           {unreadReply && "Unread reply. "}{submission.priority ? "Holds priority slot" : "In backlog"}
         </small>}
         {decision && <small className="review-history-decision">
-          {decision}{activity > reviewTime(submission) ? ` · Active ${ago(activity)}` :
-            submission.decided_at && ` · ${ago(submission.decided_at)}`}
+          {decision}{decided}
         </small>}
         {!showDecision && lock && (
           <small className="review-holder"><HolderFace holder={lock.user} />
-            {lock.user.id === cachedLyssnaProfile()?.id ? "You're reviewing" : <>
+            {mine ? "You're reviewing" : <>
               <span className="review-holder-name" title={lock.user.username}><ReviewUsername username={lock.user.username} fallback="A deleted account" /></span>
               <span>is reviewing</span>
             </>}
@@ -314,5 +319,5 @@ function ReviewSongRow({ interacted, host, submission, ignored, showDecision, ac
         <MessageCircle size={14} aria-hidden="true" />
       </span>}
     </>
-  );
+  ), [showDecision, track, submission, submitted, unreadReply, decision, decided, lock, mine, ignored, interacted]);
 }
