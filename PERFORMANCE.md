@@ -581,6 +581,7 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 857c260a | Skip duplicate dictionary lookups for initial letters | 2,516,060 | 1,336.15 |
 | 914ad4a0 | Reuse Creator tour steps until shortcuts change | 2,515,867 | 1,336.13 |
 | db75e997 | Isolate queue metadata from changing actions | 2,515,971 | 1,336.16 |
+| b6ecb59c | Repack embedded gzip streams at build time | 2,509,379 | 1,330.06 |
 
 ## Clean builds at 6761838c
 
@@ -1689,6 +1690,12 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - **Walkthrough.** Against 857c260a, 1,284 simulated snapshots and callback logs matched across Mac and non-Mac modes in production React with LinkeDOM. Included navigation, resized windows, practice prompts, spectrum preview and replaced key maps. Removed redundant keycap components and plain text fragments. Reuse steps by immutable key map. Median of 13 alternating pairs of 600 parent updates took 10.584 vs 8.704 ms. Resizes took 17.603 vs 14.680 and key changes 9.960 vs 8.648 ms. Including setup and navigation, the first two cases constructed steps 615 vs 1 time each.
 - **Queue.** Against 914ad4a0, matched rendered HTML, 8,608 simulated actions and lookups, and observer cleanup across 20 updates of 50 rows including missing images, resolved artists, changed positions, reordered data and replaced hosts. Keep buttons current and reuse track details with stable item references. Median of 13 alternating pairs, 90 action updates of 30 rows took 43.046 vs 9.382 ms with 2,700 vs zero additional artwork renders. Moving about half the positions each time took 39.306 vs 27.664 ms. At 150 rows, 24 action updates took 106.575 vs 21.344 ms. Replacing all 30 item objects 65 times took 40.318 vs 40.461 ms.
 - **Build.** Clean archive of db75e997 matched the working bundle SHA-256. The install contained 19 packages and 825 files totaling 69,781,418 bytes. Companion 60,956 bytes. Events 34,625 bytes compressed. UI comparisons use simulated data, layout and events, excluding Spotify and browser paint.
+
+## Embedded gzip streams
+
+- **Size.** Against 4a274ae5, compared the four gzip payloads byte for byte after decompression and verified the rest of the Vite output was identical. Assets went from 126,330 to 121,763 compressed bytes, readings 30,860 to 30,613 and workers 6,217 to 6,118 and 3,044 to 3,012. Saved 6,592 bytes of base64 and 5,168 bytes under direct Node gzip on the module without notices. Turning off constant inlining separately saved 526 raw bytes but added 15 gzip bytes. Left that setting alone.
+- **Build cost.** Native zlib supplies a size ceiling, header and trailer. Plan matches once, then minimize estimated cost from right to left twice with updated symbol frequencies. Write one dynamic block per input section. The build checks the new stream against its source before embedding it. Uses only build scripts and native Node functions. Scanning three-byte matches on both passes saved 4,005 bytes on the largest stream at about 203 ms standalone. Reusing results with four-byte chains and a separate short lookup saved 4,567 at about 150 ms. More rounds and deeper searches had smaller additional savings. Across nine alternating warm Vite pairs, medians rose from 775 to 985 ms with wide variation (638 to 2,752 and 824 to 2,629). Clean archive matched the working SHA-256. Companion 60,956 bytes and separate seasonal output 34,596 compressed.
+- **Decoding.** Built 1,281 synthetic and split inputs (7,600,244 bytes), checking size and content including zero-length sections and the 32 KiB window edge. Kept zlib in 1,096 cases. With the size cutoff disabled on a second 1,281 inputs (7,320,598 bytes), all 1,280 nonempty encodings and the empty fallback decoded exactly. Verified all four plugin payloads with Node DecompressionStream. Over 65 alternating pairs, median stream decompression and JSON parsing of the largest took 3.500 vs 3.298 ms. Reading bytes took 0.449 vs 0.448 ms and the two smaller streams 0.161 vs 0.172 and 0.142 vs 0.143 ms. These figures exclude the browser and Spotify.
 
 ## Follow-up measurements
 
