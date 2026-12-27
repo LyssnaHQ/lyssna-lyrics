@@ -12,9 +12,9 @@ export async function readStoredMotionArtwork(key: string, { track, touch = true
   const done = transactionDone(transaction);
   const store = transaction.objectStore(storeName);
   const request = store.get(key);
-  request.onsuccess = () => {
+  if (touch) request.onsuccess = () => {
     const entry: Entry | undefined = request.result;
-    if (touch && entry && (Date.now() - entry.usedAt > 60_000 || (!entry.track && track))) {
+    if (entry && (Date.now() - entry.usedAt > 60_000 || (!entry.track && track))) {
       store.put({ ...entry, usedAt: Date.now(), track: entry.track ?? track });
     }
   };
@@ -24,54 +24,56 @@ export async function readStoredMotionArtwork(key: string, { track, touch = true
 
 export async function saveMotionArtwork(key: string, blob: Blob, track?: MotionArtworkTrack) {
   if (blob.size > motionArtworkBudget) return;
-  const db = await openCache();
-  const transaction = db.transaction(storeName, "readwrite");
-  const done = transactionDone(transaction);
-  const store = transaction.objectStore(storeName);
-  const request = store.getAll();
-  request.onsuccess = () => {
-    const previous = request.result as Entry[];
-    const entries = previous.filter((entry) => entry.key !== key);
-    let bytes = entries.reduce((total, entry) => total + entry.blob.size, blob.size);
-    if (bytes > motionArtworkBudget) {
-      entries.sort((a, b) => a.usedAt - b.usedAt);
+  return editCovers(store => {
+    const request = store.getAll();
+    request.onsuccess = () => {
+      const entries = request.result as Entry[];
+      // Replacing a cover keeps its metadata and releases its old bytes.
+      let previous: Entry | undefined;
+      let bytes = blob.size;
       for (const entry of entries) {
-        if (bytes <= motionArtworkBudget) break;
-        store.delete(entry.key);
-        bytes -= entry.blob.size;
+        if (entry.key === key) previous = entry;
+        else bytes += entry.blob.size;
       }
-    }
-    store.put({ key, blob, usedAt: Date.now(), track: previous.find(entry => entry.key === key)?.track ?? track } satisfies Entry);
-  };
-  await done;
+      if (bytes > motionArtworkBudget) {
+        entries.sort((a, b) => a.usedAt - b.usedAt);
+        for (const entry of entries) {
+          if (bytes <= motionArtworkBudget) break;
+          if (entry === previous) continue;
+          store.delete(entry.key);
+          bytes -= entry.blob.size;
+        }
+      }
+      store.put({ key, blob, usedAt: Date.now(), track: previous?.track ?? track } satisfies Entry);
+    };
+  });
 }
 
-export async function cachedMotionArtworkBytes() {
-  return (await listStoredMotionArtwork()).reduce((total, { bytes }) => total + bytes, 0);
-}
-
-export async function listStoredMotionArtwork() {
+async function storedCovers() {
   const db = await openCache();
   const transaction = db.transaction(storeName);
   const done = transactionDone(transaction);
   const request = transaction.objectStore(storeName).getAll();
   await done;
-  return (request.result as Entry[]).sort((a, b) => b.usedAt - a.usedAt)
+  return request.result as Entry[];
+}
+
+export async function cachedMotionArtworkBytes() {
+  return (await storedCovers()).reduce((total, entry) => total + entry.blob.size, 0);
+}
+
+export async function listStoredMotionArtwork() {
+  return (await storedCovers()).sort((a, b) => b.usedAt - a.usedAt)
     .map(({ key, blob, track, usedAt }) => ({ key, bytes: blob.size, track, usedAt }));
 }
 
-export async function deleteStoredMotionArtwork(key: string) {
+async function editCovers(edit: (store: IDBObjectStore) => void) {
   const db = await openCache();
   const transaction = db.transaction(storeName, "readwrite");
   const done = transactionDone(transaction);
-  transaction.objectStore(storeName).delete(key);
+  edit(transaction.objectStore(storeName));
   await done;
 }
 
-export async function clearStoredMotionArtwork() {
-  const db = await openCache();
-  const transaction = db.transaction(storeName, "readwrite");
-  const done = transactionDone(transaction);
-  transaction.objectStore(storeName).clear();
-  await done;
-}
+export const deleteStoredMotionArtwork = (key: string) => editCovers(store => store.delete(key));
+export const clearStoredMotionArtwork = () => editCovers(store => store.clear());
