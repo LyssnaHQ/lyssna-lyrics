@@ -452,6 +452,8 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 3287a1a8 | Group simple morae and reuse complex draft lines | 2,523,660 | 1,337.23 |
 | ce711f0f | Isolate the Genius review dialog from editor renders | 2,523,689 | 1,337.48 |
 | 9a51297f | Reuse Creator undo and redo stacks | 2,523,387 | 1,337.55 |
+| 5ca18d6f | Use existing word poses to join Space Gravity trails | 2,523,394 | 1,337.57 |
+| 0ba93a8a | Share unit interval clamping and smooth ramps | 2,523,224 | 1,337.52 |
 
 ## Clean builds at 6761838c
 
@@ -1255,6 +1257,12 @@ Local minified Vite and Node comparisons used simulated events and in-memory res
 - **Ignoring differences.** Rebuilding the key list while changing the ignored entries slowed 60 updates from 7.32 to 9.24 ms in a trial. Reusing serialized keys for unchanged differences gave 11.18 vs 3.39 ms against the old dialog in the final run. Three actual draft changes took 10.45 vs 10.81 ms. Keys remain scoped to the active review and the persisted limit stays at 500.
 - **History.** Replaced five paths that copied both the latest 200 entries and their containing array on every edit. Preserved the 201 available checkpoints. Compared 121,440 generated actions, including 26,813 restores and 16,176 locked attempts, then 63,972 simulated Windows and Mac key events. Draft references, cursor identity, edit locks, redo invalidation and captured key actions matched. Across 17 alternating pairs, seven sequences of 3,800 pushes took 15.94 vs 1.61 ms. For 90 rounds of 190 pushes, undos and redos, 6.52 vs 1.25 ms. These isolate the history operations from draft processing.
 - A clean build of 9a51297f reproduced the main artifact byte for byte. Companion 65,626 bytes, seasonal archive 34,635 bytes. The two changes together saved 273 raw bytes and added about 320 bytes to Vite gzip.
+
+## Gravity trail joins and range helpers
+
+- **Trail drawing.** Previously each frame filled a map of outgoing links and a set of incoming words, then looked up both endpoints again for each visible stroke. The shared word positions now index an ordered list of passes. The previous and current path maps keep the original DOM order. An experiment reusing one path map changed removal order after seeks and was dropped. Caching a second list of mounted words across frames also added code without a consistent benefit.
+- **Frame comparison with 5cef2a5d.** Minified Vite builds produced identical body snapshots and simulated DOM writes across 7,360 frames with seeks, word replacements, width changes, resizes and motion changes. In 17 alternating timed samples with links enabled, the median for 800 reduced-motion frames with 50 words fell from 10.45 to 7.45 ms. For 500 moving frames with 18 words it went from 17.86 to 16.78 ms. No claim for scenes without links or browser paint time. The shared numeric helpers agreed on 200,022 results including signed zero, infinities and NaN.
+- **Rejected compiler trials.** Aliasing the global undefined value saved 11,691 raw bytes, but 150 scans of 12,500 records with missing fields rose from 1.61 to 7.37 ms. Preserving const declarations did not recover the cost. Restricting the substitution to selected expressions saved 7,225 raw bytes before notices but increased gzip by 821 bytes and required another full syntax tree pass. Both variants were removed.
 
 ## Follow-up measurements
 
