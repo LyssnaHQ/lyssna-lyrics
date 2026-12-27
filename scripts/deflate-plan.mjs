@@ -53,7 +53,7 @@ function matchTable(input, prefix) {
   return { start, matches };
 }
 
-// The first pass uses fixed costs. On the second, estimate the bit cost
+// The first pass uses fixed costs. Later passes estimate the bit cost
 // from symbol frequencies and round to 1/256 bit for stable comparisons.
 function prices(counts, fallback) {
   const cost = new Float32Array(counts.length);
@@ -64,13 +64,13 @@ function prices(counts, fallback) {
   return cost;
 }
 
-function planBlock(input, table, start, end) {
+function planBlock(input, table, start, end, rounds) {
   const best = new Float64Array(end - start + 1);
   const length = new Uint16Array(end - start);
   const distance = new Uint16Array(end - start);
   const literals = new Uint32Array(286);
   const offsets = new Uint32Array(30);
-  for (let round = 0; round < 2; round++) {
+  for (let round = 0; round < rounds; round++) {
     const litCost = prices(literals, 8);
     const offsetCost = prices(offsets, 5);
     const matchCost = new Float32Array(259);
@@ -134,6 +134,9 @@ export function repack(input, chunks, original, blockSize = 512 * 1024) {
   }
   // Limit the working set on large dictionaries. Only the preceding
   // 32 KiB can be referenced by matches in the next block.
+  // Multi-section text benefits from refining the estimated symbol
+  // prices. Keep two passes for large standalone downloads.
+  const rounds = chunks.length > 1 ? 4 : 2;
   let start = 0;
   for (const chunk of chunks) {
     const stop = start + chunk.length;
@@ -143,7 +146,7 @@ export function repack(input, chunks, original, blockSize = 512 * 1024) {
       const window = input.subarray(from, end);
       const prefix = start - from;
       const matches = matchTable(window, prefix);
-      const plan = planBlock(window, matches, prefix, window.length);
+      const plan = planBlock(window, matches, prefix, window.length, rounds);
       writeBlock(put, input, start, end === input.length, plan);
       if (offset + 8 >= output.length) return original;
       start = end;

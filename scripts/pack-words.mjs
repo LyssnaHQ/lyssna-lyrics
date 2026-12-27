@@ -1,8 +1,13 @@
-import { expandWords } from "../src/expand-words.ts";
+import { expandWords, singleWords, wordCode } from "../src/expand-words.ts";
 
 // Short codes let repeated identifiers span more of DEFLATE's 32 KiB
 // window. Split camelCase and CSS names so their pieces can be shared.
 const word = /[a-z]+|[A-Z][a-z]*/g;
+
+// Keep equal-length names together and avoid locale-dependent ordering.
+export function compareNames(a, b) {
+  return a.length - b.length || (a < b ? -1 : a > b ? 1 : 0);
+}
 
 function dictionary(source, limit) {
   const scores = new Map();
@@ -11,26 +16,29 @@ function dictionary(source, limit) {
       scores.set(value, (scores.get(value) ?? 0) + value.length - 1);
   }
   const entries = [...scores].sort((a, b) => b[1] - a[1]).slice(0, limit);
+  // Keep the most valuable names in the one-byte tier. Group similar
+  // names within each tier to compress the dictionary itself.
+  const order = ([a], [b]) => compareNames(a, b);
+  const singles = entries.slice(0, singleWords).sort(order);
+  const pairs = entries.slice(singleWords).sort(order);
   const codes = new Map();
-  for (const [name] of entries) {
-    const i = codes.size;
-    codes.set(name, i < 128 ? String.fromCharCode(128 + i)
-      : String.fromCharCode(1 + ((i - 128) >> 8), (i - 128) & 255));
+  for (const [name] of [...singles, ...pairs]) {
+    const code = wordCode(codes.size);
+    codes.set(name, code < 256 ? String.fromCharCode(code) : String.fromCharCode(code >> 8, code & 255));
   }
   return codes;
 }
 
 // Work on bytes to retain the original UTF-8. Preserve compression block
 // boundaries and allow an uncoded tail after the text.
-export function packWords(sections, { end = sections.length, limit = 640 } = {}) {
-  // 128 single-byte codes followed by two groups of 256 extended codes.
-  if (limit > 640) throw new Error("Too many word codes");
+export function packWords(sections, { end = sections.length, limit = singleWords + 512 } = {}) {
+  if (limit > singleWords + 512) throw new Error("Too many word codes");
   const input = sections.map(text => Buffer.from(text));
   const text = input.slice(0, end).map(chunk => chunk.toString("latin1"));
   const codes = dictionary(text.join(""), limit);
   const table = Buffer.from([...codes.keys()].map(name => String.fromCharCode(name.length) + name).join(""), "latin1");
   const body = text.map(section => Buffer.from(section
-    .replace(/[\x00-\x02\x80-\xff]/g, byte => "\0" + byte)
+    .replace(/[\x00-\x1f\x80-\xff]/g, byte => "\0" + byte)
     .replace(word, name => codes.get(name) ?? name), "latin1"));
 
   // Output size, encoded end offset, then a count of length-prefixed words.

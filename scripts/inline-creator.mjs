@@ -1,5 +1,5 @@
-import { packFile } from "./pack-asset.mjs";
-import { packWords } from "./pack-words.mjs";
+import { packAsset } from "./pack-asset.mjs";
+import { compareNames, packWords } from "./pack-words.mjs";
 
 // Rolldown emits a small entry that re-exports the plugin, the static
 // plugin graph and a single dynamic Creator chunk. Reject changes to that
@@ -32,7 +32,9 @@ function sharedBindings(facade, exports, imports) {
   if (!start) throw new Error("Missing plugin entry");
 
   const shared = new Set();
-  const aliases = imports.specifiers.map(item => {
+  // Adjacent short local aliases compress better in the embedded import.
+  const sorted = [...imports.specifiers].sort((a, b) => compareNames(a.local.name, b.local.name));
+  const aliases = sorted.map(item => {
     const name = names.get(item.imported?.name);
     if (!name || name === "then") throw new Error("Invalid editor binding");
     shared.add(name);
@@ -58,7 +60,7 @@ export function inlineCreator() {
       return command === "build" && config.build?.lib?.entry === "src/plugin.tsx";
     },
     enforce: "post",
-    generateBundle(_, bundle) {
+    async generateBundle(_, bundle) {
       const { entry, main, editor } = pluginChunks(bundle);
       const exports = this.parse(main.code).body.at(-1);
       const imports = this.parse(editor.code).body[0];
@@ -68,7 +70,7 @@ export function inlineCreator() {
       // append its own module URL as the last part of the editor Blob.
       const source = editor.code.slice(imports.end) + "\nimport{" + aliases.join(",") + "}from";
       const encoded = packWords([source], { limit: 384 });
-      const packed = packFile(Buffer.concat(encoded)).toString("base64");
+      const packed = await packAsset(encoded);
       const body = replaceImport(main.code.slice(0, exports.start), editor.fileName, packed);
       entry.code = body + "export{" + shared.join(",") + "};";
       entry.imports = [];
