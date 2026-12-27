@@ -23,13 +23,38 @@ macro_rules! data {
     };
 }
 
+const CONTEXTS: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/contexts.bin"));
+
+/// Restore Lindera's original record layout once, when the reader loads.
+fn prefix_tables() -> (Vec<u8>, Vec<u8>) {
+    let counts = include_bytes!(concat!(env!("OUT_DIR"), "/counts.bin"));
+    let costs = include_bytes!(concat!(env!("OUT_DIR"), "/costs.bin"));
+    let mut offsets = Vec::with_capacity(4 * (counts.len() + 1));
+    let mut offset = 0u32;
+    offsets.extend_from_slice(&offset.to_le_bytes());
+    for &count in counts {
+        offset += count as u32;
+        offsets.extend_from_slice(&offset.to_le_bytes());
+    }
+    let mut records = vec![0; offset as usize * 10];
+    for (i, record) in records.chunks_exact_mut(10).enumerate() {
+        let context = &CONTEXTS[i * 2..i * 2 + 2];
+        record[..4].copy_from_slice(&(i as u32).to_le_bytes());
+        record[4..6].copy_from_slice(&costs[i * 2..i * 2 + 2]);
+        record[6..8].copy_from_slice(context);
+        record[8..10].copy_from_slice(context);
+    }
+    (offsets, records)
+}
+
 pub(crate) fn load() -> LinderaResult<Dictionary> {
     let metadata = Metadata::load(data!("metadata.json"))?;
     metadata.validate_format_version()?;
+    let (offsets, records) = prefix_tables();
     let prefix = PrefixDictionary::load(
         data!("dict.trie"),
-        data!("dict.valsidx"),
-        data!("dict.vals"),
+        offsets,
+        records,
         &[][..],
         &[][..],
     )?;
@@ -48,6 +73,7 @@ fn kana(bytes: &[u8]) -> Option<String> {
 }
 
 pub(crate) fn token(surface: String, id: usize) -> Token {
+    const TAG_IDS: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/tags.bin"));
     const BLOCKS: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/blocks.bin"));
     const ROWS: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/kana.bin"));
 
@@ -55,15 +81,16 @@ pub(crate) fn token(surface: String, id: usize) -> Token {
     let start = u32::from_le_bytes(BLOCKS[block..block + 4].try_into().unwrap());
     let mut row = &ROWS[start as usize..];
     for _ in 0..id % 16 {
-        row = &row[3 + row[1] as usize + row[2] as usize..];
+        row = &row[2 + row[0] as usize + row[1] as usize..];
     }
-    let (pos, detail) = TAGS[row[0] as usize];
-    let end = 3 + row[1] as usize;
-    let reading = kana(&row[3..end]);
-    let pronunciation = if row[2] == 0 {
+    let context = u16::from_le_bytes([CONTEXTS[id * 2], CONTEXTS[id * 2 + 1]]);
+    let (pos, detail) = TAGS[TAG_IDS[context as usize] as usize];
+    let end = 2 + row[0] as usize;
+    let reading = kana(&row[2..end]);
+    let pronunciation = if row[1] == 0 {
         reading.clone()
     } else {
-        kana(&row[end..end + row[2] as usize])
+        kana(&row[end..end + row[1] as usize])
     };
     Token {
         surface,
