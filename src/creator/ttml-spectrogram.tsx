@@ -2,7 +2,6 @@ import { clamp01 } from "../unit-interval";
 import { isBoolean, isNumber } from "../value-types";
 import { useCommittedRef, useLatest } from "../component-refs";
 import { setTimeLabel } from "../time-label";
-import { bytesToHex } from "../hex";
 import { blurOnEnter, cancelEvent, preventDefault, stopPropagation } from "../listen";
 import { readLocalJson, writeLocalJson } from "../local-storage";
 import { type creatorTimeline, previewTimeline } from "./creator-timeline";
@@ -35,7 +34,7 @@ import { useLiveSpectrum } from "./live-spectrum";
 import { useAnchoredPopover } from "../anchored-popover";
 import { useSpectrumTiles } from "./spectrum-tiles";
 import { COLOR_STOPS_KEY, DEFAULT_STOPS, MAX_STOPS, PALETTES, PALETTE_KEY,
-  paletteGradient, paletteStops, paletteTable, validColorStops, validPalette, type ColorStop, type Palette } from "./spectrum-palette";
+  paletteColor, paletteGradient, paletteStops, paletteTable, validColorStops, validPalette, type ColorStop, type Palette } from "./spectrum-palette";
 import {
   type CreatorLine,
   type Cursor,
@@ -473,7 +472,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
       position = (positions[index] + positions[index - 1]) / 2;
     }
     const at = Math.round(position * 255) * 4;
-    const color = "#" + bytesToHex(table.subarray(at, at + 3));
+    const color = paletteColor(table, at);
     setCustomStops([...customStops, { position: Math.round(position * 1000) / 1000, color }]);
   }
 

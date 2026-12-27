@@ -1,3 +1,4 @@
+import { rgbHex } from "../color";
 import { cancelEvent, preventDefault, stopPropagation } from "../listen";
 import { Fragment, useMemo, useRef, useState, useSyncExternalStore, type DragEvent } from "react";
 import { cachedLyssnaProfile, subscribeLyssnaAccount } from "../lyssna-account";
@@ -92,7 +93,8 @@ export function SectionSingers({ boxes, lines, sectionIndex, artists, colors, ur
     const palette = new Map<string, string>();
     for (const line of resolveSongVoices(sections)) {
       for (const { name, rgb } of line.headingVoices ?? []) {
-        palette.set(voiceKey(name), "#" + rgb.split(" ").map(n => Number(n).toString(16).padStart(2, "0")).join(""));
+        const [r, g, b] = rgb.split(" ").map(Number);
+        palette.set(voiceKey(name), rgbHex(r, g, b));
       }
     }
     return palette;

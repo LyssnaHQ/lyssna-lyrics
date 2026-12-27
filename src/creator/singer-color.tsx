@@ -1,3 +1,4 @@
+import { rgbBytes, rgbHex } from "../color";
 import { clamp01 } from "../unit-interval";
 import { useLatest } from "../component-refs";
 import { preventDefault } from "../listen";
@@ -9,7 +10,7 @@ import { saveVoiceColor, clearVoiceColor } from "./voice-suggestions";
 
 const presets = ["#ff808b", "#ffa567", "#ffda68", "#87e39a", "#54ded6", "#68baff", "#b59bff", "#ff95d3"];
 function fromHex(hex: string, fallbackHue = 0) {
-  const [r, g, b] = hex.slice(1).match(/../g)!.map(channel => parseInt(channel, 16) / 255);
+  const [r, g, b] = rgbBytes(hex).map(channel => channel / 255);
   const v = Math.max(r, g, b);
   const delta = v - Math.min(r, g, b);
   if (!delta) return { h: fallbackHue, s: 0, v };
@@ -18,10 +19,11 @@ function fromHex(hex: string, fallbackHue = 0) {
 }
 
 function toHex({ h, s, v }: ReturnType<typeof fromHex>) {
-  return "#" + [5, 3, 1].map(offset => {
+  const channel = (offset: number) => {
     const k = (offset + h / 60) % 6;
-    return Math.round(255 * v * (1 - s * clamp01(Math.min(k, 4 - k)))).toString(16).padStart(2, "0");
-  }).join("");
+    return Math.round(255 * v * (1 - s * clamp01(Math.min(k, 4 - k))));
+  };
+  return rgbHex(channel(5), channel(3), channel(1));
 }
 
 export function SingerColor({ name, color, automatic, suggestion, suggested, artist, notify, onReset, onChange, onClose }: {

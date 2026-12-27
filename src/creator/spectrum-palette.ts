@@ -1,6 +1,6 @@
+import { isHexColor, rgbBytes, rgbHex } from "../color";
 import { clamp01 } from "../unit-interval";
 import { isString } from "../value-types";
-import { bytesToHex } from "../hex";
 import { readLocalJson } from "../local-storage";
 export const LEVEL_SPAN = 4;
 
@@ -37,7 +37,7 @@ export function validPalette(value: unknown): value is Palette {
 export function validColorStops(value: unknown): value is ColorStop[] {
   return Array.isArray(value) && value.length >= 2 && value.length <= MAX_STOPS && value.every(stop =>
     stop && Number.isFinite(stop.position) && stop.position >= 0 && stop.position <= 1 &&
-    isString(stop.color) && /^#[0-9a-f]{6}$/i.test(stop.color));
+    isString(stop.color) && isHexColor(stop.color));
 }
 
 const styles = {
@@ -72,10 +72,8 @@ function legacyColor(table: Uint8ClampedArray, at: number, palette: Palette, lev
 export function paletteTable(palette: Palette, custom = DEFAULT_STOPS) {
   const table = new Uint8ClampedArray(256 * 4);
   const stops = palette === "custom" ? custom : palette in styles ? styles[palette as keyof typeof styles] : undefined;
-  const sorted = stops?.toSorted((left, right) => left.position - right.position).map(({ position, color }) => {
-    const value = parseInt(color.slice(1), 16);
-    return { position, channels: [value >> 16, (value >> 8) & 255, value & 255] };
-  });
+  const sorted = stops?.toSorted((left, right) => left.position - right.position).map(({ position, color }) =>
+    ({ position, channels: rgbBytes(color) }));
   let right = 0;
   for (let index = 0; index < 256; index++) {
     const level = index / 255;
@@ -98,12 +96,16 @@ export function paletteTable(palette: Palette, custom = DEFAULT_STOPS) {
   return table;
 }
 
+export function paletteColor(table: Uint8ClampedArray, at: number) {
+  return rgbHex(table[at], table[at + 1], table[at + 2]);
+}
+
 export function paletteStops(palette: Palette, custom: ColorStop[], table: Uint8ClampedArray): ColorStop[] {
   if (palette === "custom") return custom;
   if (palette in styles) return styles[palette as keyof typeof styles];
   return [0, 64, 128, 191, 255].map(index => ({
     position: index / 255,
-    color: "#" + bytesToHex(table.subarray(index * 4, index * 4 + 3)),
+    color: paletteColor(table, index * 4),
   }));
 }
 

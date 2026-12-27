@@ -1,13 +1,16 @@
-import { clamp01 } from "../unit-interval";
+import { isHexColor, linearToSrgbByte, oklabToLinearRgb, rgbBytes, rgbHex, type Triple } from "../color";
 import { isString } from "../value-types";
 import { collapseWhitespace } from "../whitespace";
 import { artistNames, voicesOf } from "./song-parts";
 
 export const LYSSNA_NS = "https://lyssna.org/ns/ttml";
-export const validVoiceColor = (color: string) => /^#[0-9a-f]{6}$/i.test(color);
+export { isHexColor as validVoiceColor };
 
 export function voiceKey(voice: string): string {
-  const names = artistNames(voice);
+  return groupKey(voice, artistNames(voice));
+}
+
+function groupKey(voice: string, names: string[]) {
   if (names.length < 2) return (names[0] ?? voice.trim()).toLowerCase();
   return names.map(name => name.toLowerCase()).sort().join(" & ");
 }
@@ -27,7 +30,7 @@ export function voicePalette(lines: readonly { voiceColors?: VoiceColors }[]) {
     if (!line.voiceColors) continue;
     for (const name of Object.keys(line.voiceColors)) {
       const color = line.voiceColors[name];
-      if (isString(color) && validVoiceColor(color)) colors.set(voiceKey(name), color);
+      if (isString(color) && isHexColor(color)) colors.set(voiceKey(name), color);
     }
   }
   return colors;
@@ -85,42 +88,41 @@ export function suggestVoiceColors(
   stored: ReadonlyMap<string, StoredVoiceColor>,
   dismissed: ReadonlySet<string>,
 ) {
-  const named = new Map(voices.map((voice) => [voiceKey(voice), voice]));
-  named.delete("");
   const suggestions = new Map<string, VoiceSuggestion>();
   // A song with one voice shows it in white.
-  if (named.size < 2) return suggestions;
-  for (const [key, voice] of named) {
-    const from = artistNames(voice);
-    const colors = from.flatMap((name) => {
-      const member = voiceKey(name);
-      const color =
-        from.length > 1
-          ? (picked.get(member) ??
-            (dismissed.has(member)
-              ? undefined
-              : stored.get(artistKey(name))?.color))
-          : stored.get(artistKey(name))?.color;
-      return color ? [color] : [];
-    });
-    if (colors.length && colors.length === from.length)
-      suggestions.set(key, { color: averageVoiceColor(colors), from });
+  if (voices.length < 2) return suggestions;
+  const groups = new Map<string, string[]>();
+  for (const voice of voices) {
+    const names = artistNames(voice);
+    const key = groupKey(voice, names);
+    if (key) groups.set(key, names);
+  }
+  if (groups.size < 2) return suggestions;
+  for (const [key, from] of groups) {
+    if (!from.length) continue;
+    const colors: string[] = [];
+    for (const name of from) {
+      const member = name.toLowerCase();
+      const color = from.length === 1 ? stored.get(artistKey(name))?.color
+        : picked.get(member) ?? (dismissed.has(member) ? undefined : stored.get(artistKey(name))?.color);
+      if (!color) break;
+      colors.push(color);
+    }
+    if (colors.length === from.length) suggestions.set(key, { color: averageVoiceColor(colors), from });
   }
   return suggestions;
 }
 
-type Triple = [number, number, number];
+function linearChannel(byte: number) {
+  const value = byte / 255;
+  return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+}
 
 function hexToOklab(hex: string): Triple {
-  const [r, g, b] = hex
-    .slice(1)
-    .match(/../g)!
-    .map((channel) => {
-      const value = parseInt(channel, 16) / 255;
-      return value <= 0.04045
-        ? value / 12.92
-        : ((value + 0.055) / 1.055) ** 2.4;
-    });
+  const bytes = rgbBytes(hex);
+  const r = linearChannel(bytes[0]);
+  const g = linearChannel(bytes[1]);
+  const b = linearChannel(bytes[2]);
   const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
   const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
   const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
@@ -131,50 +133,33 @@ function hexToOklab(hex: string): Triple {
   ];
 }
 
-function oklabToLinear([L, a, b]: Triple): Triple {
-  const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3;
-  const m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3;
-  const s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
-  return [
-    4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
-    -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
-    -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s,
-  ];
+function linearToHex([r, g, b]: Triple) {
+  return rgbHex(linearToSrgbByte(r), linearToSrgbByte(g), linearToSrgbByte(b));
 }
-
-const linearToHex = (linear: Triple) =>
-  "#" +
-  linear
-    .map((value) => {
-      const channel =
-        value <= 0.0031308 ? value * 12.92 : 1.055 * value ** (1 / 2.4) - 0.055;
-      return Math.round(255 * clamp01(channel))
-        .toString(16)
-        .padStart(2, "0");
-    })
-    .join("");
 
 /** The OKLab midpoint, kept as saturated as the colours it blends. */
 function averageVoiceColor(colors: readonly string[]): string {
-  if (new Set(colors).size === 1) return colors[0].toLowerCase();
-  // Sorted so the order of a group's members can't change the rounding.
-  const labs = colors
-    .map((color) => color.toLowerCase())
-    .sort()
-    .map(hexToOklab);
-  const mean = (pick: (lab: Triple) => number) =>
-    labs.reduce((sum, lab) => sum + pick(lab), 0) / labs.length;
-  const L = mean((lab) => lab[0]);
-  const a = mean((lab) => lab[1]);
-  const b = mean((lab) => lab[2]);
+  if (colors.every(color => color === colors[0])) return colors[0].toLowerCase();
+  // Keep the summation order independent of how group members are listed.
+  let L = 0, a = 0, b = 0, saturation = 0;
+  for (const color of colors.map(color => color.toLowerCase()).sort()) {
+    const [light, x, y] = hexToOklab(color);
+    L += light;
+    a += x;
+    b += y;
+    saturation += Math.hypot(x, y);
+  }
+  L /= colors.length;
+  a /= colors.length;
+  b /= colors.length;
   const chroma = Math.hypot(a, b);
   // Opposite hues meet at grey, where the midpoint has no hue to saturate.
-  const scale =
-    chroma < 0.02 ? 1 : mean((lab) => Math.hypot(lab[1], lab[2])) / chroma;
-  const at = (amount: number) => oklabToLinear([L, a * amount, b * amount]);
+  const scale = chroma < 0.02 ? 1 : saturation / colors.length / chroma;
+  const at = (amount: number) => oklabToLinearRgb(L, a * amount, b * amount);
   const fits = (linear: Triple) =>
     linear.every((value) => value >= -0.0001 && value <= 1.0001);
-  if (fits(at(scale))) return linearToHex(at(scale));
+  const saturated = at(scale);
+  if (fits(saturated)) return linearToHex(saturated);
   let low = 0;
   let high = scale;
   for (let step = 0; step < 20; step++) {

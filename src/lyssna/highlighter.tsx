@@ -1,3 +1,4 @@
+import { isHexColor } from "../color";
 import { fixed } from "./motion-format";
 import { highlighterPieces, inkAt, type Piece } from "./highlighter-timing";
 import { measure, pathAt, type Layout } from "./highlighter-layout";
@@ -46,7 +47,7 @@ export const DEFAULT_MARKER: string = MARKER_COLOURS[0][0];
 export const markerColour = (choice: string = DEFAULT_MARKER) =>
   choice === "cover"
     ? `var(--lyrics-cover-color, ${DEFAULT_MARKER})`
-    : /^#[0-9a-f]{6}$/i.test(choice)
+    : isHexColor(choice)
       ? choice
       : DEFAULT_MARKER;
 

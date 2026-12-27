@@ -1,4 +1,4 @@
-import { clamp01 } from "../unit-interval";
+import { linearToSrgbByte, oklabToLinearRgb, rgbBytes, type Triple } from "../color";
 import { artistNames, singerSeparator, voicesOf, voiceStyleIndex } from "../creator/song-parts";
 import { voiceKey, voicePalette } from "../creator/voice-palette";
 import type { Line, Word } from "./types";
@@ -31,45 +31,21 @@ const GROUP_TIERS: readonly [number, number][] = [
   [0.77, 0.16],
 ];
 
-function oklchToLinearRgb(l: number, c: number, hueDeg: number): [number, number, number] {
-  const rad = (hueDeg * Math.PI) / 180;
-  const a = c * Math.cos(rad);
-  const b = c * Math.sin(rad);
-  const l_ = l + 0.3963377774 * a + 0.2158037573 * b;
-  const m_ = l - 0.1055613458 * a - 0.0638541728 * b;
-  const s_ = l - 0.0894841775 * a - 1.291485548 * b;
-  const l3 = l_ * l_ * l_;
-  const m3 = m_ * m_ * m_;
-  const s3 = s_ * s_ * s_;
-  return [
-    +4.0767416621 * l3 - 3.3077115913 * m3 + 0.2309699292 * s3,
-    -1.2684380046 * l3 + 2.6097574011 * m3 - 0.3413193965 * s3,
-    -0.0041960863 * l3 - 0.7034186147 * m3 + 1.707614701 * s3,
-  ];
-}
-
-function inGamut([r, g, b]: [number, number, number]): boolean {
+function inGamut([r, g, b]: Triple): boolean {
   return r >= 0 && r <= 1 && g >= 0 && g <= 1 && b >= 0 && b <= 1;
-}
-
-function linearToSrgbByte(value: number): number {
-  const clamped = clamp01(value);
-  const encoded =
-    clamped <= 0.0031308
-      ? 12.92 * clamped
-      : 1.055 * clamped ** (1 / 2.4) - 0.055;
-  return Math.round(encoded * 255);
 }
 
 /** Converts OKLCH to an sRGB triplet, reducing chroma to stay in gamut without shifting hue. */
 function oklchToRgbString(l: number, targetC: number, hueDeg: number): string {
-  let rgb = oklchToLinearRgb(l, targetC, hueDeg);
+  const radians = (hueDeg * Math.PI) / 180;
+  const x = Math.cos(radians), y = Math.sin(radians);
+  let rgb = oklabToLinearRgb(l, targetC * x, targetC * y);
   if (!inGamut(rgb)) {
     let low = 0;
     let high = targetC;
     for (let step = 0; step < 10; step++) {
       const mid = (low + high) / 2;
-      const candidate = oklchToLinearRgb(l, mid, hueDeg);
+      const candidate = oklabToLinearRgb(l, mid * x, mid * y);
       if (inGamut(candidate)) {
         low = mid;
         rgb = candidate;
@@ -166,7 +142,7 @@ export function resolveSongVoices(lines: readonly (Pick<Line, "section" | "secti
       const isGroup = artistNames(voice).length > 1;
       rgb = isGroup ? groupColorAt(groupIndex++) : soloColorAt(soloIndex++);
       const custom = overrides.get(key);
-      if (custom) rgb = custom.slice(1).match(/../g)!.map(channel => parseInt(channel, 16)).join(" ");
+      if (custom) rgb = rgbBytes(custom).join(" ");
       palette.set(key, rgb);
     }
     return rgb;
