@@ -18,6 +18,8 @@ mod hebrew;
 #[cfg(feature = "japanese")]
 mod hepburn;
 #[cfg(feature = "japanese")]
+mod ipadic;
+#[cfg(feature = "japanese")]
 pub mod japanese;
 
 use serde::{Deserialize, Serialize};

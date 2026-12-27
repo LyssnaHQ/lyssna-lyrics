@@ -3,7 +3,7 @@
 
 use std::{borrow::Cow, collections::HashMap, sync::OnceLock};
 
-use lindera::{dictionary::load_dictionary, mode::Mode, segmenter::Segmenter};
+use lindera_segmenter::{mode::Mode, segmenter::Segmenter};
 
 use crate::{Cell, hepburn::HEPBURN, is_space};
 
@@ -19,7 +19,7 @@ fn segmenter() -> Option<&'static Segmenter> {
     static SEGMENTER: OnceLock<Option<Segmenter>> = OnceLock::new();
     SEGMENTER
         .get_or_init(|| {
-            load_dictionary("embedded://ipadic")
+            crate::ipadic::load()
                 .ok()
                 .map(|dictionary| Segmenter::new(Mode::Normal, dictionary, None))
         })
@@ -37,6 +37,9 @@ pub fn tokenize(text: &str) -> Vec<Token> {
         .iter_mut()
         .map(|token| {
             let surface = token.surface.to_string();
+            if token.word_id.is_system() {
+                return crate::ipadic::token(surface, token.word_id.id() as usize);
+            }
             let details = token.details();
             let field = |index: usize| {
                 details
