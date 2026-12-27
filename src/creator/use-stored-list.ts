@@ -42,11 +42,15 @@ function playlistIndex(playlist?: RecordedPlaylist) {
 function rowDetails(tracks: Tracks) {
   const resolved = new WeakMap<Entry, { song?: RecordedSongInfo; row: Entry }>();
   const labels = new WeakMap<Entry, string>();
-  function resolve(item: Entry, song?: RecordedSongInfo) {
+  function resolve(item: Entry, songs: Songs) {
+    // Only a playlist duration can override complete recording metadata.
+    if (item.track && item.duration && !tracks.size) return item;
+    const song = songs.get(item.key);
     const cached = resolved.get(item);
     if (cached && cached.song === song) return cached.row;
     const duration = tracks.get(item.key)?.duration || item.duration || song?.duration || localSongTags(item.key)?.duration;
-    const row = { ...item, duration, track: item.track ?? song };
+    const track = item.track ?? song;
+    const row = track === item.track && Object.is(duration, item.duration) ? item : { ...item, duration, track };
     resolved.set(item, { song, row });
     return row;
   }
@@ -122,7 +126,7 @@ export function useStoredList({ entries, playlist, songs, audio, sort, query, li
   }, [entries, playlist, positions, needsDuration, sort]);
 
   const ordered = useMemo(() => {
-    const rows = audio ? base.map(item => details.resolve(item, songs.get(item.key))) : base;
+    const rows = audio ? base.map(item => details.resolve(item, songs)) : base;
     return needsDuration ? sortRows(rows, sort, positions) : rows;
   }, [base, audio, songs, details, needsDuration, sort, positions]);
 
