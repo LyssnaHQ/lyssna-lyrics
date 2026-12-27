@@ -1,5 +1,6 @@
 import { formatTime } from "./ttml-creator-model";
 
+export const reviewQuoteType = "application/x-lyssna-review-quote";
 export type ReviewQuote = { text: string; startsMs: (number | undefined)[] };
 export type ReviewQuoteWord = { text: string; startMs?: number };
 

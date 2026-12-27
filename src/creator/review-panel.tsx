@@ -60,7 +60,8 @@ import { applySongDraftToReview, matchesReview, resumeReviewLines, reviewMetadat
 import { ignoredReviews, ignoreReasons } from "./review-ignore";
 import { useReviewLock, type ReviewLockView } from "./review-lock";
 import { reviewNotifications, useReviewHistory } from "./review-history";
-import { formatReviewQuote, type ReviewQuote } from "./review-quotes";
+import { formatReviewQuote, reviewQuoteType, type ReviewQuote } from "./review-quotes";
+import { ReviewChanges } from "./review-changes";
 import { reviewChanges } from "./review-diff";
 import { ReviewThread, ReviewUsername } from "./review-thread";
 import { SongSheetScope } from "../song-sheet";
@@ -101,7 +102,6 @@ const ago = (at: string | number) => {
 };
 const submitterRoles = ["Lysnner", "Syncer", "Regular", "Trusted"];
 const submitterRole = (submission: ReviewSubmission) => submitterRoles[submission.submitter_tier] ?? "Unknown role";
-const reviewQuoteType = "application/x-lyssna-review-quote";
 
 const noPublicRows: PendingSubmission[] = [];
 const historyEntryMaxAge = 5 * 60_000;
@@ -1099,17 +1099,6 @@ function ReviewDetail({ onParticipation, account, host, editor, active, submissi
       return editor.registerQuoteContext({ uri, id, revision: submission.head_revision_id, comment: commentOnQuote });
     }
   }, [active, editor, uri, id, submission.head_revision_id, ttml, canQuote, instrumental, commentOnQuote]);
-  const quoteDrag = (text: string, startMs?: number) => {
-    if (!canQuote || !text.trim()) return {};
-    return {
-      draggable: true,
-      title: "Drag into the decision note to quote",
-      onDragStart(event: DragEvent<HTMLLIElement>) {
-        event.dataTransfer.setData(reviewQuoteType, formatReviewQuote({ text, startsMs: [startMs] }));
-        event.dataTransfer.effectAllowed = "copy";
-      },
-    };
-  };
   const dropQuote = (event: DragEvent<HTMLTextAreaElement>) => {
     delete event.currentTarget.dataset.quoteOver;
     const quote = event.dataTransfer.getData(reviewQuoteType);
@@ -1199,42 +1188,7 @@ function ReviewDetail({ onParticipation, account, host, editor, active, submissi
           ttml={ttml} busy={busy} blocked={restoreBlocked} restore={restore} />
       </>}
       {submission.kind === "edit" && !instrumental && (
-        <section className="review-section">
-          <h4>Changes</h4>
-          {!!diff?.kinds.length && (
-            <ul className="review-kinds">
-              {diff.kinds.map(({ kind, lines }) => (
-                <li key={kind}>
-                  {kind}{" "}
-                  <span>
-                    {lines} {lines === 1 ? "line" : "lines"}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-          {diff === undefined ? (
-            <p className="review-empty">Comparing…</p>
-          ) : diff === null ? (
-            <p className="review-empty">
-              Couldn't compare with the live lyrics.
-            </p>
-          ) : !diff.rows.length ? (
-            !diff.kinds.length && (
-              <p className="review-empty">
-                No line changes; only song details differ.
-              </p>
-            )
-          ) : (
-            <ol className="review-diff">
-              {diff.rows.map(row => (
-                <li data-kind={row.kind} {...quoteDrag(row.text)} key={row.index}>
-                  {row.text || "(empty line)"}
-                </li>
-              ))}
-            </ol>
-          )}
-        </section>
+        <ReviewChanges diff={diff} canQuote={canQuote} />
       )}
       <section className="review-section">
         <h4>Summary</h4>
