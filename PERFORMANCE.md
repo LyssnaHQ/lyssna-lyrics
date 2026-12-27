@@ -513,6 +513,9 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 808a1f93 | Limit recording menu sorting to completion candidates | 2,521,206 | 1,338.00 |
 | 195eef4c | Share local account subscriptions | 2,521,155 | 1,337.98 |
 | 3e067dab | Reuse context menu adapters and collect submenu entries directly | 2,521,036 | 1,337.94 |
+| bcfd8040 | Share playlist page adapters and skip settings reads on native sorts | 2,520,934 | 1,337.92 |
+| 0df9eb62 | Count cover bytes directly and reuse write transactions | 2,520,831 | 1,337.98 |
+| 3369475f | Reuse stored lists already ordered by recency | 2,520,961 | 1,338.01 |
 
 ## Clean builds at 6761838c
 
@@ -1459,6 +1462,12 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - Against bdfeb236, 650 simulated inventory loads covering 176,462 records produced equal saved and complete maps and the same 25,959 ordered completion checks, including deletions and clearing during verification. In 15 alternating pairs, seven in-memory loads of 5,000 mixed entries took 8.198 vs 2.654 ms with no near-complete records, 8.804 vs 3.451 with 25% and 10.522 vs 6.449 with 100% before URI, duration and seal filtering. Actual disk and decoding costs are excluded.
 - Against 808a1f93, both subscription implementations matched callback counts at each of 20,000 simulated changes, including null storage keys and listener removal. A shared function saved 27 bytes and wrapping two generic listeners saved 40. The retained subscription factory saved 51 and kept a single disposer per subscription.
 - Against 195eef4c, 32,000 simulated menu scenarios matched across Spotikit, legacy Spicetify, ContextMenuV2 and missing APIs, including Now Playing fallback after a track change. Across 13 alternating pairs, 40,000 eight-item Spotikit submenu constructions took 9.345 vs 2.796 ms in minified Vite builds. This measures option construction only.
+
+## Playlist queries and stored media
+
+- Against 36c48dd3, 21,170 simulated requests to both Spotify playlist APIs matched on results, errors and calls to original host methods. The 3,903 errors included injected failures and incomplete playlists. Random-sort preference reads fell from 16,753 to 3,711 and from 3,800 to zero in an ordinary unsorted batch. With a trivial preference stub, medians over 13 alternating pairs for 3,800 calls were mixed. Unsorted took 0.924 vs 0.990 ms, native field sort 0.975 vs 0.751, seeded random 5.170 vs 5.395 and recording sort 5.808 vs 5.217.
+- Against bcfd8040, 2,500 simulated cover caches with 198,918 entries matched byte totals, listing order, reads, touches and writes including 49,425 evictions. Over 13 alternating pairs, 100 totals took 0.575 vs 0.089 ms for 96 covers and 15.898 vs 1.010 ms for 1,800. With 1,800 covers, 100 replacements below budget took 2.676 vs 0.469 ms and over budget took 16.110 vs 14.743. These are in-memory costs, excluding IndexedDB.
+- Against 0df9eb62, matched 2,000 stored list builds covering 290,206 entries with missing or invalid dates, playlist filtering, queries and selection across eight sorts. Both internal stores supply dense newest-first arrays. The hook reuses them as read-only inputs and checks timestamp order before bypassing the default sort. With React memoization replaced by immediate evaluation, 13 alternating pairs of 11 builds with 5,000 ordered entries took 5.316 vs 3.485 ms for recordings and 1.858 vs 0.118 for covers. Unordered covers took 8.914 vs 8.502 ms.
 
 ## Follow-up measurements
 
