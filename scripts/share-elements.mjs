@@ -58,7 +58,9 @@ export function shareElements() {
     load(id) {
       if (id !== "\0" + moduleId) return;
       return [
-        'import { createElement, Fragment } from "react";',
+        'import { createElement, Fragment, useRef } from "react";',
+        `export const ${prefix}nullRef = useRef.bind(undefined, null);`,
+        `export const ${prefix}emptyRef = useRef.bind(undefined, undefined);`,
         "const bindBare = type => createElement.bind(undefined, type, null);",
         `export const ${prefix}fragment = /* @__PURE__ */ bindBare(Fragment);`,
         ...Array.from(bareTags, tag =>
@@ -75,8 +77,24 @@ export function shareElements() {
       const parts = [];
       let start = 0;
       // Visit calls in source order. Never consume a nested JSX expression.
+      const ast = this.parse(code);
+      const importsRef = ast.body.some(node => node.type === "ImportDeclaration" && node.source.value === "react" &&
+        node.specifiers.some(item => item.imported?.name === "useRef" && item.local.name === "useRef"));
       new Visitor({
         CallExpression(node) {
+          // A props helper may already have copied this whole expression.
+          if (node.start < start) return;
+          // Bind the initial value only. React still creates a distinct ref at
+          // each call site and keeps the same hook order on later renders.
+          if (importsRef && node.callee.name === "useRef") {
+            const call = code.slice(node.start, node.end);
+            if (call !== "useRef(null)" && call !== "useRef(undefined)") return;
+            const name = prefix + (call === "useRef(null)" ? "nullRef" : "emptyRef");
+            bindings.add(name);
+            parts.push(code.slice(start, node.start), name, "()");
+            start = node.end;
+            return;
+          }
           if (node.callee.name !== "hostElement" || !code.startsWith("hostElement(", node.start)) return;
           const [tag, attributes] = node.arguments;
           if (attributes?.type === "Literal" && attributes.value === null &&
@@ -124,7 +142,7 @@ export function shareElements() {
           parts.push(code.slice(start, attributes.start), "/* @__PURE__ */ ", helper, "(", values.join(", "), ")");
           start = attributes.end;
         },
-      }).visit(this.parse(code));
+      }).visit(ast);
       if (bindings.size === 0) return;
       parts.push(code.slice(start));
       return `import { ${[...bindings].join(", ")} } from "${moduleId}";\n` + parts.join("");
