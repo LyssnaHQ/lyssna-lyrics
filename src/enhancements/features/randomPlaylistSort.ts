@@ -501,16 +501,31 @@ export function startRandomPlaylistSort(host: Host) {
     if (native && host.mainView()?.contains(native)) schedule();
   }, true);
   const selector = triggerSelector + ', .main-trackList-trackListHeaderRow, [role="menu"][id^="sortboxlist-"]';
+  const withRows = selector + ", " + rowSelector;
+  const rowAttributes = withRows + ", [role='row']";
   const observer = new MutationObserver(records => {
-    if (!playlistPath.test(host.viewLocation() ?? "") && !trigger) return;
+    if (frame) return;
+    const playlist = playlistPath.exec(host.viewLocation() ?? "")?.[1];
+    if (!playlist && !trigger) return;
     const loadingPlaylist = freshPlaylist ? host.mainView() : null;
-    const randomPlaylist = sortedPlaylistContext.exec(host.playbackContextUri() ?? "")?.[1];
-    const watchingRows = randomPlaylist && playlistPath.exec(host.viewLocation() ?? "")?.[1] === randomPlaylist;
-    const watched = watchingRows ? `${selector}, ${rowSelector}` : selector;
-    if (records.some(record => loadingPlaylist?.contains(record.target) || record.attributeName === "aria-expanded" ||
-      record.type === "attributes" && watchingRows && record.target instanceof Element && record.target.closest("[role='row']") ||
-      record.target instanceof Element && record.target.closest(watched) ||
-      changedTreeMatches(record, watched))) schedule();
+    const watchingRows = playlist && sortedPlaylistContext.exec(host.playbackContextUri() ?? "")?.[1] === playlist;
+    const watched = watchingRows ? withRows : selector;
+
+    // Consecutive mutations often share a parent. Only the attribute
+    // observer needs to check generic rows in addition to track rows.
+    let previous: Node | undefined;
+    let previousScope: string | undefined;
+    for (const record of records) {
+      if (record.attributeName === "aria-expanded") return schedule();
+      const target = record.target;
+      const scope = watchingRows && record.type === "attributes" ? rowAttributes : watched;
+      if (target !== previous || scope !== previousScope) {
+        if (loadingPlaylist?.contains(target) || (target instanceof Element && target.closest(scope))) return schedule();
+        previous = target;
+        previousScope = scope;
+      }
+      if (changedTreeMatches(record, watched)) return schedule();
+    }
   });
   observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["aria-expanded", "aria-sort", "aria-rowindex", "href"] });
   host.watchControls(() => {
