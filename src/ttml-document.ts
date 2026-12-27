@@ -7,6 +7,14 @@ export function readTtmlDocument(text: string) {
   return xml;
 }
 
+// Snapshot a live collection once, before reading or updating the document.
+export function ttmlElements(root: Document | Element, name: string, namespace = "*") {
+  const nodes = root.getElementsByTagNameNS(namespace, name);
+  const elements = new Array<Element>(nodes.length);
+  for (let i = 0; i < elements.length; i++) elements[i] = nodes[i];
+  return elements;
+}
+
 export function timestamp(value: string | null): number | undefined {
   value = value?.trim() || null;
   if (!value) return;

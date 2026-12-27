@@ -1,4 +1,4 @@
-import { readTtmlDocument, timestamp } from "./ttml-document";
+import { readTtmlDocument, timestamp, ttmlElements } from "./ttml-document";
 import type { Line, Lyrics, Word } from "./lyssna/types";
 import { normalizeSongPart, voicesOf, voiceStyle } from "./creator/song-parts";
 import { colorsForSection, LYSSNA_NS as lyssnaNamespace, validVoiceColor, voiceKey } from "./creator/voice-palette";
@@ -157,10 +157,10 @@ export function parseLocalTtml(text: string, recordingDuration?: number): Lyrics
   const xml = readTtmlDocument(text);
   const body = xml.getElementsByTagNameNS("*", "body")[0];
   if (!body) throw new Error("Choose a valid TTML lyrics file.");
-  const paragraphs = Array.from(body.getElementsByTagNameNS("*", "p"));
+  const paragraphs = ttmlElements(body, "p");
   const palette = new Map<string, string>();
   const metadata = xml.getElementsByTagNameNS("*", "head")[0]?.getElementsByTagNameNS("*", "metadata")[0];
-  for (const entry of Array.from(metadata?.getElementsByTagNameNS(lyssnaNamespace, "voiceColor") ?? [])) {
+  for (const entry of metadata ? ttmlElements(metadata, "voiceColor", lyssnaNamespace) : []) {
     const name = entry.getAttribute("name")?.trim();
     const color = entry.getAttribute("color")?.trim();
     if (name && color && validVoiceColor(color)) palette.set(voiceKey(name), color.toLowerCase());
@@ -170,14 +170,14 @@ export function parseLocalTtml(text: string, recordingDuration?: number): Lyrics
   // Prefixes vary, but an XML role attribute always has a literal local name.
   const hasRoles = text.includes("role");
   const role = (element: Element) => hasRoles ? attribute(element, "role") ?? "" : "";
-  const agents = Array.from(xml.getElementsByTagNameNS("*", "agent"));
+  const agents = ttmlElements(xml, "agent");
   const lead = agents.find((agent) => attribute(agent, "type") === "person");
   const names = new Map(agents.map(agent => [
     attribute(agent, "id"), agent.getElementsByTagNameNS("*", "name")[0]?.textContent?.trim(),
   ]));
   const leadId = lead ? attribute(lead, "id") ?? "v1" : "v1";
   const annotations = new Map<string, { translation?: string; translationWords?: Word[]; romanization?: string; reading?: Word[] }>();
-  for (const entry of Array.from(xml.getElementsByTagNameNS("*", "text"))) {
+  for (const entry of ttmlElements(xml, "text")) {
     const key = attribute(entry, "for");
     const kind = entry.parentElement?.localName;
     if (!key || (kind !== "translation" && kind !== "transliteration")) continue;
@@ -225,7 +225,9 @@ export function parseLocalTtml(text: string, recordingDuration?: number): Lyrics
     }
     const result = main.line.text ? [main] : [];
     if (hasRoles) {
-      for (const vocal of element.getElementsByTagNameNS("*", "span")) {
+      const spans = element.getElementsByTagNameNS("*", "span");
+      for (let i = 0, count = spans.length; i < count; i++) {
+        const vocal = spans[i];
         if (role(vocal) !== "x-bg") continue;
         const background = lyricLine(vocal, timestamp(vocal.getAttribute("begin")) ?? start,
           timestamp(vocal.getAttribute("end")) ?? end, true, context,
@@ -267,7 +269,7 @@ export function parseLocalTtml(text: string, recordingDuration?: number): Lyrics
   const synced = declaredTiming !== "none" &&
     paragraphs.some((line) => line.hasAttribute("begin") || line.querySelector("[begin]"));
   const timing_kind = !synced ? "static" : lines.some((line) => line.words.length) ? "word" : "line";
-  const songwriters = Array.from(xml.getElementsByTagNameNS("*", "songwriter")).map((writer) => writer.textContent?.trim() ?? "").filter(Boolean).slice(0, 100);
+  const songwriters = ttmlElements(xml, "songwriter").map((writer) => writer.textContent?.trim() ?? "").filter(Boolean).slice(0, 100);
   const modelTimed = xml.documentElement.getAttributeNS("http://lrc.red/lyric-ttml-internal", "byModel") === "true";
   return { lines, songwriters, source: "Imported TTML", synced, timing_kind, instrumental: false,
     ...(modelTimed && { timing_by_model: true }) };
