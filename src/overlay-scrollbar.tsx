@@ -31,6 +31,7 @@ export const OverlayScrollbar = memo(function OverlayScrollbar({ scroll, label, 
   const [edge, setEdge] = useState<HTMLElement | null>(null);
   const thumb = useRef<HTMLInputElement>(null);
   const syncThumb = useRef<() => void>(undefined);
+  const refreshContent = useRef<() => void>(undefined);
 
   useLayoutEffect(() => {
     if (!edgeSelector) return;
@@ -47,19 +48,20 @@ export const OverlayScrollbar = memo(function OverlayScrollbar({ scroll, label, 
     let frame = 0;
     let clientX = 0;
     let clientY = 0;
+    const reveal = () => {
+      frame = 0;
+      const { right, top, bottom } = rail.getBoundingClientRect();
+      const distance = right - clientX;
+      const near = distance >= 0 && distance <= REVEAL_DISTANCE && clientY >= top && clientY <= bottom;
+      if (near === rail.hasAttribute("data-near-edge")) return;
+      if (near) syncThumb.current?.();
+      rail.toggleAttribute("data-near-edge", near);
+    };
     const move = (event: PointerEvent) => {
       if (event.pointerType === "touch" || rail.hidden || rail.hasAttribute("data-dragging")) return;
       clientX = event.clientX;
       clientY = event.clientY;
-      if (frame) return;
-      frame = view.requestAnimationFrame(() => {
-        frame = 0;
-        const { right, top, bottom } = rail.getBoundingClientRect();
-        const distance = right - clientX;
-        const near = distance >= 0 && distance <= REVEAL_DISTANCE && clientY >= top && clientY <= bottom;
-        if (near && !rail.hasAttribute("data-near-edge")) syncThumb.current?.();
-        rail.toggleAttribute("data-near-edge", near);
-      });
+      if (!frame) frame = view.requestAnimationFrame(reveal);
     };
     const leave = () => {
       view.cancelAnimationFrame(frame);
@@ -77,6 +79,10 @@ export const OverlayScrollbar = memo(function OverlayScrollbar({ scroll, label, 
     };
   }, [edge]);
 
+  // Search updates need fresh geometry before paint. Reuse the observers
+  // if still attached. A replacement effect measures its own nodes below.
+  useLayoutEffect(() => { refreshContent.current?.(); }, [contentKey]);
+  const attachmentKey = observeContent ? undefined : contentKey;
   useLayoutEffect(() => {
     const node = scroll.current;
     const rail = thumb.current;
@@ -111,7 +117,8 @@ export const OverlayScrollbar = memo(function OverlayScrollbar({ scroll, label, 
       const anchor = area.getBoundingClientRect();
       const viewport = node.getBoundingClientRect();
       const scale = anchor.height / area.offsetHeight || 1;
-      const top = (viewport.top - anchor.top) / scale + node.clientTop - area.clientTop;
+      const border = node.clientTop;
+      const top = (viewport.top - anchor.top) / scale + border - area.clientTop;
       const viewportStart = Math.max(0, top);
       const areaHeight = area.clientHeight;
       const viewportEnd = Math.min(areaHeight, top + clientHeight);
@@ -124,7 +131,7 @@ export const OverlayScrollbar = memo(function OverlayScrollbar({ scroll, label, 
         for (const first of node.querySelectorAll<HTMLElement>(alignTo)) {
           if (!first.offsetHeight) continue;
           // Rebase to the top of the content so scrolling never moves the track itself.
-          const gap = Math.max(0, (first.getBoundingClientRect().top - viewport.top) / scale + node.scrollTop - node.clientTop);
+          const gap = Math.max(0, (first.getBoundingClientRect().top - viewport.top) / scale + node.scrollTop - border);
           if (gap * 2 + MIN_THUMB_HEIGHT < end - start) {
             start += gap;
             end -= gap;
@@ -141,8 +148,8 @@ export const OverlayScrollbar = memo(function OverlayScrollbar({ scroll, label, 
         return;
       }
       thumbHeight = Math.min(height, Math.max(MIN_THUMB_HEIGHT, height * clientHeight / scrollHeight));
-      thumbSize(thumbHeight);
       position();
+      thumbSize(thumbHeight);
     };
     const wheel = (event: WheelEvent) => {
       preventDefault(event);
@@ -207,15 +214,22 @@ export const OverlayScrollbar = memo(function OverlayScrollbar({ scroll, label, 
     let children: MutationObserver | undefined;
     if (observeContent) {
       for (const child of node.children) resize.observe(child);
-      children = new MutationObserver(records => {
+      const updateChildren = (records: MutationRecord[]) => {
         // Apply changes in order so moves and reinsertion keep the final subscriptions.
         for (const { removedNodes, addedNodes } of records) {
           for (const child of removedNodes) if (child.nodeType === 1) resize.unobserve(child as Element);
           for (const child of addedNodes) if (child.nodeType === 1) resize.observe(child as Element);
         }
         measure();
-      });
-      children.observe(node, { childList: true });
+      };
+      const observer = new MutationObserver(updateChildren);
+      observer.observe(node, { childList: true });
+      children = observer;
+      refreshContent.current = () => {
+        endDrag();
+        // Consume pending changes now so the observer does not measure twice.
+        updateChildren(observer.takeRecords());
+      };
     }
     node.addEventListener("scroll", onScroll, { passive: true });
     rail.addEventListener("pointerenter", measure);
@@ -231,6 +245,7 @@ export const OverlayScrollbar = memo(function OverlayScrollbar({ scroll, label, 
       resize.disconnect();
       clearTimeout(resizeTimer);
       children?.disconnect();
+      refreshContent.current = undefined;
       node.removeEventListener("scroll", onScroll);
       syncThumb.current = undefined;
       rail.removeEventListener("focus", position);
@@ -246,7 +261,7 @@ export const OverlayScrollbar = memo(function OverlayScrollbar({ scroll, label, 
       node.ownerDocument.fonts.removeEventListener("loadingdone", measure);
       if (fadeEdges) node.removeAttribute("data-scroll-fade");
     };
-  }, [edge, scroll, contentKey, alignTo, observeContent, fadeEdges, browse]);
+  }, [edge, scroll, attachmentKey, alignTo, observeContent, fadeEdges, browse]);
 
   const rail = <input ref={thumb} type="range" className="overlay-scrollbar" aria-label={label}
     min={0} max={100} step="any" defaultValue={0} onInput={(event) => {
