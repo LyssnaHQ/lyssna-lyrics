@@ -447,6 +447,9 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 31ded6e3 | Keep gravity refs on mounted components | 2,528,015 | 1,337.50 |
 | 04e2de3f | Share matching JSX link attributes | 2,527,173 | 1,337.36 |
 | 07e6efe9 | Reuse rejection handlers for optional operations | 2,526,083 | 1,337.31 |
+| 07b61f92 | Bound trailing comma scans and skip unrelated review text | 2,526,245 | 1,337.28 |
+| 94c7c980 | Share primitive and string array checks | 2,523,281 | 1,336.98 |
+| 3287a1a8 | Group simple morae and reuse complex draft lines | 2,523,660 | 1,337.23 |
 
 ## Clean builds at 6761838c
 
@@ -1236,6 +1239,13 @@ Local minified Vite and Node comparisons used simulated events and in-memory res
 - The two JSX factories cover 20 anchors in 11 files with identical target and rel values. Other rel values and token orders stay explicit. All 8,200 comparisons matched React 19 production output. Across 21 alternating pairs of 120,000 creations, medians moved from 6.54 to 6.59 ms without a class and 7.00 to 7.04 ms with one. This saves 842 bytes. A source object spread saved 1,099 bytes but raised a separate 65,000 creation median from 5.97 to 7.81 ms, so it was dropped.
 - Checked all 191 replacements across 87 files against their parent sources. In a minified harness calling each site twice, distinct callbacks fell from 382 to 1. Resolved values passed through and rejections still settled with undefined. For 19,100 attachments and settlements per sample, 25 alternating pairs gave Node medians of 1.64 to 1.50 ms resolved and 2.21 to 1.87 ms rejected. These batches isolate callback work from network and host latency.
 - Clean installation and build at 07e6efe9 matched the working bundle byte for byte. The companion was 66,030 bytes and the separate local seasonal archive was 34,635 bytes (8 bytes larger). Full plugin gzip including notices was 1,344,538 bytes. Across 21 alternating pairs, Node module parsing took 50.21 ms on archived master and 35.15 ms here, excluding evaluation.
+
+## Reviewing changes and importing text
+
+- **Commas.** Compared 5,000 generated reviews, 41,970 unit arrays with identity checks and 1,200 full Genius reviews. Empty joined endings, repeated backgrounds and separate punctuation units matched. A reverse scan ends on the first non-comma. Four passes over a word with 4,096 internal commas dropped from 46.38 to 0.006 ms. Four full aligned 260-line reviews went from 8.74 to 8.00 ms. Edited drafts were level at 9.32 ms.
+- **Input checks.** Sharing checks across 85 files saves 2,964 plugin bytes and 404 companion bytes. The minified predicates matched 5,126 primitive comparisons including boxed and nonfinite inputs and 5,000 sparse arrays for filtering and validation. A wider trial matched 1,200 Genius reviews but showed variable timings. Kept direct checks inside character, timing and token loops. Optional global availability checks are unchanged.
+- **Graphemes.** Checked all 65,536 UTF-16 code units in context against the local Intl segmenter and 22,000 mixed strings against the prior implementation. The broader shortcut covers 41,859 code units. Marks, joiners, surrogate pairs and unfamiliar ranges still go through Intl. Direct mora grouping matched 220,608 comparisons including small kana, length marks, mixed runs and leading tails.
+- **Drafts.** Against 94c7c980, 32,000 text conversions and 6,000 draft imports matched, with independent arrays and 225,901 independent timing units. Caching every word slowed unique kana lines. Reuse complex lines within one import and keep the word cache for Intl results. In 19 alternating pairs of four 130-line imports, medians in ms went from 5.44 to 1.17 for punctuated CJK, 1.44 to 0.74 for kana, 4.68 to 0.59 for Hebrew, 3.29 to 0.86 for Arabic and 0.62 to 0.62 for Han. Mixed emoji and combining marks took 5.13 to 5.38 ms on unique rows and 8.66 to 6.37 ms on 650 rows repeating each line five times. These are local minified Node workloads. The import changes add 379 bytes.
 
 ## Follow-up measurements
 
