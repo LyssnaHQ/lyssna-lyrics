@@ -56,15 +56,15 @@ export function playlistFiles<T extends { key: string }>(playlist: RecordedPlayl
 
 // Only a first pass with missing identifiers can benefit from a delayed retry.
 export function shouldRetryMatches(
-  songs: PlaylistSong[], records: { key: string; track?: { title?: string } }[],
+  songs: PlaylistSong[], records: ReadonlyMap<string, { key: string; track?: { title?: string } }>,
   complete: Set<string>, attempt: number,
 ) {
   const logging = diagnosticLoggingEnabled();
-  if (!logging && (attempt || !records.length)) return false;
+  if (!logging && (attempt || !records.size)) return false;
 
   const titles = logging ? new Set<string>() : undefined;
   let unindexedRecordings = 0;
-  for (const item of records) {
+  for (const item of records.values()) {
     if (!recordingCode(item.key)) {
       if (item.key.startsWith("spotify:track:")) {
         unindexedRecordings++;
@@ -90,7 +90,7 @@ export function shouldRetryMatches(
     if (!recordingCode(song.uri)) missingIsrc++;
     else if (song.title && titles?.has(song.title)) sameTitleDifferentCode++;
   }
-  logDiagnostic?.("creator", "playlist-recording-matches", { songs: songs.length, recordings: records.length,
+  logDiagnostic?.("creator", "playlist-recording-matches", { songs: songs.length, recordings: records.size,
     shared, sharedComplete, missingIsrc, unindexedRecordings, sameTitleDifferentCode });
-  return !attempt && records.length > 0 && unmatched > 0 && (missingIsrc > 0 || unindexedRecordings > 0);
+  return !attempt && records.size > 0 && unmatched > 0 && (missingIsrc > 0 || unindexedRecordings > 0);
 }

@@ -11,7 +11,7 @@ import type { Host } from "../host";
 import { playlistContentsChanged, playlistId } from "../spotify-song";
 import { playlistFiles, readRecordedPlaylist, shouldRetryMatches, type RecordedPlaylist } from "./playlist-library";
 import { playlistTrackRow, rowSelector } from "../enhancements/trackRows";
-import { couldBeComplete, isRecordingComplete, listRecordedTracks, previousPercent, recordedTracksByKey, recordingLabel, recordingPercent, savedAudioCleared,
+import { couldBeComplete, isRecordingComplete, previousPercent, recordedTracksByKey, recordingLabel, recordingPercent, savedAudioCleared,
   savedAudioUpdated, type RecordingCoverage } from "./captured-replay";
 import { exportStored } from "./stored-export";
 import { recordingExportEnabled, type RecordingFormat } from "./recording-export";
@@ -129,9 +129,11 @@ export function startPlaylistRecordings(host: Host) {
     const byUid = new Map<string, string>();
     const saved = new Map<string, RecordingCoverage>();
     const complete = new Set<string>();
-    function update() {
+    function clearSaved() {
+      saved.clear();
       complete.clear();
-      for (const [key, entry] of saved) if (entry.sealed) complete.add(key);
+    }
+    function update() {
       let count = 0;
       if (complete.size) {
         for (const song of songs) if (complete.has(recordingKey(song.uri))) count++;
@@ -231,18 +233,21 @@ export function startPlaylistRecordings(host: Host) {
       return exportStored(host, files, format, job, latest);
     }
     window.addEventListener(savedAudioCleared, event => {
-      if (event instanceof CustomEvent && event.detail) saved.delete(event.detail);
-      else saved.clear();
+      if (event instanceof CustomEvent && event.detail) {
+        saved.delete(event.detail);
+        complete.delete(event.detail);
+      } else clearSaved();
       update();
     }, { signal });
     window.addEventListener(savedAudioUpdated, event => {
       const coverage: RecordingCoverage = (event as CustomEvent).detail;
-      const firstSave = !saved.has(coverage.uri);
-      const wasFull = complete.has(coverage.uri);
+      const previous = saved.get(coverage.uri);
       saved.set(coverage.uri, coverage);
-      if (firstSave) void matchRecordingRows(songs, read?.signal ?? signal);
-      if (wasFull !== !!coverage.sealed) update();
-      else schedule();
+      if (!previous) void matchRecordingRows(songs, read?.signal ?? signal);
+      if (!!previous?.sealed === !!coverage.sealed) return schedule();
+      if (coverage.sealed) complete.add(coverage.uri);
+      else complete.delete(coverage.uri);
+      update();
     }, { signal });
     window.addEventListener(SETTINGS_CHANGED_EVENT, schedule, { signal });
     observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["href", "data-uri", "aria-rowindex"] });
@@ -257,7 +262,7 @@ export function startPlaylistRecordings(host: Host) {
       try {
         const playlist = await readRecordedPlaylist(id, current);
         if (current.aborted) return;
-        const records = await listRecordedTracks();
+        const records = await recordedTracksByKey();
         if (current.aborted) return;
         songs = playlist.tracks.filter(t => /^spotify:(track|local):/.test(t.uri));
         durations.clear();
@@ -266,35 +271,38 @@ export function startPlaylistRecordings(host: Host) {
           durations.set(song.uri, song.duration);
           if (song.uid) byUid.set(song.uid, song.uri);
         }
-        saved.clear();
-        for (const item of records) {
+        clearSaved();
+        const legacy = [];
+        for (const item of records.values()) {
           saved.set(item.key, item.coverage);
           if (durations.has(item.key) && !durations.get(item.key)) durations.set(item.key, item.duration);
+          if (item.coverage.sealed) complete.add(item.key);
+          else if (item.version !== 4) {
+            const duration = durations.get(item.key) || item.duration;
+            if (duration && couldBeComplete(item.coverage.frames, duration, item.coverage.sampleRate))
+              legacy.push({ item, duration });
+          }
         }
         reportRows = true;
         update();
         await matchRecordingRows(songs, current);
         if (current.aborted) return;
-        // Current recordings need no legacy seal scan. Resolve the playlist
-        // only when we find an older recording close enough to complete.
-        let keys: Set<string> | undefined;
-        for (const item of records) {
+        // Only legacy seal checks depend on most-recent-first ordering.
+        if (legacy.length) {
+          const keys = new Set<string>();
+          for (const song of songs) keys.add(recordingKey(song.uri));
+          legacy.sort((a, b) => b.item.savedAt - a.item.savedAt);
+          for (const { item, duration } of legacy) {
+            if (current.aborted) return;
+            if (!keys.has(item.key)) continue;
+            if (await isRecordingComplete(item.key, duration).catch(() => false) && !current.aborted && saved.get(item.key) === item.coverage) {
+              item.coverage.sealed = true;
+              complete.add(item.key);
+              indexRecording(item);
+            }
+          }
           if (current.aborted) return;
-          const { sealed, frames, sampleRate } = item.coverage;
-          if (item.version === 4 || sealed) continue;
-          const duration = durations.get(item.key) || item.duration;
-          if (!duration || !couldBeComplete(frames, duration, sampleRate)) continue;
-          if (!keys) {
-            keys = new Set();
-            for (const song of songs) keys.add(recordingKey(song.uri));
-          }
-          if (!keys.has(item.key)) continue;
-          if (await isRecordingComplete(item.key, duration).catch(() => false) && !current.aborted && saved.get(item.key) === item.coverage) {
-            item.coverage.sealed = true;
-            indexRecording(item);
-          }
         }
-        if (current.aborted) return;
         update();
         if (shouldRetryMatches(songs, records, complete, attempt))
           retry = window.setTimeout(() => void reload(1), 65_000);
