@@ -611,6 +611,7 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 6fd84725 | Open the embedded Creator editor on demand | 1,573,089 | 718.92 |
 | 4d6f9e5d | Scope editor packaging to the Spotify entry | 1,573,089 | 718.92 |
 | d239f4cf | Isolate optional download sources by entry | 1,572,953 | 718.88 |
+| 9c532f0d | Compact word tables and editor imports | 1,571,279 | 717.84 |
 
 ## Clean builds at 6761838c
 
@@ -1790,6 +1791,12 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - **Startup.** In 23 alternating pairs of Node VM imports with simulated Spotify globals, median Blob creation, linking and evaluation went from 41.409 to 40.193 ms. First loading the editor cost 8.575 ms. Opening it immediately after startup took 49.048 ms total vs 41.409 ms before. These timings exclude notices, network and paint. The second module reuses the host module via native imports, including live bindings after the startup URL is revoked. No extra network request is needed.
 - **Alternatives.** The first editor split added 4,955 gzip bytes before word packing. Separating editor CSS also added 2,113 raw bytes. Compressing the entire application increased isolated startup from 35.24 to 48.13 ms. Capturing static values would have broken changes to the logger after startup.
 - **Build checks.** Verified byte identity of the 537,721-byte expanded asset table and the original editor source during packaging. With Node module hooks and React in LinkeDOM, inspected concurrent opens, live logger updates, failed import recovery, reopening and unmount during loading. A fresh install reproduced the standard SHA-256 with 19 packages and built the 60,956-byte Beat Saber entry and 32,240-byte seasonal file. Spotify-specific timing is still unmeasured.
+
+## Embedded text tables
+
+- **Size.** Compared d239f4cf to 9c532f0d. Used 29 more single-byte word codes, ordered the two tiers by length and spelling, and compressed the editor header in its own DEFLATE block. Four pricing passes for multi-section streams and ordering the editor aliases saved additional space. Single-file downloads retain the two-pass planner. Including notices, raw bytes fell by 1,674, Node gzip from 728,083 to 726,375, and Brotli quality 5 from 682,407 to 681,292.
+- **Tradeoffs.** Increasing the match hash from 16 to 19 bits saved around 60 compressed bytes for an extra 3.5 MiB of build memory per pair of tables. Kept 16 bits. Among nine unpacking approaches, the chosen direct table took 2.942 ms cold vs 3.013 in 37 fresh Node contexts. Across 63 paired VM imports, startup medians were 43.248 and 43.373 ms, first editor loads 9.703 and 9.430 ms. No clear startup change.
+- **Integrity.** Compared the full expanded JSON, editor body and 581 local import names. Only the order and minified names of the external bindings differed. Verified native module loading, live bindings, error recovery and unmount behavior on the production output.
 
 ## Follow-up measurements
 
