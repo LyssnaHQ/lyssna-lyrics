@@ -614,6 +614,7 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 9c532f0d | Compact word tables and editor imports | 1,571,279 | 717.84 |
 | 16dd1d2e | Resolve unsorted reading times in place | 1,571,279 | 717.84 |
 | 985739ce | Cache private dictionaries across engine updates | 1,571,372 | 717.93 |
+| 66c7316e | Skip downloads for complete readings | 1,572,248 | 718.19 |
 
 ## Clean builds at 6761838c
 
@@ -1807,6 +1808,13 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - Local prototype medians including digest verification and streaming WASM startup, 19 alternating rounds after three warmups, were 20.385 to 19.986 ms for Chinese and 67.321 to 68.912 ms for Japanese. Rebuilding from uncompressed Blobs took 21.857 and 77.389 ms respectively. These figures exclude network time.
 - Built all four locked WASM configurations. Compared 14,010 generated lines with 159,089 words against the pinned module. Through the production worker, 590 generated requests with 29,486 lines and 254,472 words matched 17,826,625 output bytes. Sixteen concurrent requests shared five reads. Corruption and a simulated private origin outage each selected the pinned fallback. All five hosted responses matched the expected digests, allowed cross-origin access and advertised a 14,400 second cache lifetime. Spotify cache retention remains unmeasured.
 - A clean install reproduced the 1,571,372-byte regular build including notices. Beat Saber built to 60,956 bytes and the standalone event module to 32,245 bytes.
+
+### Complete readings without a worker
+
+- Both builds use supplied readings directly for ordered integer timestamps, fully supplied words and plain ASCII readings without word timing. Automatic readings still use all source lines to select a language. The private worker can use only the 290,621-byte base module for fully timed requests with unusual ordering or fractional times. Moving transport to romanization-client.ts kept the standard build the same size as the single-file prototype and saved 15 private bytes before updating WASM digests.
+- The private build grows 983 bytes to 1,573,278. The standard build grows 876 bytes. In local cold runs with the compiled client and worker and file-backed responses, a complete Japanese timing, word or line request started no worker and fetched zero files. The automatic and partially authored examples requested both Japanese parts. Sorted and unsorted paths agreed with the pinned module. Both dictionary digests stayed the same.
+- Seven calls over 60 generated 24-character Japanese lines, median of 21 alternating rounds after three warmups. A synchronous adapter used the same warm pinned WASM for each worker request, including JSON conversion but excluding network and thread scheduling. Complete timings went from 6.908 to 0.443 ms, word readings from 35.254 to 0.328 ms and untimed line readings from 1.175 to 0.048 ms. Automatic lines took 31.764 to 31.439 ms, partly supplied timings 6.796 to 6.771 ms and line readings that still needed word alignment 4.525 to 4.746 ms.
+- Compared output and reuse of unchanged lines for 1,600 complete inputs (19,372 lines, 124,363 words, 18,541,251 output bytes) and 1,100 mixed inputs (13,439 lines, 77,908 words, 11,156,015 bytes). All outputs matched. All complete inputs bypassed the worker. Built all four WASM variants, verified the five hosted files and reproduced the regular module from a clean installation.
 
 ## Follow-up measurements
 
