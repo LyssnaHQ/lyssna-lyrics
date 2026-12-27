@@ -1,3 +1,4 @@
+import { watchPlaylistPlayback } from "../watchPlaylistPlayback";
 import { isString } from "../../value-types";
 import { ignoreFailure } from "../../ignore-failure";
 import { playlistPath } from "../../spotify-song";
@@ -77,7 +78,6 @@ export function startLocalPlaylistPlayback(host: Host) {
   let session: Session | undefined;
   let starting = false;
   let frame = 0;
-  let playbackState = "";
   let header: { button: HTMLButtonElement; label: string | null; written?: string } | undefined;
   let libraryTile: HTMLElement | undefined;
 
@@ -267,19 +267,23 @@ export function startLocalPlaylistPlayback(host: Host) {
   }
 
   function activate(event: MouseEvent | KeyboardEvent) {
-    if (!playbackIsLocal()) return;
+    if ((!header && !context) || !playbackIsLocal()) return;
     const element = event.target;
     if (!(element instanceof Element)) return;
-    if (event.type === "click" && header && element.closest(headerButton) === header.button && activePlaylist() === playlistUri()) {
-      cancelImmediateEvent(event);
-      host.toggle();
+    if (event.type === "click") {
+      if (header && element.closest(headerButton) === header.button && activePlaylist() === playlistUri()) {
+        cancelImmediateEvent(event);
+        host.toggle();
+        return;
+      }
+      if (!context || !element.closest(control)) return;
+    } else if (!context || (event instanceof KeyboardEvent && event.key !== "Enter") || element.closest("a,button,input")) {
       return;
     }
-    const button = element.closest(control);
-    if (event.type === "click" ? !button : element.closest("a,button,input") || (event instanceof KeyboardEvent && event.key !== "Enter")) return;
     const row = element.closest<HTMLElement>(rowSelector);
+    if (!row) return;
     const uri = playlistUri();
-    if (!row || !uri || context?.uri !== uri) return;
+    if (!uri || context.uri !== uri) return;
     const rendered = spotifyTrackRow(row);
     if (!rendered || rendered.context !== uri || !rendered.unavailable || rendered.restricted) return;
     const view = host.mainView();
@@ -334,12 +338,7 @@ export function startLocalPlaylistPlayback(host: Host) {
     schedule();
   }, { signal });
   const stopRoute = host.watchViewSwitch(source => { if (source === "route") schedule(); });
-  const stopPlayback = host.watchControls(() => {
-    const state = JSON.stringify([host.playbackContextUri(), player._state?.item?.uid, host.playing()]);
-    if (playbackState === state) return;
-    playbackState = state;
-    schedule();
-  });
+  const stopPlayback = watchPlaylistPlayback(host, schedule, () => player._state?.item?.uid);
   schedule();
   return () => {
     listeners.abort();

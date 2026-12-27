@@ -1,3 +1,4 @@
+import { watchPlaylistPlayback } from "../watchPlaylistPlayback";
 import { isNumber, isString } from "../../value-types";
 import { focusWithoutScroll } from "../../focus";
 import { sortedQueue, type PlaylistTrack, type SkipTarget } from "./playlist-queue";
@@ -144,7 +145,6 @@ export function startRandomPlaylistSort(host: Host) {
   let restoreRecorded = true;
   let activeRow: HTMLElement | undefined;
   let activeButton: HTMLButtonElement | undefined;
-  let lastPlayback: { context?: string; uid?: string; playing: boolean } | undefined;
 
   const enabled = () => getSetting("randomPlaylistSort");
   let recordingEnabled = readSettingFlag("playlist_recording_progress");
@@ -528,18 +528,8 @@ export function startRandomPlaylistSort(host: Host) {
     }
   });
   observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["aria-expanded", "aria-sort", "aria-rowindex", "href"] });
-  host.watchControls(() => {
-    const context = host.playbackContextUri();
-    if (!activeRow && !sortedPlaylistContext.test(context ?? "")) {
-      lastPlayback = undefined;
-      return;
-    }
-    const uid = host.playbackItemUid();
-    const playing = host.playing();
-    if (lastPlayback?.context === context && lastPlayback?.uid === uid && lastPlayback?.playing === playing) return;
-    lastPlayback = { context, uid, playing };
-    schedule();
-  });
+  watchPlaylistPlayback(host, schedule, () => host.playbackItemUid(),
+    context => !!activeRow || sortedPlaylistContext.test(context ?? ""));
   host.watchViewSwitch((source, action) => {
     if (source !== "route") return;
     const location = host.viewLocation();
