@@ -80,14 +80,14 @@ export const kit = spotikit() as {
 } | undefined;
 
 class KitPlaybarButton implements PlaybarButton {
-  private button;
+  #button;
   element: HTMLButtonElement;
   constructor(label: string, icon: string) {
-    this.button = kit!.Playbar!.add({ label, icon });
-    this.element = this.button.element as HTMLButtonElement;
+    this.#button = kit!.Playbar!.add({ label, icon });
+    this.element = this.#button.element as HTMLButtonElement;
   }
   register() {}
-  deregister() { this.button.remove(); }
+  deregister() { this.#button.remove(); }
 }
 
 export const Spicetify = spice ?? {

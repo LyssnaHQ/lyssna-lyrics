@@ -30,16 +30,16 @@ export interface GeniusChanges {
 
 // A repeated chorus counts once per copy in the original draft.
 class Occurrences {
-  private counts = new Map<string, number>();
+  #counts = new Map<string, number>();
 
   add(key: string) {
-    this.counts.set(key, (this.counts.get(key) ?? 0) + 1);
+    this.#counts.set(key, (this.#counts.get(key) ?? 0) + 1);
   }
 
   take(key: string) {
-    const count = this.counts.get(key);
+    const count = this.#counts.get(key);
     if (!count) return false;
-    this.counts.set(key, count - 1);
+    this.#counts.set(key, count - 1);
     return true;
   }
 }

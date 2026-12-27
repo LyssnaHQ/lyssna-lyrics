@@ -24,24 +24,21 @@ function clean(text: string) {
 
 // Requests are sequential so a large playlist never queues multiple decoded songs.
 class WorkerFailure extends Error {}
-class ExportWorker {
-  private worker?: Worker;
+function createExportWorker(signal: AbortSignal) {
+  let active: Worker | undefined;
 
-  constructor(private signal: AbortSignal) {}
-
-  async request<T>(data: ExportRequest): Promise<T> {
-    const { signal } = this;
+  async function request<T>(data: ExportRequest): Promise<T> {
     signal.throwIfAborted();
     // Cover downloads and skipped recordings never need to start a worker.
-    if (!this.worker) {
+    if (!active) {
       try {
-        this.worker = await createEmbeddedWorker(exportSource, signal);
+        active = await createEmbeddedWorker(exportSource, signal);
       } catch (error) {
         signal.throwIfAborted();
         throw new WorkerFailure("Could not start the export worker.", { cause: error });
       }
     }
-    const worker = this.worker;
+    const worker = active;
     let removeAbort: (() => void) | undefined;
     try {
       signal.throwIfAborted();
@@ -58,10 +55,10 @@ class ExportWorker {
     }
   }
 
-  terminate() {
-    this.worker?.terminate();
-  }
+  return { request, terminate: () => active?.terminate() };
 }
+
+type ExportWorker = ReturnType<typeof createExportWorker>;
 
 async function prepare(host: Host, item: Item, format: RecordingFormat | "cover", worker: ExportWorker,
   { song, fullOnly = !!song, signal, onSong }: {
@@ -130,7 +127,7 @@ async function runJob(host: Host, job: ExportJob, controller: AbortController, r
       await exportSavedAudio(host, track, recording, job.format, writers);
       return { count: 1, skipped: 0, failed: 0 };
     }
-    const worker = new ExportWorker(signal);
+    const worker = createExportWorker(signal);
     try {
       const file = await prepare(host, job.items[0], job.format, worker, { fullOnly: job.single === "complete", signal });
       checkJob(host, job, signal);
@@ -191,7 +188,7 @@ export function exportStored(host: Host, items: Item[], format: ExportJob["forma
 async function archive(host: Host, job: ExportJob, controller: AbortController, persistent: boolean, resume: boolean) {
   const { items, format, playlist } = job;
   const { signal } = controller;
-  const worker = new ExportWorker(signal);
+  const worker = createExportWorker(signal);
   const progress = exportProgress(host, controller);
   let cache = persistent;
   const add = (path: string, blob: Blob, savedAt?: number) => worker.request<void>({ action: "add", path, blob, savedAt });
