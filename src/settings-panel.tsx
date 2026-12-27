@@ -66,7 +66,8 @@ type CreatorTab = (typeof creatorTabs)[number][0];
 export type Tab = (typeof mainTabs)[number][0] | CreatorTab | "Account" | "Seasonal effects";
 export type Section<T extends Tab = Tab> = [tab: T, title: string, icon: LucideIcon, rows: ReactNode[], columns?: boolean | 3, menu?: "automation", detail?: string];
 export type CreatorSettingsSection = Section<CreatorTab>;
-export type RenderCreatorSettings = (sections: CreatorSettingsSection[], close: () => void, controlsAction: ReactNode) => ReactNode;
+type CreatorSections = Record<CreatorTab | "all", () => CreatorSettingsSection[]>;
+export type RenderCreatorSettings = (sections: CreatorSections, close: () => void, controlsAction: ReactNode) => ReactNode;
 const placeKey = "lyssna-lyrics.settings-place";
 const submenus = {
   automation: "Automation",
@@ -142,7 +143,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
   initialSubmenu?: "storage";
   removeRecording(uri: string): Promise<void>;
   canvasFrame?: CanvasFrameControl;
-  creatorSections?: CreatorSettingsSection[];
+  creatorSections?: CreatorSections;
   controlsAction?: ReactNode;
 }) {
   const tabs = creatorSections ? creatorTabs : mainTabs;
@@ -429,15 +430,23 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
     }
   }
 
-  const sections: Section[] = creatorSections?.map((section): Section => {
-    if (!section[5] || searching || submenu === section[5]) return section;
-    return ["Settings", "Editor", section[2], [
-      <SettingRow key="creator-automation" label="Automation"
-        help="Choose what Creator fills in or adjusts automatically.">
-        {submenuButton("automation", "Manage")}
-      </SettingRow>,
-    ]];
-  }) ?? [];
+  function creatorRows(): Section[] {
+    if (!creatorSections) return [];
+    const category = submenu === "automation" ? "Settings" : tab;
+    const rows = badges.size || includeDependentRows ? creatorSections.all() :
+      category === "Settings" || category === "Shortcuts" || category === "Controls" ? creatorSections[category]() : [];
+    if (searching || submenu === "automation") return rows;
+    return rows.map((section): Section => {
+      if (!section[5]) return section;
+      return ["Settings", "Editor", section[2], [
+        <SettingRow key="creator-automation" label="Automation"
+          help="Choose what Creator fills in or adjusts automatically.">
+          {submenuButton("automation", "Manage")}
+        </SettingRow>,
+      ]];
+    });
+  }
+  const sections = creatorRows();
   // Search, hidden controls and unread badges can span multiple tabs.
   const wants = (category: Tab) => !creatorSections && (
     badges.size || submenu === "hidden" || (!tuning && !submenu && (searching || category === tab))
