@@ -2,8 +2,11 @@ import { clamp01 } from "./unit-interval";
 
 // Timing engine from Lyssna Lyrics Legacy, revision c3e02aa. Authored by iPixelGalaxy.
 import { collapseWhitespace } from "./whitespace";
-import type { Line, Word } from "./lyssna/types";
-import { createWordSplitter, splitWords, type WordUnit } from "./word-segmentation";
+import type { Line, Lyrics } from "./lyssna/types";
+import { createWordSplitter, type WordUnit } from "./word-segmentation";
+import { bracketRanges, stripBracketCharacters } from "./lyric-brackets";
+import { assignTransliteration, buildWords, capitalizeFirstGeneratedWord, distributeRanges, getTextWeight,
+  type TimedSyllable, type TimedVocal, type TimedGroup } from "./vocal-timing";
 export { getCjkSegmentationLocale } from "./word-segmentation";
 
 export type TimeInterval = { start: number; duration: number };
@@ -13,90 +16,28 @@ export type AudioAnalysisData = {
   segments: (TimeInterval & { loudness_max: number; loudness_end?: number; loudness_start?: number })[];
 };
 
-type LineLyricsEntry = {
-  Type?: "Vocal" | string;
-  Text: string;
-  StartTime?: number;
-  EndTime?: number;
-  TranslatedText?: string;
-  TransliteratedText?: string;
-  OppositeAligned?: boolean;
-  original?: Line;
-};
-
-type StaticLyricsEntry = {
-  Text: string;
-  TranslatedText?: string;
-  TransliteratedText?: string;
-  OppositeAligned?: boolean;
-  original?: Line;
-};
-
-type GeneratedWord = {
-  Text: string;
-  StartTime: number;
-  EndTime: number;
-  IsPartOfWord: boolean;
-  TransliteratedText?: string;
-  sung_by?: Word["sung_by"];
-};
-
-type GeneratedBackground = {
-  StartTime: number;
-  EndTime: number;
-  Syllables: GeneratedWord[];
-  TranslatedText?: string;
-  original?: Line;
-};
-
-type GeneratedLine = {
-  Type: "Vocal";
-  OppositeAligned?: boolean;
-  BackgroundOnly?: boolean;
-  Lead: GeneratedBackground;
-  Background?: GeneratedBackground[];
-};
-
-type SyllableLyricsEntry = {
-  Type?: string;
-  Lead?: GeneratedBackground;
-  Background?: GeneratedBackground[];
-  [key: string]: unknown;
-};
+// Timing estimates use fractional seconds. Keep the original line for
+// metadata and convert to milliseconds only after all word boundaries are set.
+type LineTiming = { original: Line; start: number; end: number };
 
 type Segment = {
   kind: "lead" | "background";
   text: string;
-  phrase?: GeneratedBackground;
+  phrase?: TimedVocal;
 };
 
 type SplitWords = ReturnType<typeof createWordSplitter>;
 
 type PreparedStaticLine = {
-  line: StaticLyricsEntry;
+  line: Line;
   blankLinesBefore: number;
 };
 
 const SEGMENT_OPEN = /[([{]/;
 const BRACKETED_SEGMENT_REGEX = /\[[^[\]]+\]|\([^()]+\)|\{[^{}]+\}/g;
-const BRACKET_CHARACTER_REGEX = /[\[\](){}\uFF08\uFF09【】]/g;
-const OPEN_BRACKET_TEST = /[([\{\uFF08【]/;
-const BRACKET_PAIRS: Readonly<Record<string, string>> = {
-  "(": ")", "[": "]", "{": "}", "（": "）", "【": "】",
-};
 const SUSPICIOUS_LINE_END_EPSILON = 0.05;
 function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), max);
-}
-
-function stripBracketCharacters(text: string | undefined): string {
-  return collapseWhitespace(text?.replace(BRACKET_CHARACTER_REGEX, " "));
-}
-
-function getTextWeight(text: string): number {
-  const compact = text.replace(/[\s.,!?;:'"()[\]{}\-—–…@#$%^&*~`]/g, "");
-
-  return Math.max(1, compact.length || text.trim().length);
 }
 
 function parseSegments(text: string | undefined): Segment[] {
@@ -120,14 +61,13 @@ function parseSegments(text: string | undefined): Segment[] {
 }
 
 /** Identify one backing phrase across timed rows without collapsing their timestamps. */
-function multilineBackgroundSegments(lines: LineLyricsEntry[]) {
-  const texts = lines.map(line => line.Text ?? "");
+function multilineBackgroundSegments(lines: LineTiming[]) {
+  if (!lines.some(line => /[（(]/.test(line.original.text))) return;
+  const texts = lines.map(line => line.original.text ?? "");
   const lyrics = texts.join("\n");
-  const segments = new Map<number, Segment[]>();
-  if (!/[（(]/.test(lyrics)) return segments;
-
   const ranges = bracketRanges(lyrics, true);
-  if (!ranges.length) return segments;
+  if (!ranges.length) return;
+  const segments = new Map<number, Segment[]>();
 
   let offset = 0;
   const starts = texts.map(text => {
@@ -142,11 +82,18 @@ function multilineBackgroundSegments(lines: LineLyricsEntry[]) {
     while (first + 1 < starts.length && starts[first + 1] <= range.start) first++;
     let last = first;
     while (last + 1 < starts.length && starts[last + 1] < range.end) last++;
-    if (last === first || lines.slice(first, last + 1).some(line =>
-      (line.Type !== undefined && line.Type !== "Vocal") || !!line.OppositeAligned !== !!lines[first].OppositeAligned)) continue;
-    if (lines.slice(first + 1, last + 1).some(line => line.original?.section)) continue;
+    // A cross-line backing phrase cannot span voices or sections.
+    if (last === first) continue;
+    const opposite = !!lines[first].original.opposite;
+    let index = first;
+    while (index < last) {
+      const { original } = lines[index + 1];
+      if (original.section || !!original.opposite !== opposite) break;
+      index++;
+    }
+    if (index < last) continue;
 
-    const phrase: GeneratedBackground = { StartTime: 0, EndTime: 0, Syllables: [] };
+    const phrase: TimedVocal = { start: 0, end: 0, syllables: [] };
     for (let index = first; index <= last; index++) {
       const text = texts[index];
       const from = Math.max(0, range.start - starts[index]);
@@ -173,115 +120,6 @@ function lowercaseInitial(text: string) {
   return text.replace(/^./u, initial => initial.toLowerCase());
 }
 
-function capitalizeLeadingLetter(text: string | undefined): string | undefined {
-  if (!text) return text;
-
-  for (let index = 0; index < text.length; index += 1) {
-    const char = text[index];
-    const isAlphabetic = char.toLowerCase() !== char.toUpperCase();
-    if (!isAlphabetic) {
-      continue;
-    }
-
-    if (char === char.toLowerCase()) {
-      return `${text.slice(0, index)}${char.toUpperCase()}${text.slice(index + 1)}`;
-    }
-
-    if (char === char.toUpperCase()) {
-      return text;
-    }
-  }
-
-  return text;
-}
-
-function capitalizeFirstGeneratedWord(words: GeneratedWord[]) {
-  if (!words.length) return;
-
-  words[0].Text = capitalizeLeadingLetter(words[0].Text) ?? words[0].Text;
-
-  if (words[0].TransliteratedText !== undefined) {
-    words[0].TransliteratedText = capitalizeLeadingLetter(words[0].TransliteratedText);
-  }
-}
-
-function distributeRanges<T extends { text: string }>(
-  parts: T[],
-  startTime: number,
-  endTime: number,
-  emit: (part: T, index: number, start: number, end: number) => void
-) {
-  if (!parts.length) return;
-  const start = Number.isFinite(startTime) ? startTime : 0;
-  const end = Number.isFinite(endTime) ? Math.max(start, endTime) : start;
-  if (parts.length === 1) return emit(parts[0], 0, start, end);
-
-  // Keep cumulative weights only. The last part ends exactly at the supplied time.
-  let total = 0;
-  const weights = parts.map(part => total += getTextWeight(part.text));
-  const duration = end - start;
-  let cursor = start;
-  for (let i = 0; i < parts.length; i++) {
-    const next = i === parts.length - 1 || duration <= 0 ? end : start + (duration * weights[i]) / total;
-    emit(parts[i], i, cursor, next);
-    cursor = next;
-  }
-}
-
-function assignTransliteration(words: GeneratedWord[], reading: string | undefined) {
-  if (!words.length || !reading) return;
-  const text = collapseWhitespace(reading);
-  // A single word keeps the whole reading, except that the splitter
-  // can remove leading or repeated hyphens from a single token.
-  if (words.length === 1) {
-    const parts = text.includes("-") && !text.includes(" ") ? splitWords(text) : undefined;
-    words[0].TransliteratedText = parts?.length === 1 ? parts[0].text : text;
-    return;
-  }
-
-  // There cannot be more parts than UTF-16 code units. With no extra
-  // characters, each word gets the next unit or an empty string.
-  const extra = text.length - words.length;
-  if (extra <= 0) {
-    for (let i = 0; i < words.length; i++) words[i].TransliteratedText = text.charAt(i).trim();
-    return;
-  }
-
-  const parts = splitWords(text);
-  if (parts.length === words.length) {
-    for (let i = 0; i < words.length; i++) words[i].TransliteratedText = parts[i].text;
-    return;
-  }
-
-  // For mismatched readings, reserve one character per word and
-  // distribute the rest by cumulative weight.
-  let total = 0;
-  const weights = words.map(word => total += getTextWeight(word.Text));
-  let start = 0;
-  for (let i = 0; i < words.length; i++) {
-    const end = i + 1 === words.length ? text.length : i + 1 + Math.round(extra * weights[i] / total);
-    words[i].TransliteratedText = text.slice(start, end).trim();
-    start = end;
-  }
-}
-
-function buildWords(
-  wordUnits: WordUnit[],
-  startTime: number,
-  endTime: number
-): GeneratedWord[] {
-  const words: GeneratedWord[] = [];
-  distributeRanges(wordUnits, startTime, endTime, (unit, _, start, end) => {
-    words.push({
-      Text: unit.text,
-      StartTime: start,
-      EndTime: end,
-      IsPartOfWord: unit.isPartOfWord,
-    });
-  });
-  return words;
-}
-
 function getAlignedSegmentTexts(
   baseSegments: Segment[],
   transformedText: string | undefined
@@ -303,24 +141,23 @@ function getAlignedSegmentTexts(
 }
 
 function vocalLine(
-  line: LineLyricsEntry,
+  line: LineTiming,
   start: number,
   end: number,
-  words: GeneratedWord[],
-  background?: GeneratedBackground[],
-): GeneratedLine {
-  const vocal: GeneratedLine = {
-    Type: "Vocal",
-    OppositeAligned: line.OppositeAligned ?? false,
-    Lead: {
-      StartTime: start,
-      EndTime: end,
-      Syllables: words,
-      TranslatedText: line.TranslatedText,
+  words: TimedSyllable[],
+  background?: TimedVocal[],
+): TimedGroup {
+  const vocal: TimedGroup = {
+    opposite: line.original.opposite ?? false,
+    lead: {
+      start,
+      end,
+      syllables: words,
+      translation: line.original.translation || undefined,
       original: line.original,
     },
   };
-  if (background?.length) vocal.Background = background;
+  if (background?.length) vocal.background = background;
   return vocal;
 }
 
@@ -328,20 +165,20 @@ function isBackgroundOnlySegments(segments: Segment[]): boolean {
   return segments.length > 0 && segments.every((segment) => segment.kind === "background");
 }
 
-function getSafeLineStartTime(line: LineLyricsEntry | undefined): number | null {
-  if (!line || !Number.isFinite(line.StartTime)) return null;
-  return line.StartTime as number;
+function getSafeLineStartTime(line: LineTiming | undefined): number | null {
+  if (!line || !Number.isFinite(line.start)) return null;
+  return line.start;
 }
 
-function getSafeLineEndTime(line: LineLyricsEntry | undefined): number | null {
-  if (!line || !Number.isFinite(line.EndTime)) return null;
-  return line.EndTime as number;
+function getSafeLineEndTime(line: LineTiming | undefined): number | null {
+  if (!line || !Number.isFinite(line.end)) return null;
+  return line.end;
 }
 
 function hasMeaningfulGap(
-  previousLine: LineLyricsEntry | undefined,
-  currentLine: LineLyricsEntry,
-  nextLine: LineLyricsEntry | undefined
+  previousLine: LineTiming | undefined,
+  currentLine: LineTiming,
+  nextLine: LineTiming | undefined
 ): boolean {
   const currentStart = getSafeLineStartTime(currentLine);
   const currentEnd = getSafeLineEndTime(currentLine);
@@ -368,7 +205,7 @@ function hasMeaningfulGap(
 }
 
 function shouldKeepBackgroundOnlyLineAsLead(
-  lines: LineLyricsEntry[],
+  lines: LineTiming[],
   index: number,
   segments: Segment[]
 ): boolean {
@@ -379,26 +216,26 @@ function shouldKeepBackgroundOnlyLineAsLead(
   const previous = lines[index - 1];
   const next = lines[index + 1];
   return hasMeaningfulGap(previous, lines[index], next) ||
-    isBackgroundOnlySegments(parseSegments(previous?.Text)) ||
-    isBackgroundOnlySegments(parseSegments(next?.Text));
+    isBackgroundOnlySegments(parseSegments(previous?.original.text)) ||
+    isBackgroundOnlySegments(parseSegments(next?.original.text));
 }
 
-function joinGeneratedWords(words: GeneratedWord[]): string {
+function joinGeneratedWords(words: TimedSyllable[]): string {
   return words.reduce((joinedText, word, index) => {
-    if (index === 0) return word.Text;
-    return word.IsPartOfWord ? `${joinedText}${word.Text}` : `${joinedText} ${word.Text}`;
+    if (index === 0) return word.text;
+    return word.isPartOfWord ? `${joinedText}${word.text}` : `${joinedText} ${word.text}`;
   }, "");
 }
 
 function isVocableLikeLine(text: string, split: SplitWords): boolean {
-  const normalized = collapseWhitespace(text).toLowerCase();
-  if (!/[a-z]/.test(normalized)) return false;
-
-  const words = split(normalized);
+  const normalized = collapseWhitespace(text);
+  // Four or more words only qualify when the phrase has multiple
+  // hyphens. Check that before creating a second, lowercase word list.
+  if (normalized.indexOf("-") === normalized.lastIndexOf("-") && /(?: [^ ]*){3}/.test(normalized)) return false;
+  const lower = normalized.toLowerCase();
+  if (!/[a-z]/.test(lower)) return false;
+  const words = split(lower);
   if (words.length === 0 || words.length > 5) return false;
-  if (normalized.indexOf("-") === normalized.lastIndexOf("-") && normalized.split(" ").length > 3) {
-    return false;
-  }
 
   return words.every(({ text: word }) => {
     const stripped = word.replace(/[^a-z]/g, "");
@@ -671,7 +508,7 @@ function getBestAudioBoundary(
 }
 
 function getEffectiveLineEnd(
-  lines: LineLyricsEntry[],
+  lines: LineTiming[],
   index: number,
   lineStart: number,
   split: SplitWords,
@@ -679,8 +516,8 @@ function getEffectiveLineEnd(
   analysis?: AudioAnalysisData
 ): number {
   const line = lines[index];
-  const rawLineEnd = Number.isFinite(line.EndTime)
-    ? Math.max(lineStart, line.EndTime as number)
+  const rawLineEnd = Number.isFinite(line.end)
+    ? Math.max(lineStart, line.end)
     : lineStart;
   const nextLineStart = getSafeLineStartTime(lines[index + 1]);
 
@@ -694,10 +531,10 @@ function getEffectiveLineEnd(
 
   const rawDuration = rawLineEnd - lineStart;
   const backgroundMultiplier = hasBackgroundSegments ? 1.2 : 1;
-  const isVocableLine = isVocableLikeLine(line.Text, split);
+  const isVocableLine = isVocableLikeLine(line.original.text, split);
   const vocableMultiplier = isVocableLine ? 1.65 : 1;
-  const base = getBaseSpokenLineDuration(line.Text, split(line.Text));
-  const pause = estimateCommaPauseDuration(line.Text, base, lineStart, rawLineEnd, analysis);
+  const base = getBaseSpokenLineDuration(line.original.text, split(line.original.text));
+  const pause = estimateCommaPauseDuration(line.original.text, base, lineStart, rawLineEnd, analysis);
   const predictedDuration = (base + pause) * backgroundMultiplier * vocableMultiplier;
 
   const suspiciousThreshold =
@@ -724,12 +561,12 @@ function getEffectiveLineEnd(
   return audioAssistedLineEnd ?? estimatedLineEnd;
 }
 
-function getPreparedStaticLines(lines: StaticLyricsEntry[]): PreparedStaticLine[] {
+function getPreparedStaticLines(lines: Line[]): PreparedStaticLine[] {
   const preparedLines: PreparedStaticLine[] = [];
   let blankLinesBefore = 0;
 
   lines.forEach((line) => {
-    if (!line.Text?.trim()) {
+    if (!line.text?.trim()) {
       blankLinesBefore += 1;
       return;
     }
@@ -761,21 +598,12 @@ function getTrackDurationSeconds(
 }
 
 function getStaticLyricsTimingWindow(
-  lineWeights: number[],
-  gapWeights: number[],
+  trackDuration: number,
+  totalWeight: number,
   analysis?: AudioAnalysisData | null,
-  fallbackDurationSeconds?: number,
-  leadingBlankLines: number = 0
+  leadingBlankLines = 0
 ): { start: number; end: number } | null {
-  const trackDuration = getTrackDurationSeconds(analysis, fallbackDurationSeconds);
-  if (trackDuration < 8) {
-    return null;
-  }
-
-  const estimatedLyricsDuration =
-    lineWeights.reduce((sum, duration) => sum + duration, 0) +
-    gapWeights.reduce((sum, duration) => sum + duration, 0);
-  const extraDuration = Math.max(0, trackDuration - estimatedLyricsDuration);
+  const extraDuration = Math.max(0, trackDuration - totalWeight);
   const maxIntroMargin = Math.min(8, trackDuration * 0.16);
   const maxOutroMargin = Math.min(10, trackDuration * 0.18);
   const introBias = 0.18 + Math.min(leadingBlankLines, 3) * 0.7;
@@ -822,17 +650,15 @@ function getStaticLyricsTimingWindow(
   return { start, end };
 }
 
-function buildStaticSyntheticLineLyrics(
-  lyrics: any,
+function estimateLineTiming(
+  lines: Line[],
   split: SplitWords,
   analysis?: AudioAnalysisData | null,
   fallbackDurationSeconds?: number
 ) {
-  if (lyrics?.Type !== "Static" || !Array.isArray(lyrics.Lines)) {
-    return null;
-  }
-
-  const preparedLines = getPreparedStaticLines(lyrics.Lines as StaticLyricsEntry[]);
+  const trackDuration = getTrackDurationSeconds(analysis, fallbackDurationSeconds);
+  if (trackDuration < 8) return null;
+  const preparedLines = getPreparedStaticLines(lines);
   if (!preparedLines.length) {
     return null;
   }
@@ -840,39 +666,27 @@ function buildStaticSyntheticLineLyrics(
   const lineWeights: number[] = [];
   const gapWeights: number[] = [];
   preparedLines.forEach(({ line }, index) => {
-    const text = line.Text;
+    const text = line.text;
     const vocable = isVocableLikeLine(text, split);
     const duration = getBaseSpokenLineDuration(text, split(text)) + getStaticCommaWeight(text);
     lineWeights.push(vocable ? duration * 1.2 : duration);
     const next = preparedLines[index + 1];
     if (next) gapWeights.push(getStaticGapDuration(text, vocable, next.blankLinesBefore));
   });
-  const timingWindow = getStaticLyricsTimingWindow(
-    lineWeights,
-    gapWeights,
-    analysis,
-    fallbackDurationSeconds,
-    preparedLines[0]?.blankLinesBefore ?? 0
-  );
-
-  if (!timingWindow) {
-    return null;
-  }
-
   const totalWeight =
     lineWeights.reduce((sum, weight) => sum + weight, 0) +
     gapWeights.reduce((sum, weight) => sum + weight, 0);
 
-  if (totalWeight <= 0) {
-    return null;
-  }
+  if (totalWeight <= 0) return null;
+  const timingWindow = getStaticLyricsTimingWindow(trackDuration, totalWeight, analysis, preparedLines[0].blankLinesBefore);
+  if (!timingWindow) return null;
 
   const scale = (timingWindow.end - timingWindow.start) / totalWeight;
-  const syntheticLines: LineLyricsEntry[] = [];
+  const syntheticLines: LineTiming[] = [];
   let cursor = timingWindow.start;
 
   preparedLines.forEach((entry, index) => {
-    const lineText = entry.line.Text;
+    const lineText = entry.line.text;
     const minimumLineDuration = Math.max(
       0.34,
       split(lineText).length * 0.09
@@ -902,16 +716,7 @@ function buildStaticSyntheticLineLyrics(
 
     lineEnd = Math.max(lineStart + minimumLineDuration, Math.min(lineEnd, timingWindow.end));
 
-    syntheticLines.push({
-      Type: "Vocal",
-      Text: lineText,
-      TranslatedText: entry.line.TranslatedText,
-      TransliteratedText: entry.line.TransliteratedText,
-      OppositeAligned: entry.line.OppositeAligned,
-      original: entry.line.original,
-      StartTime: lineStart,
-      EndTime: lineEnd,
-    });
+    syntheticLines.push({ original: entry.line, start: lineStart, end: lineEnd });
 
     if (isLastLine) {
       return;
@@ -934,41 +739,21 @@ function buildStaticSyntheticLineLyrics(
     cursor = Math.max(lineEnd + minimumGapDuration, nextStart);
   });
 
-  return {
-    ...lyrics,
-    Type: "Line",
-    Content: syntheticLines,
-  };
+  return syntheticLines;
 }
 
-export function ConvertLineLyricsToExperimentalWordSync(
-  lyrics: any,
-  analysis?: AudioAnalysisData | null
-) {
-  return convertLines(lyrics, createWordSplitter(), analysis);
-}
-
-function convertLines(lyrics: any, split: SplitWords, analysis?: AudioAnalysisData | null) {
-  if (lyrics?.Type !== "Line" || !Array.isArray(lyrics.Content)) {
-    return lyrics;
-  }
-
-  const sourceLines = lyrics.Content as LineLyricsEntry[];
+function convertLines(sourceLines: LineTiming[], split: SplitWords, analysis?: AudioAnalysisData) {
   const multiline = multilineBackgroundSegments(sourceLines);
-  const convertedContent: GeneratedLine[] = [];
+  const convertedContent: TimedGroup[] = [];
 
   for (let lineIndex = 0; lineIndex < sourceLines.length; lineIndex += 1) {
     const line = sourceLines[lineIndex];
-    if (line.Type !== undefined && line.Type !== "Vocal") {
+    if (!line.original.text?.trim()) {
       continue;
     }
 
-    if (!line.Text?.trim()) {
-      continue;
-    }
-
-    const lineStart = Number.isFinite(line.StartTime) ? (line.StartTime as number) : 0;
-    const baseSegments = multiline.get(lineIndex) ?? parseSegments(line.Text);
+    const lineStart = Number.isFinite(line.start) ? line.start : 0;
+    const baseSegments = multiline?.get(lineIndex) ?? parseSegments(line.original.text);
     if (!baseSegments.length) continue;
     const singleLead = baseSegments.length === 1 && baseSegments[0].kind === "lead";
     const hasBackgroundSegments = !singleLead && baseSegments.some(segment => segment.kind === "background");
@@ -984,8 +769,8 @@ function convertLines(lyrics: any, split: SplitWords, analysis?: AudioAnalysisDa
     // Single leads need no backing track, subranges or merged word list.
     if (singleLead) {
       const words = buildWords(split(baseSegments[0].text), lineStart, lineEnd);
-      if (line.TransliteratedText) {
-        const text = line.TransliteratedText;
+      if (line.original.romanization) {
+        const text = line.original.romanization;
         const reading = SEGMENT_OPEN.test(text) ? getAlignedSegmentTexts(baseSegments, text)?.[0] ?? text : text;
         assignTransliteration(words, reading);
       }
@@ -995,11 +780,11 @@ function convertLines(lyrics: any, split: SplitWords, analysis?: AudioAnalysisDa
 
     const hasMultilinePhrase = baseSegments.some(segment => segment.phrase);
     const wholeLineIsBacking = baseSegments.length === 1 && hasMultilinePhrase;
-    const romanizedSegments = wholeLineIsBacking ? [stripBracketCharacters(line.TransliteratedText)]
-      : getAlignedSegmentTexts(baseSegments, line.TransliteratedText);
+    const romanizedSegments = wholeLineIsBacking ? [stripBracketCharacters(line.original.romanization)]
+      : getAlignedSegmentTexts(baseSegments, line.original.romanization);
 
-    const leadWords: GeneratedWord[] = [];
-    const background: GeneratedBackground[] = [];
+    const leadWords: TimedSyllable[] = [];
+    const background: TimedVocal[] = [];
 
     distributeRanges(baseSegments, lineStart, lineEnd, (segment, index, start, end) => {
       const generatedWords = buildWords(split(segment.text), start, end);
@@ -1012,31 +797,31 @@ function convertLines(lyrics: any, split: SplitWords, analysis?: AudioAnalysisDa
       if (segment.kind === "background") {
         if (segment.phrase) {
           const phrase = segment.phrase;
-          const previous = phrase.Syllables.at(-1);
+          const previous = phrase.syllables.at(-1);
           if (previous) {
-            previous.Text = withPhraseComma(previous.Text);
-            if (previous.TransliteratedText) previous.TransliteratedText = withPhraseComma(previous.TransliteratedText);
-            previous.IsPartOfWord = false;
+            previous.text = withPhraseComma(previous.text);
+            if (previous.romanization) previous.romanization = withPhraseComma(previous.romanization);
+            previous.isPartOfWord = false;
             const first = generatedWords[0];
-            first.Text = lowercaseInitial(first.Text);
-            if (first.TransliteratedText) first.TransliteratedText = lowercaseInitial(first.TransliteratedText);
+            first.text = lowercaseInitial(first.text);
+            if (first.romanization) first.romanization = lowercaseInitial(first.romanization);
           } else {
             capitalizeFirstGeneratedWord(generatedWords);
-            phrase.StartTime = start;
+            phrase.start = start;
             background.push(phrase);
           }
-          phrase.EndTime = Math.max(phrase.EndTime, end);
-          phrase.Syllables.push(...generatedWords);
-          const translation = wholeLineIsBacking && stripBracketCharacters(line.TranslatedText);
-          if (translation) phrase.TranslatedText = phrase.TranslatedText
-            ? `${withPhraseComma(phrase.TranslatedText)} ${lowercaseInitial(translation)}` : translation;
+          phrase.end = Math.max(phrase.end, end);
+          phrase.syllables.push(...generatedWords);
+          const translation = wholeLineIsBacking && stripBracketCharacters(line.original.translation);
+          if (translation) phrase.translation = phrase.translation
+            ? `${withPhraseComma(phrase.translation)} ${lowercaseInitial(translation)}` : translation;
           return;
         }
         capitalizeFirstGeneratedWord(generatedWords);
         background.push({
-          StartTime: start,
-          EndTime: end,
-          Syllables: generatedWords,
+          start,
+          end,
+          syllables: generatedWords,
         });
         return;
       }
@@ -1045,7 +830,7 @@ function convertLines(lyrics: any, split: SplitWords, analysis?: AudioAnalysisDa
     });
 
     if (leadWords.length) {
-      if (!romanizedSegments) assignTransliteration(leadWords, line.TransliteratedText);
+      if (!romanizedSegments) assignTransliteration(leadWords, line.original.romanization);
       convertedContent.push(vocalLine(line, lineStart, lineEnd, leadWords, background));
       continue;
     }
@@ -1055,17 +840,17 @@ function convertLines(lyrics: any, split: SplitWords, analysis?: AudioAnalysisDa
     if (!standalone) {
       background[0].original = line.original;
       const previous = convertedContent.at(-1);
-      if (previous && (previous.OppositeAligned ?? false) === (line.OppositeAligned ?? false)) {
-        if (!hasMultilinePhrase) background[0].TranslatedText = line.TranslatedText;
-        if (previous.Background) {
-          for (const part of background) previous.Background.push(part);
-        } else previous.Background = background;
+      if (previous && (previous.opposite ?? false) === (line.original.opposite ?? false)) {
+        if (!hasMultilinePhrase) background[0].translation = line.original.translation || undefined;
+        if (previous.background) {
+          for (const part of background) previous.background.push(part);
+        } else previous.background = background;
         continue;
       }
 
       if (hasMultilinePhrase) {
         for (const vocal of background) convertedContent.push({
-          Type: "Vocal", OppositeAligned: line.OppositeAligned, BackgroundOnly: true, Lead: vocal,
+          opposite: line.original.opposite, backgroundOnly: true, lead: vocal,
         });
         continue;
       }
@@ -1073,261 +858,22 @@ function convertLines(lyrics: any, split: SplitWords, analysis?: AudioAnalysisDa
 
     // A standalone backing line, or one without a matching previous
     // lead, becomes a lead with its own word timings.
-    const text = background.map(entry => joinGeneratedWords(entry.Syllables)).join(" ");
+    const text = background.map(entry => joinGeneratedWords(entry.syllables)).join(" ");
     const end = Number.isFinite(lineEnd) ? Math.max(lineStart, lineEnd) : lineStart;
     const words = buildWords(split(text), lineStart, end);
     if (words.length) {
-      assignTransliteration(words, romanizedSegments?.join(" ") ?? (standalone ? undefined : line.TransliteratedText));
+      assignTransliteration(words, romanizedSegments?.join(" ") ?? (standalone ? undefined : line.original.romanization));
       convertedContent.push(vocalLine(line, lineStart, end, words));
     }
   }
 
-  if (!convertedContent.length) return lyrics;
-
-  return {
-    ...lyrics,
-    Type: "Syllable",
-    Content: convertedContent,
-    experimentalWordSync: true,
-  };
+  return convertedContent.length ? convertedContent : undefined;
 }
 
-export function ConvertStaticLyricsToExperimentalWordSync(
-  lyrics: any,
-  analysis?: AudioAnalysisData | null,
-  fallbackDurationSeconds?: number
-) {
+export function estimateWordTiming(lyrics: Lyrics, durationMs: number, analysis?: AudioAnalysisData) {
   const split = createWordSplitter();
-  const syntheticLineLyrics = buildStaticSyntheticLineLyrics(
-    lyrics,
-    split,
-    analysis,
-    fallbackDurationSeconds
-  );
-
-  if (!syntheticLineLyrics) {
-    return lyrics;
-  }
-
-  return convertLines(syntheticLineLyrics, split, analysis);
-}
-
-function appleWordParts(text: string | undefined): WordUnit[] | null {
-  const trimmed = text?.trim() ?? "";
-  if (!/[\s-]/.test(trimmed)) return null;
-  const parts = splitWords(trimmed, false);
-  return parts.length > 1 ? parts : null;
-}
-
-function hasAppleWordSyncRepairs(lyrics: any): boolean {
-  if (lyrics?.Type !== "Syllable" || !Array.isArray(lyrics.Content)) return false;
-  for (const line of lyrics.Content as SyllableLyricsEntry[]) {
-    if (line.Type !== undefined && line.Type !== "Vocal") continue;
-    for (const word of line.Lead?.Syllables ?? []) {
-      if (OPEN_BRACKET_TEST.test(word.Text) || appleWordParts(word.Text)) return true;
-    }
-    for (const background of line.Background ?? []) {
-      for (const word of background.Syllables ?? []) {
-        if (appleWordParts(word.Text)) return true;
-      }
-    }
-  }
-  return false;
-}
-
-function splitAppleSyllables(syllables: GeneratedWord[]): {
-  syllables: GeneratedWord[];
-  didSplit: boolean;
-} {
-  let splitSyllables: GeneratedWord[] | null = null;
-
-  syllables.forEach((syllable, index) => {
-    const parts = appleWordParts(syllable.Text);
-    if (!parts) {
-      splitSyllables?.push(syllable);
-      return;
-    }
-
-    const generatedWords = buildWords(parts, syllable.StartTime, syllable.EndTime);
-    // A span can end mid-word, such as "know to" followed by "gether".
-    generatedWords[generatedWords.length - 1].IsPartOfWord = syllable.IsPartOfWord;
-    for (const word of generatedWords) word.sung_by = syllable.sung_by;
-    assignTransliteration(generatedWords, syllable.TransliteratedText);
-    splitSyllables ??= syllables.slice(0, index);
-    splitSyllables.push(...generatedWords);
-  });
-
-  return { syllables: splitSyllables ?? syllables, didSplit: splitSyllables !== null };
-}
-
-function bracketRanges(text: string, multilineOnly = false): { start: number; end: number }[] {
-  const ranges: { start: number; end: number }[] = [];
-  const pending: string[] = [];
-  let start = 0;
-  // Scan only delimiters. The final failed exec resets the global cursor.
-  for (let match; (match = BRACKET_CHARACTER_REGEX.exec(text));) {
-    const char = match[0];
-    const close = BRACKET_PAIRS[char];
-    if (close) {
-      if (!pending.length) start = match.index;
-      pending.push(close);
-    } else if (pending.at(-1) === char) {
-      pending.pop();
-      const end = BRACKET_CHARACTER_REGEX.lastIndex;
-      if (pending.length || end <= start + 2) continue;
-      const body = text.slice(start + 1, end - 1);
-      if (multilineOnly && !body.includes("\n")) continue;
-      if (/[^\s[\](){}\uFF08\uFF09【】]/.test(body)) ranges.push({ start, end });
-    }
-  }
-  return ranges;
-}
-
-function separateBracketedSyllables(words: GeneratedWord[]) {
-  const ranges = bracketRanges(words.map(word => word.Text).join(""));
-  if (!ranges.length) return null;
-
-  const lead: GeneratedWord[] = [];
-  const groups: GeneratedWord[][] = ranges.map(() => []);
-  let offset = 0;
-  let rangeIndex = 0;
-  for (const word of words) {
-    const end = offset + word.Text.length;
-    let start = offset;
-    while (start < end) {
-      const range = ranges[rangeIndex];
-      const background = Boolean(range && start >= range.start);
-      const limit = Math.min(end, range ? (background ? range.end : range.start) : end);
-      const original = word.Text.slice(start - offset, limit - offset);
-      const text = background ? stripBracketCharacters(original) : original.trim();
-      if (text) {
-        const destination = background ? groups[rangeIndex] : lead;
-        if (!background && start === offset && limit === end) {
-          destination.push(word);
-        } else {
-          // Both parts keep the original span's timing when the provider timed them together.
-          const wholeText = text === stripBracketCharacters(word.Text);
-          destination.push({
-            ...word,
-            Text: text,
-            IsPartOfWord: limit === end && word.IsPartOfWord,
-            TransliteratedText: wholeText && word.TransliteratedText !== undefined
-              ? stripBracketCharacters(word.TransliteratedText) : undefined,
-          });
-        }
-      }
-      if (range && limit === range.end) rangeIndex++;
-      start = limit;
-    }
-    offset = end;
-  }
-
-  const background: GeneratedBackground[] = groups.filter(group => group.length > 0).map(group => {
-    capitalizeFirstGeneratedWord(group);
-    return { StartTime: group[0].StartTime, EndTime: group.at(-1)!.EndTime, Syllables: group };
-  });
-  return background.length ? { lead, background } : null;
-}
-
-export function ExtractBracketBackgroundVocals(lyrics: any, preserveStandalone = false): any {
-  if (!Array.isArray(lyrics?.Content)) return lyrics;
-  if (lyrics.Type !== "Syllable") return lyrics;
-  const lines = lyrics.Content as SyllableLyricsEntry[];
-  if (!lines.some(line => line.Lead?.Syllables?.some(word => OPEN_BRACKET_TEST.test(word.Text)))) return lyrics;
-
-  const content: SyllableLyricsEntry[] = [];
-  let pendingBackground: GeneratedBackground[] = [];
-  let changed = false;
-
-  for (const line of lines) {
-    if (line.Type !== undefined && line.Type !== "Vocal") {
-      content.push(line);
-      continue;
-    }
-
-    const originalLead = line.Lead;
-    const originalSyllables = originalLead?.Syllables ?? [];
-    const separated = originalSyllables.some(word => OPEN_BRACKET_TEST.test(word.Text))
-      ? separateBracketedSyllables(originalSyllables) : null;
-    if (!separated || !originalLead || (preserveStandalone && separated.lead.length === 0)) {
-      if (pendingBackground.length > 0 && line.Lead) {
-        content.push({ ...line, Background: [...pendingBackground, ...(line.Background ?? [])] });
-        pendingBackground = [];
-      } else {
-        content.push(line);
-      }
-      continue;
-    }
-    changed = true;
-    const { lead: leadSyllables, background: backgroundGroups } = separated;
-
-    if (leadSyllables.length === 0) {
-      // A fully bracketed line is often a backing phrase placed in a long gap
-      // before the next lead. Attach it there without changing its timestamps.
-      backgroundGroups[0].original = originalLead.original;
-      pendingBackground.push(...(line.Background ?? []), ...backgroundGroups);
-      continue;
-    }
-
-    content.push({
-      ...line,
-      Lead: {
-        ...originalLead,
-        Syllables: leadSyllables,
-      },
-      Background: [...pendingBackground, ...(line.Background ?? []), ...backgroundGroups],
-    });
-    pendingBackground = [];
-  }
-
-  if (pendingBackground.length > 0) {
-    if (!content.some(line => line.Lead)) return lyrics;
-    for (let index = content.length - 1; index >= 0; index--) {
-      const lastVocal = content[index];
-      if (!lastVocal.Lead) continue;
-      content[index] = { ...lastVocal, Background: [...(lastVocal.Background ?? []), ...pendingBackground] };
-      break;
-    }
-  }
-
-  return changed ? { ...lyrics, Content: content } : lyrics;
-}
-
-export function RepairAppleMusicWordSync(lyrics: any) {
-  if (!hasAppleWordSyncRepairs(lyrics)) {
-    return lyrics;
-  }
-
-  const bracketProcessedLyrics = ExtractBracketBackgroundVocals(lyrics);
-  let didSplit = false;
-  const content = (bracketProcessedLyrics.Content as SyllableLyricsEntry[]).map((line) => {
-    if (line.Type !== undefined && line.Type !== "Vocal") return line;
-
-    const lead = line.Lead;
-    const splitLead = lead ? splitAppleSyllables(lead.Syllables ?? []) : null;
-    const background = line.Background?.map((entry) => {
-      const splitBackground = splitAppleSyllables(entry.Syllables ?? []);
-      didSplit ||= splitBackground.didSplit;
-      return splitBackground.didSplit
-        ? { ...entry, Syllables: splitBackground.syllables }
-        : entry;
-    });
-
-    if (splitLead) didSplit ||= splitLead.didSplit;
-    if (!splitLead?.didSplit && !background?.some((entry, index) => entry !== line.Background?.[index])) {
-      return line;
-    }
-
-    return {
-      ...line,
-      ...(splitLead?.didSplit
-        ? { Lead: { ...lead, Syllables: splitLead.syllables } }
-        : {}),
-      ...(background ? { Background: background } : {}),
-    };
-  });
-
-  return didSplit
-    ? { ...bracketProcessedLyrics, Content: content }
-    : bracketProcessedLyrics;
+  const timed = lyrics.synced
+    ? lyrics.lines.map(original => ({ original, start: original.start_ms / 1_000, end: original.end_ms / 1_000 }))
+    : estimateLineTiming(lyrics.lines, split, analysis, durationMs / 1_000);
+  if (timed) return convertLines(timed, split, analysis);
 }
