@@ -244,99 +244,41 @@ function distributeRanges<T extends { text: string }>(
   }
 }
 
-function distributeTextByWeight(text: string, baseWords: string[]): string[] {
-  if (!baseWords.length) return [];
-
-  const normalized = collapseWhitespace(text);
-  if (!normalized) {
-    return new Array(baseWords.length).fill("");
+function assignTransliteration(words: GeneratedWord[], reading: string | undefined) {
+  if (!words.length || !reading) return;
+  const text = collapseWhitespace(reading);
+  // A single word keeps the whole reading, except that the splitter
+  // can remove leading or repeated hyphens from a single token.
+  if (words.length === 1) {
+    const parts = text.includes("-") && !text.includes(" ") ? splitWords(text) : undefined;
+    words[0].TransliteratedText = parts?.length === 1 ? parts[0].text : text;
+    return;
   }
 
-  if (baseWords.length === 1) {
-    return [normalized];
+  // There cannot be more parts than UTF-16 code units. With no extra
+  // characters, each word gets the next unit or an empty string.
+  const extra = text.length - words.length;
+  if (extra <= 0) {
+    for (let i = 0; i < words.length; i++) words[i].TransliteratedText = text.charAt(i).trim();
+    return;
   }
 
-  const weights = baseWords.map((word) => getTextWeight(word));
-  const totalWeight = weights.reduce((sum, weight) => sum + weight, 0);
-  const sliceLengths = new Array(baseWords.length).fill(0);
-
-  if (normalized.length >= baseWords.length) {
-    sliceLengths.fill(1);
-
-    const remainingChars = normalized.length - baseWords.length;
-    let consumedWeight = 0;
-    let assignedExtra = 0;
-
-    for (let index = 0; index < weights.length; index += 1) {
-      const isLast = index === weights.length - 1;
-
-      if (isLast) {
-        sliceLengths[index] += remainingChars - assignedExtra;
-        break;
-      }
-
-      consumedWeight += weights[index];
-
-      const targetAssignedExtra = Math.round((remainingChars * consumedWeight) / totalWeight);
-      const extraForThisGroup = Math.max(0, targetAssignedExtra - assignedExtra);
-
-      sliceLengths[index] += extraForThisGroup;
-      assignedExtra += extraForThisGroup;
-    }
-  } else {
-    for (let index = 0; index < normalized.length; index += 1) {
-      sliceLengths[index] = 1;
-    }
+  const parts = splitWords(text);
+  if (parts.length === words.length) {
+    for (let i = 0; i < words.length; i++) words[i].TransliteratedText = parts[i].text;
+    return;
   }
 
-  const parts: string[] = [];
-  let cursor = 0;
-
-  sliceLengths.forEach((sliceLength) => {
-    parts.push(normalized.slice(cursor, cursor + sliceLength).trim());
-    cursor += sliceLength;
-  });
-
-  if (parts.length > 0 && cursor < normalized.length) {
-    parts[parts.length - 1] = `${parts[parts.length - 1]}${normalized.slice(cursor)}`.trim();
+  // For mismatched readings, reserve one character per word and
+  // distribute the rest by cumulative weight.
+  let total = 0;
+  const weights = words.map(word => total += getTextWeight(word.Text));
+  let start = 0;
+  for (let i = 0; i < words.length; i++) {
+    const end = i + 1 === words.length ? text.length : i + 1 + Math.round(extra * weights[i] / total);
+    words[i].TransliteratedText = text.slice(start, end).trim();
+    start = end;
   }
-
-  return parts;
-}
-
-function getTransformedWords(text: string | undefined, baseWords: string[]): string[] | null {
-  if (!text) return null;
-
-  const normalized = collapseWhitespace(text);
-  if (!normalized) return new Array(baseWords.length).fill("");
-
-  const transformedWords = splitWords(normalized).map((unit) => unit.text);
-  if (transformedWords.length === baseWords.length) {
-    return transformedWords;
-  }
-
-  return distributeTextByWeight(normalized, baseWords);
-}
-
-function assignTransliteration(
-  words: GeneratedWord[],
-  transformedText: string | undefined
-) {
-  if (!words.length || !transformedText) return;
-
-  const transformedWords = getTransformedWords(
-    transformedText,
-    words.map((word) => word.Text)
-  );
-
-  if (!transformedWords) return;
-
-  words.forEach((word, index) => {
-    const value = transformedWords[index];
-    if (value !== undefined) {
-      word.TransliteratedText = value;
-    }
-  });
 }
 
 function buildWords(
