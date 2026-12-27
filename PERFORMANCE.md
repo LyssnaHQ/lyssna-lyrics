@@ -596,6 +596,12 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 3df880ba | Skip alignment for tokens inside a single syllable | 2,509,404 | 1,330.00 |
 | 139accca | Borrow token fields and decode only the chosen reading | 2,509,404 | 1,330.00 |
 | 96b0e115 | Use segmenter offsets and isolate syllable spelling | 2,509,404 | 1,330.00 |
+| 34f79db6 | Borrow unchanged text and Chinese dictionary syllables | 2,509,404 | 1,330.00 |
+| eea3008c | Skip ASCII conversion and reuse normalized text | 2,509,404 | 1,330.00 |
+| 815bfde6 | Scan song scripts without collecting characters | 2,509,404 | 1,330.00 |
+| 48a25321 | Read Greek letter pairs in one pass | 2,509,404 | 1,330.00 |
+| b0463616 | Carry Cyrillic spelling across syllables | 2,509,404 | 1,330.00 |
+| 1ddde067 | Stream Korean pronunciation into timed pieces | 2,509,404 | 1,330.00 |
 
 ## Clean builds at 6761838c
 
@@ -1742,6 +1748,14 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - **Runtime.** The segmenter now owns reusable scratch space. Borrow the token surface and tags, decode one spelling and take cell positions from the segmenter. A timing gap between Japanese syllables is scanned once. Match internal kana from the left, anchor final kana at the end and skip alignment where a token has one owner and no word split. The Hepburn module uses matches generated from all 357 existing dictionary entries.
 - **Checks.** Both Japanese-only and complete builds matched the public WASM for all 392,126 IPADIC base-form rows and 36,864 pairs across U+3040 through U+30FF in both modes, including selected timed splits. Compared 857,980 generated lines and 52,782,656 output bytes, plus the earlier 29,600-line mixed set. Another 590 multilingual requests matched across the full engine and split worker routing, including 261,106 words. Verified all three hosted assets and CORS. Japanese gzip was 5,632,732 bytes.
 - **Timing.** Compared 8e3bc2a1 with 96b0e115 across 25 rotating Node rounds after four warmups, including input copies and output decoding. Medians in ms for 13 passes over 80 short lines went from 20.448 to 6.618. Five passes over 65 untimed lines took 20.908 vs 5.964, four timed passes 21.206 vs 8.500 and four as-written passes 22.863 vs 8.435. Six passes over six long lines took 21.821 vs 8.913. One gap of 2,300 spaces went from 12.215 to 0.171. An extra prefix check before searching had inconsistent results across runs. Direct offsets won six of seven workloads in the last comparison and removed the search. Excludes network, browser layout and Spotify.
+
+## Multilingual readings and syllable allocation
+
+- **What changed.** Unchanged cells borrow UTF-8 slices. Readers use shared dictionary strings, skip ASCII conversion and scan scripts without building a song-wide character list. Greek, Cyrillic and Korean have independent modules. They combine letter pairs, carry prefix casing or pass consonants to the next syllable while keeping timing boundaries intact.
+- **Timing.** Compared 96b0e115 to 1ddde067 in Node with the full release WASM, including JSON input copies and output decoding. Each sample is seven passes over 60 generated 24-character lines, two warmups then 19 alternating rounds. All 21 medians fell. Untimed and timed ms respectively went from 1.279 to 0.157 and 3.057 to 0.923 for ASCII, 4.233 to 1.218 and 7.158 to 3.249 for Greek, 2.685 to 1.149 and 13.374 to 4.434 for Cyrillic, 2.880 to 0.934 and 5.357 to 2.903 for Hangul. Timed Japanese went from 7.873 to 5.986, Chinese from 6.916 to 5.115 and mixed scripts from 5.847 to 4.525. Supplied Japanese readings went from 2.987 to 1.919. No browser layout, network or Spotify included.
+- **Alternatives.** Two fallback searches raised the mixed untimed median from 3.098 to 3.335 ms. One pass took 2.958 in the follow-up comparison. Explicit Hangul run indexing added 54 raw bytes and took 3.349 ms for timed lines vs 3.173 with split slices, so the shorter version stayed. Cyrillic no longer reads every prefix twice. A synthetic 1,024-letter uppercase word with 1,024 timings went from 88.745 to 0.738 ms for one pass, comparing 48a25321 and b0463616. This is a stress case.
+- **Output.** Compared the shipped engine byte for byte against the rebuilt engine for 337,500 Greek, 193,440 Cyrillic and 57,516 Korean lines including all precomposed Hangul syllables. Rebuilt the four release variants and repeated the 590 mixed requests, 350 Japanese songs, 523,389 Chinese inputs and 857,980 Japanese dictionary and pair lines. All matched.
+- **Delivery.** Private gzip sizes went from 295,792 to 290,718 bytes for base, 1,561,303 to 1,553,885 for Chinese and 5,632,732 to 5,623,586 for Japanese. The normal plugin with its existing fallback stayed at 2,509,404 bytes. Verified the three hosted hashes and cross-origin headers.
 
 ## Follow-up measurements
 
