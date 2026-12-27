@@ -619,6 +619,8 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 79bc5f8d | Keep companion builds standalone | 1,448,955 | 711.84 |
 | 40a12e1a | Skip unchanged word timing repairs | 1,447,243 | 711.39 |
 | 16e864be | Pack common punctuation with names | 1,445,511 | 710.82 |
+| b8b8328a | Reuse groups of unchanged lyric lines | 1,445,642 | 710.89 |
+| 23b04c3d | Render static lyric words together | 1,445,502 | 710.83 |
 
 ## Clean builds at 6761838c
 
@@ -1839,6 +1841,13 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - Compared 40a12e1a to 16e864be. Count recurring prefixes and suffixes alongside names at build time. Keep the combined form when at least 64 occurrences cover four out of five uses of the name. Treated one- and two-byte codes as an average cost of 1.5 bytes. Whole CSS selectors and arbitrary JavaScript bracket pairs compressed worse. The previous private artifact was 717,748 bytes over HTTPS with Brotli.
 - All five decoded sections matched byte for byte and the rest of the standard module was identical. Including notices, 1,732 bytes smaller raw, 722,086 to 720,486 under Node gzip and 687,537 to 685,311 under Brotli quality 5. The private module shrank by 1,736 bytes to 1,446,551. A clean install reproduced both the standard bundle and its two companion builds. The panel checks and 590 reader requests matched.
 - Median of 55 alternating Node VM runs after three warmups, startup took 30.822 to 30.664 ms. Opening every panel including startup took 45.005 to 45.047 ms. No clear timing gain. A wider decoder reproduced 5,808 generated sections and sped up repeated isolated decoding but added 137 bytes and required an eight-byte suffix. Startup took 30.901 ms. Kept the existing decoder.
+
+## Reusing lyric rows and rendering static text
+
+- Measured minified production modules with React 19.3.1 and LinkeDOM 0.18.12 in Node. These measurements include React reconciliation and exclude browser layout and paint. Used 25 alternating pairs after four warmups. The previous private build at 70bf8e50 transferred 716,539 Brotli bytes.
+- **Rows.** Compared 16e864be to b8b8328a. Groups of 32 let React skip whole blocks of unchanged children. Tried sizes from 4 to 64. Copying changed blocks only added 131 bytes to the plugin. A 180-line view took 1.708 to 0.727 ms for 100 unchanged renders. Stepping through 125 positions in 160 mixed lines took 19.430 to 18.349 ms, and 55 steps at 1,200 lines took 14.898 to 8.861 ms. At 90 lines, 120 steps took 12.998 to 12.969 ms. The 24-line fixed-height case took 11.974 to 12.183 ms. Initial mixed mounts were flat.
+- **Words.** Compared b8b8328a to 23b04c3d. Rendering the static word spans inside each memoized line saved 140 bytes and removed the extra component per word. Across 11 rounds after two warmups with forced garbage collection, median retained heap per mounted view fell from 2,851,421 to 2,669,603 bytes for 56 fully rendered lines, 6,366,568 to 6,001,556 for 90 mixed Apple-style lines and 2,302,381 to 2,235,427 with a window over 200 lines. Mounting 48 lines went from 2.961 to 2.877 ms and moving the window 60 times over 150 lines from 19.742 to 18.917 ms. Mixed seeks took 89.506 to 90.403 ms. Timing varied between runs.
+- **Output.** Across 1,974,240 row visits, 591,647 entries were reused. All 1,701 retained arrays stayed intact. The original and final builds matched on 1,800 HTML snapshots and 5,584 ref and click events. The word change matched on another 1,080 snapshots with mixed scripts, both hyphens, held syllables, spacing, voices and reading lines, plus 1,710 Space Gravity frames with 450 clicks, marker changes and observer cleanup. A clean install reproduced the standard module and built both companions. The four panels and 590 reading requests matched.
 
 ## Follow-up measurements
 
