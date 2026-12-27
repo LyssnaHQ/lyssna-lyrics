@@ -551,6 +551,9 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 917861d8 | Index requested review edits and visit TTML spans once | 2,516,058 | 1,335.96 |
 | 97e57036 | Snapshot live TTML collections once | 2,516,071 | 1,335.94 |
 | 70671956 | Decode common TTML timestamps without substrings | 2,516,405 | 1,336.19 |
+| cff94212 | Avoid repeated compaction when aligning review drafts | 2,516,537 | 1,336.25 |
+| 4c8e956a | Snapshot paragraphs for Restore Lines | 2,516,510 | 1,336.24 |
+| 6f501207 | Isolate Bulk Load search state and reuse unchanged song rows | 2,516,749 | 1,336.21 |
 
 ## Clean builds at 6761838c
 
@@ -1585,6 +1588,13 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - **Collections.** Matched 300 bound rewrites and 637 reader inputs against 917861d8. In nine jsdom pairs, restoring changed bounds across 180 one-word paragraphs took 10.797 vs 9.290 ms, compared with 25.577 vs 25.174 for 100 eight-word paragraphs. Parsing 400 paragraphs with static text took 8.669 vs 6.668 ms. Browser collections may have different length costs.
 - **Timestamps.** Matched 300,035 comparisons against 97e57036, including malformed times, leading zeros and long inputs. Across 21 alternating pairs of 180,000 conversions, two-digit minute clocks took 18.247 vs 6.745 ms and integer milliseconds 29.676 vs 11.962 ms. Hours took 35.866 vs 36.788 ms and decimal seconds 23.601 vs 22.257. Rejected a negative character index that slowed other units. Matched the 637 reader inputs again. In 31 alternating pairs four extractions of 70 nine-word paragraphs with Creator clocks from prebuilt XML took 10.609 vs 9.124 ms. One full parse took 12.958 vs 13.228 ms. No claim of faster end-to-end imports from timestamp conversion alone.
 - **Clean archive.** At 70671956, npm installed 19 packages with 825 files totaling 69,781,418 bytes. The clean plugin matched the workspace SHA-256. The companion built to 66,503 bytes, up 668 since 377bb1cd. Seasonal effects stayed at 34,625 gzip bytes. Only the private plugin was published.
+
+## Draft alignment, version history and Bulk Load
+
+- **Drafts.** Against e824f7e9, 24,000 generated draft comparisons matched with differing voices, whitespace, punctuation, emoji, splits and joins. In 17 alternating Vite build pairs, 45 alignments of 180 ten-word lines took 13.950 vs 4.118 ms for equal text, 15.446 vs 11.856 with splits, 15.622 vs 11.753 with extra spaces and 20.104 vs 14.492 with one word edited per line. For 7,000 immediate rejections the result was 11.141 vs 8.603 ms. Counting changes until a majority becomes impossible beat allocating an array of matching words.
+- **Restore Lines.** Matched labels and numbering for 199 documents including malformed, nested and prefixed XML. Against cff94212 in nine alternating jsdom pairs, parsing and labeling 60 nine-word lines took 6.657 vs 5.951 ms, 220 single-word lines 4.721 vs 3.944, 420 static lines 6.101 vs 3.669 and 300 seven-word lines 21.989 vs 20.526. Browser collection costs can differ.
+- **Bulk Load.** Against 4c8e956a, matched 121 settled states including markup and search, save and navigation calls on zero to 500 files. Used production React with LinkeDOM and simulated callbacks. Fixed-delay comparisons were unreliable when only one tree had finished rendering. Waited for both callbacks or both summaries before comparing. Over 21 alternating pairs with six candidates and 500 files, 48 input edits took 1.244 vs 0.377 ms, 32 toggles 1.656 vs 1.253 and 40 parent renders 1.693 vs 0.506. Fourteen navigation steps took 5.342 vs 5.070 ms, or 3.323 vs 3.395 for ten files. Kept the existing save mapping so a delayed save cannot extend a replacement list. Assumes immutable results and tracks.
+- **Size probes.** Against e824f7e9, Vite builds with 10 to 89 more JSX props helpers saved 790 to 4,036 raw bytes but grew Node gzip by 212 to 1,062 bytes. Moving the new helpers to the end of the definitions at three thresholds also increased gzip. At 6f501207, Rolldown compression with two, four or 40 iterations or an explicit Chrome 120 target matched the default output byte for byte. One iteration, disabling sequences or disabling declaration joining increased both raw and gzip size. Left the build settings alone.
 
 ## Follow-up measurements
 
