@@ -266,7 +266,14 @@ export function applyGeniusLyrics(
 ): CreatorLine[] | undefined {
   const text = namedVerses(genius);
   const fixed = geniusVoices(lines, styledSource(text), "lyrics");
-  return JSON.stringify(fixed) === JSON.stringify(lines) ? undefined : fixed;
+  // A backing split always adds a line. Otherwise this pass can only
+  // capitalize the opening word or drop trailing commas and comma units.
+  const changed = fixed.length !== lines.length || fixed.some(({ units }, i) => {
+    const before = lines[i].units;
+    return before !== units && (before.length !== units.length ||
+      units.some((unit, j) => unit.text !== before[j].text));
+  });
+  return changed ? fixed : undefined;
 }
 
 /**
@@ -301,7 +308,8 @@ function bracketRuns(
   tokens: Token[],
   groupSize: Map<number, number>,
 ): [number, number][] {
-  const status: (number | undefined)[] = line.units.map(() => undefined);
+  if (!tokens.some(token => token.match && token.match.group >= 0)) return [];
+  const status: (number | undefined)[] = new Array(line.units.length);
   const lettered: number[] = [];
   for (const token of tokens) {
     const found = token.match;
@@ -325,21 +333,26 @@ function bracketRuns(
   // Punctuation goes with the word before it.
   for (let unit = 0; unit < status.length; unit++)
     status[unit] ??= status[unit - 1] ?? status[unit + 1] ?? -1;
-  for (let unit = status.length - 1; unit >= 0; unit--)
-    if (status[unit] === undefined) status[unit] = status[unit + 1] ?? -1;
 
+  // Both tokens and their unit indices follow draft order. A token
+  // straddling a boundary cannot count towards either run.
   const runs: [number, number][] = [];
+  let cursor = 0;
   for (let from = 0; from < status.length; ) {
     const group = status[from]!;
     let to = from + 1;
     while (to < status.length && status[to] === group) to++;
     if (group >= 0) {
-      const hits = tokens.filter(
-        (token) =>
-          token.match?.group === group &&
-          token.units.every((unit) => unit >= from && unit < to),
-      ).length;
-      if (hits * 2 >= (groupSize.get(group) ?? 1)) runs.push([from, to]);
+      const size = groupSize.get(group) ?? 1;
+      let hits = 0;
+      while (cursor < tokens.length && tokens[cursor].units[0] < to) {
+        const token = tokens[cursor++];
+        if (token.match?.group !== group || token.units[0] < from || token.units.at(-1)! >= to) continue;
+        if (++hits * 2 >= size) {
+          runs.push([from, to]);
+          break;
+        }
+      }
     }
     from = to;
   }
@@ -598,26 +611,24 @@ function geniusVoices(
     };
   });
 
-  if (sections) return voicedLines;
+  if (sections || !groupSize.size) return voicedLines;
   return voicedLines.flatMap((line, index) => {
     if (line.part) voices = sectionVoices(voicedLines, index);
     const runs = bracketRuns(line, tokensOf[index], groupSize);
-    if (!runs.length) return [line];
+    if (!runs.length) return line;
     // A background line Genius brackets only part of holds a lead too
     // ("この刻が say my name"): the rest goes back to the lead, when
     // several of its words are ones Genius sings outside brackets.
+    const inRun = (unit: number) =>
+      runs.some(([from, to]) => unit >= from && unit < to);
     if (line.background) {
-      const inRun = (unit: number) =>
-        runs.some(([from, to]) => unit >= from && unit < to);
       const lead = tokensOf[index].filter(
         (token) => !token.units.some(inRun),
       );
       const sung = lead.filter((token) => token.match?.group === -1);
-      if (sung.length < 2 || sung.length * 2 < lead.length) return [line];
+      if (sung.length < 2 || sung.length * 2 < lead.length) return line;
     }
     const units = [...line.units];
-    const inRun = (at: number) =>
-      runs.some(([from, to]) => at >= from && at < to);
     for (const [from, to] of runs) {
       units[from] = {
         ...units[from],
@@ -646,7 +657,7 @@ function geniusVoices(
       { ...line, units, background: false },
       true,
     );
-    if (split.length === 1 && !split[0].background) return [line];
+    if (split.length === 1 && !split[0].background) return line;
     const own = line.sungBy ?? voices[0];
     return split.map((part) => {
       const units = dropEndComma(part.units);
