@@ -1,16 +1,36 @@
 import { timestamp } from "./ttml-document";
 
+// Numeric bounds delimit the key even when the word itself contains colons.
+function wordKey(start: number | undefined, end: number | undefined, text: string) {
+  return start + ":" + end + ":" + text;
+}
+
 export function replaceLocalTtmlWords(text: string, edits: { start: number; end: number; before: string; after: string }[]) {
   const xml = new DOMParser().parseFromString(text, "application/xml");
   const body = xml.getElementsByTagNameNS("*", "body")[0];
   if (!body) return;
-  const spans = Array.from(body.getElementsByTagNameNS("*", "span")).filter(span => !span.childElementCount);
+  const words = new Set<string>();
+  const targets = new Map<string, Element | null>();
+  for (const { start, end, before } of edits) {
+    words.add(before);
+    targets.set(wordKey(start, end, before), null);
+  }
+  // A repeated request or ambiguous source span needs a full rewrite.
+  if (targets.size !== edits.length) return;
+  const spans = body.getElementsByTagNameNS("*", "span");
+  for (let i = 0, count = spans.length; i < count; i++) {
+    const span = spans[i];
+    if (span.childElementCount) continue;
+    const text = span.textContent!.trim();
+    if (!words.has(text)) continue;
+    const key = wordKey(timestamp(span.getAttribute("begin")), timestamp(span.getAttribute("end")), text);
+    const match = targets.get(key);
+    if (match) return;
+    if (match === null) targets.set(key, span);
+  }
   for (const edit of edits) {
-    const matches = spans.filter(span => span.textContent?.trim() === edit.before &&
-      timestamp(span.getAttribute("begin")) === edit.start && timestamp(span.getAttribute("end")) === edit.end);
-    if (matches.length !== 1) return;
-    const span = matches[0];
-    spans.splice(spans.indexOf(span), 1);
+    const span = targets.get(wordKey(edit.start, edit.end, edit.before));
+    if (!span) return;
     span.textContent = span.textContent!.replace(edit.before, () => edit.after);
   }
   return new XMLSerializer().serializeToString(xml);
