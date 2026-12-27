@@ -164,10 +164,12 @@ function smoothRamp(value: number) {
 }
 
 function paintAppleHighlight(target: Piece, progress: number, glow: number) {
-  sweep(target, progress <= 0 ? -0.36 : progress >= 1 ? 1 : 1.36 * progress - 0.36);
-  const halo = glow && progress > 0 && progress < 1
-    ? glow * smoothRamp(progress * 3) * smoothRamp((1 - progress) * 3)
-    : 0;
+  const ratio = progress <= 0 ? -0.36 : progress >= 1 ? 1 : 1.36 * progress - 0.36;
+  const glowing = glow && progress > 0 && progress < 1;
+  // A letter can still be lifting while its fill and halo stay at rest.
+  if (!glowing && target.ratio === ratio) return;
+  sweep(target, ratio);
+  const halo = glowing ? glow * smoothRamp(progress * 3) * smoothRamp((1 - progress) * 3) : 0;
   shadow(target, ".14em", halo * 100);
 }
 
@@ -187,12 +189,14 @@ function animateAppleStyle(syllable: Syllable, time: number, reduceMotion: boole
   }
   const letterMs = duration / letters.length;
   const wordEnvelope = smoothRamp((time - ripple.start) / 120) * smoothRamp((ripple.end - time) / 120);
-  for (const [index, letter] of letters.entries()) {
+  const width = Math.max(110, letterMs * 0.8);
+  for (let index = 0; index < letters.length; index++) {
+    const letter = letters[index];
     const progress = (elapsed - index * letterMs) / letterMs;
     paintAppleHighlight(letter, progress, reduceMotion ? 0 : 0.24);
     if (reduceMotion) continue;
     const distance = Math.abs(elapsed - (index + 0.5) * letterMs);
-    const wave = 1 - smoothRamp(distance / Math.max(110, letterMs * 0.8));
+    const wave = 1 - smoothRamp(distance / width);
     const lift = wave * wordEnvelope * 0.016;
     write(letter, "translate", lift > 0 ? `0 ${fixed(-lift, 4)}em` : "");
   }
