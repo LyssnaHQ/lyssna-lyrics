@@ -30,24 +30,23 @@ function apply() {
   document.documentElement.classList.toggle("ll-enhancements-profile-cleanup", hidingEntries);
 
   for (const menu of document.querySelectorAll<HTMLElement>(menuSelectors.profile)) {
+    let hasSettings = false;
     const children = [...menu.children] as HTMLElement[];
-    const rows = children.map(row => ({
-      row,
-      action: row.matches("[data-encore-id='menuSection']") ? null : getMenuRowAction(row),
-    }));
-    const hasSettings = rows.some(({ action }) => action?.getAttribute("href") === "/preferences" || menuActionLabel(action) === "settings");
+    const rows = children.map(row => {
+      const action = row.matches("[data-encore-id='menuSection']") ? null : getMenuRowAction(row);
+      const href = action?.getAttribute("href");
+      // After finding Settings, known links no longer need a text lookup.
+      const label = hasSettings ? undefined : menuActionLabel(action);
+      hasSettings ||= href === "/preferences" || label === "settings";
+      return { row, action, href, label };
+    });
     if (!hasSettings) continue;
 
-    const configuredRows = rows.map(({ row, action }) => {
-      const href = action?.getAttribute("href");
-      const label = href?.startsWith("/user/") ? "profile" :
-        href === "/recents" ? "recents" :
-        href?.startsWith("https://support.spotify.com/") ? "support" :
-        menuActionLabel(action);
-      return { row, action, setting: items.get(label) };
-    });
     let modified = false;
-    for (const { row, action, setting } of configuredRows) {
+    for (const { row, action, href, label } of rows) {
+      const setting = items.get(href?.startsWith("/user/") ? "profile" :
+        href === "/recents" ? "recents" :
+        href?.startsWith("https://support.spotify.com/") ? "support" : label ?? menuActionLabel(action));
       if (setting) {
         const hidden = settings[setting] === true;
         toggleElementDisplay(row, hidden);
@@ -61,16 +60,14 @@ function apply() {
     if (modified) useVisibleEncoreMenuOrder(menu, () => menu.hasAttribute("data-lyssna-profile-tweaks"));
 
     const divider = (node: Element) => node.matches("[role='separator'], .main-contextMenu-dividerAfter, .main-contextMenu-dividerBefore");
+    const lastVisible = children.findLastIndex(row => !divider(row) && row.style.display !== "none");
     let afterRow = false;
-    for (const child of children) {
-      if (!divider(child)) {
-        if (child.style.display !== "none") afterRow = true;
-        continue;
-      }
-      const hasFollowingRow = children.slice(children.indexOf(child) + 1)
-        .some(node => !divider(node) && node.style.display !== "none");
-      toggleElementDisplay(child, !afterRow || !hasFollowingRow);
-      afterRow = false;
+    for (let i = 0; i < children.length; i++) {
+      const row = children[i];
+      if (divider(row)) {
+        toggleElementDisplay(row, !afterRow || i >= lastVisible);
+        afterRow = false;
+      } else if (row.style.display !== "none") afterRow = true;
     }
     menu.setAttribute(profileMenuReady, "");
   }
