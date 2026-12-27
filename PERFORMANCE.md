@@ -525,6 +525,9 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 5eb43372 | Reuse selection ranges and reading order for drags | 2,521,104 | 1,338.18 |
 | 13809a94 | Share the word selection index with the spectrogram | 2,521,025 | 1,338.17 |
 | 1d99b6b8 | Read menu voices and spans from existing rows | 2,520,937 | 1,338.10 |
+| 442033ca | Retain unchanged waveform highlights | 2,521,284 | 1,338.26 |
+| 314ab3ab | Recognize normalized drafts between timing edits | 2,521,378 | 1,338.30 |
+| 4000085f | Compare only the edited range for draft history | 2,521,619 | 1,338.38 |
 
 ## Clean builds at 6761838c
 
@@ -1496,6 +1499,12 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - Against f46cf5f7, compared previews, line ranges, section membership and word moves on 1,500 generated drafts, including repeated picks. With 1,600 lines of 12 units, 13 alternating Vite and Node pairs took 51.535 vs 6.438 ms per 500 full section drags and 36.381 vs 9.663 ms per 500 range selections. Sorting independently on drop did little for shuffled picks. Retaining reading order from the preview gave 11.738 vs 11.177 ms for 30 drops of 2,400 ordered picks and 22.019 vs 12.555 shuffled over seven pairs. Single-word previews took 1.969 vs 0.954 ms for 20,000.
 - Against 5eb43372, matched 400 React static renders and 2,022 row memo comparisons, including whole-line labels whose cursor overlaps the first unit. With 16 visible rows, 13 alternating pairs building selection indexes and annotation elements took 5.429 vs 4.193 ms for 1,800 builds with 12 picks, and 47.592 vs 10.501 for 200 with 2,400 picks. Creating label data 1,200 times took 15.957 vs 9.491 ms. React keys are scoped to each line.
 - Against 13809a94, matched 11,477 generated voice menu states and playhead offsets with precomputed row data. Using 1,600 selected lines in 100-line sections, 13 alternating pairs of 5,000 word menu builds took 3.398 vs 0.260 ms for the voice options. Computing 300 selection offsets took 43.753 vs 2.210 ms. These figures exclude rendering, host events and the edits themselves.
+
+## Creator waveform and draft changes
+
+- Against 53064343, simulated 12,800 updates with a mounted waveform, constant dimensions, duration and wave data. Ordered highlights matched, including untimed rows and signed offsets in the selection calculation. Highlight array changes fell from 11,128 to 5,193, matching the actual range changes. That would request 533,139 rectangle fills instead of 1,109,880. No canvas time measured. The highlight selector is now local to the mounted bar. Over 13 alternating Vite pairs, re-sorting on every cursor change slowed 20,000 calls with 12 picks from 5.580 to 6.802 ms. Merging the cursor into previously sorted picks gave 5.418 vs 2.839 ms. With no picks it took 1.132 vs 1.239 ms. On 1,600 picks, 300 updates with equivalent timing ranges took 7.846 vs 2.647 ms.
+- Against 442033ca, 11,200 simulated edits matched across 613,920 line visits. The editor tracks fully normalized immutable drafts in the existing weak set, including results restored by undo. Over 13 alternating pairs, 700 fresh edits of an early row took 1.571 vs 1.477 ms on 80 lines and 8.030 vs 5.100 on 1,600. Cold normalization of 25 drafts of 1,600 lines took 3.535 vs 3.622 ms.
+- Against 314ab3ab, matched the same edits plus 11,200 more with variable draft lengths, combined palette and timing edits and checks for preserved row references. Scanning from the first change left 700 fresh edits near the start of 1,600 lines nearly flat at 4.963 vs 5.000 ms. Skipping the common suffix too gave 5.061 vs 4.185 ms, while 700 fresh timing edits near the end took 6.641 vs 4.507 ms. Comparing 500 equivalent copies took 53.550 vs 50.348 ms. When the first and last rows both changed, 1,000 edits took 3.496 vs 3.676 ms. Results cover draft preparation and comparison with simulated callbacks, excluding React, history storage and autosave.
 
 ## Follow-up measurements
 
