@@ -1,5 +1,5 @@
 import type { ReplayPacket } from "./captured-replay";
-import { pcm24, pcm24Scale, quantizePcm24 } from "./pcm24";
+import { pcm24, pcm24Scale, pcmView, quantizePcm24 } from "./pcm24";
 
 // Report clipping from the input, before the integer conversion clamps it.
 export function encodeCapture(input: Float32Array) {
@@ -72,22 +72,6 @@ type Samples = Int16Array | Uint8Array;
 
 export function recordedFrames(samples: Samples) {
   return Math.floor(samples.length / (samples instanceof Int16Array ? 2 : 6));
-}
-
-const packedViews = new WeakMap<Uint8Array, DataView>();
-
-// Waveform bins and gaps can split a tile into many ranges. Reuse the view
-// without retaining the samples. Fall back to the byte decoder for truncated
-// tiles, where out-of-bounds bytes have always behaved like zeros.
-function pcmView(bytes: Uint8Array, start: number, end: number) {
-  if (start < 0 || end <= start || end * 6 > bytes.length || !Number.isInteger(start) || !Number.isInteger(end)) return;
-  let view = packedViews.get(bytes);
-  if (!view) {
-    // Bound reads by the checked byte range, including on resizable buffers.
-    view = new DataView(bytes.buffer, bytes.byteOffset);
-    packedViews.set(bytes, view);
-  }
-  return view;
 }
 
 // Each packed stereo frame occupies six bytes. Overlapping 32-bit reads

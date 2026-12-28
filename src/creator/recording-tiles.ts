@@ -1,5 +1,5 @@
 import type { RecordingPass, ReplayPacket } from "./captured-replay";
-import { pcm24, pcm24Bytes, writePcm24 } from "./pcm24";
+import { pcm24, pcm24Bytes, stereoPeaks, writePcm24 } from "./pcm24";
 import { mergeRanges, unrecordedRanges, type Range, type TileTiming } from "./recording-timeline";
 
 export const channels = 2;
@@ -96,30 +96,40 @@ function blendOverlap(packed: Uint8Array, write: TileWrite, start: number, end: 
 
 function repairableSilence(packed: Uint8Array, write: TileWrite, ranges: Range[], sampleRate: number) {
   if ((write.pass.placement?.correlation ?? 0) < 0.93) return [];
-  const minimumFrames = Math.round(sampleRate * 0.025);
+  const minimumFrames = Math.max(1, Math.round(sampleRate * 0.025));
   const shoulder = Math.round(sampleRate * stitchMs / 1000);
-  const end = write.offset + write.samples.length / channels;
+  const writeEnd = write.offset + write.samples.length / channels;
   const repairs: Range[] = [];
   for (const range of ranges) {
     const first = Math.max(range.start, write.offset);
-    const last = Math.min(range.end, end);
-    if (last - first < minimumFrames) continue;
-    let quietFrom = first;
-    let audible = 0;
-    for (let frame = first; frame <= last; frame++) {
-      const at = frame * channels * pcm24Bytes;
-      if (frame < last && Math.abs(pcm24(packed, at)) < 512 && Math.abs(pcm24(packed, at + pcm24Bytes)) < 512) {
+    const last = Math.min(range.end, writeEnd);
+    // A repair needs an entire shoulder on at least one side.
+    if (last - first < minimumFrames + shoulder) continue;
+    const peakAt = stereoPeaks(packed, first, last);
+    // A quiet run must include at least one probe. Expand around hits
+    // only, stopping at the previous loud frame or the preceding probe.
+    for (let probe = first + minimumFrames - 1; probe < last; probe += minimumFrames) {
+      if (peakAt(probe) >= 512) continue;
+      let start = probe, end = probe + 1;
+      while (start > probe + 1 - minimumFrames && peakAt(start - 1) < 512) start--;
+      while (end < last && peakAt(end) < 512) end++;
+      // The first loud frame also bounds the next search.
+      probe = end;
+      const length = end - start;
+      if (length < minimumFrames || end > last) continue;
+      if (start - shoulder < first && end + shoulder > last) continue;
+      const required = length * 0.3;
+      let audible = 0;
+      for (let frame = start; frame < end; frame++) {
         const sample = (frame - write.offset) * channels;
-        if (Math.abs(write.samples[sample]) > 4096 || Math.abs(write.samples[sample + 1]) > 4096) audible++;
-        continue;
+        if (Math.abs(write.samples[sample]) > 4096 || Math.abs(write.samples[sample + 1]) > 4096) {
+          if (++audible >= required) break;
+        }
       }
-      const length = frame - quietFrom;
-      if (length >= minimumFrames && audible >= length * 0.3 && (
-        (quietFrom - shoulder >= first && compareOverlap(packed, write, quietFrom - shoulder, quietFrom) === "match") ||
-        (frame + shoulder <= last && compareOverlap(packed, write, frame, frame + shoulder) === "match")
-      )) repairs.push({ start: quietFrom, end: frame });
-      quietFrom = frame + 1;
-      audible = 0;
+      if (audible >= required && (
+        (start - shoulder >= first && compareOverlap(packed, write, start - shoulder, start) === "match") ||
+        (end + shoulder <= last && compareOverlap(packed, write, end, end + shoulder) === "match")
+      )) repairs.push({ start, end });
     }
   }
   return repairs;

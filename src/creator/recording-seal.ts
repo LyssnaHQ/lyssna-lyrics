@@ -1,5 +1,5 @@
 import { requestResult } from "../indexed-db";
-import { pcm24, pcm24Bytes } from "./pcm24";
+import { stereoPeaks } from "./pcm24";
 import { dropoutLimits } from "./recording-alignment";
 import {
   hasVerifiedSeal, legacySampleRate, publicUri, recordingSealVersion, type TrackRecording,
@@ -7,7 +7,6 @@ import {
 import {
   deleteRecordingEntries, readTileTimings, v3Uri, type recordingWrite, type RecordingTile as Tile,
 } from "./recording-store";
-import { channels } from "./recording-tiles";
 import {
   couldBeComplete, coverage, recordingEdgeToleranceMs, recordingTimeline, unrecordedRanges,
   v4HeadMs, v4TailMs, type Range,
@@ -21,13 +20,10 @@ function measureEdges(tile: Tile, rate: number, total: number, edges: RecordingE
   const pcm = tile.samples;
   if (!(pcm instanceof Uint8Array)) return;
   const base = tile.index * rate;
-  const audible = (frame: number) => {
-    const at = frame * channels * pcm24Bytes;
-    return pcm24(pcm, at) !== 0 || pcm24(pcm, at + pcm24Bytes) !== 0;
-  };
   for (const range of tile.ranges) {
     const first = base + range.start;
     const last = Math.min(total, base + range.end);
+    const audible = stereoPeaks(pcm, first - base, last - base);
     for (let i = first; i < Math.min(last, edges.leadingZeroFrames); i++) {
       if (audible(i - base)) { edges.leadingZeroFrames = i; break; }
     }
@@ -84,12 +80,21 @@ export async function checkV4Gaps(tiles: IDBObjectStore, tracks: IDBObjectStore,
         lastSignal = -Infinity;
       }
       expected = base + end;
+      const peakAt = stereoPeaks(samples, start, end);
+      let scanUntil = start;
       for (let i = start; i < end; i++) {
-        const at = i * channels * pcm24Bytes;
-        const peak = Math.max(Math.abs(pcm24(samples, at)), Math.abs(pcm24(samples, at + pcm24Bytes)));
+        // A full dropout must hit a probe. Keep the previous shoulder
+        // so a run starting just after the last nonzero probe can qualify.
+        if (i >= scanUntil && zeroStart < 0) {
+          scanUntil = i + minimum;
+          while (scanUntil - 1 < end && peakAt(scanUntil - 1)) scanUntil += minimum;
+          i = Math.max(i, scanUntil - minimum - 1 - shoulder);
+        }
+        const peak = peakAt(i);
         const frame = base + i;
         if (!peak) {
           if (zeroStart < 0) zeroStart = frame;
+          while (i + 1 < end && !peakAt(i + 1)) i++;
           continue;
         }
         if (zeroStart >= 0 && zeroStart - lastSignal <= shoulder && frame - zeroStart >= minimum &&
