@@ -1,0 +1,9 @@
+:host {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  display: block;
+  background: #121212;
+}
+
+.wrapped-mount { height: 100%; }

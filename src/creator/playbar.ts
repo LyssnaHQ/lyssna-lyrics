@@ -3,7 +3,7 @@ import { cancelImmediateEvent } from "../listen";
 import { watchPlaybar } from "../host-layout";
 import { useLayoutEffect, useState } from "react";
 import { playbarSelectors } from "../playbar-controls";
-import creatorCss from "./ttml-creator.css?inline";
+import creatorCss from "./ttml-creator.css?inline&panel";
 import { meterStyles } from "../plugin-styles";
 import dropdownCss from "../dropdown.css?inline";
 

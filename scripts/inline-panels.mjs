@@ -104,24 +104,34 @@ export function hiddenPanels(output, bundle) {
   });
 }
 
-async function packPanel(chunk, imports, bindings, emit) {
+// A large leading stylesheet has different byte frequencies from the
+// script. Give it a separate block in the same gzip stream.
+function panelSections(code, start, first) {
+  const value = first?.declarations?.[0]?.init;
+  if ((value?.type === "TemplateLiteral" || value?.type === "Literal") && value.end - value.start > 16_384)
+    return [code.slice(start, value.end), code.slice(value.end)];
+  return [code.slice(start)];
+}
+
+async function packPanel(chunk, [imports, first], bindings, emit) {
   if (imports?.type !== "ImportDeclaration" || imports.source.value !== bindings.source)
     throw new Error("Unexpected panel linkage");
 
-  const body = chunk.code.slice(imports.end);
+  const sections = panelSections(chunk.code, imports.end, first);
   const table = importTable(imports.specifiers, bindings);
-  // For shorter modules the one-byte codes pay for themselves, but
-  // a second tier costs more than it saves.
-  const limit = body.length > 150_000 ? 416 : 157;
+  // Add one tier for long scripts and another for a large stylesheet.
+  const tiers = Number(sections.at(-1).length > 150_000) + sections.length - 1;
+  const limit = [157, 416, 669][tiers];
+  const options = { end: sections.length, limit, script: true };
   // Keep Settings and build selection in the main download. A panel's
   // import table can change with every build even when its body is identical.
   if (emit && !chunk.exports.includes("SettingsPanel")) {
-    const bytes = await packBytes(packWords([body], { end: 1, limit, script: true }));
+    const bytes = await packBytes(packWords(sections, options));
     const sha256 = digest(bytes);
     emit({ type: "asset", fileName: panelFilename(sha256), source: bytes });
     return "~" + sha256 + table.toString("base64");
   }
-  return packAsset(packWords([body, table], { end: 1, limit, script: true }));
+  return packAsset(packWords([...sections, table], options));
 }
 
 function replaceImport(code, fileName, packed) {
@@ -161,7 +171,7 @@ export function inlinePanels() {
       const bindings = pluginBindings(this.parse(entry.code).body, exports);
       const emit = split ? file => this.emitFile(file) : undefined;
       const packed = await Promise.all(panels.map(panel =>
-        packPanel(panel, this.parse(panel.code).body[0], bindings, emit)));
+        packPanel(panel, this.parse(panel.code).body, bindings, emit)));
       let body = main.code.slice(0, exports.start);
       for (const [index, panel] of panels.entries()) {
         body = replaceImport(body, panel.fileName, packed[index]);

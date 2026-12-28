@@ -5,7 +5,7 @@ import { expandWords, singleWords, wordCode } from "../src/expand-words.ts";
 const wordPattern = /var\(--|--|[a-z]+|[A-Z][a-z]*/g;
 // Minified panels repeat operators and short keywords too. All tokens
 // are literal ASCII sequences, so they use the same byte decoder as CSS.
-const scriptPattern = /(?:function|let|var|new|throw|typeof|async|await|else|return) |void 0|(?:if|for|while)\(|\(\)=>|===|!==|=>|&&|\|\||\?\?|\?\.|\(\)|\.{3}|![01]|[a-z]+|[A-Z][a-z]*/g;
+const scriptPattern = /var\(--|--|(?:function|let|var|new|throw|typeof|async|await|else|return) |void 0|(?:if|for|while)\(|\(\)=>|===|!==|=>|&&|\|\||\?\?|\?\.|\(\)|\.{3}|![01]|[a-z]+|[A-Z][a-z]*/g;
 
 // Include neighboring punctuation when it consistently occurs with a
 // name. This learns common selectors, declarations and property accesses
@@ -13,7 +13,7 @@ const scriptPattern = /(?:function|let|var|new|throw|typeof|async|await|else|ret
 function withPunctuation(source, script) {
   const pattern = script ? scriptPattern : wordPattern;
   const prefixes = script ? "." : ".:![";
-  const suffixes = script ? " :(" : ":-(";
+  const suffixes = script ? " :(-" : ":-(";
   const counts = new Map();
   const count = name => counts.set(name, (counts.get(name) ?? 0) + 1);
   for (const match of source.matchAll(pattern)) {

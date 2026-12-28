@@ -51,8 +51,8 @@ import type { ReviewEditor } from "./review-editor";
 import { currentCreatorLyrics, within } from "./current-lyrics";
 import { dismissDraft } from "./ttml-working";
 import type { CreatorState, PlayerRequest, Track } from "./types";
-import css from "./ttml-creator.css?inline";
-import submitCss from "./submit-check.css?inline";
+import css from "./ttml-creator.css?inline&panel";
+import submitCss from "./submit-check.css?inline&panel";
 import { meterStyles } from "../plugin-styles";
 import { useRecordingKey } from "./recording-meter";
 

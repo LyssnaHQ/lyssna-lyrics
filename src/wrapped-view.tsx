@@ -1,3 +1,4 @@
+import styles from "./wrapped-view.css?inline&panel";
 import { isNumber, isString } from "./value-types";
 import { ignoreFailure } from "./ignore-failure";
 import { focusWithoutScroll } from "./focus";
@@ -555,6 +556,7 @@ export function WrappedView({ host, account, renderCaptions, nowPlayingOpen, sus
       if (intro) preventDefault(event);
       else clickStory(event, -1);
     }}>
+    <style>{styles}</style>
     <div className="wrapped-backdrop" aria-hidden="true">
       {!finale && story && shownSoundtrack?.image && <img className="wrapped-backdrop-cover" src={shownSoundtrack.image}
         alt="" decoding="async" data-canvas-ready={canvasReady || undefined} />}

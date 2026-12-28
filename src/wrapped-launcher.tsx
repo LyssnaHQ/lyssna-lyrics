@@ -7,7 +7,7 @@ import { SongSheetScope } from "./song-sheet";
 import type { RenderCaptions } from "./wrapped-view";
 import lyricsStyles from "./lyssna/lyrics.css?inline";
 import feedbackCss from "./feedback-notice.css?inline";
-import styles from "./wrapped-view.css?inline";
+import styles from "./wrapped-launcher.css?inline";
 
 const availabilityIntervalMs = 6 * 60 * 60 * 1000;
 

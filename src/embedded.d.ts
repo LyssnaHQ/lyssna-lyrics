@@ -27,3 +27,8 @@ declare module "*?raw&gibberish" {
   const dictionary: Record<string, Record<string, string>>;
   export default dictionary;
 }
+
+declare module "*.css?inline&panel" {
+  const css: string;
+  export default css;
+}

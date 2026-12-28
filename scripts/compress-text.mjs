@@ -115,7 +115,7 @@ function isScript(id) {
 export function compressText() {
   const assets = new Map();
   const icons = [];
-  let sourceRoot, assetRoot, main;
+  let sourceRoot, assetRoot, main, split;
   const moduleId = "virtual:lyssna-assets";
   const placeholder = "__LYSSNA_COMPRESSED_TEXT__";
   function embed(key, value) {
@@ -135,6 +135,7 @@ export function compressText() {
     enforce: "post",
     configResolved(config) {
       main = config.build.lib?.entry === "src/plugin.tsx";
+      split = config.define?.["import.meta.env.LYSSNA_PRIVATE_PANELS"] === "true";
       sourceRoot = config.root + "/src/";
       assetRoot = config.root + "/assets/";
     },
@@ -157,6 +158,12 @@ export function compressText() {
       const svg = id.startsWith(assetRoot) && code.startsWith('export default "data:image/svg+xml,');
       // Vite already minified the CSS and resolved its URLs. Leave
       // embedded WOFF2 fonts and unresolved assets alone.
+      // Private panels cache their own styles. A single-file build
+      // compresses them more efficiently with the other stylesheets.
+      if (id.endsWith(".css?inline&panel")) {
+        if (split) return;
+        id = id.slice(0, -"&panel".length);
+      }
       const stylesheet = id.startsWith(sourceRoot) && id.endsWith(".css?inline");
       const html = id.startsWith(sourceRoot) && /-(skeleton|dialog)\.html\?raw$/.test(id);
       const shortcodes = id.endsWith("?raw&shortcodes");
