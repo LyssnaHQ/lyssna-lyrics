@@ -21,7 +21,8 @@ export function recordingName(name?: string) {
 const albumName = (name?: string) => recordingName(name).replace(/\s+-\s+(single|ep)$/, "");
 const matchStorageKey = (trackId: string) => `lyssna-lyrics.local-isrc:${trackId}`;
 
-function metadata(track: Track, duration: number, tags = localSongTags(track.id)) {
+function metadata(track: Track, duration: number, fields?: RegExpExecArray) {
+  const tags = localSongTags(track.id, track, fields);
   const title = track.title || tags?.title;
   const artist = track.artist || tags?.artist;
   const album = albumName(track.album || tags?.album);
@@ -163,7 +164,7 @@ async function albumTrackIsrc(uri: string, details: Details, host: LyricHost) {
   return sharedCode(codes);
 }
 
-export function confirmedLocalTrackIsrc(track: Track, duration: number, tags?: ReturnType<typeof localSongTags>) {
+export function confirmedLocalTrackIsrc(track: Track, duration: number, fields?: RegExpExecArray) {
   if (!track.local) return;
   const tagged = normalizeIsrc(track.isrc);
   if (tagged) return tagged;
@@ -171,7 +172,7 @@ export function confirmedLocalTrackIsrc(track: Track, duration: number, tags?: R
     // Library scans encounter many untagged files without a saved match.
     // Only decode tags and normalize names when there is a key to compare.
     const saved = readLocalJson(matchStorageKey(track.id)) as { key?: string; isrc?: string } | null;
-    if (saved?.key && saved.key === metadata(track, duration, tags)?.key) return normalizeIsrc(saved.isrc);
+    if (saved?.key && saved.key === metadata(track, duration, fields)?.key) return normalizeIsrc(saved.isrc);
   } catch { /* Search when a saved match cannot be read. */ }
 }
 

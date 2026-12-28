@@ -1,7 +1,7 @@
 import { ignoreFailure } from "../../ignore-failure";
 import type { Host, Track } from "../../host";
 import { confirmedLocalTrackIsrc, recordingName } from "../../local-track-isrc";
-import { catalogueTrack, localSongTags } from "../../spotify-song";
+import { catalogueTrack, decodeLocalTag, localTrack } from "../../spotify-song";
 import { normalizeIsrc } from "../../spotify-track-metadata";
 import type { PlaylistTrack } from "./playlist-queue";
 
@@ -20,6 +20,8 @@ type LocalFile = {
   isrc: string;
   name: string;
   artist: string;
+  artistKey?: string;
+  albumTag?: string;
   duration: number;
   metadata: Record<string, string>;
 };
@@ -29,19 +31,31 @@ function localFiles(tracks: PlaylistItem[]): LocalFile[] {
   const files: LocalFile[] = [];
   for (const item of tracks) {
     if (item.isPlayable === false || item.isBanned || item.is19PlusOnly) continue;
-    const tags = localSongTags(item.uri);
-    if (!tags) continue;
-    const name = item.name || tags.title;
-    const artist = item.artists?.[0]?.name || tags.artist;
-    const duration = item.duration?.milliseconds || tags.duration;
+    const fields = localTrack.exec(item.uri);
+    if (!fields) continue;
+    const name = item.name || decodeLocalTag(fields[3]);
+    const artist = item.artists?.[0]?.name || decodeLocalTag(fields[1]);
+    const duration = item.duration?.milliseconds || Number(fields[4]) * 1_000;
     const song: Track = { id: item.uri, local: true, title: name, artist, artists: artist,
-      album: item.album?.name || tags.album, cover: "", isrc: item.metadata?.isrc };
-    const isrc = confirmedLocalTrackIsrc(song, duration, tags);
+      album: item.album?.name || "", cover: "", isrc: item.metadata?.isrc };
+    const isrc = confirmedLocalTrackIsrc(song, duration, fields);
     if (!isrc) continue;
-    files.push({ uri: item.uri, name, artist, duration, isrc,
-      metadata: { ...item.metadata, is_local: "true", title: name, artist_name: artist, album_title: tags.album, duration: String(duration) } });
+    // Snapshot the file's metadata now. Only matches need playback tags.
+    files.push({ uri: item.uri, name, artist, duration, isrc, albumTag: fields[2], metadata: { ...item.metadata } });
   }
   return files;
+}
+
+function preparePlayback(file: LocalFile) {
+  if (file.albumTag === undefined) return file;
+  const { metadata } = file;
+  metadata.is_local = "true";
+  metadata.title = file.name;
+  metadata.artist_name = file.artist;
+  metadata.album_title = decodeLocalTag(file.albumTag);
+  metadata.duration = String(file.duration);
+  file.albumTag = undefined;
+  return file;
 }
 
 function indexLibrary(library: LocalFile[]) {
@@ -70,25 +84,20 @@ function localCandidates(tracks: PlaylistItem[], library: LocalFile[]) {
   return result;
 }
 
-function matchingFiles(item: PlaylistItem, files: LocalFile[], artistKeys: Map<LocalFile, string>) {
+function matchingFiles(item: PlaylistItem, files: LocalFile[]) {
   const duration = item.duration?.milliseconds;
   const names = item.artists;
-  if (!duration || !names?.length) return [];
+  if (!duration || !names?.length) return;
   let artists: string[] | undefined;
-  return files.filter(file => {
-    if (!(file.duration > 0 && Math.abs(duration - file.duration) <= 2_000)) return false;
-    if (files.length === 1) {
-      const key = recordingName(file.artist);
-      return names.some(artist => recordingName(artist.name) === key);
-    }
+  let matches: LocalFile[] | undefined;
+  for (const file of files) {
+    if (!(file.duration > 0 && Math.abs(duration - file.duration) <= 2_000)) continue;
+    const key = file.artistKey ??= recordingName(file.artist);
+    if (files.length === 1) return names.some(artist => recordingName(artist.name) === key) ? files : undefined;
     artists ??= names.map(artist => recordingName(artist.name));
-    let artist = artistKeys.get(file);
-    if (artist === undefined) {
-      artist = recordingName(file.artist);
-      artistKeys.set(file, artist);
-    }
-    return artists.includes(artist);
-  });
+    if (artists.includes(key)) (matches ??= []).push(file);
+  }
+  return matches;
 }
 
 export async function loadPlaylistMatches(
@@ -110,14 +119,13 @@ export async function loadPlaylistMatches(
   }
 
   const pending = localCandidates(tracks, library);
-  const artistKeys = new Map<LocalFile, string>();
   const codes = new Map<string, Promise<string | undefined>>();
   // Keep title matches in playlist order, even when artists or durations
   // later disagree. This preserves the lookup batches and abort points.
   for (let index = 0; index < pending.length && !signal.aborted; index += 4) {
     await Promise.all(pending.slice(index, index + 4).map(async ({ item, id, files }) => {
-      const matches = matchingFiles(item, files, artistKeys);
-      if (!matches.length) return;
+      const matches = matchingFiles(item, files);
+      if (!matches) return;
       let lookup = codes.get(id);
       if (!lookup) {
         lookup = host.lookupIsrc(id, item.metadata?.isrc).catch(ignoreFailure);
@@ -130,7 +138,7 @@ export async function loadPlaylistMatches(
         if (exact) return;
         exact = file;
       }
-      if (exact) replacements.set(item, exact);
+      if (exact) replacements.set(item, preparePlayback(exact));
     }));
   }
   return { tracks, replacements };
