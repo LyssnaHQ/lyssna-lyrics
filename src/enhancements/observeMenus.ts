@@ -8,17 +8,18 @@ let observer: MutationObserver | undefined;
 function affectsMenu(records: MutationRecord[]) {
   // A single render can replace many children of the same parent.
   let previous: Element | null = null;
-  let inLyrics = false;
+  let lyrics: Element | null = null;
   for (const record of records) {
     const target = record.target instanceof Element ? record.target : record.target.parentElement;
     if (target !== previous) {
       previous = target;
+      if (lyrics?.contains(target)) continue;
       const scope = target?.closest(SCOPE);
       // Menus nested inside the lyrics view also belong to the plugin.
-      if (scope && !scope.closest(lyricsSelector)) return true;
-      inLyrics = !!scope;
+      lyrics = scope?.closest(lyricsSelector) ?? null;
+      if (scope && !lyrics) return true;
     }
-    if (!inLyrics && changedTreeMatches(record, MENU)) return true;
+    if (!lyrics && changedTreeMatches(record, MENU)) return true;
   }
   return false;
 }

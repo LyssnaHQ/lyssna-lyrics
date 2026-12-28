@@ -1,20 +1,27 @@
-import { elementsChanged } from "./enhancements/dom";
+import { elementsChanged, ignoredRoot } from "./enhancements/dom";
 import { lyssnaPerformanceEnabled, subscribeSettings } from "./enhancements/config";
 
-/** Elapsed time and other text replacements cannot move a playbar slot. */
+/** Text changes and updates inside Lyssna surfaces cannot move playbar slots. */
 export function watchPlaybar(view: Window & typeof globalThis, sync: () => void) {
   sync();
   const observer = new view.MutationObserver(records => {
-    if (records.some(elementsChanged)) sync();
+    if (affectsLayout(records)) sync();
   });
   observer.observe(view.document.body, { childList: true, subtree: true });
   return observer;
 }
 
-function affectsLayout(record: MutationRecord) {
-  if (record.type === "childList" && !elementsChanged(record)) return false;
-  const target = record.target;
-  return !(target instanceof Element && target.closest(".lyssna-lyrics-view"));
+function affectsLayout(records: MutationRecord[]) {
+  let previous: Node | undefined;
+  let lyrics: Element | null = null;
+  for (const record of records) {
+    if (record.type === "childList" && !elementsChanged(record)) continue;
+    if (previous === record.target) continue;
+    previous = record.target;
+    lyrics = ignoredRoot(previous, lyrics, ".lyssna-lyrics-view");
+    if (!lyrics) return true;
+  }
+  return false;
 }
 
 /** Reattach plugin surfaces when Spotify replaces native controls or panels. */
@@ -34,7 +41,7 @@ export function watchHostLayout(sync: () => void) {
   });
   const observer = new MutationObserver(records => {
     if (!grouped) return sync();
-    if (!frame && records.some(affectsLayout)) frame = window.requestAnimationFrame(flush);
+    if (!frame && affectsLayout(records)) frame = window.requestAnimationFrame(flush);
   });
   // Peek can close or reopen without changing the sidebar children.
   observer.observe(document.body, {

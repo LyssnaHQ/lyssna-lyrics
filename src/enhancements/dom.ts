@@ -4,6 +4,13 @@ import { cancelEvent } from "../listen";
 
 export const lyricsSelector = ".lyssna-lyrics-view, #LyssnaLyricsPage, #SpicyLyricsPage";
 
+// Reuse an ignored subtree only within one observer delivery. A render
+// may update dozens of descendants of the same lyrics surface.
+export function ignoredRoot(target: Node, root: Element | null, selector = lyricsSelector) {
+  if (!(target instanceof Element)) return null;
+  return root?.contains(target) ? root : target.closest(selector);
+}
+
 export function someNode(nodes: NodeList, accept: (node: Node) => boolean) {
   for (let i = 0; i < nodes.length; i++) {
     if (accept(nodes[i])) return true;

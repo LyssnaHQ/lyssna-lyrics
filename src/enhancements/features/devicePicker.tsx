@@ -1,6 +1,6 @@
 import pickerMarkup from "./device-picker-dialog.html?raw";
 import { cancelEvent } from "../../listen";
-import { lyricsSelector } from "../dom";
+import { ignoredRoot } from "../dom";
 import { Spicetify } from "../compat";
 import type { Host, Root } from "../../host";
 import { getConnectDevicesApi, isLocalDevice, transferPlayback, type ConnectDevice } from "../../spotify-connect";
@@ -428,15 +428,15 @@ export function startDevicePickerController(host: Host) {
     let sidebarAdded = false;
     let tooltipAdded = false;
     let previous: Node | undefined;
-    let inLyrics = false;
+    let lyrics: Element | null = null;
     for (const { target, addedNodes } of mutations) {
       for (const node of addedNodes) {
         if (!(node instanceof Element)) continue;
         if (target !== previous) {
           previous = target;
-          inLyrics = target instanceof Element && !!target.closest(lyricsSelector);
+          lyrics = ignoredRoot(target, lyrics);
         }
-        if (inLyrics) break;
+        if (lyrics) break;
 
         if (node.localName === "button" && node instanceof HTMLElement &&
             node.matches(CONNECT_BUTTON_SELECTOR) && !node.matches(CONNECT_PROXY_SELECTOR)) {

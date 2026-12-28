@@ -1,7 +1,7 @@
 import { focusWithoutScroll } from "../../focus";
 import { cancelImmediateEvent } from "../../listen";
 import { playbarSelectors } from "../../playbar-controls";
-import { changedTreeMatches, elementsChanged, findElement, lyricsSelector } from "../dom";
+import { changedTreeMatches, elementsChanged, findElement, ignoredRoot, lyricsSelector } from "../dom";
 import { Spicetify, type PlaybarButton } from "../compat";
 import { SETTINGS_CHANGED_EVENT, getSettings } from "../config";
 
@@ -470,13 +470,13 @@ function affectsPeek(records: MutationRecord[], sidebar?: HTMLElement) {
   const selector = sidebar ? PANEL_SELECTOR : STRUCTURAL_SELECTOR;
   const ignoreRoot = sidebar ? undefined : sidebarSelectors.proxy;
   let previous: Node | undefined;
-  let ignored = false;
+  let ignored: Element | null = null;
   for (const record of records) {
     if (record.type === "childList" && !elementsChanged(record)) continue;
     const target = record.target;
     if (previous !== target) {
       previous = target;
-      ignored = target instanceof Element && !!target.closest(ignore);
+      ignored = ignoredRoot(target, ignored, ignore);
     }
     if (ignored) continue;
 
