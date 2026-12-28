@@ -643,6 +643,7 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 6cf4f36e | Reuse painted bar geometry for Space Gravity collisions | 1,398,218 | 694.08 |
 | 344a5755 | Check recording completion backwards and stop at short tiles | 1,398,394 | 694.19 |
 | a33b588f | Decode packed recording frames with two overlapping reads | 1,399,030 | 694.70 |
+| f59345a0 | Skip impossible gaps in saved stereo audio | 1,399,455 | 694.99 |
 
 ## Clean builds at 6761838c
 
@@ -1981,6 +1982,14 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - a33b588f reads two overlapping little-endian words inside each six-byte stereo frame. Sign-extend for mono, keep the top 24 bits for stereo and peak. Retain the byte decoder on truncated and non-integer ranges and keep legacy Int16 audio unchanged. A WeakMap reuses each view while its tile is live. Creating a view per range slowed 16-frame peaks from 1.678 to 2.359 ms. Preparing each tile in the callers saved little over reuse and added conversion steps. In 5 forced-GC runs of 5,000 live tiles, median incremental heap was about 88 bytes per tile. All sample weak references cleared after dropping the tiles.
 - Against 344a5755, compared all 16,777,216 packed values in both channels and random unaligned, short and irregular inputs. Peaks and 82,666,470 output floats matched across 12,131 ranges. Another 232 comparisons used resizing and detached buffers. Over 15 rotating rounds on 34 one-second 48 kHz tiles, mono fell from 5.076 to 1.634 ms, stereo from 4.954 to 2.067 and peaks from 4.622 to 1.666. At 16-frame blocks on ten tiles, 2.019 to 1.072, 1.918 to 1.245 and 1.680 to 1.047 ms respectively.
 - Production workers matched on 168 simulated requests including 9,408 waveform bins, 238,050 spectrum levels and 21 tempo queries. With structuredClone per tile, 15-round medians fell from 24.021 to 17.375 ms for three 26 s waveform passes, 8.942 to 7.883 for one 128-column spectrum, 8.546 to 8.255 for voice and 27.761 to 24.093 for 16.5 s of tempo. Without copying, waveform was 10.655 vs 4.095 ms. Local Node timings exclude Spotify and disk. Private size grew by 630 bytes to 1,146,041, local gzip by 260 to 514,288.
+
+## Saved audio dropouts
+
+- Compared f59345a0 with de27d426. A 128-frame dropout must intersect a probe spaced every 128 frames. Keep the preceding shoulder in the detailed check and carry runs over adjacent tiles. For repeat takes, expand both ways from a quiet probe, keeping the existing 25 ms minimum and 30% evidence threshold. The two scans and edge measurement share a packed stereo peak reader.
+- Earlier loud-only probes slowed quiet audio from 4.511 to 9.299 ms. Using any nonzero pair to skip impossible runs avoids that cost. Checking shoulder matches before incoming volume took 2.487 vs 1.126 ms on faint replacements, so check volume first.
+- Across 8,544 simulated old recordings, metadata and stored sample digests agreed, including 4,369 corrections spanning 4,549 tiles. All 17,372 tile writes agreed in output bytes, ranges, conflicts and thrown errors, including one truncated write rejected by both. The 26,600 completion scenarios and 1,300 packet saves also matched.
+- In 11 alternating pairs on 25 s at 48 kHz with structuredClone per tile, median scans fell from 5.723 to 1.677 ms on noise, 5.687 to 1.553 on quiet audio, 5.245 to 2.951 on silence and 11.817 to 9.690 with corrections in every tile, including hashing and copying changes. Without cursor copies noise took 4.402 vs 0.066 ms.
+- In 19 alternating pairs of 32 one-second revisit writes, noise went from 3.231 to 0.021 ms, silence from 5.694 to 1.940 and repeated repairs from 13.070 to 9.462. Low alignment confidence bypassed both scans at 0.006 ms. These local Node builds exclude Spotify and actual IndexedDB. Private bytes went from 1,146,041 to 1,146,502 and local gzip from 514,288 to 514,464. The three private panel digests stayed unchanged. Previous de27d426 transferred 508,406 Brotli bytes.
 
 ## Follow-up measurements
 
