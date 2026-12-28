@@ -696,6 +696,7 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 13ebe8b4 | Cache the clipboard stylesheet and limit What's New to shared controls | 1,357,686 | 688.07 |
 | 705c48dd | Cache compact Apple song candidates and pick the closest in one pass | 1,358,017 | 688.28 |
 | 177cea7b | Decode missing local tags on demand and prepare each playlist match once | 1,358,171 | 688.38 |
+| 1de9831e | Release stale local scans with a shared cache timer | 1,358,372 | 688.42 |
 
 ## Clean builds at 6761838c
 
@@ -2224,6 +2225,13 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - In 25 alternating Node pairs, four scans of a 5,200-file tagged library and 100 playlist rows took 21.535 vs 7.150 ms median. Five scans with no codes took 27.196 vs 8.190 ms. Six mixed 1,200-row scans took 8.853 vs 5.367 ms and four with all rows matched took 9.118 vs 7.443 ms. File tags needed for playback are added to a private metadata snapshot only for unambiguous matches. Title matches still set batch boundaries.
 - Decoding all fields at playback initially slowed dense matches. Deferring just the album and avoiding repeated decoding for duplicate playlist entries helped. Re-parsing URIs when validating saved matches also cost time. Reusing the parsed fields and known values brought four scans of 2,400 saved matches from 22.925 to 16.004 ms, five scans of 2,100 repeated matches from 5.507 to 4.777 ms and four scans of 3,500 partially tagged files from 14.279 to 7.298 ms (17 alternating pairs).
 - Added 154 regular and 146 private module bytes. Panel digests were unchanged. These are in-memory measurements with simulated host and storage calls, excluding Spotify rendering, real storage and network latency.
+
+## Releasing old playlist scans
+
+- After 30 seconds a settled local match request was stale but its promise still held the playlist. Reuse the deadline scheduler from lyric sources for local matches and sorted pages. A sweep only visits current entries. Each cache uses at most one timer. Closing local playback drops its current view, pending scan and playback session too.
+- Compared with d53f3bfd in 13 alternating Node pairs, four inactive playlists of 3,500 synthetic rows held 16,977,560 vs 592 median net heap bytes after expiry and forced collection. All 12 sampled weak references survived in the old version and none in the new one. Before expiry both held about 17 MB. Active views, queues and other owners can still hold the rows. This measures the cache in isolation with simulated time and host calls.
+- Rejected a smaller projection of active tracks. Retained heap for one 3,500-row fixture fell from 4,494,800 to 925,624 bytes but loading including JSON parsing rose from 7.154 to 8.912 ms and later restrictions on shared rows could be missed. With the retained references, queue sizes in both builds went from 3,492 to 3,491 after a post-expiry restriction, with the same selected UID and metadata changes. Clearing lyrics kept the active queue. Disposing the plugin's local playback handler released it.
+- Compared the built modules across 61 local request callbacks, including in-flight expiry, rejected replacements, evictions, clock rollback, clearing and shutdown. Matched 25,559 lyric callbacks with 16,365 reads, 9,194 cache hits and 4,551 timer firings. In 2,100 sort simulations, 53,151 requests and 7,203 refreshes matched. Also matched 28 delayed requests, 250 row edits and 565 repeated-reference edits. No timer remained after teardown. Added 201 regular and 205 private module bytes. The private build measured 1,068,978 bytes, 481,056 with gzip and 454,094 with Brotli 5. Panel hashes stayed the same.
 
 ## Follow-up measurements
 
