@@ -47,6 +47,7 @@ import { automationKey, readAutomationStart, saveAutomationStart } from "./autom
 import { createCreatorPlaybackClock } from "./playback-clock";
 import { createEditorAudioVolume, importedAudioBoostDb } from "./editor-audio-volume";
 import { scheduleEditorAudioClip, type EditorAudioClip } from "./editor-audio-clip";
+import { createTransportClip } from "./transport-clip";
 import { legacyRecordingGain, spotifyVolumeGain, usesMeasuredSpotifyVolume } from "./spotify-volume-curve";
 import { creatorPitchSpectrum, creatorSpectrum, creatorWaveform } from "./audio";
 import { findCreatorTempos } from "./tempo-detection";
@@ -209,24 +210,13 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
   const openAudio = useCallback(() => picker.current?.click(), []);
   const audioLoad = useRef(0);
   const audioCacheGeneration = useRef(0);
-  const clip = useRef<{
-    uri: string; end: number; from: number; expires: number; started: boolean;
-    local?: { element: HTMLAudioElement; rate: number };
-  }>(undefined);
   const exactClip = useRef<{ uri: string; from: number; sound: EditorAudioClip; version: SavedRecording["version"] | undefined }>(undefined);
   const clipRequest = useRef(0);
   const clipContext = useRef<AudioContext>(undefined);
   const [auditioning, setAuditioning] = useState(false);
-  const clearTransportClip = useCallback(() => {
-    const local = clip.current?.local;
-    clip.current = undefined;
-    if (local) {
-      local.element.playbackRate = local.rate;
-      setAuditioning(false);
-    }
-  }, []);
+  const clip = useMemo(() => createTransportClip(setAuditioning), []);
   const isAuditioning = useCallback(() => !!current?.uri &&
-    (exactClip.current?.uri === current.uri || clip.current?.uri === current.uri), [current?.uri]);
+    (exactClip.current?.uri === current.uri || clip.current?.uri === current.uri), [clip, current?.uri]);
   const stopExactClip = useCallback(() => {
     clipRequest.current++;
     const active = exactClip.current;
@@ -323,7 +313,7 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
     activeScrub.current?.finish(position);
     const resume = activeAudio ? !playingClip && !activeAudio.paused && !activeAudio.ended : undefined;
     activeAudio?.pause();
-    clearTransportClip();
+    clip.clear();
     if (!trackId || (activeAudio && activeAudio.dataset.trackUri !== uri)) return;
 
     if (activeAudio || preciseClip) {
@@ -350,7 +340,7 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
       if (pending.sent !== wanted) void waitForPlayer(host, () =>
         host.trackId() !== trackId || host.playing() === pending.sent, 1500).then(restore);
     } else restore();
-  }, [capture, clearTransportClip, host, playbackClock, requestSpotifyPlayback, stopExactClip, updatePosition, view]);
+  }, [capture, clip, host, playbackClock, requestSpotifyPlayback, stopExactClip, updatePosition, view]);
   // Read the active element before the playback watcher and audio element clean up.
   useLayoutEffect(() => () => returnToSpotify(true), [returnToSpotify]);
   useLayoutEffect(() => {
@@ -530,7 +520,7 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
     return () => URL.revokeObjectURL(audio.url);
   }, [audio]);
   useLayoutEffect(() => {
-    clearTransportClip();
+    clip.clear();
     stopExactClip();
     if (!loadedAudio || !audioElement.current) return;
     const element = audioElement.current;
@@ -547,7 +537,7 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
     });
     updatePosition();
     return () => { initializedAudio.current = undefined; element.pause(); };
-  }, [clearTransportClip, loadedAudio, notify, playbackClock, stopExactClip, updatePosition, view]);
+  }, [clip, loadedAudio, notify, playbackClock, stopExactClip, updatePosition, view]);
   useLayoutEffect(() => {
     if (!auditioning || audioForSong) return;
     const cancel = () => {
@@ -706,7 +696,7 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
   const player = useCallback((request: PlayerRequest, pauseAt?: number) => {
     if (request.command !== "volume") {
       edgeSeek.current++;
-      clearTransportClip();
+      clip.clear();
     }
     const auditionAt = request.command !== "volume" ? stopExactClip() : undefined;
     const returning = auditionAt !== undefined && request.command !== "seek" && request.command !== "playFrom" &&
@@ -733,13 +723,7 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
           // Only a bounded word preview borrows the transport at 1x.
           // Ordinary spectrogram playback keeps the editor's chosen speed.
           if (request.clipEndMs !== undefined) {
-            const end = request.clipEndMs;
-            const local = element ? { element, rate: element.playbackRate } : undefined;
-            clip.current = { uri: current.uri, from: position, end, local, started: false, expires: Date.now() + 4_000 + (end - position) };
-            if (local) {
-              local.element.playbackRate = 1;
-              setAuditioning(true);
-            }
+            clip.start(current.uri, position, request.clipEndMs, element || undefined);
           }
           if (element) seekTransport(position);
           else seekSpotify(position);
@@ -757,7 +741,7 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
             activeElement.currentTime = 0;
           }
           void activeElement.play().catch((why) => {
-            if (activeClip && clip.current === activeClip) clearTransportClip();
+            if (activeClip && clip.current === activeClip) clip.clear();
             if (audioElement.current !== activeElement || why.name === "AbortError") return;
             setLocalPlaying(!activeElement.paused);
             notify(String(why), true);
@@ -793,7 +777,7 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
         setVolume(volume);
       }
     }
-  }, [applyLocalVolume, audioForSong, clearSpotifyCommand, clearTransportClip, current?.id, current?.uri, host, notify, parkAudition, playbackClock, read,
+  }, [applyLocalVolume, audioForSong, clearSpotifyCommand, clip, current?.id, current?.uri, host, notify, parkAudition, playbackClock, read,
     requestSpotifyPlayback, seekSpotify, seekTransport, stopExactClip, updatePosition, view]);
 
   const seekSongEdge = useCallback((edge: "start" | "end") => {
@@ -820,7 +804,7 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
       setLocalPlaying(false);
       setOutOfRangeAudio(audioForSong.url);
     }
-    clearTransportClip();
+    clip.clear();
     if (end) {
       const paused = () => !host.playing() && spotifyCommand.current?.sent !== true;
       requestSpotifyPlayback(false);
@@ -834,7 +818,7 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
       if (resume) requestSpotifyPlayback(true);
     }
     return true;
-  }, [audioForSong, clearTransportClip, current, duration, host, player, requestSpotifyPlayback, seekSpotify, stopExactClip]);
+  }, [audioForSong, clip, current, duration, host, player, requestSpotifyPlayback, seekSpotify, stopExactClip]);
   const playbar = useCreatorPlaybar(view, !!current && !previewing, settings.reduce_motion, seekSongEdge);
 
   const togglePlayback = useCallback((inputTime?: number) => {
@@ -998,20 +982,8 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
   }, [audioForSong, current?.id, current?.uri, duration, host, player, read, stopExactClip, view]);
 
   useEffect(() => {
-    if (previewing) return;
-    const timer = view.setInterval(() => {
-      const active = clip.current;
-      if (!active) return;
-      if (active.uri !== current?.uri) { clearTransportClip(); return; }
-      const position = read();
-      if (position >= active.from - 50 && position < active.end) active.started = true;
-      if ((active.started && position >= active.end) || Date.now() >= active.expires) {
-        player({ command: "pause" });
-        if (active.started) player({ command: "seek", positionMs: active.end });
-      }
-    }, 20);
-    return () => view.clearInterval(timer);
-  }, [clearTransportClip, current?.uri, player, previewing, read, view]);
+    if (!previewing) return clip.watch(view, current?.uri, read, player);
+  }, [clip, current?.uri, player, previewing, read, view]);
   const releaseAudio = useCallback(() => {
     setSpotifyOnly(current?.uri);
     returnToSpotify();
@@ -1032,15 +1004,15 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
     if (exactClip.current || clip.current) player({ command: "pause" });
     audioElement.current.playbackRate = speed;
     setRate(speed);
-  }, [audioForSong, player]);
+  }, [audioForSong, clip, player]);
 
   const activateRecording = useCallback((uri: string, replay: SavedRecording, speed: number, resume: boolean, position: number) => {
     capture.transportChanged();
-    clearTransportClip();
+    clip.clear();
     const { blob, startMs, endMs, full } = replay;
     const positionMs = full ? Math.max(0, Math.min(position, endMs)) : position >= startMs && position < endMs - 500 ? position : startMs;
     setAudio({ uri, url: URL.createObjectURL(blob), positionMs, replay: { version: replay.version, startMs, endMs, speed, resume, full } });
-  }, [capture, clearTransportClip]);
+  }, [capture, clip]);
 
   useEffect(() => {
     const uri = current?.uri;
@@ -1177,7 +1149,7 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
       onPlay={(event) => { stopExactClip(); setLocalPlaying(!event.currentTarget.paused); updatePosition(); }}
       onPause={(event) => { setLocalPlaying(!event.currentTarget.paused); updatePosition(); }} onEnded={(event) => {
         if (!audioForSong) return;
-        clearTransportClip();
+        clip.clear();
         setLocalPlaying(false);
         const replay = audioForSong.replay;
         if (replay?.full && host.repeat() === "track") {
