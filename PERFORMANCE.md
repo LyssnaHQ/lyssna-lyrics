@@ -685,6 +685,7 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | cd6d4e6f | Defer Creator tools and skip unused preview tiles | 1,355,544 | 691.39 |
 | 4ea39ae6 | Combine exact video reductions and reuse quad draws | 1,355,303 | 691.38 |
 | c60aeedf | Encapsulate video sampling and shader uniforms | 1,353,878 | 691.11 |
+| 5dfa9fbb | Skip reflected FFT work and speed up spectrum level packing | 1,355,441 | 692.04 |
 
 ## Clean builds at 6761838c
 
@@ -2146,6 +2147,15 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 
 - Kept direct property access. Replacing 312 repeated property names with shared string constants reduced the private file by 55,328 bytes and Node gzip by 1,974. All 1,990 timing cases matched. Median Node VM startup over 69 rounds rose from 29.543 to 31.267 ms. Repairing 150 ten-word rows rose from 10.331 to 15.483 ms on dense data and 6.048 to 8.753 ms on bracketed rows over 25 rounds of 25 repairs. Limiting the rewrite to 57 names still took 13.373 and 6.850 ms.
 - Sharing 31 string literals used at least ten times as call or constructor arguments saved 3,747 raw bytes, 154 gzip and 369 with local Brotli quality 5. Quality 4 grew by 224. Broader sets increased quality 4 size by up to 1,094 bytes. Kept the original literals and skipped an extra compiler pass.
+
+## Active spectrogram columns
+
+- 5dfa9fbb. Split window tables and transforms from row selection. Fuse the first two stages on real input, then process DC and quarter turns before the other frequencies. Use conjugate symmetry only if the quarter turns stay symmetric after Float32 rounding. Stereo Voice keeps the full complex transform. When products can overflow or the input is invalid, retain multiplication by zero. Omitting those products first changed 30 of 1,728 extreme columns.
+- Matched 3,217,056 finite Float32 values over 14,880 columns at twelve rates and ten resolutions, then 1,225,152 more on sparse, fractional-scale and ring inputs. Another 593,568 plus 1,225,152 values with extreme and invalid data matched under Object.is. NaN payload bits can differ. Seven unsafe Voice positions left the next valid column unchanged. In separate alternating medians over 29 rounds of 300 columns at 48 kHz and 512 rows, mono took 13.759 to 10.172 ms, stereo 13.973 to 10.454, stereo Voice 13.424 to 13.375 and mono Voice 10.938 to 8.670. The 160-row ring at 44.1 kHz took 14.568 to 10.795 ms.
+- Retained the original order of output bins. Reading bit-reversed results had reduced ordinary worker time from 62.368 to 52.271 ms but increased Voice from 65.793 to 69.029. Sharing one inner loop improved size by 222 bytes in an isolated build but put the 300-column Voice measurement at 22.445 vs 20.949 ms with separate loops. Reusing background estimates and unrolling more stages gave no consistent gain.
+- Use a precomputed scale for the natural log and round nonnegative levels with a floor. Matched all 2,589,821 inputs, including nine nearby Float32 values at each of the 65,535 boundaries and the midpoint at amplitude 0.04833984375. The base-2 version at that midpoint encoded the level one too low.
+- Matched 18,680,400 levels and flags across 240 tiles, five sample rates, three tile sizes, two PCM formats and both views. Median milliseconds over 29 alternating pairs of 1,000 columns by 512 rows at 48 kHz using synthetic input in the production worker with simulated storage. Ordinary noise went from 65.262 to 45.121, mixed silence and noise from 30.306 to 21.631, gaps from 65.310 to 45.005, silence from 4.332 to 4.235. Voice went from 64.680 to 55.808, 28.329 to 24.226, 63.068 to 54.020 and 3.748 to 3.545 respectively. These exclude Spotify, disk, codec and drawing time.
+- Cost from c60aeedf, private plugin 1,071,023 to 1,072,558 bytes. Node gzip 489,048 to 489,818, local Brotli quality 4 from 482,977 to 484,096. Creator, Review and Wrapped kept the same digests. The previous private build transferred 482,894 bytes with Brotli over HTTPS.
 
 ## Follow-up measurements
 
