@@ -6,7 +6,8 @@ import { FeedbackNotice, type Feedback } from "./feedback-notice";
 import type { Host } from "./host";
 import { listen } from "./listen";
 import { removeLocal, writeLocalJson } from "./local-storage";
-import { SettingRow, Toggle } from "./lyssna/setting-row";
+import { SettingRow } from "./lyssna/setting-row";
+import { Toggle } from "./lyssna/toggle";
 import { playlistTitles as kinds } from "./submission-cover";
 import {
   minimumShare, ownedPlaylists, playlistChanges, playlistJob, playlistKey, readPlaylist, refreshPlaylist,

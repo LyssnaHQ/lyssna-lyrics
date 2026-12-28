@@ -3,7 +3,8 @@ import { Gauge, ListMusic, Menu, PanelsTopLeft, Share2, type LucideIcon } from "
 import { getSettings, getCachedPlaylistFolders, hasStandalonePerformanceAdviser, setSetting, subscribeSettings,
   type EnhancementKey, type PerformanceKey, type PlaylistFolderEntry } from "./config";
 import { refreshPlaylistFolderCache } from "./playlistFolders";
-import { matchesSetting, SettingRow, SettingsQuery, SettingsSection, Toggle } from "../lyssna/setting-row";
+import { matchesSetting, SettingRow, SettingsQuery, SettingsSection } from "../lyssna/setting-row";
+import { Toggle } from "../lyssna/toggle";
 import { externalEnhancementOwner } from "./index";
 import type { ReportFeedback } from "../feedback-notice";
 

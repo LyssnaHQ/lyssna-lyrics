@@ -5,7 +5,8 @@ import { cancelEvent, listen, preventDefault, stopPropagation } from "../listen"
 import { Dropdown } from "../dropdown";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Search, ListMusic, X } from "lucide-react";
-import { SettingRow, Toggle } from "../lyssna/setting-row";
+import { SettingRow } from "../lyssna/setting-row";
+import { Toggle } from "../lyssna/toggle";
 import { playlistFiles, readRecordedPlaylist, type RecordedPlaylist } from "./playlist-library";
 import { useStoredList, type Entry } from "./use-stored-list";
 import { matchRecordingRows } from "./recording-identity";

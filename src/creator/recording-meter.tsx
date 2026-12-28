@@ -5,7 +5,7 @@ import { useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type CS
 import { AudioLines, ChevronRight, Download, HardDrive, RotateCcw, SkipForward, Square, Trash2 } from "lucide-react";
 import { useAnchoredPopover } from "../anchored-popover";
 import { readSettings, saveSettings } from "../settings";
-import { Toggle } from "../lyssna/setting-row";
+import { Toggle } from "../lyssna/toggle";
 import { findPlaybarCover } from "../now-playing";
 import type { RecordingStatus } from "./environment";
 import { recordingExportEnabled, recordingFormatOptions, type RecordingFormat } from "./recording-export";

@@ -12,14 +12,17 @@ import {
   MicVocal, Move, Music2, Pin, Redo2, RotateCcw, Settings2, SlidersHorizontal, Tags, Timer, Trash2,
   Type, Undo2, Upload, Wand2, ZoomIn, ZoomOut,
 } from "lucide-react";
-import { SettingRow, Toggle } from "../lyssna/setting-row";
-import { SettingsRange } from "../lyssna/settings-range";
+import { Toggle } from "../lyssna/toggle";
 import { languageModes, type LanguageMode } from "../lyssna/language-mode";
-import type { CreatorSettingsSection, RenderCreatorSettings } from "../settings-panel";
+import type { CreatorSectionBuilder, CreatorSettingsSection, RenderCreatorSettings } from "../settings-panel";
 import { defaultTimingAssistance, timingAssistanceModes, type TimingAssistance } from "./timing-assistance";
 
 import { DEFAULT_KEYS, KEY_ACTIONS, RESERVED, keyLabel, rebind, type KeyAction, type KeyMap } from "./key-actions";
 
+const spectrumSliders = [
+  ["softness", "Softness", "Higher values make smaller adjustments toward the detected boundary."],
+  ["accuracy", "Accuracy", "Higher values require a clearer change in the audio before snapping."],
+] as const;
 const timingOptions = Object.entries(timingAssistanceModes);
 
 const shortcutIcons: Record<Shortcut, LucideIcon> = {
@@ -94,15 +97,6 @@ function keyPart(part: string | ReactElement, index: number) {
     : <kbd key={index}>{part}</kbd>;
 }
 
-const comboRows = (rows: Tip[]) =>
-  rows.map(([label, combo]) => (
-    <SettingRow key={label} label={label}>
-      <span className="ttml-settings-combo">
-        {typeof combo === "string" ? <em>{combo}</em> : combo.map(keyPart)}
-      </span>
-    </SettingRow>
-  ));
-
 const predictiveWordLabel = "Predictive word after pause";
 const replayOnDoubleClickLabel = "Double-click to play section";
 const autoDetectBpmLabel = "Auto Detect BPM";
@@ -119,9 +113,9 @@ export function CreatorRomanizationSelect({ mode, onChange, disabled }: {
 
 // A dialog render owns its sections. Searching can request every tab,
 // and later searches can reuse the same rows until the props change.
-function lazySections(build: () => CreatorSettingsSection[]) {
+function lazySections(build: CreatorSectionBuilder): CreatorSectionBuilder {
   let cached: CreatorSettingsSection[] | undefined;
-  return () => cached ??= build();
+  return controls => cached ??= build(controls);
 }
 
 export function CreatorSettingsDialog({
@@ -187,20 +181,7 @@ export function CreatorSettingsDialog({
   const changed = KEY_ACTIONS.some(
     ([action]) => keys[action] !== DEFAULT_KEYS[action],
   );
-  const keyRows = (title: keyof typeof GROUPS) => GROUPS[title].map((action) => (
-    <SettingRow key={action} label={LABELS[action]} keywords={keyLabel(keys[action])}>
-      <button type="button" className={`ttml-keycap${listening === action ? " listening" : ""}${keys[action] !== DEFAULT_KEYS[action] ? " custom" : ""}`}
-        aria-label={`${LABELS[action]} key`} title="Click, then press a new key. Keys already in use swap actions."
-        onClick={() => setListening(listening === action ? null : action)} onBlur={() => setListening(null)}>
-        {listening === action ? "Press a key" : keyLabel(keys[action])}
-      </button>
-    </SettingRow>
-  ));
-  const spectrumSliders = [
-    ["softness", "Softness", "Higher values make smaller adjustments toward the detected boundary."],
-    ["accuracy", "Accuracy", "Higher values require a clearer change in the audio before snapping."],
-  ] as const;
-  const shortcuts = lazySections(() => {
+  const shortcuts = lazySections(({ SettingRow }) => {
     const pin = <Pin size={13} aria-hidden="true" className="ttml-pin-mark" />;
     return [
       ["Shortcuts", "Quick access", Pin, [
@@ -233,7 +214,7 @@ export function CreatorSettingsDialog({
       }),
     ];
   });
-  const settings = lazySections(() => [
+  const settings = lazySections(({ SettingRow, SettingsRange }) => [
     ["Settings", "Display", Languages, [
       <SettingRow key="creator-romanization-view" label="Romanization display" keywords="latin reading preview transliteration"
         help="Show readings under the words or in their place. You can merge words and add words or lines. Turn romanization off to edit existing text.">
@@ -328,14 +309,33 @@ export function CreatorSettingsDialog({
       </SettingRow>,
     ]],
   ]);
-  const controls = lazySections(() => [
-    ["Controls", "Timing", Timer, keyRows("Timing")],
-    ["Controls", "Always", Keyboard, comboRows(FIXED_KEYS)],
-    ["Controls", "Moving", Move, keyRows("Moving")],
-    ["Controls", "Speed", Gauge, keyRows("Speed")],
-    ["Controls", "Editing", Keyboard, comboRows(editTips(toggles.replayOnDoubleClick)), true],
-  ]);
-  const all = lazySections(() => shortcuts().concat(settings(), controls()));
+  const controls = lazySections(({ SettingRow }) => {
+    const keyRows = (title: keyof typeof GROUPS) => GROUPS[title].map((action) => (
+      <SettingRow key={action} label={LABELS[action]} keywords={keyLabel(keys[action])}>
+        <button type="button" className={`ttml-keycap${listening === action ? " listening" : ""}${keys[action] !== DEFAULT_KEYS[action] ? " custom" : ""}`}
+          aria-label={`${LABELS[action]} key`} title="Click, then press a new key. Keys already in use swap actions."
+          onClick={() => setListening(listening === action ? null : action)} onBlur={() => setListening(null)}>
+          {listening === action ? "Press a key" : keyLabel(keys[action])}
+        </button>
+      </SettingRow>
+    ));
+    const comboRows = (rows: Tip[]) =>
+      rows.map(([label, combo]) => (
+        <SettingRow key={label} label={label}>
+          <span className="ttml-settings-combo">
+            {typeof combo === "string" ? <em>{combo}</em> : combo.map(keyPart)}
+          </span>
+        </SettingRow>
+      ));
+    return [
+      ["Controls", "Timing", Timer, keyRows("Timing")],
+      ["Controls", "Always", Keyboard, comboRows(FIXED_KEYS)],
+      ["Controls", "Moving", Move, keyRows("Moving")],
+      ["Controls", "Speed", Gauge, keyRows("Speed")],
+      ["Controls", "Editing", Keyboard, comboRows(editTips(toggles.replayOnDoubleClick)), true],
+    ];
+  });
+  const all = lazySections(ui => shortcuts(ui).concat(settings(ui), controls(ui)));
   return renderSettings({ Shortcuts: shortcuts, Settings: settings, Controls: controls, all }, onClose,
     <button type="button" className="pill outline ttml-reset-keys" disabled={!changed} onClick={() => onChange({ ...DEFAULT_KEYS })}
       title="Reset keys" aria-label="Reset keys">

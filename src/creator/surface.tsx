@@ -11,7 +11,7 @@ import { playbackIsLocal, useLocalDevice } from "../spotify-connect";
 import { diagnosticLoggingEnabled, logCreatorTiming } from "../diagnostics";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps } from "react";
 import { Wand2, X } from "lucide-react";
-import { Toggle } from "../lyssna/setting-row";
+import { Toggle } from "../lyssna/toggle";
 import type { Host, Track as SpotifyTrack } from "../host";
 import { artistLabel, spotifySongKey, spotifySongUri } from "../spotify-song";
 import type { Settings } from "../settings";

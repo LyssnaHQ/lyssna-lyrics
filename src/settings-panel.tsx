@@ -17,7 +17,8 @@ import { getSettings as readSpotifyTweaks, useStarryNightInstalled } from "./enh
 import { diagnosticLoggingEnabled, exportDiagnosticLog, subscribeDiagnosticLogging } from "./diagnostics";
 import { AnimatorPanel } from "./lyssna/animator-settings";
 import { appFontStyles } from "./font-settings";
-import { HiddenSettings, matchesSetting, SettingRow, SettingsQuery, SettingsSection, Toggle, UnreadSettings } from "./lyssna/setting-row";
+import { HiddenSettings, matchesSetting, SettingRow, SettingsQuery, SettingsSection, UnreadSettings } from "./lyssna/setting-row";
+import { Toggle } from "./lyssna/toggle";
 import { dismissSettingsBadges, readSettingsBadges, startSettingsBadgeCountdown, submenuBadgeIds, subscribeSettingsBadges } from "./settings-badges";
 import { SettingsRange } from "./lyssna/settings-range";
 import { visualSections } from "./lyssna/visual-settings";
@@ -52,7 +53,10 @@ type CreatorTab = (typeof creatorTabs)[number][0];
 export type Tab = (typeof mainTabs)[number][0] | CreatorTab | "Account" | "Seasonal effects";
 export type Section<T extends Tab = Tab> = [tab: T, title: string, icon: LucideIcon, rows: ReactNode[], columns?: boolean | 3, menu?: "automation", detail?: string];
 export type CreatorSettingsSection = Section<CreatorTab>;
-type CreatorSections = Record<CreatorTab | "all", () => CreatorSettingsSection[]>;
+// Keep the row and slider implementations in Settings, even for Creator tabs.
+const creatorControls = { SettingRow, SettingsRange };
+export type CreatorSectionBuilder = (controls: typeof creatorControls) => CreatorSettingsSection[];
+type CreatorSections = Record<CreatorTab | "all", CreatorSectionBuilder>;
 export type RenderCreatorSettings = (sections: CreatorSections, close: () => void, controlsAction: ReactNode) => ReactNode;
 const placeKey = "lyssna-lyrics.settings-place";
 const submenus = {
@@ -350,8 +354,8 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
   function creatorRows(): Section[] {
     if (!creatorSections) return [];
     const category = submenu === "automation" ? "Settings" : tab;
-    const rows = collectBadges || includeDependentRows ? creatorSections.all() :
-      category === "Settings" || category === "Shortcuts" || category === "Controls" ? creatorSections[category]() : [];
+    const rows = collectBadges || includeDependentRows ? creatorSections.all(creatorControls) :
+      category === "Settings" || category === "Shortcuts" || category === "Controls" ? creatorSections[category](creatorControls) : [];
     if (searching || submenu === "automation") return rows;
     return rows.map((section): Section => {
       if (!section[5]) return section;

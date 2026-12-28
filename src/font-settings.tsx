@@ -4,7 +4,7 @@ import { useId, useRef, useState, type CSSProperties } from "react";
 import { pageZoom, useDisplayScale } from "./display-scale";
 import { FeedbackNotice } from "./feedback-notice";
 import { getGlyphProbe, glyphProbeFamily } from "./fonts/glyph-probe-context";
-import { Toggle } from "./lyssna/setting-row";
+import { Toggle } from "./lyssna/toggle";
 import { readSettings, spotifyMix, type Settings } from "./settings";
 import { SuggestionInput } from "./suggestion-input";
 
