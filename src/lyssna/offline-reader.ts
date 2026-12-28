@@ -1,3 +1,4 @@
+import { fillDerivedReadings } from "./derived-readings";
 import { isNumber } from "../value-types";
 
 // Default mappings and spacing rules from transliteration 2.7.0 (MIT).
@@ -52,8 +53,10 @@ export function offlineReader(buffer: ArrayBuffer) {
   let single = terms.length;
   for (let i = 0; i < han.length; i++) {
     const code = han[i];
-    if (code >= direct)
-      han[i] = code === 255 ? --single : direct + (code - direct) * 256 + bytes[cursor++];
+    if (code < direct) continue;
+    if (code === 254) han[i] = han[i - 1];
+    else if (code === 255) han[i] = --single;
+    else han[i] = direct + (code - direct) * 256 + bytes[cursor++];
   }
   if (cursor !== bytes.length) throw new Error("Invalid reading table");
 
@@ -71,6 +74,7 @@ export function offlineReader(buffer: ArrayBuffer) {
     let page = pages[index];
     if (isNumber(page)) {
       page = pages[index] = unpackPage(packed!, page);
+      fillDerivedReadings(index, page);
       if (--remaining === 0) packed = undefined;
     }
     return page?.[code & 255] ?? "";

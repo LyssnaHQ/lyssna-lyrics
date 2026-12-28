@@ -1,4 +1,5 @@
 import { readFile } from "node:fs/promises";
+import { fillDerivedReadings } from "../src/lyssna/derived-readings.ts";
 
 // Each entry starts with a prefix length or the first letter with its
 // high bit set. A zero marks an empty entry. The suffix stays ASCII.
@@ -41,9 +42,9 @@ export async function readingTable(path) {
   const terms = [...frequency.keys()].sort((a, b) => frequency.get(b) - frequency.get(a));
   if (terms.some(text => /[^A-Za-z]/.test(text))) throw new Error("Invalid Han reading");
   const repeated = terms.findLastIndex(text => frequency.get(text) > 1) + 1;
-  // Every direct code we give up buys 256 extended codes. Reserve 255
-  // for singletons and keep as many frequent terms as possible direct.
-  const direct = Math.min(255, 255 - Math.ceil((repeated - 255) / 255));
+  // Reserve 254 for a repeated neighbor and 255 for singletons.
+  // Every direct code we give up buys 256 extended codes.
+  const direct = Math.min(254, 254 - Math.ceil((repeated - 254) / 255));
   if (direct < 0) throw new Error("Too many repeated readings");
   const dictionary = terms.slice(0, repeated).concat(terms.slice(repeated).reverse());
   const index = new Map(terms.map((text, i) => [text, i]));
@@ -54,7 +55,8 @@ export async function readingTable(path) {
   const extra = [];
   for (const [i, text] of han.entries()) {
     const id = index.get(text);
-    if (id >= repeated) codes[i] = 255;
+    if (i && text === han[i - 1]) codes[i] = 254;
+    else if (id >= repeated) codes[i] = 255;
     else if (id < direct) codes[i] = id;
     else {
       codes[i] = direct + ((id - direct) >> 8);
@@ -65,7 +67,15 @@ export async function readingTable(path) {
   const entries = Object.entries(pages);
   const chunks = [Buffer.from([1, direct, entries.length])];
   for (const [id, values] of entries) {
-    const data = Buffer.from(packPage(values), "latin1");
+    // Only omit ranges that the reader can reproduce exactly.
+    const generated = [];
+    fillDerivedReadings(Number(id), generated);
+    generated.forEach((value, index) => {
+      if (value !== values[index]) throw new Error("Unexpected generated reading on page " + id);
+      values[index] = "";
+    });
+    const end = values.findLastIndex(Boolean) + 1;
+    const data = Buffer.from(packPage(values.slice(0, end)), "latin1");
     const header = Buffer.alloc(3);
     header[0] = Number(id);
     header.writeUInt16LE(data.length, 1);
