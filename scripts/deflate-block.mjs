@@ -18,7 +18,7 @@ export const distances = ranges(distanceBases, 32768);
 
 // Build canonical prefix codes. A floor on rare symbol frequencies bounds
 // the longest code. Never introduce an unused symbol unless the tree is empty.
-function tree(counts, maxBits = 15) {
+export function codeWidths(counts, maxBits = 15) {
   let size = counts.length;
   while (size > 1 && !counts[size - 1]) size--;
   const widths = Array(size).fill(0);
@@ -47,11 +47,16 @@ function tree(counts, maxBits = 15) {
     }
   }
 
+  return widths;
+}
+
+function tree(counts, maxBits = 15) {
+  const widths = codeWidths(counts, maxBits);
   let next = 0;
   const codes = [];
   for (let width = 1; width <= maxBits; width++) {
     next <<= 1;
-    for (let i = 0; i < size; i++) {
+    for (let i = 0; i < widths.length; i++) {
       if (widths[i] !== width) continue;
       // The writer emits the least significant bit first, except for codes.
       let reverse = 0;

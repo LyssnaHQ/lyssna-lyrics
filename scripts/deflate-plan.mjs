@@ -1,14 +1,16 @@
-import { lengths, distances, writeBlock } from "./deflate-block.mjs";
+import { codeWidths, lengths, distances, writeBlock } from "./deflate-block.mjs";
 
-// Store only the nearest occurrence for each match length. Hash chains
-// use four bytes. A separate lookup catches the nearest three-byte match.
-function matchTable(input, prefix) {
-  const short = new Int32Array(65536).fill(-1);
+// For the text sections, search a three-byte chain to retain short
+// matches through hash collisions. For large standalone files, use the
+// faster four-byte chain and one direct lookup for a three-byte match.
+function matchTable(input, prefix, text) {
+  const short = text ? null : new Int32Array(65536).fill(-1);
   const heads = new Int32Array(65536).fill(-1);
   const previous = new Int32Array(32768);
   const start = new Uint32Array(input.length + 1);
-  // Each pair packs the length above a 16-bit distance. The last slot in
-  // start gives the end of the final range of pairs.
+  // Store the match once for all pricing passes. From the low bit up,
+  // each entry holds a 16-bit distance, a 9-bit length and the distance
+  // symbol. The last start slot gives the end of the final range.
   let matches = new Uint32Array(input.length * 3);
   let count = 0;
   function add(size, back) {
@@ -17,28 +19,25 @@ function matchTable(input, prefix) {
       grown.set(matches);
       matches = grown;
     }
-    matches[count++] = size << 16 | back;
+    matches[count++] = distances.symbol[back] << 25 | size << 16 | back;
   }
   for (let i = 0; i < input.length; i++) {
     start[i] = count;
     if (i + 2 >= input.length) continue;
     const key = input[i] | input[i + 1] << 8 | input[i + 2] << 16;
     const hash = Math.imul(key, 0x9e3779b1) >>> 16;
-    const long = Math.imul(key ^ input[i + 3] << 24, 0x9e3779b1) >>> 16;
-    if (i < prefix) {
-      short[hash] = i;
-      previous[i & 32767] = heads[long];
-      heads[long] = i;
-      continue;
-    }
+    const chain = text ? hash : Math.imul(key ^ input[i + 3] << 24, 0x9e3779b1) >>> 16;
     const first = Math.max(0, i - 32768);
-    const near = short[hash];
-    short[hash] = i;
-    if (near >= first && input[i] === input[near] && input[i + 1] === input[near + 1] && input[i + 2] === input[near + 2])
-      add(3, i - near);
-    const max = Math.min(258, input.length - i);
-    let tried = 3, left = 96;
-    for (let j = heads[long]; tried < max && j >= first && left-- > 0; j = previous[j & 32767]) {
+    if (short) {
+      const near = short[hash];
+      short[hash] = i;
+      if (i >= prefix && near >= first && input[i] === input[near] &&
+          input[i + 1] === input[near + 1] && input[i + 2] === input[near + 2])
+        add(3, i - near);
+    }
+    const max = i < prefix ? 0 : Math.min(258, input.length - i);
+    let tried = text ? 2 : 3, left = text ? 256 : 96;
+    for (let j = heads[chain]; tried < max && j >= first && left-- > 0; j = previous[j & 32767]) {
       if (input[j + tried] !== input[i + tried] || input[i] !== input[j] || input[i + 1] !== input[j + 1]) continue;
       let n = 2;
       while (n < max && input[i + n] === input[j + n]) n++;
@@ -46,8 +45,8 @@ function matchTable(input, prefix) {
       add(n, i - j);
       tried = n;
     }
-    previous[i & 32767] = heads[long];
-    heads[long] = i;
+    previous[i & 32767] = heads[chain];
+    heads[chain] = i;
   }
   start[input.length] = count;
   return { start, matches };
@@ -55,24 +54,30 @@ function matchTable(input, prefix) {
 
 // The first pass uses fixed costs. Later passes estimate the bit cost
 // from symbol frequencies and round to 1/256 bit for stable comparisons.
-function prices(counts, fallback) {
+function prices(counts, fallback, exact) {
   const cost = new Float32Array(counts.length);
   const sum = counts.reduce((a, b) => a + b, 0);
   if (!sum) return cost.fill(fallback);
+  // On the last text pass, use the actual Huffman widths. Symbols the
+  // previous plan didn't use still need an estimate so they can return.
+  const widths = exact ? codeWidths(counts) : undefined;
   for (let i = 0; i < cost.length; i++)
-    cost[i] = Math.max(256, Math.round(256 * Math.log2(sum / (counts[i] || 0.5)))) / 256;
+    cost[i] = widths?.[i] || Math.max(256, Math.round(256 * Math.log2(sum / (counts[i] || 0.5)))) / 256;
   return cost;
 }
 
-function planBlock(input, table, start, end, rounds) {
+function planBlock(input, table, start, end, text) {
+  const rounds = text ? 4 : 2;
   const best = new Float64Array(end - start + 1);
   const length = new Uint16Array(end - start);
   const distance = new Uint16Array(end - start);
   const literals = new Uint32Array(286);
   const offsets = new Uint32Array(30);
   for (let round = 0; round < rounds; round++) {
-    const litCost = prices(literals, 8);
-    const offsetCost = prices(offsets, 5);
+    const exact = text && round === rounds - 1;
+    const litCost = prices(literals, 8, exact);
+    const offsetCost = prices(offsets, 5, exact);
+    for (let i = 0; i < offsetCost.length; i++) offsetCost[i] += distances.bits[i];
     const matchCost = new Float32Array(259);
     for (let n = 3; n <= 258; n++) {
       const code = lengths.symbol[n];
@@ -86,10 +91,9 @@ function planBlock(input, table, start, end, rounds) {
       let size = 1, back = 0, tried = 2;
       for (let k = table.start[i]; k < table.start[i + 1]; k++) {
         const pair = table.matches[k];
-        const n = Math.min(pair >>> 16, end - i);
+        const n = pair >>> 16 & 511;
         const gap = pair & 65535;
-        const code = distances.symbol[gap];
-        const price = offsetCost[code] + distances.bits[code];
+        const price = offsetCost[pair >>> 25];
         while (tried < n) {
           tried++;
           const candidate = price + matchCost[tried] + best[at + tried];
@@ -136,7 +140,7 @@ export function repack(input, chunks, original, blockSize = 512 * 1024, { fragme
   // 32 KiB can be referenced by matches in the next block.
   // Multi-section text benefits from refining the estimated symbol
   // prices. Keep two passes for large standalone downloads.
-  const rounds = chunks.length > 1 ? 4 : 2;
+  const text = chunks.length > 1;
   let start = 0;
   for (const chunk of chunks) {
     const stop = start + chunk.length;
@@ -145,8 +149,8 @@ export function repack(input, chunks, original, blockSize = 512 * 1024, { fragme
       const from = Math.max(0, start - 32768);
       const window = input.subarray(from, end);
       const prefix = start - from;
-      const matches = matchTable(window, prefix);
-      const plan = planBlock(window, matches, prefix, window.length, rounds);
+      const matches = matchTable(window, prefix, text);
+      const plan = planBlock(window, matches, prefix, window.length, text);
       writeBlock(put, input, start, !fragment && end === input.length, plan);
       if (offset + 8 >= output.length) return original;
       start = end;
