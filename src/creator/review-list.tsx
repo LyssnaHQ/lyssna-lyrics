@@ -12,19 +12,14 @@ import { reviewSubmission, type ReviewLock, type ReviewSubmission } from "./revi
 import { isSelfApprovedSubmission, reviewDecisionLabel } from "./review-timeline";
 import type { useReviewHistory } from "./review-history";
 import { ignoredReviews, ignoreReasons } from "./review-ignore";
-import { ago, HolderFace, reviewTime, reviewTimes, ReviewUsername, submitterRole } from "./review-labels";
-import { newestFirst } from "./feedback-history";
+import { ago, HolderFace, ReviewUsername, submitterRole } from "./review-labels";
+import { activityTime, newestReviews, reviewTimes } from "./review-times";
 import { useReviewTrack } from "./use-review-track";
 
 const historyEntryMaxAge = 5 * 60_000;
 const historyRequestInterval = 650;
 const skeletonRowHeight = 76;
 const historySkeletonRows = 8;
-
-const activityTime = (submission: ReviewSubmission, activity: Map<string, number>) =>
-  submission.status === "changes_requested"
-    ? Math.max(reviewTimes(submission).activity, activity.get(submission.id) ?? 0)
-    : 0;
 
 export function ReviewList({ host, active, onPick, historyCache, queueItems, locks, activity, replies, ignored }: {
   ignored: ReturnType<typeof ignoredReviews.all>;
@@ -62,7 +57,7 @@ export function ReviewList({ host, active, onPick, historyCache, queueItems, loc
       if (ignoreInstrumentals && item.instrumental) return false;
       return !ignoreSelfApproved || !isSelfApprovedSubmission(item);
     });
-    return newestFirst(filtered, item => Math.max(reviewTime(item), activityTime(item, historyCache.activity)));
+    return newestReviews(filtered, historyCache.activity);
   }, [historyItems, ignoreInstrumentals, ignoreSelfApproved, historyCache.activity]);
   const visible = history ? visibleHistory : showIgnored ? queueItems : unignored;
   const historyFiltered = ignoreInstrumentals || ignoreSelfApproved;

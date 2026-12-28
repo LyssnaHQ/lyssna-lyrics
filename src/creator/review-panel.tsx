@@ -8,7 +8,7 @@ import { ReviewSkeleton } from "../review-skeleton";
 import { ClipboardSection, JumpMenu } from "../clipboard-section";
 import { QueueRow, type PendingSubmission } from "../queue-row";
 import { SyncFeedback } from "./sync-feedback";
-import { newestFirst } from "./feedback-history";
+import { newestReviews } from "./review-times";
 import { useClipboardActivity, useClipboardQueue, type PendingQueue } from "./clipboard-queue";
 import { assistHints } from "./assist";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEvent } from "react";
@@ -62,7 +62,7 @@ import { reviewNotifications, useReviewHistory } from "./review-history";
 import { formatReviewQuote, reviewQuoteType, type ReviewQuote } from "./review-quotes";
 import { ReviewChanges } from "./review-changes";
 import { reviewChanges } from "./review-diff";
-import { ago, HolderFace, reviewTime, ReviewUsername, submitterRole } from "./review-labels";
+import { ago, HolderFace, ReviewUsername, submitterRole } from "./review-labels";
 import { ReviewList } from "./review-list";
 import { ReviewThread } from "./review-thread";
 import { SongSheetScope } from "../song-sheet";
@@ -127,7 +127,7 @@ export function ReviewPanel({ host, editor, notifications, active, preview, noti
     listActive && !feedbackOpen && !!account && !actingAs, revision, entries[0]?.id);
   const { activity, remember } = useClipboardActivity(queue.reviews, account, enabled && reviewer);
   const ignored = useSyncExternalStore(ignoredReviews.subscribe, ignoredReviews.all);
-  const changes = useMemo(() => newestFirst(queue.changes, reviewTime), [queue.changes]);
+  const changes = useMemo(() => newestReviews(queue.changes), [queue.changes]);
   const { notified, replies } = useMemo(() => reviewNotifications(entries), [entries]);
   const sections = useMemo(() => {
     const followUps: ReviewSubmission[] = [];

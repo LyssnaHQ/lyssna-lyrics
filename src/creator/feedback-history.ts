@@ -22,21 +22,6 @@ const feedbackItem = (submission: ReviewSubmission, label: string): SyncFeedback
 });
 const hasDecisionFeedback = (submission: ReviewSubmission) =>
   submission.status === "approved" || submission.status === "changes_requested" || !!submission.decision_note?.trim();
-// Parse each timestamp once, even when new activity reorders a long history.
-export function newestFirst<T>(items: Iterable<T>, time: (item: T) => number) {
-  const rows: { item: T; at: number }[] = [];
-  let ordered = true;
-  let last = Infinity;
-  for (const item of items) {
-    const at = time(item);
-    // Keep invalid timestamps on the same stable sort path as mixed dates.
-    if (!(at <= last)) ordered = false;
-    last = at;
-    rows.push({ item, at });
-  }
-  if (!ordered) rows.sort((a, b) => b.at - a.at);
-  return rows.map(row => row.item);
-}
 
 const byFeedbackDate = (a: SyncFeedbackItem, b: SyncFeedbackItem) => b.date - a.date;
 const submittedAt = (submission: ReviewSubmission | undefined, item: SyncFeedbackItem) =>
