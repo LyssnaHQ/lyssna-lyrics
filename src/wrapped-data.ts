@@ -1,5 +1,7 @@
 import { isNumber, isString } from "./value-types";
 import { cataloguePlaylist, catalogueTrack } from "./spotify-song";
+import { spotifyImageUrl } from "./spotify-image";
+
 const wrappedPayloadLimit = 1024 * 1024;
 
 export type WrappedSong = { uri: string; title: string; artists: string; image?: string; preview?: string; startMs?: number };
@@ -80,25 +82,6 @@ const color = (value: unknown) =>
 const spotifyTrack = (value: unknown): value is string => isString(value) && catalogueTrack.test(value);
 const integer = (value: unknown) => isNumber(value) && Number.isSafeInteger(value) && value >= 0 ? value : undefined;
 
-export function wrappedImage(value: unknown, texture = false) {
-  if (!isString(value) || value.length > 500) return;
-  if (!texture) {
-    const image = /^spotify:image:([a-f\d]+)$/i.exec(value)?.[1];
-    if (image) return `https://i.scdn.co/image/${image}`;
-    const mosaic = /^spotify:mosaic:((?:[a-f\d]{40}:?){3}[a-f\d]{40})$/i.exec(value)?.[1];
-    if (mosaic) return `https://mosaic.scdn.co/640/${mosaic.replaceAll(":", "")}`;
-  }
-  let url: URL;
-  try { url = new URL(value); } catch { return; }
-  if (url.protocol !== "https:" || url.username || url.password || url.port) return;
-  if (texture ? url.hostname === "campaigns-service.spotifycdn.com"
-    : url.hostname === "i.scdn.co" || url.hostname === "mosaic.scdn.co" ||
-      (url.hostname === "pickasso.spotifycdn.com" && url.pathname.startsWith("/image/")) ||
-      /^image-cdn-[a-z0-9-]+\.spotifycdn\.com$/.test(url.hostname)) {
-    return url.href;
-  }
-}
-
 function song(value: unknown): WrappedSong | undefined {
   const source = record(value);
   const { uri, preview } = source;
@@ -106,7 +89,7 @@ function song(value: unknown): WrappedSong | undefined {
   if (!title || !spotifyTrack(uri)) return;
   const start = source.start_ms;
   return {
-    uri, title, artists: text(source.artists), image: wrappedImage(source.image),
+    uri, title, artists: text(source.artists), image: spotifyImageUrl(source.image),
     preview: isString(preview) && /^https:\/\/p\.scdn\.co\/mp3-preview\/[a-zA-Z0-9]{1,80}$/.test(preview) ? preview : undefined,
     startMs: isNumber(start) && Number.isSafeInteger(start) && start >= 0 && start <= 3_600_000 ? start : undefined,
   };
@@ -183,7 +166,7 @@ function storyVideo(value: unknown, scene = false): WrappedVideo | undefined {
 
 function packPicture(value: unknown) {
   const url = isString(value) ? value : record(value).url;
-  return wrappedImage(url) ?? wrappedImage(url, true);
+  return spotifyImageUrl(url) ?? spotifyImageUrl(url, true);
 }
 
 function packColour(value: unknown) {
@@ -245,7 +228,7 @@ function storyQuiz(value: unknown): WrappedQuiz | undefined {
     const name = text(choice.text);
     if (!name) continue;
     if (i === originalAnswer) answer = choices.length;
-    choices.push({ text: name, detail: text(choice.detail) || undefined, image: wrappedImage(choice.image),
+    choices.push({ text: name, detail: text(choice.detail) || undefined, image: spotifyImageUrl(choice.image),
       uri: spotifyTrack(choice.uri) ? choice.uri : undefined });
   }
   if (!choices.length) return;
@@ -315,7 +298,7 @@ function story(value: unknown): WrappedStory | undefined {
   });
   const pictures = select(source.pictures, 30, (item) => {
     const picture = record(item);
-    const url = wrappedImage(picture.url);
+    const url = spotifyImageUrl(picture.url);
     if (url) return { url, alt: text(picture.alt) || undefined };
   });
   const songs = select(source.songs, 30, song);
@@ -336,7 +319,7 @@ function story(value: unknown): WrappedStory | undefined {
     !quiz && !video && !scene && !pack) return;
   return listeningMinutesTiers(legacyListeningAge({
     id, label: text(source.label), summary: text(source.summary) || undefined,
-    background: color(source.background), accent: color(source.accent), texture: wrappedImage(source.texture, true),
+    background: color(source.background), accent: color(source.accent), texture: spotifyImageUrl(source.texture, true),
     number, audio, audioUrl: wrappedAudioUrl(source.audio_url), audioGroup: text(source.audio_group) || undefined,
     lines: storyLines, facts, songs, pictures, video, scene, pack, quiz,
     tiers: lines(source.tiers),

@@ -1,17 +1,26 @@
 import { lyssnaLogo, type Host } from "./host";
 import { WrappedView } from "./lazy-panels";
 import { motionPreference } from "./motion-preference";
-import { playbarSelectors } from "./playbar-controls";
+import type { createWrappedResume } from "./wrapped-resume";
 import { readSettingFlag } from "./settings";
 import { SongSheetScope } from "./song-sheet";
-import type { RenderCaptions } from "./wrapped-view";
 import lyricsStyles from "./lyssna/lyrics.css?inline";
 import feedbackCss from "./feedback-notice.css?inline";
 import styles from "./wrapped-launcher.css?inline";
 
 const availabilityIntervalMs = 6 * 60 * 60 * 1000;
 
-export function startWrapped(host: Host, renderCaptions: RenderCaptions, onOpen: () => void) {
+type Session = {
+  element: HTMLElement;
+  root: ReturnType<Host["mount"]>;
+  account?: string;
+  nowPlayingOpen: boolean;
+  controls?: ReturnType<typeof createWrappedResume>;
+  suspended: boolean;
+  render(): void;
+};
+
+export function startWrapped(host: Host, onOpen: () => void) {
   // Remove recaps saved by earlier Canary builds.
   try { indexedDB.deleteDatabase("lyssna-wrapped"); }
   catch { /* Access to browser storage may be disabled. */ }
@@ -24,36 +33,19 @@ export function startWrapped(host: Host, renderCaptions: RenderCaptions, onOpen:
   trigger.innerHTML = `${lyssnaLogo}<span>Wrapped</span>`;
   trigger.setAttribute("aria-label", "Spotify Wrapped");
   slot.append(trigger);
-  const resumeControls = document.createElement("div");
-  resumeControls.className = "lyssna-wrapped-resume";
-  resumeControls.setAttribute("role", "group");
-  resumeControls.setAttribute("aria-label", "Suspended Wrapped");
-  const resumeButton = document.createElement("button");
-  resumeButton.type = "button";
-  resumeButton.className = "lyssna-wrapped-resume-open";
-  resumeButton.innerHTML = `${lyssnaLogo}<span>Resume Wrapped</span>`;
-  const dismissButton = document.createElement("button");
-  dismissButton.type = "button";
-  dismissButton.className = "lyssna-wrapped-resume-close";
-  dismissButton.setAttribute("aria-label", "Close Wrapped");
-  dismissButton.title = "Close Wrapped";
-  dismissButton.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m18 6-12 12M6 6l12 12"/></svg>';
-  resumeControls.append(resumeButton, dismissButton);
   const logo = trigger.querySelector("svg");
   const triggerLabel = trigger.querySelector("span");
   const reducedMotion = motionPreference();
   let logoSpin: Animation | undefined;
-  let view: { element: HTMLElement; root: ReturnType<Host["mount"]>; account?: string;
-    nowPlayingOpen: boolean; started: boolean; suspended: boolean; render(): void } | undefined;
+  let view: Session | undefined;
   let nowPlayingPanel: HTMLElement | null = null;
-  let resumePlaybar: Element | null = null;
-  const resumeSize = new ResizeObserver(placeResume);
-  const nowPlayingSize = new ResizeObserver(syncNowPlayingVisibility);
+  let nowPlayingSize: ResizeObserver | undefined;
   let unavailable: { account?: string; timer: number } | undefined;
 
   function syncTrigger() {
-    const search = document.querySelector(".main-globalNav-searchContainer > .main-globalNav-searchInputSection");
-    if (!search || (unavailable && !view)) slot.remove();
+    const search = (!unavailable || view) &&
+      document.querySelector(".main-globalNav-searchContainer > .main-globalNav-searchInputSection");
+    if (!search) slot.remove();
     else if (search.nextElementSibling !== slot) search.after(slot);
   }
 
@@ -90,6 +82,14 @@ export function startWrapped(host: Host, renderCaptions: RenderCaptions, onOpen:
       !nowPlayingPanel.closest('[aria-hidden="true"], [inert], .Root__right-sidebar-collapsed');
   }
 
+  function observeNowPlaying() {
+    nowPlayingSize?.disconnect();
+    if (view && nowPlayingPanel) {
+      nowPlayingSize ??= new ResizeObserver(syncNowPlayingVisibility);
+      nowPlayingSize.observe(nowPlayingPanel);
+    }
+  }
+
   function syncNowPlayingVisibility() {
     if (!view) return;
     const nowPlayingOpen = isNowPlayingOpen();
@@ -98,40 +98,14 @@ export function startWrapped(host: Host, renderCaptions: RenderCaptions, onOpen:
     view.render();
   }
 
-  function placeResume() {
-    const bounds = resumePlaybar?.getBoundingClientRect();
-    if (bounds && bounds.height > 0) {
-      resumeControls.style.setProperty("--wrapped-playbar-offset", `${Math.max(0, window.innerHeight - bounds.top)}px`);
-    } else {
-      resumeControls.style.removeProperty("--wrapped-playbar-offset");
-    }
-  }
-
-  function syncResumePosition() {
-    const bar = document.querySelector(playbarSelectors.bar);
-    if (resumePlaybar !== bar) {
-      resumeSize.disconnect();
-      resumePlaybar = bar;
-      if (bar) resumeSize.observe(bar);
-    }
-    placeResume();
-  }
-
-  function hideResume() {
-    resumeSize.disconnect();
-    resumePlaybar = null;
-    window.removeEventListener("resize", placeResume);
-    resumeControls.remove();
-  }
-
   function close(refocus = true) {
     if (!view) return;
     const current = view;
     view = undefined;
-    nowPlayingSize.disconnect();
+    nowPlayingSize?.disconnect();
     current.root.unmount();
     current.element.remove();
-    hideResume();
+    current.controls?.dispose();
     trigger.setAttribute("aria-expanded", "false");
     if (unavailable) slot.remove();
     else if (refocus) trigger.focus();
@@ -139,14 +113,12 @@ export function startWrapped(host: Host, renderCaptions: RenderCaptions, onOpen:
 
   function suspend() {
     if (!view || view.suspended) return;
-    if (!view.started) { close(false); return; }
+    if (!view.controls) { close(false); return; }
     view.suspended = true;
     view.element.classList.add("lyssna-wrapped-suspended");
     view.element.inert = true;
     trigger.setAttribute("aria-expanded", "false");
-    document.body.append(resumeControls);
-    syncResumePosition();
-    window.addEventListener("resize", placeResume);
+    view.controls.show();
     view.render();
   }
 
@@ -168,7 +140,7 @@ export function startWrapped(host: Host, renderCaptions: RenderCaptions, onOpen:
     current.element.classList.remove("lyssna-wrapped-suspended");
     current.element.inert = false;
     trigger.setAttribute("aria-expanded", "true");
-    hideResume();
+    current.controls?.hide();
     current.render();
   }
 
@@ -192,17 +164,19 @@ export function startWrapped(host: Host, renderCaptions: RenderCaptions, onOpen:
     main.append(element);
     const root = host.mount(mount);
     const account = host.spotifyUsername();
-    const session = {
-      element, root, account, nowPlayingOpen: isNowPlayingOpen(), started: false, suspended: false,
+    // Get Started supplies the resume controls from the lazy Wrapped module.
+    const session: Session = {
+      element, root, account, nowPlayingOpen: isNowPlayingOpen(), suspended: false,
       render(): void {
         root.render(<SongSheetScope container={element.ownerDocument.body}>
-          <WrappedView host={host} account={account} renderCaptions={renderCaptions} nowPlayingOpen={session.nowPlayingOpen}
-            suspended={session.suspended} onStart={() => { session.started = true; }} onAvailability={onAvailability} suspend={suspend} close={close} />
+          <WrappedView host={host} account={account} nowPlayingOpen={session.nowPlayingOpen}
+            suspended={session.suspended} onStart={create => { session.controls ??= create(resume, () => close()); }}
+            onAvailability={onAvailability} suspend={suspend} close={close} />
         </SongSheetScope>);
       },
     };
     view = session;
-    if (nowPlayingPanel) nowPlayingSize.observe(nowPlayingPanel);
+    observeNowPlaying();
     trigger.setAttribute("aria-expanded", "true");
     session.render();
   }
@@ -210,36 +184,35 @@ export function startWrapped(host: Host, renderCaptions: RenderCaptions, onOpen:
   trigger.setAttribute("aria-expanded", "false");
   trigger.addEventListener("click", toggle);
   trigger.addEventListener("transitionstart", spinWithLabel);
-  resumeButton.addEventListener("click", resume);
-  const dismissResume = () => close();
-  dismissButton.addEventListener("click", dismissResume);
 
   return {
     suspend,
     setNowPlayingPanel(panel: HTMLElement | null) {
       if (panel !== nowPlayingPanel) {
-        nowPlayingSize.disconnect();
         nowPlayingPanel = panel;
-        if (view && panel) nowPlayingSize.observe(panel);
+        observeNowPlaying();
       }
       syncNowPlayingVisibility();
     },
     sync() {
-      const main = host.mainView();
-      const account = host.spotifyUsername();
-      if (view && view.account !== account) close(false);
-      if (unavailable && unavailable.account !== account) clearAvailability();
+      if (view || unavailable) {
+        const account = host.spotifyUsername();
+        if (view && view.account !== account) close(false);
+        if (unavailable && unavailable.account !== account) clearAvailability();
+      }
       syncTrigger();
-      if (view?.suspended) syncResumePosition();
-      else if (view && main) attachView(main, view.element);
+      if (!view) return;
+      if (view.suspended) view.controls?.sync();
+      else {
+        const main = host.mainView();
+        if (main) attachView(main, view.element);
+      }
     },
     dispose() {
       clearAvailability();
       close(false);
       trigger.removeEventListener("click", toggle);
       trigger.removeEventListener("transitionstart", spinWithLabel);
-      resumeButton.removeEventListener("click", resume);
-      dismissButton.removeEventListener("click", dismissResume);
       logoSpin?.cancel();
       slot.remove();
     },

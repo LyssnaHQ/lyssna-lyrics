@@ -1,11 +1,11 @@
 import { ignoreFailure } from "./ignore-failure";
-import { createChangeListeners } from "./change-listeners";
 import { deleteIfCurrent } from "./bounded-cache";
 import type { Host } from "./host";
 import { waitForPlayer } from "./playback";
 import { within } from "./remote-lyrics";
 import { spotifySongKey, spotifySongUri } from "./spotify-song";
 import { analyzeWrappedClip } from "./wrapped-alignment";
+import { setWrappedCue } from "./wrapped-cue";
 import type { WrappedSong } from "./wrapped-data";
 import { wrappedTrackDuration } from "./wrapped-lyrics";
 
@@ -13,23 +13,6 @@ const cueWaitMs = 1600;
 const lyricCueWaitMs = 450;
 const loopLeadMs = 200;
 const pendingCloses = new WeakMap<Host, Promise<void>>();
-
-export type WrappedCue = { trackId: string; positionMs: number; requestedAt: number };
-const playbackCues = new WeakMap<Host, WrappedCue>();
-const cueListeners = createChangeListeners();
-
-export const subscribeWrappedCue = cueListeners.subscribe;
-
-export function currentWrappedCue(host: Host, trackId: string) {
-  const cue = playbackCues.get(host);
-  return cue?.trackId === trackId ? cue : undefined;
-}
-
-function setWrappedCue(host: Host, cue?: WrappedCue) {
-  if (cue) playbackCues.set(host, cue);
-  else if (!playbackCues.delete(host)) return;
-  cueListeners.notify();
-}
 
 function fallbackPosition(uri: string, durationMs: number) {
   if (!(durationMs > 0)) return;

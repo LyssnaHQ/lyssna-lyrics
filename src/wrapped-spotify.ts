@@ -6,13 +6,14 @@ import { getPlaylistImageFromGraphQL, getPlaylistImageSource } from "./enhanceme
 import { Spicetify } from "./enhancements/compat";
 import type { Host } from "./host";
 import { within } from "./remote-lyrics";
-import { parseWrapped, wrappedImage, type Wrapped } from "./wrapped-data";
+import { spotifyImageUrl } from "./spotify-image";
+import { parseWrapped, type Wrapped } from "./wrapped-data";
 
 let wrappedRetryAt = 0;
 
 export async function wrappedPlaylistCover(uri: string, host: Host, failed: readonly string[] = [], metadataImage?: string) {
   const usable = (value: unknown) => {
-    const image = wrappedImage(value);
+    const image = spotifyImageUrl(value);
     return image && !failed.includes(image) ? image : undefined;
   };
   const metadata = metadataImage ?? (await within(Spicetify.Platform?.PlaylistAPI?.getMetadata?.(uri), 2500))?.images?.[0]?.url;

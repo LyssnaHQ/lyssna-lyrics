@@ -15,7 +15,7 @@ import type { WrappedSong } from "./wrapped-data";
 type Selection = Awaited<ReturnType<typeof readLyricsSelection>>;
 type Options = NonNullable<Parameters<typeof readLyricsSelection>[4]>;
 type CacheEntry = { expires: number; pending: Promise<Selection | undefined> };
-export type WrappedLyricCache = Map<string, CacheEntry>;
+export type WrappedLyricCache = ReturnType<typeof createWrappedLyricCache>;
 const preloadLifetimeMs = 5 * 60_000;
 
 function selectionKey(track: Track, duration: number, sources: ReturnType<typeof enabledSources>, options: Options) {
@@ -23,14 +23,7 @@ function selectionKey(track: Track, duration: number, sources: ReturnType<typeof
     options.displayUncurated, options.allowLrcRedAi]);
 }
 
-export function preparedWrappedLyrics(
-  cache: WrappedLyricCache, track: Track, duration: number, sources: ReturnType<typeof enabledSources>, options: Options,
-) {
-  const entry = cache.get(selectionKey(track, duration, sources, options));
-  if (entry && entry.expires > Date.now()) return within(entry.pending, 1200);
-}
-
-export function wrappedLyricTrack(song: WrappedSong): Track | null {
+function wrappedLyricTrack(song: WrappedSong): Track | null {
   const id = spotifySongKey(song.uri);
   return id ? { id, title: song.title, artists: song.artists, cover: song.image ?? "" } : null;
 }
@@ -40,54 +33,64 @@ export async function wrappedTrackDuration(id: string, fallback = 0) {
   return isNumber(duration) && Number.isFinite(duration) && duration > 0 ? duration : fallback;
 }
 
-function loadWrappedLyrics(host: Host, track: Track, duration: number, settings: Settings, cache: WrappedLyricCache) {
-  const sources = enabledSources(settings);
-  const preferred = songLyricSource(track);
-  if (!sources.length && !preferred) return;
-  const options = {
-    preferred, appleSyncPreference: settings.lyrics_apple_sync_preference, forCaptions: true,
-    displayUncurated: settings.lyrics_display_uncurated,
-    allowLrcRedAi: settings.lrcred_allow_ai_syncs,
-  };
-  const key = selectionKey(track, duration, sources, options);
-  const cached = cache.get(key);
-  if (cached && cached.expires > Date.now()) return cached.pending;
-  const entry: CacheEntry = {
-    expires: Date.now() + preloadLifetimeMs,
-    pending: readLyricsSelection(track, duration, sources, host, options).catch(ignoreFailure).then(selection => {
-      entry.expires = Date.now() + (selection?.lyrics ? preloadLifetimeMs : 30_000);
-      return selection;
-    }),
-  };
-  return setBounded(cache, key, entry, 128).pending;
-}
+// Keep one selection cache per Wrapped session. The shared lyrics hook
+// reads it through this object without importing the recap code at startup.
+export function createWrappedLyricCache(host: Host) {
+  const cache = new Map<string, CacheEntry>();
 
-export async function prepareWrappedLyricCue(host: Host, song: WrappedSong, duration: number,
-  settings: Settings, cache: WrappedLyricCache) {
-  const track = wrappedLyricTrack(song);
-  if (!track) return;
-  const lyrics = (await loadWrappedLyrics(host, track, duration, settings, cache))?.lyrics;
-  if (!lyrics?.synced || lyrics.instrumental || lyrics.estimated_lines) return;
+  function prepared(track: Track, duration: number, sources: ReturnType<typeof enabledSources>, options: Options) {
+    const entry = cache.get(selectionKey(track, duration, sources, options));
+    if (entry && entry.expires > Date.now()) return within(entry.pending, 1200);
+  }
 
-  // Estimate the sung end of line-synced lyrics that extend through an interlude.
-  const timed = displayLyrics(lyrics, true, duration) ?? lyrics;
-  const lastStart = duration > 0 ? duration - 1000 : Infinity;
-  const lines = sortByStart(timed.lines.filter(line => Number.isFinite(line.start_ms) && line.start_ms >= 0 &&
-    line.start_ms <= lastStart && /[\p{L}\p{N}]/u.test(line.text) &&
-    !/^\s*[[(]\s*(?:instrumental(?: break)?|interlude|music)\s*[)\]]\s*$/i.test(line.text)));
-  return (position: number) => {
-    const gap = vocalGap(lines, position);
-    if (!gap) return position;
-    const following = lines.find(line => !line.background && line.start_ms > gap.end);
-    return following?.start_ms ?? gap.end;
-  };
-}
+  function load(track: Track, duration: number, settings: Settings) {
+    const sources = enabledSources(settings);
+    const preferred = songLyricSource(track);
+    if (!sources.length && !preferred) return;
+    const options = {
+      preferred, appleSyncPreference: settings.lyrics_apple_sync_preference, forCaptions: true,
+      displayUncurated: settings.lyrics_display_uncurated,
+      allowLrcRedAi: settings.lrcred_allow_ai_syncs,
+    };
+    const key = selectionKey(track, duration, sources, options);
+    const cached = cache.get(key);
+    if (cached && cached.expires > Date.now()) return cached.pending;
+    const entry: CacheEntry = {
+      expires: Date.now() + preloadLifetimeMs,
+      pending: readLyricsSelection(track, duration, sources, host, options).catch(ignoreFailure).then(selection => {
+        entry.expires = Date.now() + (selection?.lyrics ? preloadLifetimeMs : 30_000);
+        return selection;
+      }),
+    };
+    return setBounded(cache, key, entry, 128).pending;
+  }
 
-export async function preloadWrappedLyrics(
-  host: Host, song: WrappedSong, settings: Settings, cache: WrappedLyricCache, signal: AbortSignal,
-) {
-  const track = wrappedLyricTrack(song);
-  if (!track || signal.aborted || (!enabledSources(settings).length && !songLyricSource(track))) return;
-  const duration = await wrappedTrackDuration(track.id);
-  if (!signal.aborted) await loadWrappedLyrics(host, track, duration, settings, cache);
+  async function prepareCue(song: WrappedSong, duration: number, settings: Settings) {
+    const track = wrappedLyricTrack(song);
+    if (!track) return;
+    const lyrics = (await load(track, duration, settings))?.lyrics;
+    if (!lyrics?.synced || lyrics.instrumental || lyrics.estimated_lines) return;
+
+    // Estimate the sung end of line-synced lyrics that extend through an interlude.
+    const timed = displayLyrics(lyrics, true, duration) ?? lyrics;
+    const lastStart = duration > 0 ? duration - 1000 : Infinity;
+    const lines = sortByStart(timed.lines.filter(line => Number.isFinite(line.start_ms) && line.start_ms >= 0 &&
+      line.start_ms <= lastStart && /[\p{L}\p{N}]/u.test(line.text) &&
+      !/^\s*[[(]\s*(?:instrumental(?: break)?|interlude|music)\s*[)\]]\s*$/i.test(line.text)));
+    return (position: number) => {
+      const gap = vocalGap(lines, position);
+      if (!gap) return position;
+      const following = lines.find(line => !line.background && line.start_ms > gap.end);
+      return following?.start_ms ?? gap.end;
+    };
+  }
+
+  async function preload(song: WrappedSong, settings: Settings, signal: AbortSignal) {
+    const track = wrappedLyricTrack(song);
+    if (!track || signal.aborted || (!enabledSources(settings).length && !songLyricSource(track))) return;
+    const duration = await wrappedTrackDuration(track.id);
+    if (!signal.aborted) await load(track, duration, settings);
+  }
+
+  return { prepared, prepareCue, preload, duration: wrappedTrackDuration, clear: () => cache.clear() };
 }

@@ -12,7 +12,7 @@ import { useReviewerSettings } from "./ttml-reviewer";
 import { useWinter } from "./new-year";
 import { nowPlayingCanvas } from "./now-playing";
 import { usePlayback } from "./playback";
-import { currentWrappedCue, subscribeWrappedCue } from "./wrapped-playback";
+import { currentWrappedCue, subscribeWrappedCue } from "./wrapped-cue";
 import { MotionArtwork, useAlbumMotionArtwork } from "./motion-artwork";
 import { useLiveSettings } from "./use-live-settings";
 import { TrackLyrics } from "./track-lyrics";

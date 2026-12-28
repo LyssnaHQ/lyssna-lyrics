@@ -1,6 +1,6 @@
 import { deleteIfCurrent, setBounded } from "./bounded-cache";
 import type { WrappedCard } from "./wrapped-layout";
-import { wrappedImage } from "./wrapped-data";
+import { spotifyImageUrl } from "./spotify-image";
 import { within } from "./remote-lyrics";
 // White lockup from Spotify's developer brand assets.
 import spotifyLogo from "../assets/spotify-full-logo-white.svg?url&inline";
@@ -306,7 +306,7 @@ export function createCardRenderer(card: WrappedCard, style: CardStyle, seed = 0
 
   function prepare() {
     return assets ??= [
-      ...style.art.map((url, index) => picture(wrappedImage(url)).then(image => {
+      ...style.art.map((url, index) => picture(spotifyImageUrl(url)).then(image => {
         art[index] = image;
         if (image) revision++;
       })),

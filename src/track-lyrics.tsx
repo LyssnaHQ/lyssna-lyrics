@@ -1,91 +1,29 @@
 import { ignoreFailure } from "./ignore-failure";
 import { cancelEvent } from "./listen";
-import { useTrackLyrics } from "./use-track-lyrics";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent, type RefObject } from "react";
+import { useEffect, useMemo, useRef, useState, type MouseEvent, type RefObject } from "react";
 import { FilePenLine, MessagesSquare, MicVocal } from "lucide-react";
 import type { Host, Track } from "./host";
 import { logDiagnostic, registerDiagnosticSampler } from "./diagnostics";
-import { spotifySongKey } from "./spotify-song";
 import { LyricsDisplay, LyricsSkeleton, WriterCredits } from "./lyssna/renderer";
 import { rainbowMode } from "./lyssna/rainbow-text";
 import { markerColour } from "./lyssna/highlighter";
 import { SpaceGravityLyrics } from "./lyssna/space-gravity-lyrics";
 import type { VisualiserFrame } from "./lyssna/visualiser-frame";
 import type { Lyrics } from "./lyssna/types";
-import { useLyricLanguageDisplay, useTranslatedLyrics } from "./lyssna/translated-lyrics";
-import { filterWords } from "./lyssna/word-filter";
-import { displayLyrics, needsWordSync } from "./word-sync";
-import type { AudioAnalysisData } from "./experimental-word-sync";
 import type { Settings } from "./settings";
-import { appFontStyles } from "./font-settings";
 import { preloadQueuedLyrics, readMissingSongwriters, setSongLyricSource, type SyncVersions } from "./lyric-sources";
 import { LyricCredits } from "./credits";
 import { TrackArtwork } from "./spotify-artwork";
-import { usePlayback, usePosition } from "./playback";
-import { subscribeSyllables, syllableGuide } from "./creator/syllable-guide";
-import { subscribeCapitals, capitalGuide } from "./lyssna/capital-guide";
+import { usePosition } from "./playback";
 import { requestLyssnaLyrics } from "./lyssna-provider";
 import { InstrumentalAction } from "./instrumental-actions";
 import type { CreatorPlayback } from "./creator/surface";
 import { ReviewQuoteMenu, reviewQuoteTarget, type ReviewQuoteTarget } from "./creator/review-quote-menu";
 import type { ReviewQuote } from "./creator/review-quotes";
-import type { WrappedCue } from "./wrapped-playback";
-import type { WrappedLyricCache } from "./wrapped-lyrics";
+import type { WrappedCue } from "./wrapped-cue";
 import { useLyssnaPlay } from "./lyssna-plays";
 import { discordInvite } from "./support-links";
-import { useLiveSettings } from "./use-live-settings";
-
-export function WrappedCaptions({ host, uri, preloadedLyrics }: { host: Host; uri: string; preloadedLyrics: WrappedLyricCache }) {
-  const { track: nativeTrack, playing } = usePlayback(host);
-  const track = nativeTrack?.id === spotifySongKey(uri) ? nativeTrack : null;
-  const preferences = useLiveSettings();
-  const settings = useMemo(() => ({ ...preferences, lyrics_translations: false }), [preferences]);
-  const duration = track ? host.duration() : 0;
-  const { lyrics } = useTrackLyrics(track, duration, window, settings, host, { preloadedLyrics });
-  const rendered = useRenderedLyrics(lyrics, track?.id, duration, settings, host, settings.experimental_word_sync, false);
-  const captions = useMemo(() => rendered && { ...rendered, lines: rendered.lines.filter(line => line.text.trim()) }, [rendered]);
-  if (!track || !captions?.synced || captions.instrumental || !captions.lines.length) return null;
-  const offset = settings.lyric_offset_ms + (settings.lyric_song_offsets[track.id] ?? 0);
-  const fonts = appFontStyles(settings);
-  return <div className="wrapped-captions lyssna-lyrics-view" aria-label="Lyrics" style={fonts} data-lyrics-source={captions.source}>
-    <WrappedLyricLines key={track.id} host={host} lyrics={captions} playing={playing} offset={offset} settings={settings} />
-    <div className="wrapped-lyric-credit"><LyricCredits lyrics={captions} expanded /></div>
-  </div>;
-}
-
-function WrappedLyricLines({ host, lyrics, playing, offset, settings }: {
-  host: Host; lyrics: Lyrics; playing: boolean; offset: number; settings: Settings;
-}) {
-  const frameConsumer = useRef<((position: number) => boolean) | undefined>(undefined);
-  const time = usePosition(host, playing, window, host.position, 0, frameConsumer) + offset;
-  return <LyricsDisplay lyrics={lyrics} positionMs={time} playing={playing} settings={settings}
-    frameConsumer={frameConsumer} offset={offset} compact captions />;
-}
-
-function useRenderedLyrics(lyrics: Lyrics | undefined, trackId: string | undefined, duration: number, settings: Settings,
-  host: Host, estimateTiming: boolean, romanizationBelow: boolean, submittedLyrics?: Lyrics) {
-  const [analysis, setAnalysis] = useState<{ trackId: string; data: AudioAnalysisData }>();
-  const analyse = useMemo(() => !!trackId && !!lyrics && estimateTiming && needsWordSync(lyrics, duration),
-    [trackId, lyrics, estimateTiming, duration]);
-  useEffect(() => {
-    if (!analyse || !trackId) return;
-    let active = true;
-    void host.analysis(trackId)?.then((data) => {
-      if (active && data) setAnalysis({ trackId, data: { track: data.track, segments: data.segments ?? [], beats: data.beats ?? [] } });
-    });
-    return () => { active = false; };
-  }, [host, trackId, analyse]);
-  const analysisForTrack = analysis?.trackId === trackId ? analysis?.data : undefined;
-  const translated = useTranslatedLyrics(lyrics, settings.lyrics_translations && settings.lyrics_translate, submittedLyrics);
-  const syllables = !settings.experimental_word_sync || !settings.estimate_syllables ? "off"
-    : settings.split_existing_words ? "all" : "estimated";
-  const splits = useSyncExternalStore(subscribeSyllables, () => syllables === "off" ? "" : syllableGuide().version);
-  useSyncExternalStore(subscribeCapitals, () => settings.lyrics_word_filter === "sentence" ? capitalGuide().version : "");
-  const timedLyrics = useMemo(() => displayLyrics(translated, estimateTiming, duration, analysisForTrack, syllables),
-    [translated, estimateTiming, duration, analysisForTrack, syllables, splits]);
-  return filterWords(useLyricLanguageDisplay(timedLyrics, settings, romanizationBelow),
-    settings.lyrics_word_filter);
-}
+import { useRenderedLyrics } from "./use-rendered-lyrics";
 
 export function MissingLyrics({ track, host, openCreator, searchAgain, openTtml }: {
   track: Track; host: Host; openCreator?: () => void;

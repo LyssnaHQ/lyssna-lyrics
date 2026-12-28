@@ -23,6 +23,8 @@ import { spotifySongKey, spotifySongUri } from "./spotify-song";
 import { isListeningPlaceStory, storyDuration, wrappedStoryAudioClip, wrappedStoryHolds, wrappedStorySong, wrappedStorySoundtrack, type Wrapped, type WrappedSong, type WrappedStory } from "./wrapped-data";
 import { countdownPlaces, storyLayout, withPlace, wrappedPlaylistStory, type WrappedEntry } from "./wrapped-layout";
 import { loadSpotifyWrapped, wrappedPlaylistCover } from "./wrapped-spotify";
+import { createWrappedResume } from "./wrapped-resume";
+import { WrappedCaptions } from "./wrapped-captions";
 import { createWrappedPlayback } from "./wrapped-playback";
 import { observeWrappedFooter } from "./wrapped-footer";
 import { LEAD_MS, SaveButton, StoryContent, StoryDownload, summaryContext } from "./wrapped-story";
@@ -32,7 +34,7 @@ import { WrappedCanvas } from "./wrapped-canvas";
 import { WrappedClipAudio } from "./wrapped-audio";
 import { WrappedVideo } from "./wrapped-video";
 import { listeningPlacePanorama } from "./wrapped-place";
-import { preloadWrappedLyrics, prepareWrappedLyricCue, wrappedTrackDuration, type WrappedLyricCache } from "./wrapped-lyrics";
+import { createWrappedLyricCache, wrappedTrackDuration } from "./wrapped-lyrics";
 
 const HOLD_MS = 220;
 const soundtrackExitMs = 220;
@@ -43,7 +45,6 @@ const thanksStory: WrappedStory = {
   id: "lyssna-thanks", label: "Thanks for being part of Lyssna", lines: [], facts: [], songs: [], pictures: [],
 };
 
-export type RenderCaptions = (uri: string, preloadedLyrics: WrappedLyricCache) => ReactNode;
 type ConsolePlaylist = { rank: number; title: string };
 const playlistConsole = window as Window & {
   lyssnaWrappedPlaylists?: {
@@ -134,10 +135,10 @@ function rememberedListeningAge(account: string | undefined, stories: WrappedSto
   return { key, recap, answer };
 }
 
-export function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended, onStart, onAvailability, suspend, close }: {
-  host: Host; account?: string; renderCaptions: RenderCaptions;
+export function WrappedView({ host, account, nowPlayingOpen, suspended, onStart, onAvailability, suspend, close }: {
+  host: Host; account?: string;
   nowPlayingOpen: boolean; suspended: boolean;
-  onStart: () => void;
+  onStart: (create: typeof createWrappedResume) => void;
   onAvailability: (available: boolean) => void;
   suspend: () => void;
   close: () => void;
@@ -174,7 +175,7 @@ export function WrappedView({ host, account, renderCaptions, nowPlayingOpen, sus
   const showingArtistVideo = useRef(false);
   const stories = useMemo(() => recap ? [...recap.stories, thanksStory] : [], [recap]);
   const { playlists, playlistRanking } = useMemo(() => playlistInfo(stories), [stories]);
-  const preloadedLyrics = useMemo<WrappedLyricCache>(() => new Map(), [host]);
+  const preloadedLyrics = useMemo(() => createWrappedLyricCache(host), [host]);
   const places = useMemo(() => countdownPlaces(stories), [stories]);
   const summary = useMemo(() => summaryContext(recap?.stories ?? []), [recap]);
   const campaign2026 = useMemo(() => stories.some(item =>
@@ -269,7 +270,7 @@ export function WrappedView({ host, account, renderCaptions, nowPlayingOpen, sus
 
   useEffect(() => {
     const player = createWrappedPlayback(host, setPlayingStory, (song, duration) =>
-      prepareWrappedLyricCue(host, song, duration, readSettings(), preloadedLyrics));
+      preloadedLyrics.prepareCue(song, duration, readSettings()));
     playback.current = player;
     const media = motionPreference();
     const syncMotion = () => setSystemReduceMotion(media.matches);
@@ -448,11 +449,11 @@ export function WrappedView({ host, account, renderCaptions, nowPlayingOpen, sus
       const id = spotifySongKey(upcomingAgeSong.uri);
       if (id) void wrappedTrackDuration(id);
       void player?.prepare(upcomingAgeSong);
-      void preloadWrappedLyrics(host, upcomingAgeSong, settings, preloadedLyrics, controller.signal);
+      void preloadedLyrics.preload(upcomingAgeSong, settings, controller.signal);
       return () => controller.abort();
     }
     const timer = window.setTimeout(() => {
-      if (upcoming.uri !== soundtrack?.uri) void preloadWrappedLyrics(host, upcoming, settings, preloadedLyrics, controller.signal);
+      if (upcoming.uri !== soundtrack?.uri) void preloadedLyrics.preload(upcoming, settings, controller.signal);
       if (upcoming.preview !== soundtrack?.preview) void player?.prepare(upcoming);
     }, 500);
     return () => {
@@ -606,7 +607,7 @@ export function WrappedView({ host, account, renderCaptions, nowPlayingOpen, sus
           aria-describedby={error ? "lyssna-wrapped-error lyssna-wrapped-privacy" : "lyssna-wrapped-privacy"}
           onClick={() => {
             if (loading) return;
-            onStart();
+            onStart(createWrappedResume);
             setError("");
             setLoading(true);
           }}>
@@ -668,7 +669,8 @@ export function WrappedView({ host, account, renderCaptions, nowPlayingOpen, sus
     ) : null}
     <div className="wrapped-footer" ref={setFooter}>
       <Soundtrack song={footerSong} reduceMotion={reduceMotion} onPlay={uri => playback.current?.playTrack(uri)}>
-        {canShowCaptions && footerSong && playingStory && renderCaptions(playingStory, preloadedLyrics)}
+        {canShowCaptions && footerSong && playingStory &&
+          <WrappedCaptions host={host} uri={playingStory} preloadedLyrics={preloadedLyrics} />}
       </Soundtrack>
       {showStoryFooter && save && !inlinePlaylist && <SaveButton key={save.uri} save={save} host={host} suspended={suspended} />}
       {showStoryFooter && <StoryDownload key={`download:${story.id}:${index}`} story={story} layout={layout} answer={answered} summary={summary}

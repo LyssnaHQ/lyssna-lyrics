@@ -9,7 +9,7 @@ import { readLyricsSelection, songLyricSource, type SyncVersions } from "./lyric
 import type { SongGimmicks } from "./lyssna-gimmicks";
 import { lyssnaInstallReady } from "./lyssna-api";
 import { applyRecentApproval, resumeLyssnaRequests } from "./lyssna-provider";
-import { preparedWrappedLyrics, wrappedTrackDuration, type WrappedLyricCache } from "./wrapped-lyrics";
+import type { WrappedLyricCache } from "./wrapped-lyrics";
 import { lyssnaSessionIdentity, subscribeLyssnaAccount } from "./lyssna-account";
 
 const provisionalLyricsDelayMs = 120;
@@ -46,10 +46,10 @@ export function useTrackLyrics(track: Track | null, duration: number, view: Wind
       const preferred = preference;
       let unavailable = false;
       let candidate: Lyrics | undefined;
-      const lookupDuration = captions ? await wrappedTrackDuration(currentTrack.id, duration) : duration;
+      const lookupDuration = preloadedLyrics ? await preloadedLyrics.duration(currentTrack.id, duration) : duration;
       if (generation !== current) return;
       const prepared = current === 1 && preloadedLyrics
-        ? await preparedWrappedLyrics(preloadedLyrics, currentTrack, lookupDuration, enabled, {
+        ? await preloadedLyrics.prepared(currentTrack, lookupDuration, enabled, {
           preferred, appleSyncPreference, displayUncurated, allowLrcRedAi,
         }) : undefined;
       if (generation !== current) return;

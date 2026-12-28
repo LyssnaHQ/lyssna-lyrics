@@ -69,7 +69,6 @@ import { startReleaseNotices, startTermsConsent } from "./release-notices";
 import { initializeSettingsBadges } from "./settings-badges";
 import { installStyles, sidebarStyles } from "./plugin-styles";
 import { useLiveSettings } from "./use-live-settings";
-import { WrappedCaptions } from "./track-lyrics";
 import { NowPlayingCard, NowPlayingBackdrop, spotifyMotionCovers } from "./now-playing-card";
 import { LyricsView, PopoutView, isFullscreenShortcut, requestDisplayFullscreen, type FullscreenRequest, type SettingsRequest } from "./lyrics-view";
 
@@ -145,8 +144,7 @@ function startPlugin(host: Host, options: BuildOptions) {
   const syncPausedSeekbar = () => document.documentElement.classList.toggle("lyssna-playback-paused", host.paused());
   const stopPausedSeekbar = host.watchControls(syncPausedSeekbar);
   syncPausedSeekbar();
-  const wrapped = startWrapped(host, (uri, preloadedLyrics) =>
-    <WrappedCaptions host={host} uri={uri} preloadedLyrics={preloadedLyrics} />, () => close?.());
+  const wrapped = startWrapped(host, () => close?.());
   let button: ReturnType<Host["button"]> | undefined;
   let playbarButtons: ReturnType<typeof playbarViewButtons> | undefined;
   let reviewButton: ReturnType<typeof reviewTopbar> | undefined;

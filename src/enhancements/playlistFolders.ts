@@ -3,7 +3,7 @@ import { ignoreFailure } from "../ignore-failure";
 import { collapseWhitespace } from "../whitespace";
 import { Spicetify } from "./compat";
 import { normalizeText } from "./dom";
-import { wrappedImage } from "../wrapped-data";
+import { spotifyImageUrl } from "../spotify-image";
 import {
   setCachedPlaylistFolders,
   type PlaylistFolderEntry,
@@ -53,7 +53,7 @@ let lastMenuIndex: MenuIndex | undefined;
 function firstCover(images: unknown) {
   if (!Array.isArray(images)) return;
   for (const image of images) {
-    const source = wrappedImage(image?.url ?? image);
+    const source = spotifyImageUrl(image?.url ?? image);
     if (source) return source;
   }
 }
