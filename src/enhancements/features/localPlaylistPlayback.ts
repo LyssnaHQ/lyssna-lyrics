@@ -4,7 +4,7 @@ import { ignoreFailure } from "../../ignore-failure";
 import { playlistPath } from "../../spotify-song";
 import { localQueue } from "./playlist-queue";
 import { loadPlaylistMatches, type PlaylistApi, type PlaylistItem, type Selection } from "./playlist-matches";
-import { setBounded } from "../../bounded-cache";
+import { createExpiryTimer, expireEntries, setBounded } from "../../bounded-cache";
 import { cancelImmediateEvent } from "../../listen";
 import { changedTreeMatches, someNode } from "../dom";
 import { playbackIsLocal, requireLocalPlayback } from "../../spotify-connect";
@@ -73,6 +73,11 @@ export function startLocalPlaylistPlayback(host: Host) {
 
   const listeners = new AbortController();
   const cache = new Map<string, { expires: number; pending: Promise<Selection> }>();
+  // Each settled promise owns a whole playlist. The current view and queue
+  // retain their own selections for as long as they need them.
+  const lifetime = 30_000;
+  const expiry = createExpiryTimer(now => expireEntries(cache, now), lifetime);
+
   let context: { key: string; uri: string; data: Selection; expires: number } | undefined;
   let pendingScan: { view: HTMLElement; request: Promise<Selection> } | undefined;
   let session: Session | undefined;
@@ -95,6 +100,13 @@ export function startLocalPlaylistPlayback(host: Host) {
     return rows;
   }
 
+  function clearCache() {
+    pendingScan = undefined;
+    context = undefined;
+    expiry.clear();
+    cache.clear();
+  }
+
   function read(uri: string, query: ReturnType<typeof viewQuery>, key: string) {
     const cached = cache.get(key);
     if (cached && cached.expires > Date.now()) return cached.pending;
@@ -102,7 +114,9 @@ export function startLocalPlaylistPlayback(host: Host) {
       if (cache.get(key)?.pending === pending) cache.delete(key);
       throw error;
     });
-    setBounded(cache, key, { expires: Date.now() + 30_000, pending }, 4);
+    const expires = Date.now() + lifetime;
+    setBounded(cache, key, { expires, pending }, 4);
+    expiry.schedule(expires);
     return pending;
   }
 
@@ -332,9 +346,7 @@ export function startLocalPlaylistPlayback(host: Host) {
     if (event.target instanceof Element && event.target.matches(".x-filterBox-filterInput")) schedule();
   }, { signal });
   window.addEventListener(lyricsChanged, () => {
-    pendingScan = undefined;
-    context = undefined;
-    cache.clear();
+    clearCache();
     schedule();
   }, { signal });
   const stopRoute = host.watchViewSwitch(source => { if (source === "route") schedule(); });
@@ -342,6 +354,8 @@ export function startLocalPlaylistPlayback(host: Host) {
   schedule();
   return () => {
     listeners.abort();
+    clearCache();
+    session = undefined;
     observer.disconnect();
     stopRoute();
     stopPlayback();

@@ -1,4 +1,4 @@
-import { setBounded } from "../../bounded-cache";
+import { createExpiryTimer, setBounded } from "../../bounded-cache";
 import { recordingPercent, type RecordingCoverage } from "../../creator/captured-replay";
 import { matchRecordingRows, recordingKey } from "../../creator/recording-identity";
 import { rankedOrder } from "../../ranked-order";
@@ -82,20 +82,17 @@ export function createPlaylistPages(
   recordingScores: () => Promise<RecordingScores>,
 ) {
   const snapshots = new Map<string, Snapshot>();
-  let expiryTimer: number | undefined;
 
   // Keep the sort watcher after Spotify stops paging through a playlist.
-  // A single timer scans at most six entries and never holds evicted rows.
-  function expirePages() {
-    const now = Date.now();
+  const expiry = createExpiryTimer(now => {
     let next = Infinity;
     for (const page of snapshots.values()) {
       if (!page.pending) continue;
       if (page.expires > now) next = Math.min(next, page.expires);
       else releasePage(page);
     }
-    expiryTimer = next === Infinity ? undefined : window.setTimeout(expirePages, Math.min(pageLifetime, next - now));
-  }
+    return next;
+  }, pageLifetime);
 
   async function sortedPage<K extends "items" | "data", P extends Rows & Record<K, PlaylistEntry[]>>(
     uri: string, query: Query | undefined, key: K, reader: (uri: string, query?: Query) => Promise<P>,
@@ -119,7 +116,7 @@ export function createPlaylistPages(
         const cached = snapshots.get(cacheKey);
         if (cached?.pending === pending) {
           cached.expires = Date.now() + pageLifetime;
-          expiryTimer ??= window.setTimeout(expirePages, pageLifetime);
+          expiry.schedule(cached.expires);
           if (progress) {
             cached.moved = order.moved;
             cached.progress = { rows: order.sorted, published: new Set() };

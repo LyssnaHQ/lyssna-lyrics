@@ -1,6 +1,6 @@
 import { ignoreFailure } from "./ignore-failure";
 import { sourceIds, type LyricSource } from "./lyric-lookup-settings";
-import { setBounded } from "./bounded-cache";
+import { createExpiryTimer, expireEntries, setBounded } from "./bounded-cache";
 import { readLocal, writeLocal, removeLocal } from "./local-storage";
 import type { Host, LyricHost, RecordingHost, Track } from "./host";
 import { diagnosticLoggingEnabled, logDiagnostic } from "./diagnostics";
@@ -95,39 +95,20 @@ export async function readMissingSongwriters(track: Track, duration: number, lyr
 const remoteReaders = { lrcred: readLrcRed, lrclib: readLrcLib, unison: readUnison };
 type Cached = { expires: number; value: Promise<Lyrics | undefined> };
 const cache = new Map<string, Map<string, Cached>>();
-let expiryTimer: number | undefined;
-let expiryAt = Infinity;
-
-export function clearSourceCache() {
-  window.clearTimeout(expiryTimer);
-  expiryTimer = undefined;
-  expiryAt = Infinity;
-  cache.clear();
-  clearUnisonCache();
-}
-
-// One timer for all sources. A settled promise owns the full song even
-// after its freshness window ends, including when playback has stopped.
-function scheduleExpiry(at: number) {
-  if (at >= expiryAt) return;
-  window.clearTimeout(expiryTimer);
-  expiryAt = at;
-  expiryTimer = window.setTimeout(expireSources, Math.max(0, at - Date.now()));
-}
-
-function expireSources() {
-  expiryTimer = undefined;
-  expiryAt = Infinity;
-  const now = Date.now();
+// A settled promise owns the full song even after playback has stopped.
+const expiry = createExpiryTimer(now => {
   let next = Infinity;
   for (const [trackId, entries] of cache) {
-    for (const [id, entry] of entries) {
-      if (entry.expires <= now) entries.delete(id);
-      else next = Math.min(next, entry.expires);
-    }
+    next = Math.min(next, expireEntries(entries, now));
     if (!entries.size) cache.delete(trackId);
   }
-  scheduleExpiry(next);
+  return next;
+});
+
+export function clearSourceCache() {
+  expiry.clear();
+  cache.clear();
+  clearUnisonCache();
 }
 
 export function refreshLyrics(track?: Track, action: Settings["lyrics_cache_action"] = "reload") {
@@ -174,7 +155,7 @@ function readCached(trackId: string, id: string, reader: () => Promise<Lyrics | 
     value: reader().catch(ignoreFailure).then((lyrics) => {
       // Only a confirmed miss (Unison 404) gets the longer negative cache.
       entry.expires = Date.now() + (lyrics === null ? 5 * 60_000 : lyrics ? hitMs : missMs);
-      if (cache.get(trackId)?.get(id) === entry) scheduleExpiry(entry.expires);
+      if (cache.get(trackId)?.get(id) === entry) expiry.schedule(entry.expires);
       return lyrics ?? undefined;
     }),
   };
