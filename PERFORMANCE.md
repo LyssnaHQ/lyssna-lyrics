@@ -632,6 +632,7 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | b3087113 | Pack the Wrapped decoder only once | 1,414,971 | 706.68 |
 | f96e4aec | Share export worker packing and stabilize panel assets | 1,412,853 | 702.99 |
 | f861adea | Cache Creator and Wrapped styles with private panels | 1,412,782 | 702.94 |
+| 3410f5f7 | Cache emoji data with Review and compact prefix indexes | 1,412,581 | 702.68 |
 
 ## Clean builds at 6761838c
 
@@ -1912,6 +1913,14 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - At f861adea, private Creator and Wrapped panels include their own styles. The launcher keeps its mounting styles. Recombined Wrapped styles matched all 58,934 original characters, both Creator styles matched and the other assets were unchanged. Moving both styles into panels for regular builds cost 6,554 bytes, so those still share a stylesheet table. Separating the leading literal into a compression block and adjusting dictionary coverage cut private Creator from 116,407 to 115,508 bytes and Wrapped from 40,990 to 40,316 bytes. Review is 26,059 bytes. All three decoded bodies matched before and after the packing changes.
 - Private startup JSON including the private reading worker went from 553,140 to 432,761 bytes with the stylesheet change. Against 0acf5190 the combined changes cut the private main file to 1,176,986 bytes. Local gzip fell from 557,699 to 536,345 bytes. Including all three panels it went from 717,928 to 718,228 bytes. The e7fa741d HTTPS response with Brotli was 528,981 bytes, down 20,909. Including all three panels it was 710,864 bytes, up 745. Fonts and reading engines are separate.
 - Across 89 alternating Node VM import pairs with simulated host globals, local responses and rotating opens, startup went from 34.466 to 33.266 ms. Creator went from 10.605 to 11.117 ms, Wrapped 2.673 to 3.297 ms, Settings 2.622 to 2.578 ms and Review 3.013 to 2.997 ms. The median for startup plus opening everything went from 53.906 to 53.851 ms. Network, painting and Spotify cache behavior are unmeasured.
+
+## Review autocomplete and startup data
+
+- Compared 3410f5f7 with f861adea. Keep emoji data at the end of the private Review script in its own gzip block. Directly embedding the dictionary in the ASCII word codec took 41,424 bytes for Review. Keeping the UTF-8 data separate and indexing each prefix with a string cut that to 39,136. Creator and Wrapped digests stayed unchanged. Four builds with additional unrelated assets also preserved all three panel digests.
+- Private startup data fell from 432,761 to 400,258 decoded bytes and the main module from 1,176,986 to 1,159,608 bytes. Local gzip went from 536,345 to 522,874. With all three panel downloads included it went from 718,228 to 717,834. The regular build keeps both dictionaries together. The trial with its emoji table in Review measured 1,412,827 bytes.
+- Matched all 2,001 spellings and 1,988 emoji entries including per-prefix suggestion order. Lookup times varied. Over 23 alternating rounds, 50 cold passes of a mixed 300-key workload went from 13.940 to 13.275 ms for spelling and 26.333 to 25.965 ms for emoji. Decoding the entire emoji dictionary 16 times took 9.697 vs 11.561 ms. Packed lines with substring searches slowed mixed warm lookups, so only the short second-character index is searched.
+- In 121 alternating Node VM pairs with local responses, private startup went from 31.219 to 30.594 ms and opening Review from 2.740 to 3.216 ms. Startup plus all four panels went from 50.111 to 50.063 ms. Regular startup went from 31.797 to 32.000 ms, and startup plus panels from 50.288 to 50.133 ms. No host, layout or network costs included.
+- Kept a single JSON table. Decoding individual UTF-8 strings cut the private parsing microbenchmark from 0.441 to 0.281 ms, but added 101 bytes and private startup went from 31.193 to 31.644 ms in 69 pairs. Escaping all Unicode cost 772 private bytes in the encoded payload.
 
 ## Follow-up measurements
 
