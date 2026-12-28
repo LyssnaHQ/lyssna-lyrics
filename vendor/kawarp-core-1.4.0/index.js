@@ -37,9 +37,8 @@ export default class Kawarp extends Surface {
     outputProgram;
     // Buffers
     positionBuffer;
-    // Small FBOs for blur (BLUR_SIZE x BLUR_SIZE)
-    blurFBO1;
-    blurFBO2;
+    // Scratch texture shared by blur and crossfade
+    blurFBO;
     // Album FBOs for crossfade (BLUR_SIZE x BLUR_SIZE)
     currentAlbumFBO;
     nextAlbumFBO;
@@ -115,8 +114,8 @@ export default class Kawarp extends Surface {
         this.blendProgram = this.createProgram(BLEND_SHADER);
         this.copyProgram = this.createProgram(COPY_SHADER);
         this.outputProgram = this.createProgram(OUTPUT_SHADER);
-        // All samplers start on texture unit zero. Only the second input
-        // of a two-texture program needs to be assigned to unit one.
+        // This context belongs to the renderer. Keep unit zero active
+        // except when binding a second input for blending or smoothing.
         gl.useProgram(this.blendProgram);
         gl.uniform1i(gl.getUniformLocation(this.blendProgram, "u_texture2"), 1);
         // Cache uniform locations
@@ -133,9 +132,8 @@ export default class Kawarp extends Surface {
         // matching texture coordinates from these clip-space corners.
         gl.enableVertexAttribArray(0);
         gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-        // Create small FBOs for blur operations (high precision to avoid banding)
-        this.blurFBO1 = this.createFramebuffer(BLUR_SIZE, BLUR_SIZE, true);
-        this.blurFBO2 = this.createFramebuffer(BLUR_SIZE, BLUR_SIZE, true);
+        // Use high precision where available to avoid banding.
+        this.blurFBO = this.createFramebuffer(BLUR_SIZE, BLUR_SIZE, true);
         // Create album FBOs for crossfade (high precision to avoid banding)
         this.currentAlbumFBO = this.createFramebuffer(BLUR_SIZE, BLUR_SIZE, true);
         this.nextAlbumFBO = this.createFramebuffer(BLUR_SIZE, BLUR_SIZE, true);
@@ -188,7 +186,6 @@ export default class Kawarp extends Surface {
         // The two album textures hold the complete crossfade. No later
         // draw needs the full-size source once its fixed blur is submitted.
         const gl = this.gl;
-        gl.activeTexture(gl.TEXTURE0);
         const texture = this.createTexture();
         try {
             gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0);
@@ -311,7 +308,6 @@ export default class Kawarp extends Surface {
         const elapsedMs = now - this.videoFrameTime;
         try {
             this.prepareVideoTargets(video.videoWidth, video.videoHeight);
-            gl.activeTexture(gl.TEXTURE0);
             gl.bindTexture(gl.TEXTURE_2D, this.videoUploadTexture);
             gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
             gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, video);
@@ -473,7 +469,6 @@ export default class Kawarp extends Surface {
         gl.useProgram(programs.downsample);
         gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
         gl.viewport(0, 0, target.width, target.height);
-        gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, source);
         gl.uniform2f(programs.downsampleUniforms.texelSize, 1 / target.width, 1 / target.height);
         gl.drawArrays(gl.TRIANGLES, 0, 6);
@@ -520,19 +515,18 @@ export default class Kawarp extends Surface {
     // Resample once to a square before applying the eight Kawase passes.
     blurSourceInto(texture, targetFBO) {
         const gl = this.gl;
+        // Alternate between the destination and one scratch texture. Pick
+        // the first write so the last blur always lands in the destination.
+        let source = BLUR_PASSES % 2 ? this.blurFBO : targetFBO;
         gl.useProgram(this.copyProgram);
-        gl.bindFramebuffer(gl.FRAMEBUFFER, this.blurFBO1.framebuffer);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, source.framebuffer);
         gl.viewport(0, 0, BLUR_SIZE, BLUR_SIZE);
-        gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, texture);
         gl.drawArrays(gl.TRIANGLES, 0, 6);
 
         gl.useProgram(this.blurProgram);
-        let source = this.blurFBO1;
         for (let i = 0; i < BLUR_PASSES; i++) {
-            // Write the last pass directly into the album texture.
-            const target = i === BLUR_PASSES - 1 ? targetFBO
-                : i % 2 ? this.blurFBO1 : this.blurFBO2;
+            const target = source === targetFBO ? this.blurFBO : targetFBO;
             gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
             gl.bindTexture(gl.TEXTURE_2D, source.texture);
             gl.uniform1f(this.uniforms.blurOffset, i + 0.5);
@@ -586,8 +580,7 @@ export default class Kawarp extends Surface {
         gl.deleteProgram(this.copyProgram);
         gl.deleteProgram(this.outputProgram);
         gl.deleteBuffer(this.positionBuffer);
-        this.deleteFramebuffer(this.blurFBO1);
-        this.deleteFramebuffer(this.blurFBO2);
+        this.deleteFramebuffer(this.blurFBO);
         this.deleteFramebuffer(this.currentAlbumFBO);
         this.deleteFramebuffer(this.nextAlbumFBO);
     }
@@ -615,16 +608,16 @@ export default class Kawarp extends Surface {
         let currentTexture;
         if (this.isTransitioning && blendFactor < 1.0) {
             gl.useProgram(this.blendProgram);
-            gl.bindFramebuffer(gl.FRAMEBUFFER, this.blurFBO1.framebuffer);
+            gl.bindFramebuffer(gl.FRAMEBUFFER, this.blurFBO.framebuffer);
             gl.viewport(0, 0, BLUR_SIZE, BLUR_SIZE);
-            gl.activeTexture(gl.TEXTURE0);
-            gl.bindTexture(gl.TEXTURE_2D, this.currentAlbumFBO.texture);
             gl.activeTexture(gl.TEXTURE1);
             gl.bindTexture(gl.TEXTURE_2D, this.nextAlbumFBO.texture);
+            gl.activeTexture(gl.TEXTURE0);
+            gl.bindTexture(gl.TEXTURE_2D, this.currentAlbumFBO.texture);
             const easedBlend = 0.5 - 0.5 * Math.cos(blendFactor * Math.PI);
             gl.uniform1f(this.uniforms.blend, easedBlend);
             gl.drawArrays(gl.TRIANGLES, 0, 6);
-            currentTexture = this.blurFBO1.texture;
+            currentTexture = this.blurFBO.texture;
         }
         else {
             currentTexture = this.nextAlbumFBO.texture;
@@ -634,7 +627,6 @@ export default class Kawarp extends Surface {
         gl.useProgram(this.outputProgram);
         gl.bindFramebuffer(gl.FRAMEBUFFER, null);
         gl.viewport(0, 0, width, height);
-        gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, currentTexture);
         gl.uniform1f(this.uniforms.time, time);
         gl.drawArrays(gl.TRIANGLES, 0, 6);
