@@ -645,6 +645,7 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | a33b588f | Decode packed recording frames with two overlapping reads | 1,399,030 | 694.70 |
 | f59345a0 | Skip impossible gaps in saved stereo audio | 1,399,455 | 694.99 |
 | ef544bc7 | Skip confirmed zero samples during live capture | 1,399,684 | 695.19 |
+| db386624 | Load Wrapped playback, captions and controls with the recap | 1,389,508 | 694.22 |
 
 ## Clean builds at 6761838c
 
@@ -1998,6 +1999,13 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - Compared minified Vite output with 93593b2a on generated Float32 audio. Across 26,212 inputs, 13,898 more with irregular buffers and 1,080 signed-zero inputs, queue views, bytes, 9,130 diagnostic events and all returned flags matched. Compared 65,476,096 converted samples from queued batches, plus 22,360,871 in isolation with every signed 24-bit half step, clipping boundaries, infinities and NaNs. First audible positions and clipping flags matched.
 - At 48 kHz with signal in the first 100 ms then silence, 80 batches grew 14 times and copied 10,483,200 vs 537,600 bytes. For 260 batches, 33,984,000 vs 691,200 bytes copied, both retaining 11,494,220 bytes in the same final backing capacity. Over 17 rotating rounds, queueing 260 batches took 0.921 vs 0.020 ms on noise, 7.215 vs 2.479 on silence, 2.298 vs 0.907 with a gap spanning messages, 3.776 vs 4.087 with only a final frame of signal.
 - Including conversion, 15-round medians for 180 batches fell from 4.850 to 4.223 ms for noise, 9.030 to 1.842 for silence, 7.358 to 5.180 for signal in the final frame only, 6.356 to 5.409 for repeated stalls and 6.669 to 2.235 for long rests with trimming. In isolation, 132 conversions of ordinary signal took 2.879 vs 2.935 ms, alternating full-scale and clipped samples 7.927 vs 6.118. Local Node timings exclude worklet messaging and Spotify. Private bytes rose from 1,146,502 to 1,146,723, local gzip from 514,464 to 514,601. Panel digests stayed unchanged. Previous 93593b2a transferred 509,141 Brotli bytes.
+
+## Wrapped startup and panel cache
+
+- At db386624, playlist covers share the image URL helper and Now Playing uses the small playback cue store. The recap panel owns parsing, alignment, playback, lyric preloading, captions and resume controls. Share the lyric rendering hook and leave the trigger in the main plugin. The launcher skips the main view search and account lookup during layout changes when closed and available.
+- Compared with d55b7d2e. Regular file 1,399,684 to 1,389,508 bytes including notices. Node gzip 704,957 to 704,622. Brotli quality 5 grew from 673,304 to 673,909. Private plugin 1,146,723 to 1,127,185. Gzip 514,601 to 506,547, Brotli quality 5 from 482,283 to 475,025. The cached Wrapped file grows from 40,316 to 47,337 bytes. Review and Creator retained the same hashes. With all three panels included, quality 4 went from 703,880 to 703,307 bytes. Quality 9 grew 791 bytes. A single HTML string for the resume buttons added seven bytes to the new panel.
+- Measured 159 alternating pairs of production imports in Node VM contexts. Median private startup 29.277 vs 29.547 ms, standard 26.875 vs 26.506. First Wrapped import took 2.881 vs 3.389 ms private and 2.165 vs 2.648 ms standard. No consistent startup speedup. Timings exclude network transfers.
+- Compared 14 launcher states in LinkeDOM, including suspend, resume, dismissal, account and sidebar changes. The visible states, active observers and mount counts matched. Initial resize observer creation dropped from two to zero. Over 31 alternating pairs, 200 launcher setups with disposal took 8.344 vs 3.655 ms. On a synthetic page with 300 rows before the main view, 150 layout updates while Wrapped was closed took 25.030 vs 0.474 ms. The cost of the skipped DOM query depends on layout and engine. Spotify timing remains unmeasured.
 
 ## Follow-up measurements
 
