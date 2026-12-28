@@ -1,6 +1,7 @@
 import { isString } from "../value-types";
 import { readLocal, writeLocal, removeLocal, tryReadLocal } from "../local-storage";
-import { GRADES, REJECT_REASONS, type RejectReason, type ReviewAction, type ReviewSubmission } from "./review-api";
+import type { ReviewSubmission } from "./review-api";
+import { GRADES, REJECT_REASONS, type RejectReason, type ReviewAction } from "./review-actions";
 
 export const reviewNoteLimit = 2000;
 

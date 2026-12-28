@@ -9,7 +9,7 @@ import { readActAs, withActAs, type ActAs } from "../lyssna-act-as";
 import { lyssnaRequest } from "../lyssna-api";
 import { catalogueId } from "../spotify-song";
 import type { LyssnaNotification } from "../lyssna-notifications";
-import { isReviewDecision, isSelfApprovedSubmission, reviewDecisionLabel, timelineComments,
+import { isReviewDecision, isSelfApprovedSubmission, reviewDecisionLabel, submissionPath, timelineComments,
   type ReviewComment, type ReviewSubmission, type ReviewTimelineEvent } from "./review-api";
 import type { ReviewRevision } from "./review-editor";
 import { submissionProblem, type FormatOptions } from "./format-report";
@@ -33,8 +33,6 @@ type FeedbackSection = "to_review" | "changes_requested" | "approved" | "other";
 export type SyncFeedbackItem = { id: string; title: string; label: string; date: string; section: FeedbackSection; songId?: string };
 export type SyncFeedbackList = { items: SyncFeedbackItem[]; otherSubmissions?: SyncFeedbackItem[]; owned: Map<string, ReviewSubmission> };
 export type FeedbackReviewer = { username: string; avatar?: string };
-
-const idPath = (id: string) => `/v1/submissions/${encodeURIComponent(id)}`;
 
 async function feedbackRequest(path: string, { accountId, ttml, reply, format }: { accountId?: string; ttml?: string; reply?: string; format?: FormatOptions & { assist?: import("./assist").AssistHints } } = {}) {
   const body = ttml !== undefined ? { ttml, ...format } : reply !== undefined ? { body: reply } : undefined;
@@ -172,7 +170,7 @@ export function syncHistory(list: SyncFeedbackList, notifications: readonly Lyss
 export async function readSyncFeedback(id: string, actingAs?: ActAs) {
   const accountId = actingAs ? actingAdmin(actingAs) : (cachedLyssnaProfile() ?? await readLyssnaProfile())?.id;
   if (!accountId) throw new Error("Sign in to Lyssna in Settings to see feedback.");
-  const path = idPath(id);
+  const path = submissionPath(id);
   const submission: ReviewSubmission = await (await feedbackRequest(actingAs ? withActAs(path, actingAs) : path, { accountId })).json();
   if (submission.submitter_id !== (actingAs?.id ?? accountId)) throw new Error("This submission belongs to another Lyssna account.");
   const timeline = async () => {
@@ -215,7 +213,7 @@ export async function replyToSyncFeedback(submission: ReviewSubmission, reply: s
   if (!account || account.id !== submission.submitter_id || readActAs()) {
     throw new Error("Sign in as the submitter to reply to this reviewer.");
   }
-  return (await feedbackRequest(`${idPath(submission.id)}/comments`, { reply, accountId: account.id })).json();
+  return (await feedbackRequest(`${submissionPath(submission.id)}/comments`, { reply, accountId: account.id })).json();
 }
 
 export async function resendSync({ id, revision, submitterId }: ReviewRevision, track: { id: string; isrc?: string },
@@ -236,7 +234,7 @@ export async function resendSync({ id, revision, submitterId }: ReviewRevision, 
 
 async function updateSync({ id, revision, submitterId }: ReviewRevision, ttml: string,
   { accountId, actingAs }: { accountId: string; actingAs?: ActAs }, format?: FormatOptions, assist?: import("./assist").AssistHints) {
-  const path = idPath(id);
+  const path = submissionPath(id);
   const asAccount = (path: string) => actingAs ? withActAs(path, actingAs) : path;
   const head: ReviewSubmission = await (await feedbackRequest(asAccount(path), { accountId })).json();
   if (head.submitter_id !== submitterId || head.head_revision_id !== revision || !canReviseSubmission(head)) {

@@ -2,23 +2,6 @@ import { assistRequest } from "../assist-request";
 import { hasLyssnaSession } from "../lyssna-account";
 import { consumeProblem, lyssnaResponseError } from "../lyssna-api";
 
-export type ReviewAction = "approve" | "reject" | "request-changes";
-export type RejectReason =
-  "low_effort" | "wrong_song" | "duplicate" | "spam" | "other";
-
-export const REJECT_REASONS: [RejectReason, string][] = [
-  ["low_effort", "Low effort"],
-  ["wrong_song", "Wrong song"],
-  ["duplicate", "Duplicate"],
-  ["spam", "Spam"],
-  ["other", "Other"],
-];
-export const GRADES: [1 | 2 | 3, string][] = [
-  [3, "Clean"],
-  [2, "Minor fixes"],
-  [1, "Heavy fixes"],
-];
-
 export interface ReviewLink {
   platform: string;
   external_id: string;
@@ -103,10 +86,7 @@ export function timelineComments(events: ReviewTimelineEvent[]): ReviewComment[]
 export const isReviewDecision = (event: ReviewTimelineEvent) =>
   event.kind === "changes_requested" || event.kind === "approved" || event.kind === "rejected";
 
-export const isReviewerActivity = (event: ReviewTimelineEvent) =>
-  event.kind === "comment" || event.kind === "edited" || isReviewDecision(event);
-
-async function request(path: string, body?: object, accountId?: string, method?: "DELETE" | "PUT") {
+export async function requestReview(path: string, body?: object, accountId?: string, method?: "DELETE" | "PUT") {
   const response = await assistRequest(path, body, method, accountId, true);
   if (response?.ok) return response;
   const problem = await consumeProblem(response);
@@ -127,9 +107,8 @@ async function request(path: string, body?: object, accountId?: string, method?:
   throw new Error(problem?.message || "Lyssna is temporarily unavailable. Try again later.");
 }
 
-export const getReview = async <T>(path: string, accountId?: string): Promise<T> => (await request(path, undefined, accountId)).json();
-const post = async <T>(path: string, body: object): Promise<T> => (await request(path, body)).json();
-const segment = (value: string) => encodeURIComponent(value);
+export const getReview = async <T>(path: string, accountId?: string): Promise<T> => (await requestReview(path, undefined, accountId)).json();
+export const submissionPath = (id: string) => `/v1/submissions/${encodeURIComponent(id)}`;
 
 export const openReviews = (accountId: string, offset: number, limit: number) =>
   getReview<ReviewSubmission[]>(`/v1/submissions?status=open&limit=${limit}&offset=${offset}`, accountId);
@@ -146,64 +125,12 @@ export const reviewDecisionLabel = (status: string) => decisionLabels.get(status
 export const isSelfApprovedSubmission = (submission: ReviewSubmission) =>
   submission.status === "approved" && submission.decided_by === submission.submitter_id;
 
-export async function reviewHistory(offset: number, limit: number) {
-  const maxOffset = 100_000; // The submissions API caps the offset here.
-  const submissions = await getReview<ReviewSubmission[]>(`/v1/submissions?status=all&limit=${limit}&offset=${offset}`);
-  return {
-    items: submissions.filter(submission => reviewDecisionLabel(submission.status)),
-    nextOffset: submissions.length === limit && offset < maxOffset ? Math.min(offset + limit, maxOffset) : undefined,
-  };
-}
-
 export const reviewSubmission = (id: string, accountId?: string) =>
-  getReview<ReviewSubmission>(`/v1/submissions/${segment(id)}`, accountId);
+  getReview<ReviewSubmission>(submissionPath(id), accountId);
 
-/** Takes a submission's review lock, or with takeover moves it from the reviewer holding it. */
-export const takeReviewLock = (id: string, takeover = false) =>
-  post<ReviewLockState>(`/v1/submissions/${segment(id)}/review-lock`, { takeover });
-export async function releaseReviewLock(id: string) {
-  await request(`/v1/submissions/${segment(id)}/review-lock`, undefined, undefined, "DELETE");
-}
-export const reviewComments = (id: string) =>
-  getReview<ReviewComment[]>(`/v1/submissions/${segment(id)}/comments`);
-export const reviewTimeline = async (id: string, accountId?: string) =>
-  (await getReview<{ events: ReviewTimelineEvent[] }>(`/v1/submissions/${segment(id)}/timeline`, accountId)).events;
-export const reviewVersions = (events: ReviewTimelineEvent[]) =>
-  events.filter((event): event is ReviewTimelineEvent & { version: number; revision_id: string } =>
-    !!event.revision_id && !!event.version).sort((a, b) => b.version - a.version);
-export const addReviewComment = (id: string, body: string) =>
-  post<ReviewComment>(`/v1/submissions/${segment(id)}/comments`, { body });
 export const revisionTtml = async (id: string) =>
-  (await request(`/v1/revisions/${segment(id)}/ttml`)).text();
+  (await requestReview(`/v1/revisions/${encodeURIComponent(id)}/ttml`)).text();
 export const reviewApproved = "lyssna:review-approved";
-export const decideReview = (
-  id: string,
-  action: ReviewAction,
-  decision: { grade?: number; reason?: RejectReason; note?: string },
-  accountId: string,
-) => request(`/v1/submissions/${segment(id)}/${action}`, decision, accountId)
-  .then(response => response.json() as Promise<ReviewSubmission>)
-  .then(result => {
-    if (action === "approve" && !result.instrumental && result.submitter_id !== accountId)
-      window.dispatchEvent(new CustomEvent(reviewApproved, { detail: accountId }));
-    return result;
-  });
-
-export async function submitReviewEdit(id: string, ttml: string, accountId: string, format?: import("./format-report").FormatOptions, assist?: import("./assist").AssistHints): Promise<ReviewSubmission> {
-  return (await request(`/v1/submissions/${segment(id)}/ttml`, { ttml, assist, ...format }, accountId, "PUT")).json();
-}
-
-export type RestoreLine = { op: "replace"; line: number; from: number }
-  | { op: "insert"; after: number; from: number }
-  | { op: "remove"; line: number };
-
-export async function restoreReviewLine(submission: ReviewSubmission, from: string, op: RestoreLine,
-  accountId: string): Promise<ReviewSubmission> {
-  return (await request(`/v1/submissions/${segment(submission.id)}/restore-lines`, {
-    head_revision_id: submission.head_revision_id, from_revision_id: from, ops: [op],
-  }, accountId)).json();
-}
-
 export const REVIEWER_ROLES = ["reviewer", "moderator", "admin"];
 export const canReview = (role?: string | null) =>
   !!role && REVIEWER_ROLES.includes(role);

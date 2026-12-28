@@ -70,27 +70,29 @@ import type { ReviewTrack } from "./review-track";
 import { useReviewTrack } from "./use-review-track";
 import { useReviewField } from "./review-field";
 import {
-  GRADES,
-  REJECT_REASONS,
-  addReviewComment,
-  decideReview,
   isReviewDecision,
-  reviewComments,
   reviewDecisionLabel,
   canReview,
   reviewSubmission,
-  reviewTimeline,
   revisionTtml,
-  submitReviewEdit,
-  restoreReviewLine,
-  reviewVersions,
-  type RestoreLine,
   timelineComments,
-  type ReviewAction,
   type ReviewComment,
   type ReviewSubmission,
   type ReviewTimelineEvent,
 } from "./review-api";
+import {
+  GRADES,
+  REJECT_REASONS,
+  addReviewComment,
+  decideReview,
+  reviewComments,
+  reviewTimeline,
+  submitReviewEdit,
+  restoreReviewLine,
+  reviewVersions,
+  type RestoreLine,
+  type ReviewAction,
+} from "./review-actions";
 
 const noPublicRows: PendingSubmission[] = [];
 

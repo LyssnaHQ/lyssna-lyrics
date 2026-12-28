@@ -1,7 +1,7 @@
 import { Dropdown, type DropdownOption } from "../dropdown";
 import { useMemo, useState } from "react";
 import { ttmlElements } from "../ttml-document";
-import { type RestoreLine } from "./review-api";
+import type { RestoreLine } from "./review-actions";
 
 // Restore indices count XML paragraphs, including background parts in document order.
 function paragraphs(ttml: string) {

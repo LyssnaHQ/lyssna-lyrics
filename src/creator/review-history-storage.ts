@@ -1,7 +1,7 @@
 import { isString } from "../value-types";
 import { databaseOpener, requestResult, transactionDone } from "../indexed-db";
 import { readLocalJson, writeLocalJson } from "../local-storage";
-import type { reviewHistory } from "./review-api";
+import type { reviewHistory } from "./review-actions";
 
 export type ReviewHistorySnapshot = Awaited<ReturnType<typeof reviewHistory>> & {
   refreshedAt?: number;

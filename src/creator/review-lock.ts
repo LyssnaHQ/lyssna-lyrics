@@ -3,7 +3,8 @@ import { useLatest } from "../component-refs";
 import { watchLyssnaEvents } from "../lyssna-events";
 import { useEffect, useRef, useState } from "react";
 import { cachedLyssnaProfile, readLyssnaProfile } from "../lyssna-account";
-import { releaseReviewLock, takeReviewLock, type LockHolder, type ReviewLock, type ReviewLockState, type ReviewSubmission } from "./review-api";
+import { submissionPath, type LockHolder, type ReviewLock, type ReviewLockState, type ReviewSubmission } from "./review-api";
+import { releaseReviewLock, takeReviewLock } from "./review-actions";
 
 // The review lock: the reviewer working on a submission. Opening a pending submission takes it, the open event
 // stream keeps it alive, and leaving the submission releases it. Only its holder can decide; another reviewer
@@ -125,7 +126,7 @@ export function useReviewLock(submission: ReviewSubmission | undefined, enabled:
       if (live && profile?.id) setMine(profile.id);
       return profile?.id;
     });
-    const stop = watchLyssnaEvents(`/v1/submissions/${encodeURIComponent(id)}/review-lock/events`, (event, data) => {
+    const stop = watchLyssnaEvents(`${submissionPath(id)}/review-lock/events`, (event, data) => {
       if (!live) return;
       if (event === "state") {
         const state = data as ReviewLockState;
