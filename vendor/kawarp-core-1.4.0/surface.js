@@ -1,6 +1,31 @@
 // Adapted from @kawarp/core 1.4.0 by Better Lyrics. See LICENSE.
 // All buffers and shader programs belong to this one WebGL context.
 export class Surface {
+    constructor(canvas) {
+        this.canvas = canvas;
+        const contextAttributes = {
+            alpha: true,
+            antialias: false,
+            depth: false,
+            stencil: false,
+            preserveDrawingBuffer: true,
+            powerPreference: "high-performance",
+        };
+        const gl2 = canvas.getContext("webgl2", contextAttributes);
+        const gl = gl2 ?? canvas.getContext("webgl", contextAttributes);
+        if (!gl)
+            throw new Error("WebGL not supported");
+        this.gl = gl;
+        this.gl2 = gl2;
+        if (gl2) {
+            this.halfFloatType = (gl.getExtension("EXT_color_buffer_float") ||
+                gl.getExtension("EXT_color_buffer_half_float")) && gl.HALF_FLOAT;
+        } else {
+            const half = gl.getExtension("OES_texture_half_float");
+            this.halfFloatType = half && gl.getExtension("OES_texture_half_float_linear") &&
+                half.HALF_FLOAT_OES;
+        }
+    }
     createShader(type, source) {
         const gl = this.gl;
         const shader = gl.createShader(type);
@@ -56,52 +81,31 @@ export class Surface {
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
         return texture;
     }
-    createFramebuffer(width, height, useHighPrecision = false) {
-        if (this.gl2) {
-            return this.createSizedFramebuffer(width, height, useHighPrecision && this.halfFloatRenderTargets
-                ? this.gl2.RGBA16F
-                : this.gl2.RGBA8);
-        }
+    createFramebuffer(width, height) {
         const gl = this.gl;
         const texture = this.createTexture();
-        const canUseHalfFloat = useHighPrecision && this.halfFloatExt && this.halfFloatLinearExt;
-        const type = canUseHalfFloat
-            ? this.halfFloatExt.HALF_FLOAT_OES
-            : gl.UNSIGNED_BYTE;
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, width, height, 0, gl.RGBA, type, null);
         const framebuffer = gl.createFramebuffer();
-        if (!framebuffer)
+        if (!framebuffer) {
+            gl.deleteTexture(texture);
             throw new Error("Failed to create framebuffer");
+        }
+        // WebGL1 uses RGBA for both formats. WebGL2 uses sized formats.
+        const half = this.halfFloatType;
+        const rgba8 = this.gl2 ? gl.RGBA8 : gl.RGBA;
+        const format = half && this.gl2 ? gl.RGBA16F : rgba8;
+        gl.texImage2D(gl.TEXTURE_2D, 0, format, width, height, 0, gl.RGBA, half || gl.UNSIGNED_BYTE, null);
         gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
         gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
-        return { framebuffer, texture, width, height };
-    }
-    /**
-     * WebGL2 render target with an explicit internal format. Float formats fall
-     * back to RGBA8 when the driver reports them incomplete.
-     */
-    createSizedFramebuffer(width, height, internalFormat) {
-        const gl = this.gl2;
-        const texture = this.createTexture();
-        const pixelType = internalFormat === gl.RGBA16F ? gl.HALF_FLOAT : gl.UNSIGNED_BYTE;
-        gl.texImage2D(gl.TEXTURE_2D, 0, internalFormat, width, height, 0, gl.RGBA, pixelType, null);
-        const framebuffer = gl.createFramebuffer();
-        if (!framebuffer)
-            throw new Error("Failed to create framebuffer");
-        gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
-        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
-        if (internalFormat !== gl.RGBA8 &&
-            gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) {
-            this.halfFloatRenderTargets = false;
-            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+        // Some drivers allow sampling half floats but cannot render to them.
+        if (half && gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) {
+            this.halfFloatType = null;
+            gl.texImage2D(gl.TEXTURE_2D, 0, rgba8, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
         }
         return { framebuffer, texture, width, height };
     }
     applyFloatDrawingBuffer() {
         const gl = this.gl2;
-        if (!gl?.drawingBufferStorage || !this.halfFloatRenderTargets)
+        if (!gl?.drawingBufferStorage || !this.halfFloatType)
             return;
         gl.drawingBufferStorage(gl.RGBA16F, Math.max(1, this.canvas.width), Math.max(1, this.canvas.height));
     }
