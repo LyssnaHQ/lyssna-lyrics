@@ -26,6 +26,16 @@ export function missingTranslations<T extends { translation?: string }>(
   return [...missing];
 }
 
+// A line can span several fragments. Collapse whitespace once per column,
+// leaving LF boundaries intact. Per-line trim removes any space left by CR.
+function responseLines(parts: unknown[], column: 0 | 1) {
+  let text = "";
+  for (const part of parts) {
+    if (Array.isArray(part) && isString(part[column])) text += part[column];
+  }
+  return text.trim().replace(/[^\S\n]{2,}|[^\S \n]/g, " ").split("\n");
+}
+
 async function translateBatch(lines: string[], url: URL) {
   const response = await fetch(url, { credentials: "omit", referrerPolicy: "no-referrer", signal: AbortSignal.timeout(8_000) });
   if (response.status === 429 || response.status >= 500) retryAt = Date.now() + 60_000;
@@ -33,11 +43,10 @@ async function translateBatch(lines: string[], url: URL) {
   const result: unknown = await response.json();
   const parts: unknown = Array.isArray(result) ? result[0] : undefined;
   if (!Array.isArray(parts)) return [];
-  const joined = (column: 0 | 1) => parts.map(part => Array.isArray(part) && isString(part[column]) ? part[column] : "")
-    .join("").trim().split(/\r?\n/).map(lineText);
-  const originals = joined(1);
-  if (originals.length !== lines.length || originals.some((line, index) => line !== lines[index])) return [];
-  return joined(0);
+  const originals = responseLines(parts, 1);
+  if (originals.length !== lines.length ||
+      originals.some((line, index) => line.trim() !== lines[index])) return [];
+  return responseLines(parts, 0);
 }
 
 async function translate(lines: string[], language: string) {
@@ -58,10 +67,11 @@ async function translate(lines: string[], language: string) {
     const result = await translateBatch(batch, url).catch(ignoreFailure);
     if (!result) break;
     if (result.length !== batch.length) continue;
-    batch.forEach((line, index) => {
-      const reading = result[index];
-      if (reading && reading.toLowerCase() !== line.toLowerCase()) translated.set(line, reading);
-    });
+    for (let i = 0; i < result.length; i++) {
+      const line = batch[i];
+      const reading = result[i].trim();
+      if (reading && reading !== line && reading.toLowerCase() !== line.toLowerCase()) translated.set(line, reading);
+    }
   }
   return translated;
 }
