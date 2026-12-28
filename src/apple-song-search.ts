@@ -1,4 +1,4 @@
-import { setBounded } from "./bounded-cache";
+import { createRequestCache } from "./request-cache";
 import type { Track } from "./host";
 import { retryAfterMs } from "./retry-after";
 
@@ -44,7 +44,7 @@ function closestSong(results: Candidate[], title: string, artist: string, durati
 }
 
 export function createAppleSongSearch(cacheLimit: number) {
-  const cache = new Map<string, { expires: number; result: Promise<Candidate[] | undefined> }>();
+  const cache = createRequestCache<Candidate[] | undefined>(cacheLimit, songs => songs ? 30 : 10);
   let retryAt = 0;
 
   async function load(query: string) {
@@ -83,19 +83,15 @@ export function createAppleSongSearch(cacheLimit: number) {
 
     // Share the search across player, captions and creator. Their durations can differ.
     const query = new URLSearchParams({ term: `${track.title} ${artistName}` }).toString();
-    let entry = cache.get(query);
-    if (!entry || entry.expires <= Date.now()) {
+    let request = cache.get(query);
+    if (!request) {
       if (Date.now() < retryAt) return;
       retryAt = Date.now() + 4_000;
-      const request = { expires: Infinity, result: load(query).then(result => {
-        request.expires = Date.now() + (result ? 30 : 10) * 60_000;
-        return result;
-      }) };
-      entry = setBounded(cache, query, request, cacheLimit);
+      request = cache.set(query, load(query));
     }
-    const results = await entry.result;
+    const results = await request;
     return results && closestSong(results, title, artist, duration);
   }
 
-  return { search, clear: () => cache.clear() };
+  return { search, clear: cache.clear };
 }

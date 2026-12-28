@@ -1,8 +1,8 @@
 import { isString } from "../value-types";
 import { ignoreFailure } from "../ignore-failure";
-import { setBounded } from "../bounded-cache";
+import { createRequestCache } from "../request-cache";
 const endpoint = "https://translate.googleapis.com/translate_a/single";
-const cache = new Map<string, { expires: number; request: Promise<Map<string, string>> }>();
+const cache = createRequestCache<Map<string, string>>(32, result => result.size ? 30 : 1);
 let retryAt = 0;
 
 // Leave single ASCII spaces alone. Collapse runs and other whitespace.
@@ -68,11 +68,5 @@ async function translate(lines: string[], language: string) {
 
 export function readTranslation(lines: string[], language: string) {
   const key = JSON.stringify([language, lines]);
-  const saved = cache.get(key);
-  if (saved && saved.expires > Date.now()) return saved.request;
-  const entry = { expires: Infinity, request: translate(lines, language).then(result => {
-    entry.expires = Date.now() + (result.size ? 30 * 60_000 : 60_000);
-    return result;
-  }) };
-  return setBounded(cache, key, entry, 32).request;
+  return cache.get(key) ?? cache.set(key, translate(lines, language));
 }

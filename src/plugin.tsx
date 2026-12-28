@@ -16,6 +16,7 @@ import { applySettingsReset, takeSettingsReset } from "./settings-reset";
 import { copySpotifyFonts } from "./font-settings";
 import { keepTemporaryLyricsFor } from "./local-lyrics";
 import { clearSourceCache } from "./lyric-sources";
+import { startRequestExpiry } from "./request-cache";
 import { SongSheetScope } from "./song-sheet";
 import { preloadAdminEffects } from "./seasonal-loader";
 import { previewNewYear } from "./new-year";
@@ -132,6 +133,7 @@ function startWithConsent(host: Host, options: BuildOptions) {
 }
 
 function startPlugin(host: Host, options: BuildOptions) {
+  const stopRequestExpiry = startRequestExpiry();
   prepareLyricGuides();
   initializeSettingsBadges(options.hiddenVersion ?? options.channels[options.channel]);
   const capture = createSpotifyCapture(host);
@@ -1004,6 +1006,7 @@ function startPlugin(host: Host, options: BuildOptions) {
       stopEnhancementStartup();
       stopTemporaryTrack();
       stopLyssnaListens();
+      stopRequestExpiry();
       clearSourceCache();
       window.removeEventListener(lyssnaApiNotice, reportApiNotice);
       window.removeEventListener("pagehide", beginUnload);

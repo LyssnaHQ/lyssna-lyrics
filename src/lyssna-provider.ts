@@ -4,6 +4,7 @@ import { ignoreFailure } from "./ignore-failure";
 import { indexById } from "./index-by-id";
 import { catalogueId } from "./spotify-song";
 import { bytesToHex } from "./hex";
+import { createRequestCache } from "./request-cache";
 import { deleteIfCurrent, setBounded, trimCache } from "./bounded-cache";
 import { retryAfterMs } from "./retry-after";
 import type { Host, Track } from "./host";
@@ -77,7 +78,7 @@ const appleCredits = new Map<string, Promise<boolean | undefined>>();
 const contributorRequests = new Map<string, Promise<LyssnaContributor[] | undefined>>();
 const appleSearches = createAppleSongSearch(cacheLimit);
 const pendingAuthors = new Map<string, Promise<LyssnaContributor | undefined>>();
-const songwriters = new Map<string, { expires: number; value: Promise<string[]> }>();
+const songwriters = createRequestCache<string[]>(cacheLimit, () => 1);
 let disk: Promise<Cache | undefined> | undefined;
 let writes = Promise.resolve();
 let cacheGeneration = 0;
@@ -148,24 +149,24 @@ export function readLyssnaPendingAuthor(revisionId: string) {
 }
 
 export function readLyssnaSongwriters(songId: string) {
-  if (!uuid.test(songId)) return Promise.resolve([]);
   const cached = songwriters.get(songId);
-  if (cached && cached.expires > Date.now()) return cached.value;
-
-  const entry = { expires: Infinity, value: load() };
-  return setBounded(songwriters, songId, entry, cacheLimit).value;
+  if (cached) return cached;
+  return uuid.test(songId) ? songwriters.set(songId, load()) : Promise.resolve([]);
 
   async function load() {
     try {
       const response = await lyssnaRequest(`/v1/songs/${songId}`);
       if (!response?.ok) return [];
       const { credits } = await response.json() as { credits?: { role: string; name: string }[] };
-      return [...new Set(credits?.flatMap(({ role, name }) =>
-        /^(writer|composer|lyricist)$/i.test(role) && name.trim() ? [name.trim()] : []) ?? [])];
+      const names = new Set<string>();
+      for (const { role, name } of credits ?? []) {
+        if (!/^(writer|composer|lyricist)$/i.test(role)) continue;
+        const writer = name.trim();
+        if (writer) names.add(writer);
+      }
+      return [...names];
     } catch {
       return [];
-    } finally {
-      entry.expires = Date.now() + 60_000;
     }
   }
 }
