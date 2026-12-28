@@ -35,8 +35,11 @@ function packPrefixes(entries, spellings = false) {
   }
   const table = Object.create(null);
   for (const [prefix, { names, values }] of groups) {
-    const row = table[prefix[0]] ??= Object.create(null);
-    row[prefix[1] ?? ""] = names.concat(values).join(" ");
+    // The leading string indexes the rows by the second character.
+    // A space stands for the end of a one-letter name.
+    const row = table[prefix[0]] ??= [""];
+    row[0] += prefix[1] ?? " ";
+    row.push(names.concat(values).join(" "));
   }
   return table;
 }
@@ -177,7 +180,16 @@ export function compressText() {
       const text = JSON.parse(match[1]);
       // These templates have only block, flex or grid siblings.
       if (html) return embed(id.slice(sourceRoot.length), text.trim().replace(/>\s+</g, "><"));
-      if (shortcodes) return embed("shortcodes", packPrefixes(text.trimEnd().split(/\r?\n/).map(row => row.split(" "))));
+      if (shortcodes) {
+        const groups = packPrefixes(text.trimEnd().split(/\r?\n/).map(row => row.split(" ")));
+        // Only Review uses these entries. Keep them in its cached file
+        // so a plugin update need not transfer the same glyphs again.
+        if (main && split) {
+          const name = "__LYSSNA_SHORTCODES__";
+          return { code: "export default " + name + "();", meta: { lyssnaPanelData: { name, groups } }, map: null };
+        }
+        return embed("shortcodes", groups);
+      }
       if (gibberish) return embed("gibberish", packGibberish(text));
       return embed(id.slice(svg ? assetRoot.length : sourceRoot.length), text);
     },

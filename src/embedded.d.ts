@@ -19,12 +19,12 @@ declare module "*?reading-table" {
 }
 
 declare module "*?raw&shortcodes" {
-  const groups: Record<string, Record<string, string>>;
+  const groups: import("./prefix-table").PackedPrefixes;
   export default groups;
 }
 
 declare module "*?raw&gibberish" {
-  const dictionary: Record<string, Record<string, string>>;
+  const dictionary: import("./prefix-table").PackedPrefixes;
   export default dictionary;
 }
 

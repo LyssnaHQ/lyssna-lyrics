@@ -113,7 +113,20 @@ function panelSections(code, start, first) {
   return [code.slice(start)];
 }
 
-async function packPanel(chunk, [imports, first], bindings, emit) {
+// Emit a hoisted function after the script. Keep multilingual data
+// in the same gzip stream, outside the ASCII word dictionary.
+function panelData(context, chunk) {
+  const data = [];
+  for (const id of chunk.moduleIds) {
+    const table = context.getModuleInfo(id)?.meta.lyssnaPanelData;
+    if (!table) continue;
+    if (!chunk.code.includes(table.name)) throw new Error("Missing panel table reference");
+    data.push("\nfunction " + table.name + "(){return " + JSON.stringify(table.groups) + "}");
+  }
+  return data;
+}
+
+async function packPanel(chunk, [imports, first], bindings, emit, data) {
   if (imports?.type !== "ImportDeclaration" || imports.source.value !== bindings.source)
     throw new Error("Unexpected panel linkage");
 
@@ -123,6 +136,7 @@ async function packPanel(chunk, [imports, first], bindings, emit) {
   const tiers = Number(sections.at(-1).length > 150_000) + sections.length - 1;
   const limit = [157, 416, 669][tiers];
   const options = { end: sections.length, limit, script: true };
+  sections.push(...data);
   // Keep Settings and build selection in the main download. A panel's
   // import table can change with every build even when its body is identical.
   if (emit && !chunk.exports.includes("SettingsPanel")) {
@@ -169,9 +183,10 @@ export function inlinePanels() {
       const { entry, main, panels } = pluginChunks(bundle);
       const exports = this.parse(main.code).body.at(-1);
       const bindings = pluginBindings(this.parse(entry.code).body, exports);
+      if (split && panelData(this, main).length) throw new Error("Unexpected panel data in the main plugin");
       const emit = split ? file => this.emitFile(file) : undefined;
       const packed = await Promise.all(panels.map(panel =>
-        packPanel(panel, this.parse(panel.code).body, bindings, emit)));
+        packPanel(panel, this.parse(panel.code).body, bindings, emit, split ? panelData(this, panel) : [])));
       let body = main.code.slice(0, exports.start);
       for (const [index, panel] of panels.entries()) {
         body = replaceImport(body, panel.fileName, packed[index]);
