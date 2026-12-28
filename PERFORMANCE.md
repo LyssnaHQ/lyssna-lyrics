@@ -699,6 +699,7 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 1de9831e | Release stale local scans with a shared cache timer | 1,358,372 | 688.42 |
 | fe0dd734 | Share lookup lifetimes and release idle request caches | 1,358,574 | 688.51 |
 | 59cc3e8b | Delay the packed Han index and share spacing rules | 1,358,377 | 688.27 |
+| aa53f572 | Separate lyric drawing and keep paint state with springs | 1,358,743 | 688.46 |
 
 ## Clean builds at 6761838c
 
@@ -2250,6 +2251,14 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - Two minified readers matched 1,406,720 comparisons over all Unicode code points, BMP neighbors and 96,000 generated strings. Also matched 2,354,418 reads varying punctuation, page order and numeric, alphabetic and Han neighbors, and four strings of 20,992 to 106,148 code units. This uses the built table after decompression in Node.
 - Across 31 alternating pairs, the median for 100 initializations and a first kana lookup went from 5.169 to 0.165 ms, first Han from 5.054 to 4.651 ms. With forced collection over seven pairs of 120 readers, median heap plus ArrayBuffer bytes per reader went from 86,411 to 50,466 after kana and 80,307 to 67,058 after Han. Only one fallback reader is shared in the plugin.
 - Across 49 alternating pairs of 6,000 generated strings of 24 characters, warm kana went from 2.108 to 1.908 ms, kana mixed with Han 3.026 to 2.763, Han with numbers and punctuation 4.618 to 3.004, and several scripts together 4.170 to 3.473. Pure Han (1.890 to 1.875) and Korean (3.203 to 3.211) were close. Keeping a second set of terms with leading spaces sped up pure Han but increased retained memory above the old reader. Rejected it.
+
+## Lyric paint state
+
+- Compared with d098df8b. Move per-element drawing, gradient and shadow changes into `animation-pieces.ts`. Use a stable set of fields as letters enter each wave. Only active springs need the last painted scale, lift, glow and fill time. Creating a style cache for every letter increased Simple mode heap from 674,712 to 769,280 bytes in an early run. Kept it lazy. Computing letter goals once for several fragments added code with little gain.
+- Minified Vite modules matched 3,999,873 operations on 192,036 simulated frames over 250 scenarios. Included split letters, fractional timing, rewinds, in-flight preset changes, frame caps and reduced motion. Twelve LinkeDOM scenes matched markup and scheduling across 53 steps each plus disposal, including joined syllables, highlighter text and simultaneous translations. No browser was connected. These measurements exclude real layout, painting and GPU cost.
+- In 27 alternating Node pairs of 1,450 frames, all 18 measured medians fell. Mixed words went from 11.230 to 9.101 ms, held words 18.534 to 15.157, split waves 26.043 to 20.607, indirect glow 17.594 to 13.587, simple 1.048 to 0.889 and Apple 2.576 to 2.185. Over 23 pairs of 125 setup, first paint and disposal cycles, mixed took 2.809 vs 2.703 ms, held 6.244 vs 5.924 and split 17.324 vs 15.160.
+- Median heap after forced collection over 13 pairs of 16 animators sharing two rows after 12 frames. Mixed used 746,336 vs 690,408 bytes. Large held rows (24 words of 12 letters) used 2,991,784 vs 2,562,008, Simple 674,712 vs 551,704 and Apple 830,864 vs 647,248.
+- Added 362 private bytes, 140 gzip bytes and 72 local Brotli 4 bytes, with unchanged private panels.
 
 ## Follow-up measurements
 
