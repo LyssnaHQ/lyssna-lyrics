@@ -9,14 +9,19 @@ const initial = ["g", "gg", "n", "d", "dd", "r", "m", "b", "bb", "s", "ss", "", 
 const medial = ["a", "ae", "ya", "yae", "eo", "e", "yeo", "ye", "o", "wa", "wae", "oe", "yo", "u", "weo", "we", "wi", "yu", "eu", "yi", "i"];
 const final = ["", "g", "gg", "gs", "n", "nj", "nh", "d", "l", "lg", "lm", "lb", "ls", "lt", "lp", "lh", "m", "b", "bs", "s", "ss", "ng", "j", "c", "k", "t", "p", "h"];
 
+function checkTable(valid: boolean) {
+  if (!valid) throw new Error("Invalid reading table");
+}
+
+const hanCount = 0xa000 - 0x4e00;
 const pageEnd = (bytes: Uint8Array, offset: number) =>
   offset + 2 + bytes[offset] + (bytes[offset + 1] << 8);
 
-function unpackPage(page: Uint8Array, offset: number) {
+function unpackPage(page: Uint8Array, offset: number, hanTerms = false) {
   const end = pageEnd(page, offset);
   const values = new Array<string>(256);
-  let previous = "";
   let index = 0;
+  let previous = "";
   for (let i = offset + 2; i < end;) {
     // A leading byte contains a shared prefix length or a marked first letter.
     const marker = page[i++];
@@ -26,44 +31,71 @@ function unpackPage(page: Uint8Array, offset: number) {
       text += String.fromCharCode(page[i++]);
     values[index++] = previous = text;
   }
-  return values;
+  // Ordinary pages have 256 slots. The Han term count determines
+  // the indices of the single-use readings at the end.
+  return hanTerms ? values.slice(0, index) : values;
+}
+
+function unpackHan(bytes: Uint8Array, start: number) {
+  const direct = bytes[0];
+  const terms = unpackPage(bytes, start, true);
+  const offset = pageEnd(bytes, start);
+  // Each Han character has one code. Only uncommon readings have
+  // additional bytes. Singletons count back from the end of the table.
+  let cursor = offset + hanCount;
+  // Each dictionary index fits in ten bits. Keep the low byte at
+  // the character offset and pack four pairs of high bits together.
+  const low = bytes.slice(offset, cursor);
+  const high = new Uint8Array(low.length / 4);
+  let single = terms.length;
+  let id = 0;
+  for (let i = 0; i < low.length; i++) {
+    const code = low[i];
+    if (code < direct) {
+      id = code;
+      continue;
+    }
+    // Code 254 reuses the preceding index.
+    if (code === 255) id = --single;
+    else if (code !== 254) id = direct + (code - direct) * 256 + bytes[cursor++];
+    low[i] = id;
+    high[i >> 2] |= (id >> 8) << ((i & 3) * 2);
+  }
+  checkTable(cursor === bytes.length);
+  return { terms, low, high };
 }
 
 /** Read the compact dictionary created by scripts/reading-table.mjs. */
 export function offlineReader(buffer: ArrayBuffer) {
   const bytes = new Uint8Array(buffer);
-  const first = bytes.indexOf(1);
-  if (first < 0) throw new Error("Invalid reading table");
-  const terms = new TextDecoder().decode(bytes.subarray(0, first)).split("\0");
   // Keep one packed buffer and replace offsets with decoded pages on demand.
-  const pages: (number | string[])[] = [];
-  const direct = bytes[first + 1];
-  let remaining = bytes[first + 2];
-  let offset = first + 3;
+  const pages: (number | string[])[] = new Array(256);
+  let remaining = bytes[1];
+  let offset = 2;
   for (let i = 0; i < remaining; i++) {
     const id = bytes[offset++];
-    pages[id] = offset - first;
+    pages[id] = offset;
     offset = pageEnd(bytes, offset);
   }
-  let packed: Uint8Array | undefined = bytes.slice(first, offset);
-  // Each Han character has one code. Only uncommon readings have
-  // additional bytes. Singletons count back from the end of the table.
-  let cursor = offset + (0xa000 - 0x4e00);
-  const han = new Uint16Array(bytes.subarray(offset, cursor));
-  let single = terms.length;
-  for (let i = 0; i < han.length; i++) {
-    const code = han[i];
-    if (code < direct) continue;
-    if (code === 254) han[i] = han[i - 1];
-    else if (code === 255) han[i] = --single;
-    else han[i] = direct + (code - direct) * 256 + bytes[cursor++];
+  checkTable(pageEnd(bytes, offset) + hanCount <= bytes.length);
+  // Keep the Han index packed until requested. After decoding it, retain
+  // only the script pages that may still need their first lookup.
+  let packed: Uint8Array | undefined = bytes;
+  let dense: ReturnType<typeof unpackHan> | undefined;
+
+  function lookupHan(code: number) {
+    if (!dense) {
+      dense = unpackHan(packed!, offset);
+      packed = remaining ? packed!.slice(0, offset) : undefined;
+    }
+    const index = code - 0x4e00;
+    const top = (dense.high[index >> 2] >> ((index & 3) * 2)) & 3;
+    return dense.terms[(top << 8) | dense.low[index]];
   }
-  if (cursor !== bytes.length) throw new Error("Invalid reading table");
 
   // Cache at most 19 x 21 prefixes instead of 11,172 full syllables.
   const hangul: string[] = [];
   function lookup(code: number) {
-    if (code >= 0x4e00 && code < 0xa000) return terms[han[code - 0x4e00]];
     if (code >= 0xac00 && code <= 0xd7a3) {
       const offset = code - 0xac00;
       const index = Math.floor(offset / 28);
@@ -75,7 +107,7 @@ export function offlineReader(buffer: ArrayBuffer) {
     if (isNumber(page)) {
       page = pages[index] = unpackPage(packed!, page);
       fillDerivedReadings(index, page);
-      if (--remaining === 0) packed = undefined;
+      if (--remaining === 0 && dense) packed = undefined;
     }
     return page?.[code & 255] ?? "";
   }
@@ -83,35 +115,54 @@ export function offlineReader(buffer: ArrayBuffer) {
   // Only mixed text with Han needs spacing. Cache Unicode properties
   // for the script pages it actually uses. Zero denotes an unseen entry.
   const kinds: Uint8Array[] = [];
-  function kindOf(code: number) {
+  function kindOf(code: number, value: string) {
     if (code >= 0xac00 && code <= 0xd7a3) return 0;
-    if (code < 128) return classify(code);
     const page = kinds[code >>> 8] ??= new Uint8Array(256);
     const offset = code & 255;
-    if (!page[offset]) page[offset] = classify(code) + 1;
+    if (!page[offset]) {
+      let kind = classify(code);
+      // A separator anywhere in a reading prevents an extra space
+      // before it. A trailing separator also prevents one after it.
+      if (separator.test(value)) {
+        if (separator.test(value.slice(-1))) kind = 0;
+        kind |= SEPARATED;
+      }
+      page[offset] = kind + 1;
+    }
     return page[offset] - 1;
   }
 
   return function transliterate(text: string) {
-    const spaceWords = hanPattern.test(text);
     let result = "";
+    if (!hanPattern.test(text)) {
+      for (let i = 0; i < text.length; i++) {
+        const code = text.charCodeAt(i);
+        result += code < 128 ? text[i] : lookup(code);
+      }
+      return result;
+    }
+
     let previous = 0;
-    let last = "";
     // The dictionary only has BMP entries. Unmapped surrogate code units
     // produce no output, while hanPattern still detects astral Han above.
     for (let i = 0; i < text.length; i++) {
       const code = text.charCodeAt(i);
+      // The dense table contains only letters. Every nonzero kind
+      // separates from Han, and a Han reading never ends in punctuation.
+      if (code >= 0x4e00 && code <= 0x9ffc) {
+        const reading = lookupHan(code);
+        if (!reading) continue;
+        if (previous) result += " ";
+        result += reading;
+        previous = HAN;
+        continue;
+      }
+      if ((code & 0xf800) === 0xd800) continue;
       const value = code < 128 ? text[i] : lookup(code);
       if (!value) continue;
-      if (spaceWords) {
-        // The build verifies that dense Han readings contain letters only.
-        const plain = code >= 0x4e00 && code <= 0x9ffc;
-        const kind = plain ? HAN : kindOf(code);
-        if (needsSpace(previous, kind) && (plain || !separator.test(value)) &&
-            (!last || !separator.test(last.slice(-1)))) result += " ";
-        previous = kind;
-        last = plain ? "" : value;
-      }
+      const kind = kindOf(code, value);
+      if (!(kind & SEPARATED) && needsSpace(previous, kind)) result += " ";
+      previous = kind & (HAN | LATIN | NUMBER);
       result += value;
     }
     return result;
@@ -119,7 +170,7 @@ export function offlineReader(buffer: ArrayBuffer) {
 }
 
 // A character can be both Latin and numeric (Roman numerals, for example).
-const HAN = 1, LATIN = 2, NUMBER = 4;
+const HAN = 1, LATIN = 2, NUMBER = 4, SEPARATED = 8;
 
 function classify(code: number) {
   if (code < 128) {

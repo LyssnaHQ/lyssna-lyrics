@@ -4,7 +4,7 @@ import { fillDerivedReadings } from "../src/lyssna/derived-readings.ts";
 // Each entry starts with a prefix length or the first letter with its
 // high bit set. A zero marks an empty entry. The suffix stays ASCII.
 function packPage(values) {
-  return Array.from(values, (text, index) => {
+  const packed = Array.from(values, (text, index) => {
     if (!text) return "\0";
     const previous = values[index - 1];
     let length = 0;
@@ -14,6 +14,10 @@ function packPage(values) {
     return length ? String.fromCharCode(length) + text.slice(length)
       : String.fromCharCode(text.charCodeAt(0) | 128) + text.slice(1);
   }).join("");
+  const data = Buffer.alloc(2 + packed.length);
+  data.writeUInt16LE(packed.length);
+  data.write(packed, 2, "latin1");
+  return data;
 }
 
 // Rows are keyed by their first Unicode code point, with 16 entries in
@@ -29,7 +33,7 @@ export async function readingTable(path) {
       if (!text) continue;
       if (/[^\x0a-\x7f]/.test(text)) throw new Error("Invalid reading text");
       const code = base + index;
-      if (code >= 0x4e00 && code < 0xa000) han[code - 0x4e00] = text;
+      if (code >= 0x4e00 && code <= 0x9ffc) han[code - 0x4e00] = text;
       else (pages[code >> 8] ??= [])[code & 255] = text;
     }
   }
@@ -45,9 +49,15 @@ export async function readingTable(path) {
   // Reserve 254 for a repeated neighbor and 255 for singletons.
   // Every direct code we give up buys 256 extended codes.
   const direct = Math.min(254, 254 - Math.ceil((repeated - 254) / 255));
-  if (direct < 0) throw new Error("Too many repeated readings");
-  const dictionary = terms.slice(0, repeated).concat(terms.slice(repeated).reverse());
-  const index = new Map(terms.map((text, i) => [text, i]));
+  if (terms.length > 1024) throw new Error("Han index needs more than 10 bits");
+  // Sort within each code width. Adjacent readings share more letters
+  // without moving a common term into the two-byte stream.
+  const dictionary = [
+    ...terms.slice(0, Math.min(direct, repeated)).sort(),
+    ...terms.slice(direct, repeated).sort(),
+    ...terms.slice(repeated).reverse(),
+  ];
+  const index = new Map(dictionary.map((text, i) => [text, i]));
 
   // Keep one byte per character. Uncommon repeated readings use a second
   // byte in a separate stream with its own compression frequencies.
@@ -65,7 +75,7 @@ export async function readingTable(path) {
   }
   // A length prefix lets the reader skip untouched pages without scanning.
   const entries = Object.entries(pages);
-  const chunks = [Buffer.from([1, direct, entries.length])];
+  const chunks = [Buffer.from([direct, entries.length])];
   for (const [id, values] of entries) {
     // Only omit ranges that the reader can reproduce exactly.
     const generated = [];
@@ -75,11 +85,7 @@ export async function readingTable(path) {
       values[index] = "";
     });
     const end = values.findLastIndex(Boolean) + 1;
-    const data = Buffer.from(packPage(values.slice(0, end)), "latin1");
-    const header = Buffer.alloc(3);
-    header[0] = Number(id);
-    header.writeUInt16LE(data.length, 1);
-    chunks.push(header, data);
+    chunks.push(Buffer.from([Number(id)]), packPage(values.slice(0, end)));
   }
-  return [dictionary.join("\0"), Buffer.concat(chunks), codes, Buffer.from(extra)];
+  return [Buffer.concat(chunks), packPage(dictionary), codes, Buffer.from(extra)];
 }
