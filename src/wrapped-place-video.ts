@@ -1,7 +1,7 @@
 import { isString } from "./value-types";
 import { onAbort } from "./listen";
-import { createEmbeddedWorker } from "./inline-assets";
-import decoderSource from "./wrapped-place-decoder.worker.ts?packed-worker";
+import { startScriptWorker } from "./inline-assets";
+import decoderSource from "./wrapped-place-decoder.worker.ts?panel-worker";
 
 export type SoftwareScene = {
   canvas: HTMLCanvasElement;
@@ -14,7 +14,8 @@ export type SoftwareScene = {
 export async function playSoftwareScene({ canvas, paused, onTime, onFailure, onEnd }: SoftwareScene, parts: ArrayBuffer[], signal: AbortSignal) {
   const context = canvas.getContext("2d", { alpha: false });
   if (!context || !globalThis.VideoFrame) throw new Error("Software video is unavailable.");
-  const worker = await createEmbeddedWorker(decoderSource, signal);
+  signal.throwIfAborted();
+  const worker = startScriptWorker(decoderSource);
   return new Promise<() => void>((resolve, reject) => {
     let next: VideoFrame | undefined;
     let animation = 0;

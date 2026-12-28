@@ -3,6 +3,11 @@ declare module "*?packed-worker" {
   export default base64;
 }
 
+declare module "*?panel-worker" {
+  const source: string;
+  export default source;
+}
+
 declare module "*?inline-script" {
   const source: string;
   export default source;

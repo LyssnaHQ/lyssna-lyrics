@@ -82,6 +82,10 @@ export function inlineAssets() {
         const packed = await packAsset(await readingTable(path));
         return `export default "${packed}";`;
       }
+      // Panels already have their own compressed stream. Keep their
+      // standalone module workers as source inside it.
+      if (query === "panel-worker")
+        return "export default " + JSON.stringify(await bundleWorker(path)) + ";";
       if (query !== "packed-worker") return;
       const packed = await packAsset([await bundleWorker(path)]);
       return `export default "${packed}";`;
