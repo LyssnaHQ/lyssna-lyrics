@@ -83,7 +83,7 @@ import type { CreatorState, Lyrics, PlayerRequest, Track } from "./types";
 import { readCreatorSongwriters } from "./current-lyrics";
 import { GeniusLookupError, TemporaryGeniusError } from "./genius-match";
 import { useGeniusRequests, type GeniusEditor } from "./use-genius-requests";
-import { creatorSpotifyTrack, creatorTrackMeta, readCreatorTrackMetadata } from "./track-metadata";
+import { creatorSpotifyTrack, readCreatorTrackMetadata } from "./track-metadata";
 import { parseLocalTtml } from "../local-lyrics";
 import { useUploadReview } from "../first-upload-notice";
 import type { SubmissionFeedback, UploadReview } from "../lyssna-submission";
@@ -127,6 +127,7 @@ import {
   bracketsToBackground,
   breakLine,
   clampCursor,
+  creatorTrackMeta,
   clearAll,
   toLyrics,
   clearTiming,

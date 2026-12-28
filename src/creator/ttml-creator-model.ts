@@ -53,7 +53,7 @@ export interface Cursor {
 }
 
 export {
-  AUTHOR_KEYS, META_KEYS, RESERVED_META_KEYS, defaultMetadata, filled, metaProblem,
+  AUTHOR_KEYS, META_KEYS, RESERVED_META_KEYS, creatorTrackMeta, defaultMetadata, filled, metaProblem,
   songwriterNames, withSongwriters, withTrackMetadata, type MetaEntry, type SongMeta,
 } from "./song-metadata";
 export type { GeniusChanges, GeniusKind } from "./genius-review";
@@ -72,7 +72,8 @@ export {
 } from "./text-edits";
 export { adjustSplit, mergeNext, mergeSegments, splitDetails, splitMatching, splitUnit } from "./unit-splits";
 export { romajiSyllables, sameReadings, setUnitRoman, splitReadings } from "./reading-edits";
-export { lyricsDifferForPreview, toLyrics } from "./preview-lyrics";
+export { toLyrics } from "./preview-lyrics";
+export { lyricsDifferForPreview } from "./preview-changes";
 export {
   formatTime, hasWordRoman, hasWordTiming, lineReading, lineSpan, lineTimingOnly,
   readingSpaced, romanParts, romanPieces, timed, timedTextEdits,
@@ -81,7 +82,8 @@ export { clearLines, setLineFlag, shiftLines, toggleLine } from "./creator-selec
 export { breakLine, moveSpace, moveWord, moveWords, removeSpaces, toggleJoin, wordBounds } from "./word-placement";
 export type { MissingLine } from "./genius-gaps";
 export { fixFromGenius } from "./genius-fixes";
-export { bracketsToBackground, canSeed, fromLyrics, restoreGeneratedBackgroundOrder, splitBrackets } from "./import-lyrics";
+export { bracketsToBackground, canSeed, fromLyrics, splitBrackets } from "./import-lyrics";
+export { restoreGeneratedBackgroundOrder } from "./generated-backgrounds";
 export { fixSplits, splitAllWords, splitJapanese } from "./automatic-splits";
 export { sectionEnd, sectionStart } from "./song-parts";
 export type { GeniusAlignment } from "./genius-source";

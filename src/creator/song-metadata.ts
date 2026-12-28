@@ -1,4 +1,5 @@
 import { catalogueId } from "../spotify-song";
+import type { Track } from "./types";
 
 export interface SongMeta {
   name: string;
@@ -13,6 +14,18 @@ export interface MetaEntry {
   key: string;
   values: string[];
   cleared?: boolean;
+}
+
+export function creatorTrackMeta(track: Track): SongMeta {
+  return {
+    name: track.name,
+    artists: track.artists.map(artist => artist.name),
+    album: track.album?.name,
+    spotifyId: track.is_local ? undefined : track.id,
+    durationMs: track.duration_ms,
+    songwriters: track.songwriters,
+    spotifyFields: track.spotify?.isrc ? [{ key: "isrc", values: [track.spotify.isrc] }] : undefined,
+  };
 }
 
 // Key names as the AMLL TTML DB stores them. Songwriters go to
