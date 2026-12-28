@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { Visitor } from "vite";
 import { packAsset, packBytes } from "./pack-asset.mjs";
 import { alphabet, bindingName, panelFilename, panelSource } from "../src/panel-source.ts";
 import { packWords } from "./pack-words.mjs";
@@ -148,13 +149,59 @@ async function packPanel(chunk, [imports, first], bindings, emit, data) {
   return packAsset(packWords([...sections, table], options));
 }
 
-function replaceImport(code, fileName, packed) {
-  const specifier = "./" + fileName;
-  for (const quote of ['"', "'", "`"]) {
-    const parts = code.split("import(" + quote + specifier + quote + ")");
-    if (parts.length === 2) return parts.join(JSON.stringify(packed));
+function staticText(node) {
+  if (node.type === "Literal") return node.value;
+  if (node.type === "TemplateLiteral" && !node.expressions.length) return node.quasis[0].value.cooked;
+}
+
+// A compressed string can evict the preceding JavaScript from the HTTP
+// compressor's window. Put the gzip payloads together before the script.
+// The short references to private downloads stay at their call sites.
+function inlinePayloads(code, ast, end, panels) {
+  const data = [];
+  const script = [];
+  let start = 0;
+
+  function replace(node, value) {
+    if (node.start < start || node.end > end) throw new Error("Overlapping embedded data");
+    script.push(code.slice(start, node.start), value);
+    start = node.end;
   }
-  throw new Error("Expected a single panel import for " + fileName);
+
+  function embed(node, value) {
+    // Both the declaration and each reference must be free of shadowing.
+    let name = "_$" + data.length;
+    while (code.includes(name)) name += "$";
+    data.push(name + "=" + JSON.stringify(value));
+    replace(node, name);
+  }
+
+  function asset(node) {
+    if (node.end - node.start < 16_384) return;
+    const value = staticText(node);
+    if (typeof value === "string" && value.startsWith("H4sI")) embed(node, value);
+  }
+
+  new Visitor({
+    VariableDeclarator(node) {
+      if (node.init) asset(node.init);
+    },
+    CallExpression(node) {
+      if (node.arguments.length === 1) asset(node.arguments[0]);
+    },
+    ImportExpression(node) {
+      const path = staticText(node.source);
+      if (path === undefined) return; // Runtime Blob import.
+      const packed = panels.get(path);
+      if (!packed) throw new Error("Unexpected panel import for " + path);
+      panels.delete(path);
+      if (packed.startsWith("~")) replace(node, JSON.stringify(packed));
+      else embed(node, packed);
+    },
+  }).visit(ast);
+  if (panels.size) throw new Error("Missing panel import for " + panels.keys().next().value);
+  script.push(code.slice(start, end));
+  return (data.length ? "const " + data.join(",") + ";" : "") + script.join("");
 }
 
 // Standard builds ship one file. Each panel stays compressed until it opens.
@@ -181,17 +228,16 @@ export function inlinePanels() {
     },
     async generateBundle(_, bundle) {
       const { entry, main, panels } = pluginChunks(bundle);
-      const exports = this.parse(main.code).body.at(-1);
+      const ast = this.parse(main.code);
+      const exports = ast.body.at(-1);
       const bindings = pluginBindings(this.parse(entry.code).body, exports);
       if (split && panelData(this, main).length) throw new Error("Unexpected panel data in the main plugin");
       const emit = split ? file => this.emitFile(file) : undefined;
       const packed = await Promise.all(panels.map(panel =>
         packPanel(panel, this.parse(panel.code).body, bindings, emit, split ? panelData(this, panel) : [])));
-      let body = main.code.slice(0, exports.start);
-      for (const [index, panel] of panels.entries()) {
-        body = replaceImport(body, panel.fileName, packed[index]);
-        delete bundle[panel.fileName];
-      }
+      const imports = new Map(panels.map((panel, i) => ["./" + panel.fileName, packed[i]]));
+      const body = inlinePayloads(main.code, ast, exports.start, imports);
+      for (const panel of panels) delete bundle[panel.fileName];
       const shared = [...bindings.shared, bindings.start + " as default"];
       entry.code = body + "export{" + shared.join(",") + "};";
       entry.imports = [];
