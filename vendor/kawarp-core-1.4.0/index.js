@@ -235,6 +235,7 @@ export default class Kawarp extends Surface {
     }
     pause() {
         this.isPlaying = false;
+        this.sampler?.suspend();
     }
     // Ambience owns the frame clock. Drain a pending video frame without
     // starting a second animation loop, then resume sampling if requested.

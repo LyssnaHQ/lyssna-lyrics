@@ -51,13 +51,20 @@ export class VideoSampler {
         const video = this.video;
         if (video.readyState >= video.HAVE_CURRENT_DATA &&
             (first || (video.paused && this.targetsStale))) {
-            this.processFrame(performance.now(), video.currentTime);
+            // The clock presents new sources immediately after attaching.
+            this.processFrame(performance.now(), video.currentTime, !first);
         }
     }
-    dispose() {
-        if (this.callbackId !== null)
+    suspend() {
+        if (this.callbackId !== null) {
             this.video.cancelVideoFrameCallback(this.callbackId);
+            this.callbackId = null;
+        }
         this.video.removeEventListener("pause", this.requestFrame);
+        this.framePending = true;
+    }
+    dispose() {
+        this.suspend();
         this.releaseTargets();
         if (this.uploadTexture) this.engine.gl.deleteTexture(this.uploadTexture);
     }
@@ -74,10 +81,9 @@ export class VideoSampler {
             this.callbackId = this.video.requestVideoFrameCallback(this.handleFrame);
     };
     handleFrame = (now, metadata) => {
+        if (this.callbackId === null) return;
         this.callbackId = null;
         const video = this.video;
-        if (this.engine.sampler !== this)
-            return;
         // While stopped, wake on pause so a paused seek still redraws.
         if (!this.engine.isPlaying && !video.paused) {
             this.framePending = true;
@@ -90,9 +96,9 @@ export class VideoSampler {
         // Allow some jitter without halving the rate. Paused seeks draw immediately.
         if (!video.paused && now < this.sampleSlot + VIDEO_INTERVAL_MS * 0.75)
             return;
-        this.processFrame(now, metadata.mediaTime);
+        this.processFrame(now, metadata.mediaTime, true);
     };
-    processFrame(now, mediaTime) {
+    processFrame(now, mediaTime, drawIfStopped = false) {
         const engine = this.engine;
         const video = this.video;
         if (video.readyState < video.HAVE_CURRENT_DATA ||
@@ -112,6 +118,8 @@ export class VideoSampler {
             gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
             gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, video);
             this.acceptFrame(now, mediaTime, snap);
+            // Paused seeks have no animation loop to display the new frame.
+            if (drawIfStopped && !engine.isPlaying) engine.render(engine.accumulatedTime);
         } catch (error) {
             const { onError } = this.options;
             engine.unloadVideo();
@@ -178,8 +186,6 @@ export class VideoSampler {
             // A stopped instance cannot animate a crossfade.
             engine.processNewImage(texture, engine.isPlaying);
         }
-        if (!engine.isPlaying)
-            engine.render(engine.accumulatedTime);
     }
     // A new source or shape has no color history to blend from.
     prepareTargets(videoWidth, videoHeight) {

@@ -40,10 +40,36 @@ export function watchAmbience(
     frame = view.requestAnimationFrame(tick);
   }
 
+  // Search only while this surface can be seen. A video can be
+  // replaced while hidden, so check once before the first visible draw.
+  // True means a new source is ready and needs a draw.
+  let search: (() => boolean | void) | undefined;
+  let timer: ReturnType<typeof setInterval> | undefined;
+
+  function checkVideo() {
+    if (active && search?.()) restart();
+  }
+
+  function scheduleSearch() {
+    clearInterval(timer);
+    if (active && search) timer = setInterval(checkVideo, 500);
+  }
+
+  function follow(next?: () => boolean | void) {
+    search = next;
+    scheduleSearch();
+    checkVideo();
+  }
+
   function restart() {
     if (disposed) return;
     view.cancelAnimationFrame(frame);
-    active = drawable();
+    const shown = drawable();
+    if (active !== shown) {
+      active = shown;
+      scheduleSearch();
+      if (active) search?.();
+    }
     if (!active) {
       engine.pause();
       return;
@@ -85,10 +111,12 @@ export function watchAmbience(
 
   function stop() {
     disposed = true;
+    active = false;
+    clearInterval(timer);
     view.cancelAnimationFrame(frame);
     sizes.disconnect();
     observer.disconnect();
     for (const remove of detach) remove();
   }
-  return { restart, stop };
+  return { restart, follow, stop };
 }

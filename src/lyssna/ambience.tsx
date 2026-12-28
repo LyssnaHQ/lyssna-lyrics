@@ -26,7 +26,7 @@ export const Ambience = memo(function Ambience({
   const source = image ?? "",
     surface = useRef<HTMLCanvasElement>(null),
     renderer = useRef<Kawarp | null>(null),
-    resume = useRef<(() => void) | null>(null),
+    clock = useRef<ReturnType<typeof watchAmbience> | null>(null),
     following = useRef<HTMLVideoElement | null>(null),
     artwork = useRef(source),
     motion = useRef(false);
@@ -63,12 +63,12 @@ export const Ambience = memo(function Ambience({
       setGeneration((value) => value + 1);
     };
     canvas.addEventListener("webglcontextlost", lost);
-    const clock = watchAmbience(canvas, engine, motion, following);
-    resume.current = clock.restart;
+    const watching = watchAmbience(canvas, engine, motion, following);
+    clock.current = watching;
     return () => {
       canvas.removeEventListener("webglcontextlost", lost);
-      clock.stop();
-      resume.current = null;
+      watching.stop();
+      clock.current = null;
       renderer.current = null;
       following.current = null;
       engine.dispose();
@@ -83,7 +83,8 @@ export const Ambience = memo(function Ambience({
   useEffect(() => {
     if (!followCanvas && !followMotion) return;
     const engine = renderer.current;
-    if (!engine) return;
+    const watching = clock.current;
+    if (!engine || !watching) return;
     const failed = new WeakSet<HTMLVideoElement>();
     const stopFollowing = () => {
       if (!following.current || renderer.current !== engine) return;
@@ -94,13 +95,11 @@ export const Ambience = memo(function Ambience({
       if (cover && panel)
         void loadCover(engine, cover, panel.ownerDocument, () =>
           renderer.current === engine && artwork.current === cover && !following.current)
-          .then(loaded => { if (loaded) resume.current?.(); })
+          .then(loaded => { if (loaded) clock.current?.restart(); })
           .catch(ignoreFailure);
     };
-    // The panel's own Canvas comes and goes with songs; look for it twice a
-    // second rather than threading the element through every parent. Only
-    // this ambience's panel is searched, so the lyrics page's Canvas never
-    // tints Now Playing.
+    // Scope the search to this panel. The lyrics page's Canvas should
+    // never tint Now Playing.
     const panel = surface.current?.parentElement?.parentElement;
     const usable = (video?: HTMLVideoElement | null) =>
       video && !failed.has(video) && (video === following.current ||
@@ -132,12 +131,11 @@ export const Ambience = memo(function Ambience({
       }
       if (following.current !== video) return;
       if (surface.current) surface.current.dataset.source = motion ? "motion" : "canvas";
-      resume.current?.();
+      return true;
     };
-    look();
-    const timer = setInterval(look, 500);
+    watching.follow(look);
     return () => {
-      clearInterval(timer);
+      watching.follow();
       stopFollowing();
     };
   }, [followCanvas, followMotion, generation]);
@@ -151,7 +149,7 @@ export const Ambience = memo(function Ambience({
     void loadCover(engine, source, surface.current.ownerDocument, () =>
       !cancelled && renderer.current === engine && artwork.current === source && !following.current)
       .then(loaded => {
-        if (loaded && !cancelled) resume.current?.();
+        if (loaded && !cancelled) clock.current?.restart();
       })
       .catch(ignoreFailure);
     return () => {
@@ -159,7 +157,7 @@ export const Ambience = memo(function Ambience({
       engine.cancelImage();
     };
   }, [source, generation]);
-  useEffect(() => resume.current?.(), [animate, reduceMotion]);
+  useEffect(() => clock.current?.restart(), [animate, reduceMotion]);
   return (
     <div
       className={`ambience ${reduceMotion ? "still" : ""}`}
