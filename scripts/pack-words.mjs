@@ -1,8 +1,9 @@
 import { expandWords, singleWords, wordCode } from "../src/expand-words.ts";
 
 // Short codes let repeated identifiers span more of DEFLATE's 32 KiB
-// window. Split camelCase and CSS names so their pieces can be shared.
-const wordPattern = /var\(--|--|[a-z]+|[A-Z][a-z]*/g;
+// window. Share camelCase and CSS name pieces, and match RGB digits
+// together so colors can share one code even at different opacities.
+const wordPattern = /#[0-9a-f]{6}|#[0-9a-f]{3}|var\(--|--|[a-z]+|[A-Z][a-z]*/g;
 // Minified panels repeat operators and short keywords too. All tokens
 // are literal ASCII sequences, so they use the same byte decoder as CSS.
 const scriptPattern = /var\(--|--|(?:function|let|var|new|throw|typeof|async|await|else|return) |void 0|(?:if|for|while)\(|\(\)=>|===|!==|=>|&&|\|\||\?\?|\?\.|\(\)|\.{3}|![01]|[a-z]+|[A-Z][a-z]*/g;
