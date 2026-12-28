@@ -6,13 +6,20 @@ export function wordCode(index: number) {
   return index < 29 ? index + 3 : index + 99;
 }
 
+// A literal is 32..127. Mark a byte's top bit if it was set already
+// or if both the 32 and 64 bits are clear.
+function tokenMask(chunk: number) {
+  return (chunk | ~((chunk << 1) | (chunk << 2))) & 0x80808080;
+}
+
 export function expandWords(bytes: Uint8Array) {
+  const { clz32 } = Math;
   let input = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
   const size = input.getUint32(0, true);
-  // Each word copies four bytes at a time. Any extra bytes get overwritten
-  // by the next token or tail, or stay outside the returned view.
+  // A word can write up to 3 extra bytes. Later tokens and the untouched
+  // tail overwrite them, and the returned view stops at the original size.
   const output = new Uint8Array(new ArrayBuffer(size + 3), 0, size);
-  const payloadEnd = input.getUint32(4, true);
+  let payloadEnd = input.getUint32(4, true);
   const count = input.getUint16(8, true);
   // Store the offset and length together. At most 669 words of up to
   // 255 bytes each means offsets fit comfortably in 24 bits.
@@ -23,29 +30,33 @@ export function expandWords(bytes: Uint8Array) {
     pos += 1 + bytes[pos];
   }
 
-  // Only tiny payloads lack three readable bytes after the dictionary.
-  if (bytes.length - pos < 3) {
-    const padded = new Uint8Array(pos + 3);
+  // Four literal bytes at the end guarantee the last three are standalone.
+  // Leave them in the unencoded tail so a four-byte read always fits.
+  if (payloadEnd - pos >= 4 && !tokenMask(input.getInt32(payloadEnd - 4))) payloadEnd -= 3;
+  if (bytes.length - payloadEnd < 3) {
+    const padded = new Uint8Array(payloadEnd + 3);
     padded.set(bytes);
     input = new DataView(padded.buffer);
   }
   const view = new DataView(output.buffer);
   let written = 0;
   while (pos < payloadEnd) {
-    // Four literal bytes have no high bits set before or after subtracting
-    // 32 from each byte. A borrow marks the first byte below 32.
-    if (pos + 4 <= payloadEnd) {
-      const chunk = input.getUint32(pos, true);
-      if (!((chunk | (chunk - 0x20202020)) & 0x80808080)) {
-        view.setUint32(written, chunk, true);
-        written += 4;
-        pos += 4;
-        continue;
-      }
+    // Read in big-endian order so leading zero bits count the literal prefix.
+    const chunk = input.getInt32(pos);
+    const mask = tokenMask(chunk);
+    view.setInt32(written, chunk);
+    if (!mask) {
+      pos += 4;
+      written += 4;
+      continue;
     }
+    // A full run has no token. A partial run ends at the first marked byte.
+    const run = clz32(mask) >>> 3;
+    written += run;
+    pos += run;
+    if (pos >= payloadEnd) break;
     const b = bytes[pos++];
-    if (b >= 32 && b < 128) output[written++] = b;
-    else if (!b) output[written++] = bytes[pos++];
+    if (!b) output[written++] = bytes[pos++];
     else {
       const word = b > 2 ? b : b * 256 + bytes[pos++];
       const entry = words[word];
@@ -57,7 +68,8 @@ export function expandWords(bytes: Uint8Array) {
       written += length;
     }
   }
-  // The remaining sections are binary or multilingual. Leave them intact.
-  output.set(bytes.subarray(pos), written);
+  // The last read can extend into the raw tail. Restore it at its exact offset.
+  const tail = bytes.subarray(payloadEnd);
+  output.set(tail, size - tail.length);
   return output;
 }
