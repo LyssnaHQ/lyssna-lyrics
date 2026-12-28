@@ -144,7 +144,11 @@ export function inlinePanels() {
     // Saber, seasonal effects and workers) as standalone modules.
     config() {
       const groups = [{ name: pluginGroup, debugName: "panels", includeDependenciesRecursively: true }];
-      return { build: { rolldownOptions: { output: { codeSplitting: { groups } } } } };
+      // Let the panel minifier see stable import names. A new export in
+      // another panel would otherwise renumber existing imports and change
+      // the cached bytes. The import table still uses minified local names.
+      const output = { minifyInternalExports: false, codeSplitting: { groups } };
+      return { build: { rolldownOptions: { output } } };
     },
     configResolved(config) {
       split = config.define?.["import.meta.env.LYSSNA_PRIVATE_PANELS"] === "true";
