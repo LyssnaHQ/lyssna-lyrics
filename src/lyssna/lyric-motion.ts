@@ -194,13 +194,14 @@ const letterFalloff: number[] = [];
 
 /** Letters of a held word share its time evenly. The sung letter pops and its
  * neighbours follow with a steep falloff; letters lift twice as far. */
-export function letterGoals(
-  start: number,
-  end: number,
-  time: number,
-  count: number,
-  goals: SyllableGoal[] = [],
-): SyllableGoal[] {
+export function letterGoals(start: number, end: number, time: number, count: number, goals: SyllableGoal[] = []) {
+  sampleLetterGoals(start, end, time, count, goals);
+  return goals;
+}
+
+// Return the first unsung letter using the same exact slot boundaries
+// as the wave. This avoids a second search and disagreement on rounding.
+export function sampleLetterGoals(start: number, end: number, time: number, count: number, goals: SyllableGoal[]) {
   const slot = (end - start) / Math.max(1, count),
     word = sungState(start, end, time);
   const rest = word === "sung" ? 1 : 0;
@@ -252,8 +253,10 @@ export function letterGoals(
       goals[index].gradient = 100;
     }
   }
-  return goals;
+  return word === "sung" ? count : reached;
 }
+
+export type SpringTuning = Pick<typeof MOTION, "springs" | "settleWords">;
 
 const scaleFactors = new SpringFactors();
 const liftFactors = new SpringFactors();
@@ -261,12 +264,13 @@ const liftFactors = new SpringFactors();
 /** Simple mode only moves vertically. Full motion uses the same return
  * speed for both lift and scale. */
 export class SyllableLift extends Spring {
-  readonly #settleWords = MOTION.settleWords;
+  readonly #settleWords: boolean;
   #returnSeconds = 0;
 
-  constructor(restLift: number) {
-    const { lift } = MOTION.springs;
+  constructor(restLift: number, tuning: SpringTuning = MOTION) {
+    const { lift } = tuning.springs;
     super(restLift, lift[0], lift[1]);
+    this.#settleWords = tuning.settleWords;
   }
 
   stepLift(goal: number, seconds: number, finished: boolean) {
@@ -296,9 +300,9 @@ export class SyllableSprings {
   readonly scale: Spring;
   readonly glow: Spring;
 
-  constructor(restScale = MOTION.scale(0), restLift = MOTION.lift(0)) {
-    this.lift = new SyllableLift(restLift);
-    const { scale, glow } = MOTION.springs;
+  constructor(restScale = MOTION.scale(0), restLift = MOTION.lift(0), tuning: SpringTuning = MOTION) {
+    this.lift = new SyllableLift(restLift, tuning);
+    const { scale, glow } = tuning.springs;
     this.scale = new Spring(restScale, scale[0], scale[1]);
     this.glow = new Spring(0, glow[0], glow[1]);
   }

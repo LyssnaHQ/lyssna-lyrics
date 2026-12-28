@@ -7,9 +7,10 @@ import {
   MOTION,
   SyllableLift,
   SyllableSprings,
-  letterGoals,
+  sampleLetterGoals,
   vocalEnd,
   wordGoal,
+  type SpringTuning,
   type SyllableGoal,
 } from "./lyric-motion";
 import { frameDue } from "./frame-cap";
@@ -50,7 +51,7 @@ interface Piece {
   lastLift?: number;
   lastGlow?: number;
   springs?: SyllableSprings;
-  /** Last value written per style property, to skip redundant writes. */
+  /** Last value or short comparison key per style property. */
   written?: Partial<Record<AnimatedProperty, string>>;
 }
 interface Syllable extends Piece {
@@ -61,6 +62,8 @@ interface Syllable extends Piece {
   start: number;
   end: number;
   letters: readonly Piece[];
+  letterTuning?: SpringTuning;
+  startedLetters?: number;
   letterOffset: number;
   letterCount: number;
   ripple?: { start: number; end: number };
@@ -84,22 +87,26 @@ function piece(element: HTMLElement, springs?: SyllableSprings, direct = false, 
 
 const noLetters: readonly Piece[] = [];
 
-function letterPieces(node: HTMLElement, fullMotion: boolean, direct: boolean, voice: boolean) {
+function letterPieces(node: HTMLElement, direct: boolean, voice: boolean) {
   const glyphs = node.querySelectorAll<HTMLElement>(".lyric-letter");
   const letters = new Array<Piece>(glyphs.length);
   for (let i = 0; i < letters.length; i++) {
-    const springs = fullMotion ? new SyllableSprings(MOTION.letterScale(0), MOTION.letterLift(0)) : undefined;
-    letters[i] = piece(glyphs[i], springs, direct, voice);
+    letters[i] = piece(glyphs[i], undefined, direct, voice);
   }
   return letters;
 }
 
-function write(target: Piece, property: AnimatedProperty, value: string) {
+function rememberStyle(target: Piece, property: AnimatedProperty, key: string) {
   const written: NonNullable<Piece["written"]> = target.written ??= {};
-  if (written[property] === value) return;
-  written[property] = value;
-  target.element.style.setProperty(property, value);
+  if (written[property] === key) return false;
+  written[property] = key;
+  return true;
 }
+
+function write(target: Piece, property: AnimatedProperty, value: string) {
+  if (rememberStyle(target, property, value)) target.element.style.setProperty(property, value);
+}
+
 function clear(target: Piece) {
   if (target.written) {
     for (const property of Object.keys(target.written)) target.element.style.removeProperty(property);
@@ -130,27 +137,40 @@ function sweepStop(ratio: number) {
 // The three motion modes use different starting positions and one shared end.
 const sweepStops = new Map([1, -0.2, -0.5, -0.36].map(ratio => [ratio, sweepStop(ratio)]));
 
+const voicePeak = 0.52;
+const fullVoice = fixed(voicePeak, 4);
+
 function shadow(target: Piece, radius: string, opacity: number) {
-  if (target.paint) {
-    let filter = "";
-    if (opacity >= 0.05) {
-      const alpha = target.voice
-        ? `calc(var(--lyssna-playback-glow, 1) * ${fixed(opacity, 1)}%)`
-        : `${fixed(opacity, 1)}%`;
-      filter = `drop-shadow(0 0 ${radius} rgb(var(--lyric-glow-rgb, 255 255 255) / ${alpha}))`;
+  if (!target.paint) {
+    const percent = opacity < 0.05 ? "" : fixed(opacity, 1);
+    if (rememberStyle(target, "--glow", percent && radius + "/" + percent)) {
+      const glow = percent ? `0 0 ${radius} color-mix(in srgb, var(--lyric-glow-color, white) ${percent}%, transparent)` : "";
+      target.element.style.setProperty("--glow", glow);
     }
-    if (target.voice) {
-      // Same curve as lyrics.css. Keep the singer's color and row fade live
-      // even after this glyph has finished and stops receiving frame updates.
-      const amount = clamp01(((target.ratio ?? -0.2) + 0.15) / 0.55) * 0.52;
-      if (amount > 0)
-        filter += ` drop-shadow(0 0 11px rgb(var(--voice-rgb) / calc(var(--voice-presence, 0) * var(--lyssna-playback-glow, 1) * ${fixed(amount, 4)})))`;
-      else if (!filter) filter = "none";
-    }
-    write(target, "filter", filter);
-  } else {
-    write(target, "--glow", opacity < 0.05 ? "" : `0 0 ${radius} color-mix(in srgb, var(--lyric-glow-color, white) ${fixed(opacity, 1)}%, transparent)`);
+    return;
   }
+
+  const alpha = opacity >= 0.05 ? fixed(opacity, 1) : "";
+  let amount = "";
+  if (target.voice) {
+    // Match lyrics.css. Keep singer color and row fade live after the
+    // glyph has stopped receiving frame updates.
+    const strength = clamp01(((target.ratio ?? -0.2) + 0.15) / 0.55) * voicePeak;
+    if (strength > 0) amount = strength === voicePeak ? fullVoice : fixed(strength, 4);
+  }
+
+  // Compare the short dynamic parts before building the long CSS value.
+  const key = alpha ? radius + "/" + alpha + "/" + amount : amount;
+  if (!rememberStyle(target, "filter", key)) return;
+  let value = "";
+  if (alpha) {
+    const level = target.voice ? `calc(var(--lyssna-playback-glow, 1) * ${alpha}%)` : `${alpha}%`;
+    value = `drop-shadow(0 0 ${radius} rgb(var(--lyric-glow-rgb, 255 255 255) / ${level}))`;
+  }
+  if (amount)
+    value += ` drop-shadow(0 0 11px rgb(var(--voice-rgb) / calc(var(--voice-presence, 0) * var(--lyssna-playback-glow, 1) * ${amount})))`;
+  else if (target.voice && !value) value = "none";
+  target.element.style.setProperty("filter", value);
 }
 
 function updateWave(syllable: Syllable, active: boolean) {
@@ -399,6 +419,8 @@ export class LyricAnimator {
     const move = !this.#reduceMotion && (this.#simple || !this.#appleStyle);
     const fullMotion = move && !this.#simple;
     const initialLift = move && this.#simple ? simpleGoal(1, 2, 0).lift : undefined;
+    // An opened line keeps its spring settings if another window changes the preset.
+    let letterTuning: SpringTuning | undefined;
     let joinedWord: Syllable["joinedWord"];
     const syllables = new Array<Syllable>(nodes.length);
     for (let part = 0; part < syllables.length; part++) {
@@ -408,7 +430,7 @@ export class LyricAnimator {
       const voice = direct && colored && !this.#simple && !!node.closest(".lyric-main");
       const start = timed ? Number(data.start) : words[part].start_ms,
         end = timed ? Number(data.end) : words[part].end_ms;
-      const letters = emphasis ? letterPieces(node, fullMotion, direct, voice) : noLetters;
+      const letters = emphasis ? letterPieces(node, direct, voice) : noLetters;
       const base = piece(node, fullMotion ? new SyllableSprings() : undefined, direct, voice);
       // Only the first syllable drives the box. Each syllable still paints
       // its own sweep, even when timings overlap or arrive out of order.
@@ -434,6 +456,9 @@ export class LyricAnimator {
         end: end - (emphasis && !this.#appleStyle ? MOTION.emphasisTailMs : 0),
         letters,
         ripple,
+        letterTuning: fullMotion && letters.length
+          ? letterTuning ??= { springs: MOTION.springs, settleWords: MOTION.settleWords }
+          : undefined,
         letterOffset: Number(data.letterOffset ?? 0),
         letterCount: Number(data.letterCount ?? letters.length),
       };
@@ -464,7 +489,15 @@ export class LyricAnimator {
     }
     const voiceChanged = target.voice && target.ratio !== previous;
     const motion = target.springs;
-    if (!motion) return;
+    if (!motion) {
+      if (!this.#reduceMotion) {
+        // Untouched letters have their first paint before their springs.
+        write(target, "scale", "1.0000");
+        write(target, "translate", "0 0.0000em");
+        shadow(target, "", 0);
+      }
+      return;
+    }
     motion.step(goal, seconds * this.#motionStrength, finished, !!glow);
     target.finished = finished && motion.asleep;
     // Only coalesce the tail after the fill ends. Compare against the last
@@ -545,10 +578,24 @@ export class LyricAnimator {
   #stepLetters(syllable: Syllable, ahead: number, seconds: number) {
     const { start, end, letters, letterCount, letterOffset } = syllable;
     const finished = ahead >= end;
-    const goals = letterGoals(start, end, ahead, letterCount, this.#waveGoals);
+    const goals = this.#waveGoals;
+    const reached = sampleLetterGoals(start, end, ahead, letterCount, goals);
+    // Paint the whole word once. After that the untouched suffix rests
+    // at the initial goal. Retain the furthest reach on rewinds so the
+    // previously active letters can settle back into place.
+    const previous = syllable.startedLetters;
+    const started = finished || !Number.isInteger(letterOffset) ? letters.length
+      : Math.min(letters.length, Math.max(previous ?? 0, reached - letterOffset));
+    syllable.startedLetters = started;
+    if (syllable.letterTuning) {
+      for (let i = previous ?? 0; i < started; i++) {
+        letters[i].springs = new SyllableSprings(1, 0, syllable.letterTuning);
+      }
+    }
+    const limit = previous === undefined ? letters.length : started;
     let moving = false;
     let waving = ahead < end;
-    for (let i = 0; i < letters.length; i++) {
+    for (let i = 0; i < limit; i++) {
       const letter = letters[i];
       if (finished) {
         if (letter.finished) continue;
