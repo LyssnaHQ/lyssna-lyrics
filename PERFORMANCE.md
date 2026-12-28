@@ -625,6 +625,8 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | c0e46985 | Cache private panels by content | 1,445,593 | 710.92 |
 | b3f7d50b | Skip unchanged countdown styles | 1,445,266 | 710.85 |
 | 00778a49 | Compact the third-party notice header | 1,442,818 | 710.85 |
+| b0cf1d0e | Load Creator editing tools on demand | 1,417,399 | 708.56 |
+| a42117d3 | Stabilize minified panel imports | 1,417,095 | 708.34 |
 
 ## Clean builds at 6761838c
 
@@ -1873,6 +1875,14 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - One closure per property made the file smaller but increased retained heap in the active case. Keeping the last formatted value on each spring took about 12.0 KB per active row against 13.3 KB originally and 13.9 KB for closures. Estimates use 13 rounds with 480 instances and forced collection.
 - At 00778a49 one block comment saved 2,448 bytes including updates to the spring path and font description. The notice text matched after those edits. The JS payload stayed identical. Both the regular block and a line comment fallback for embedded terminators and Unicode line breaks compiled. Node gzip saved 216 bytes in the regular file. Brotli varied by quality, from a 1,255-byte saving at level 4 to a 135-byte increase at level 5.
 - Live e6d13849 transferred 566,376 bytes with Brotli, or 715,229 bytes including the three panels on a cold cache, versus 717,311 for 0cc37596. All three panel hashes carried over to 00778a49.
+
+## Load the editing tools with Creator
+
+- Playback, export and review import shared helpers directly. In the standard plugin, the initial graph fell from 425 to 412 modules. Excluding the five packed sections and notices, the entry source fell from 1,012,700 to 970,113 bytes. Across 560 generated drafts, 117 exports and 27,757,345 bytes of serialized preview, export, timing and review results matched the aa787867 build. The comparison covered 7,821 lines with 35,023 units.
+- Compared aa787867 and a42117d3 in 81 alternating Node VM pairs with a fresh context, rotating the order of panel opens. Median startup fell from 32.82 to 30.51 ms. The first Creator import rose from 7.66 to 9.52 ms. Startup plus four first opens took 48.42 and 47.83 ms. These timings exclude Spotify, painting and network latency.
+- Direct imports changed the plugin export list. Rolldown renumbered panel imports, invalidating even unchanged downloads. With stable internal export names in both builds, Settings, Wrapped and review had identical bodies across the same edit. Their tables still changed. Wrapped and review can reuse 56,989 cached bytes. Switching to that naming once changes all three private URLs.
+- The private file fell from 1,246,589 to 1,203,748 bytes. Including all three compressed panels, 1,395,442 to 1,365,419 bytes before HTTP compression. The new Creator panel accounts for 104,682 bytes. These figures exclude fonts and reading engines. The previous plugin transferred 565,181 bytes over Brotli.
+- The clean build reproduced the standard plugin and both companions built. Checked all four module imports, shared live bindings, failed download recovery, mismatched panel bytes, missing keys and 590 reading requests using generated data.
 
 ## Follow-up measurements
 
