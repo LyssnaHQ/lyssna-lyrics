@@ -1,5 +1,6 @@
 import { indexVocals, upperBound } from "../timeline";
-import { lineSpan, type CreatorLine, type CreatorUnit, type Cursor } from "./ttml-creator-model";
+import { lineSpan } from "./line-timing";
+import type { CreatorLine, CreatorUnit, Cursor } from "./ttml-creator-model";
 
 /** Rows sharing a time range can all sing, including backing vocals. */
 export function singingUnit(unit: CreatorUnit, position: number): unit is CreatorUnit & { start: number; end: number } {

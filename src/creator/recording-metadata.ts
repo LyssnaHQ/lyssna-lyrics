@@ -4,7 +4,7 @@ import { copyrightTexts, largestCover } from "../spotify-album";
 import { within } from "./current-lyrics";
 import type { SavedRecording } from "./captured-replay";
 import { downloadRecording, type RecordingFormat } from "./recording-export";
-import { formatTime } from "./ttml-creator-model";
+import { formatTime } from "./line-timing";
 
 type Tag = { name: string; value: string; id3?: string; riff?: string };
 type Cover = { blob: Blob; type: "image/jpeg" | "image/png" };

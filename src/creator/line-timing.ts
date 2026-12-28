@@ -100,3 +100,35 @@ export function lineReading(line: CreatorLine) {
   }
   return result;
 }
+
+export function formatTime(ms: number): string {
+  const total = Math.max(0, Math.round(ms));
+  const minutes = Math.floor(total / 60000);
+  const seconds = Math.floor((total % 60000) / 1000);
+  const millis = total % 1000;
+  const fraction = millis < 10 ? "00" + millis : millis < 100 ? "0" + millis : millis;
+  return `${minutes < 10 ? "0" + minutes : minutes}:${seconds < 10 ? "0" + seconds : seconds}.${fraction}`;
+}
+
+/** Text-only review edits can keep the original TTML structure and timecodes. */
+export function timedTextEdits(before: CreatorLine[], after: CreatorLine[]) {
+  if (before.length !== after.length) return;
+  const edits: { start: number; end: number; before: string; after: string }[] = [];
+  for (const [lineIndex, from] of before.entries()) {
+    const to = after[lineIndex];
+    if (from === to) continue;
+    const { units: oldUnits, ...oldLine } = from;
+    const { units: newUnits, ...newLine } = to;
+    if (oldUnits.length !== newUnits.length || JSON.stringify(oldLine) !== JSON.stringify(newLine)) return;
+    for (const [unitIndex, previous] of oldUnits.entries()) {
+      if (previous === newUnits[unitIndex]) continue;
+      const { text: oldText, ...oldUnit } = previous;
+      const { text: newText, ...newUnit } = newUnits[unitIndex];
+      if (JSON.stringify(oldUnit) !== JSON.stringify(newUnit) || /\s/u.test(oldText + newText)) return;
+      if (oldText === newText) continue;
+      if (previous.start === undefined || previous.end === undefined) return;
+      edits.push({ start: previous.start, end: previous.end, before: oldText, after: newText });
+    }
+  }
+  return edits;
+}

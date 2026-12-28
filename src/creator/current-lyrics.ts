@@ -4,7 +4,7 @@ import { readLyrics, songLyricSource, type LyricSource } from "../lyric-sources"
 import { within } from "../remote-lyrics";
 import { readLyssnaLyrics, withoutLinkOffset } from "../lyssna-provider";
 import type { AppleSyncPreference } from "../settings";
-import { canSeed } from "./ttml-creator-model";
+import { canSeed } from "./import-lyrics";
 
 export { within } from "../remote-lyrics";
 

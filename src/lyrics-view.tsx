@@ -43,7 +43,7 @@ import { useReviewComments, type ReviewEditor, type ReviewPreview } from "./crea
 import { IS_MAC } from "./creator/environment";
 import { useCreatorRepeat } from "./creator/repeat";
 import { type SpotifyCapture } from "./creator/spotify-capture";
-import { toLyrics } from "./creator/ttml-creator-model";
+import { toLyrics } from "./creator/preview-lyrics";
 import { dismissDraft, useDraftPreview } from "./creator/ttml-working";
 import { MotionArtwork, useAlbumMotionArtwork, type ReadyMotionCover } from "./motion-artwork";
 import { useLiveSettings } from "./use-live-settings";

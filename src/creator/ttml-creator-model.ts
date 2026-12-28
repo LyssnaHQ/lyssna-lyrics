@@ -1,4 +1,5 @@
-import { joinText } from "../lyssna/word-groups";
+// Editor entry point. Use direct imports for playback, export and review
+// so they can run before the Creator editing tools are loaded.
 export {
   AUTHOR_KEYS, META_KEYS, RESERVED_META_KEYS, defaultMetadata, filled, metaProblem,
   songwriterNames, withSongwriters, withTrackMetadata, type MetaEntry, type SongMeta,
@@ -7,10 +8,13 @@ import { collapseWhitespace } from "../whitespace";
 import { reviewLyrics, reviewSections, type GeniusChanges, type GeniusKind } from "./genius-review";
 export type { GeniusChanges, GeniusKind } from "./genius-review";
 import {
-  emptySection, geniusBackgrounds, isSectionLine, runsOn,
+  emptySection, geniusBackgrounds, isSectionLine,
   sectionFrom, sectionName, sectionOf, textOf, withoutSection,
 } from "./creator-text";
-export { geniusBackgrounds, isSectionLine, runsOn, sectionFrom, sectionName, sectionOf, textOf, toText } from "./creator-text";
+export {
+  geniusBackgrounds, hasKana, isSectionLine, joinHyphenated, lineDirection, runsOn,
+  sectionFrom, sectionName, sectionOf, textOf, toText, wordDirection,
+} from "./creator-text";
 import { parseText } from "./draft-timings";
 export { keepTimings, parseText } from "./draft-timings";
 import { hasWordTiming, lineTimingOnly, timed } from "./line-timing";
@@ -26,7 +30,10 @@ export {
 export { adjustSplit, mergeNext, mergeSegments, splitDetails, splitMatching, splitUnit } from "./unit-splits";
 export { romajiSyllables, sameReadings, setUnitRoman, splitReadings } from "./reading-edits";
 export { lyricsDifferForPreview, toLyrics } from "./preview-lyrics";
-export { hasWordRoman, hasWordTiming, lineReading, lineSpan, lineTimingOnly, readingSpaced, romanParts, romanPieces, timed } from "./line-timing";
+export {
+  formatTime, hasWordRoman, hasWordTiming, lineReading, lineSpan, lineTimingOnly,
+  readingSpaced, romanParts, romanPieces, timed, timedTextEdits,
+} from "./line-timing";
 import { selectedUnitsByLine } from "./creator-selection";
 export { clearLines, setLineFlag, shiftLines, toggleLine } from "./creator-selection";
 import { dropEndComma } from "./word-placement";
@@ -36,11 +43,10 @@ import { geniusGaps, type MissingLine } from "./genius-gaps";
 export type { MissingLine } from "./genius-gaps";
 export { fixFromGenius } from "./genius-fixes";
 import { alignWords } from "./word-alignment";
-import { lyricDirection } from "../lyssna/text-direction";
 import { capitalFirst, splitBrackets } from "./import-lyrics";
 export { bracketsToBackground, canSeed, fromLyrics, restoreGeneratedBackgroundOrder, splitBrackets } from "./import-lyrics";
 import type { VoiceColors } from "./voice-palette";
-export { fixSplits, hasKana, splitAllWords, splitJapanese } from "./automatic-splits";
+export { fixSplits, splitAllWords, splitJapanese } from "./automatic-splits";
 import {
   artistNames,
   normalizeSongPart,
@@ -74,14 +80,6 @@ export interface CreatorUnit {
   end?: number;
   /** Which of the section's voices sings this word, when not the line's. */
   sungBy?: string;
-}
-
-export function wordDirection(text: string) {
-  return lyricDirection(text);
-}
-
-export function lineDirection(line?: CreatorLine): "ltr" | "rtl" {
-  return line?.direction ?? lyricDirection(line ? joinText(line.units) : "");
 }
 
 export interface CreatorLine {
@@ -724,44 +722,6 @@ export function unknownSections(text: string): string[] {
     );
 }
 
-/**
- * Joins every word that follows one left open with a hyphen, fixing drafts
- * and files written before such words ran on. The same lines come back
- * when nothing needed joining.
- */
-export function joinHyphenated(
-  lines: CreatorLine[],
-  checked?: WeakSet<CreatorLine | CreatorLine[]>,
-  previous?: CreatorLine[],
-): CreatorLine[] {
-  if (checked?.has(lines)) return lines;
-  // Timing edits usually replace a single row. Compare by position only
-  // when the entire previous draft went through this normalization.
-  if (previous && !checked?.has(previous)) previous = undefined;
-  let fixed = lines;
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
-    if (previous?.[i] === line || checked?.has(line)) continue;
-    let units = line.units;
-    if (!lineTimingOnly(line)) {
-      for (let at = 1; at < units.length; at++) {
-        const unit = units[at];
-        if (unit.joined || unit.explicitSpace || !runsOn(units[at - 1].text)) continue;
-        if (units === line.units) units = units.slice();
-        units[at] = { ...unit, joined: true };
-      }
-    }
-    if (units !== line.units) {
-      if (fixed === lines) fixed = lines.slice();
-      fixed[i] = { ...line, units };
-    }
-    // Only the normalized result is reusable. Undo can bring back the original.
-    checked?.add(fixed[i]);
-  }
-  checked?.add(fixed);
-  return fixed;
-}
-
 export function detectLineSync(lines: CreatorLine[]) {
   return lines.some(line => line.units.length && line.lineTiming) && !lines.some(hasWordTiming);
 }
@@ -774,29 +734,6 @@ export function clearAll(lines: CreatorLine[], preserveReadings = false): Creato
       ? { ...unit, start: undefined, end: undefined, romanStarts: undefined }
       : { text: unit.text, joined: unit.joined }),
   }));
-}
-
-/** Text-only review edits can keep the original TTML structure and timecodes. */
-export function timedTextEdits(before: CreatorLine[], after: CreatorLine[]) {
-  if (before.length !== after.length) return;
-  const edits: { start: number; end: number; before: string; after: string }[] = [];
-  for (const [lineIndex, from] of before.entries()) {
-    const to = after[lineIndex];
-    if (from === to) continue;
-    const { units: oldUnits, ...oldLine } = from;
-    const { units: newUnits, ...newLine } = to;
-    if (oldUnits.length !== newUnits.length || JSON.stringify(oldLine) !== JSON.stringify(newLine)) return;
-    for (const [unitIndex, previous] of oldUnits.entries()) {
-      if (previous === newUnits[unitIndex]) continue;
-      const { text: oldText, ...oldUnit } = previous;
-      const { text: newText, ...newUnit } = newUnits[unitIndex];
-      if (JSON.stringify(oldUnit) !== JSON.stringify(newUnit) || /\s/u.test(oldText + newText)) return;
-      if (oldText === newText) continue;
-      if (previous.start === undefined || previous.end === undefined) return;
-      edits.push({ start: previous.start, end: previous.end, before: oldText, after: newText });
-    }
-  }
-  return edits;
 }
 
 const SHORTEST_MS = 10;
@@ -1027,15 +964,6 @@ export function setLineText(
 ): CreatorLine[] {
   const line = lines[index];
   return line ? lines.with(index, { ...line, [key]: value || undefined }) : lines.slice();
-}
-
-export function formatTime(ms: number): string {
-  const total = Math.max(0, Math.round(ms));
-  const minutes = Math.floor(total / 60000);
-  const seconds = Math.floor((total % 60000) / 1000);
-  const millis = total % 1000;
-  const fraction = millis < 10 ? "00" + millis : millis < 100 ? "0" + millis : millis;
-  return `${minutes < 10 ? "0" + minutes : minutes}:${seconds < 10 ? "0" + seconds : seconds}.${fraction}`;
 }
 
 /**

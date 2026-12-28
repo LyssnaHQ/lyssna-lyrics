@@ -3,7 +3,10 @@ import { useSyncExternalStore } from "react";
 import { preserveLocalTtmlBounds, replaceLocalTtmlWords } from "../local-lyrics";
 import type { ReviewSubmission } from "./review-api";
 import type { ReviewQuote } from "./review-quotes";
-import { defaultMetadata, joinHyphenated, textOf, timedTextEdits, type CreatorLine, type CreatorUnit, type MetaEntry, type SongMeta } from "./ttml-creator-model";
+import { joinHyphenated, textOf } from "./creator-text";
+import { timedTextEdits } from "./line-timing";
+import { defaultMetadata, type MetaEntry, type SongMeta } from "./song-metadata";
+import type { CreatorLine, CreatorUnit } from "./ttml-creator-model";
 import type { Lyrics, Track } from "./types";
 
 export type ReviewOpen = {

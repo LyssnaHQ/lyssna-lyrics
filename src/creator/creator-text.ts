@@ -1,3 +1,6 @@
+import { joinText } from "../lyssna/word-groups";
+import { lyricDirection } from "../lyssna/text-direction";
+import { lineTimingOnly } from "./line-timing";
 import { collapseWhitespace } from "../whitespace";
 import type { CreatorLine, CreatorUnit } from "./ttml-creator-model";
 import { bareSongPart, normalizeSongPart, sectionLabel, songSection, type SongSection } from "./song-parts";
@@ -5,6 +8,56 @@ import { plainDraftWords, repeatedPieces, symbolPieces } from "./ttml-syllables"
 
 /** "eigh-" runs straight on into the next word, with no space. */
 export const runsOn = (text: string) => text.endsWith("-") && /[\p{L}\p{N}’']-$/u.test(text);
+
+const KANA = /[\p{Script=Hiragana}\p{Script=Katakana}]/u;
+
+export const hasKana = (unit: CreatorUnit) => KANA.test(unit.text);
+
+export function wordDirection(text: string) {
+  return lyricDirection(text);
+}
+
+export function lineDirection(line?: CreatorLine): "ltr" | "rtl" {
+  return line?.direction ?? lyricDirection(line ? joinText(line.units) : "");
+}
+
+/**
+ * Joins every word that follows one left open with a hyphen, fixing drafts
+ * and files written before such words ran on. The same lines come back
+ * when nothing needed joining.
+ */
+export function joinHyphenated(
+  lines: CreatorLine[],
+  checked?: WeakSet<CreatorLine | CreatorLine[]>,
+  previous?: CreatorLine[],
+): CreatorLine[] {
+  if (checked?.has(lines)) return lines;
+  // Timing edits usually replace a single row. Compare by position only
+  // when the entire previous draft went through this normalization.
+  if (previous && !checked?.has(previous)) previous = undefined;
+  let fixed = lines;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (previous?.[i] === line || checked?.has(line)) continue;
+    let units = line.units;
+    if (!lineTimingOnly(line)) {
+      for (let at = 1; at < units.length; at++) {
+        const unit = units[at];
+        if (unit.joined || unit.explicitSpace || !runsOn(units[at - 1].text)) continue;
+        if (units === line.units) units = units.slice();
+        units[at] = { ...unit, joined: true };
+      }
+    }
+    if (units !== line.units) {
+      if (fixed === lines) fixed = lines.slice();
+      fixed[i] = { ...line, units };
+    }
+    // Only the normalized result is reusable. Undo can bring back the original.
+    checked?.add(fixed[i]);
+  }
+  checked?.add(fixed);
+  return fixed;
+}
 
 function joinUnits(line: CreatorLine, markJoins: boolean) {
   let text = "";

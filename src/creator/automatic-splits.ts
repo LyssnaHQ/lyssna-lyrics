@@ -1,3 +1,5 @@
+import { hasKana } from "./creator-text";
+export { hasKana };
 import type { CreatorLine, CreatorUnit } from "./ttml-creator-model";
 import { divided } from "./unit-splits";
 import {
@@ -164,10 +166,6 @@ export function fixSplits(lines: CreatorLine[], learned: LearnedSplits) {
   });
   return { lines: next, count };
 }
-
-const KANA = /[\p{Script=Hiragana}\p{Script=Katakana}]/u;
-
-export const hasKana = (unit: CreatorUnit) => KANA.test(unit.text);
 
 /**
  * Cuts Japanese words into one piece per symbol, as typed lyrics are:

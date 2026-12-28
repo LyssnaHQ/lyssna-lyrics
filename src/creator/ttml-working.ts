@@ -3,7 +3,8 @@ import { listen } from "../listen";
 import { saveCreatorPreference } from "./preference-event";
 import { useMemo, useSyncExternalStore } from "react";
 import type { SongDraftPreview } from "./review-editor";
-import { type CreatorLine, toLyrics } from "./ttml-creator-model";
+import { toLyrics } from "./preview-lyrics";
+import type { CreatorLine } from "./ttml-creator-model";
 import type { Lyrics } from "./types";
 
 const working = new Map<string, LiveDraft>();

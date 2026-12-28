@@ -1,7 +1,9 @@
 import { useMemo } from "react";
 import { createRowClock, orderedTimes } from "./row-clock";
 import { creatorTimeline } from "./creator-timeline";
-import { hasKana, lineSpan, romanParts, romanPieces, timed, type CreatorLine } from "./ttml-creator-model";
+import { hasKana } from "./creator-text";
+import { lineSpan, romanParts, romanPieces, timed } from "./line-timing";
+import type { CreatorLine } from "./ttml-creator-model";
 
 const noTimings: ReturnType<typeof romanPieces> = [];
 const noReading = { parts: [] as string[], timings: noTimings };

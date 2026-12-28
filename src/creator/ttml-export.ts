@@ -1,12 +1,12 @@
-import { romanParts, unsplitReading } from "./line-timing";
+import { lineDirection, sectionFrom, textOf } from "./creator-text";
+import {
+  formatTime, hasWordRoman, lineReading, lineSpan, lineTimingOnly, readingSpaced,
+  romanParts, romanPieces, unsplitReading,
+} from "./line-timing";
+import { defaultMetadata, filled, RESERVED_META_KEYS, songwriterNames, type MetaEntry, type SongMeta } from "./song-metadata";
+import type { CreatorLine } from "./ttml-creator-model";
 import { LYSSNA_NS, voiceKey, voicePalette } from "./voice-palette";
 import { voicesOf, type SongSection } from "./song-parts";
-import {
-  defaultMetadata, filled, formatTime, hasWordRoman, lineDirection, lineReading,
-  lineSpan, lineTimingOnly, readingSpaced, RESERVED_META_KEYS, romanPieces,
-  sectionFrom, songwriterNames, textOf,
-  type CreatorLine, type MetaEntry, type SongMeta,
-} from "./ttml-creator-model";
 
 function directionAttribute(line: CreatorLine) {
   const direction = lineDirection(line);

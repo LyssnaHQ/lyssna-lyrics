@@ -1,6 +1,6 @@
 import { collapseWhitespace } from "../whitespace";
-import { lineSpan } from "./line-timing";
-import { formatTime, type CreatorLine } from "./ttml-creator-model";
+import { formatTime, lineSpan } from "./line-timing";
+import type { CreatorLine } from "./ttml-creator-model";
 
 export const reviewQuoteType = "application/x-lyssna-review-quote";
 export type ReviewQuote = { text: string; startsMs: (number | undefined)[] };
