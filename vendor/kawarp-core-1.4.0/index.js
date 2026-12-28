@@ -9,6 +9,7 @@ import DOWNSAMPLE_SHADER from "./shaders/downsample.glsl?raw";
 import SMOOTHING_SHADER from "./shaders/smoothing.glsl?raw";
 
 const BLUR_SIZE = 128;
+const BLUR_PASSES = 8;
 const DEFAULT_VIDEO_OPTIONS = {
     sampleWidth: 128,
     sampleHeight: 72,
@@ -51,12 +52,6 @@ export default class Kawarp extends Surface {
     isTransitioning = false;
     transitionStartTime = 0;
     transitionDuration = 500;
-    // Options
-    _warpIntensity = 1;
-    _blurPasses = 8;
-    _animationSpeed = 1;
-    _targetAnimationSpeed = 1;
-    _saturation;
     hasImage = false;
     // WebGL2 high-precision state (null/false on the default WebGL1 path)
     gl2;
@@ -90,7 +85,7 @@ export default class Kawarp extends Surface {
     samplingPrograms = null;
     // Cached uniform locations
     uniforms;
-    constructor(canvas, saturation) {
+    constructor(canvas) {
         super();
         this.canvas = canvas;
         const contextAttributes = {
@@ -114,7 +109,6 @@ export default class Kawarp extends Surface {
                 !!gl2.getExtension("EXT_color_buffer_float") ||
                     !!gl2.getExtension("EXT_color_buffer_half_float");
         }
-        this._saturation = saturation;
         // All passes share one vertex shader and the same full-screen quad.
         this.vertexShader = this.createShader(gl.VERTEX_SHADER, VERTEX_SHADER);
         this.blurProgram = this.createProgram(KAWASE_BLUR_SHADER);
@@ -127,21 +121,12 @@ export default class Kawarp extends Surface {
         gl.uniform1i(gl.getUniformLocation(this.blendProgram, "u_texture2"), 1);
         // Cache uniform locations
         this.uniforms = {
-            blur: {
-                resolution: gl.getUniformLocation(this.blurProgram, "u_resolution"),
-                offset: gl.getUniformLocation(this.blurProgram, "u_offset"),
-            },
-            blend: {
-                blend: gl.getUniformLocation(this.blendProgram, "u_blend"),
-            },
-            output: {
-                intensity: gl.getUniformLocation(this.outputProgram, "u_intensity"),
-                saturation: gl.getUniformLocation(this.outputProgram, "u_saturation"),
-                time: gl.getUniformLocation(this.outputProgram, "u_time"),
-            },
+            blurOffset: gl.getUniformLocation(this.blurProgram, "u_offset"),
+            blend: gl.getUniformLocation(this.blendProgram, "u_blend"),
+            time: gl.getUniformLocation(this.outputProgram, "u_time"),
         };
         gl.useProgram(this.blurProgram);
-        gl.uniform2f(this.uniforms.blur.resolution, BLUR_SIZE, BLUR_SIZE);
+        gl.uniform2f(gl.getUniformLocation(this.blurProgram, "u_resolution"), BLUR_SIZE, BLUR_SIZE);
         // Create buffers
         this.positionBuffer = this.createBuffer(new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]));
         // All programs use attribute zero. The vertex shader derives the
@@ -155,11 +140,6 @@ export default class Kawarp extends Surface {
         this.currentAlbumFBO = this.createFramebuffer(BLUR_SIZE, BLUR_SIZE, true);
         this.nextAlbumFBO = this.createFramebuffer(BLUR_SIZE, BLUR_SIZE, true);
         this.applyFloatDrawingBuffer();
-    }
-    setOptions({ warpIntensity, animationSpeed, saturation }) {
-        this._warpIntensity = Math.max(0, Math.min(1, warpIntensity));
-        this._targetAnimationSpeed = Math.max(0, Math.min(16, animationSpeed));
-        this._saturation = Math.max(0, Math.min(3, saturation));
     }
     cancelImage() {
         this.imageRequest?.abort();
@@ -549,13 +529,13 @@ export default class Kawarp extends Surface {
 
         gl.useProgram(this.blurProgram);
         let source = this.blurFBO1;
-        for (let i = 0; i < this._blurPasses; i++) {
+        for (let i = 0; i < BLUR_PASSES; i++) {
             // Write the last pass directly into the album texture.
-            const target = i === this._blurPasses - 1 ? targetFBO
+            const target = i === BLUR_PASSES - 1 ? targetFBO
                 : i % 2 ? this.blurFBO1 : this.blurFBO2;
             gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
             gl.bindTexture(gl.TEXTURE_2D, source.texture);
-            gl.uniform1f(this.uniforms.blur.offset, i + 0.5);
+            gl.uniform1f(this.uniforms.blurOffset, i + 0.5);
             gl.drawArrays(gl.TRIANGLES, 0, 6);
             source = target;
         }
@@ -585,9 +565,7 @@ export default class Kawarp extends Surface {
         const now = performance.now();
         const dt = (now - this.lastFrameTime) / 1000;
         this.lastFrameTime = now;
-        this._animationSpeed +=
-            (this._targetAnimationSpeed - this._animationSpeed) * 0.05;
-        this.accumulatedTime += dt * this._animationSpeed;
+        this.accumulatedTime += dt;
         this.render(this.accumulatedTime, now);
     }
     dispose() {
@@ -644,7 +622,7 @@ export default class Kawarp extends Surface {
             gl.activeTexture(gl.TEXTURE1);
             gl.bindTexture(gl.TEXTURE_2D, this.nextAlbumFBO.texture);
             const easedBlend = 0.5 - 0.5 * Math.cos(blendFactor * Math.PI);
-            gl.uniform1f(this.uniforms.blend.blend, easedBlend);
+            gl.uniform1f(this.uniforms.blend, easedBlend);
             gl.drawArrays(gl.TRIANGLES, 0, 6);
             currentTexture = this.blurFBO1.texture;
         }
@@ -658,9 +636,7 @@ export default class Kawarp extends Surface {
         gl.viewport(0, 0, width, height);
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, currentTexture);
-        gl.uniform1f(this.uniforms.output.intensity, this._warpIntensity);
-        gl.uniform1f(this.uniforms.output.saturation, this._saturation);
-        gl.uniform1f(this.uniforms.output.time, time);
+        gl.uniform1f(this.uniforms.time, time);
         gl.drawArrays(gl.TRIANGLES, 0, 6);
     }
 }

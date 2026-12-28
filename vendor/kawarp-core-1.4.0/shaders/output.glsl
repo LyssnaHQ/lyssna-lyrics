@@ -1,8 +1,6 @@
 precision highp float;
 uniform sampler2D u_texture;
 uniform float u_time;
-uniform float u_intensity;
-uniform float u_saturation;
 varying vec2 v_texCoord;
 
 vec3 mod289(vec3 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
@@ -52,7 +50,7 @@ vec2 warpUV(vec2 uv) {
     n2 * 0.65 + n4 * 0.35
   ) * centerWeight;
 
-  return clamp(uv + warp * u_intensity, 0.0, 1.0);
+  return clamp(uv + warp, 0.0, 1.0);
 }
 
 highp float hash(highp vec3 p) {
@@ -69,7 +67,8 @@ void main() {
   color.rgb *= vignette;
 
   float gray = dot(color.rgb, vec3(0.299, 0.587, 0.114));
-  color.rgb = mix(vec3(gray), color.rgb, u_saturation);
+  // Lyssna uses Kawarp's maximum color boost on every surface.
+  color.rgb = mix(vec3(gray), color.rgb, 3.0);
 
   highp vec2 pixelPos = floor(gl_FragCoord.xy);
   highp float noise = hash(vec3(pixelPos, floor(u_time * 60.0)));

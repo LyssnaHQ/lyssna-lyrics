@@ -11,11 +11,7 @@ export const Ambience = memo(function Ambience({
   image,
   reduceMotion = false,
   animate = false,
-  warp = 1,
-  speed = 1,
-  shade = true,
   brightness = 100,
-  saturation = 3,
   followCanvas = false,
   followMotion = false,
 }: {
@@ -23,17 +19,8 @@ export const Ambience = memo(function Ambience({
   image?: string;
   reduceMotion?: boolean;
   animate?: boolean;
-  /** Kawarp warp intensity; 1 matches the lyrics page. */
-  warp?: number;
-  /** Kawarp animation speed; 1 matches the lyrics page. */
-  speed?: number;
-  /** Omit when the parent applies this same gradient with its other shading. */
-  shade?: boolean;
   /** Percentage of the default lighting. */
   brightness?: number;
-  /** Kawarp colour boost. 3, its maximum, stands in for Spicy Lyrics'
-   * `saturate(2.5)` filter on top of 1.5 without a full-panel filter pass. */
-  saturation?: number;
   /** Follow the panel's Canvas or a native video selected by the caller. */
   followCanvas?: boolean | (() => HTMLVideoElement | undefined);
   followMotion?: boolean;
@@ -69,7 +56,7 @@ export const Ambience = memo(function Ambience({
     const opener = view === window;
     let engine: Kawarp;
     try {
-      engine = new Kawarp(canvas, saturation);
+      engine = new Kawarp(canvas);
     } catch {
       // The GPU may still be coming back; try again shortly.
       const retry = setTimeout(() => setGeneration((value) => value + 1), 2000);
@@ -254,13 +241,6 @@ export const Ambience = memo(function Ambience({
     };
   }, [source, generation]);
   useEffect(() => resume.current?.(), [animate, reduceMotion]);
-  useEffect(() => {
-    renderer.current?.setOptions({
-      warpIntensity: warp,
-      animationSpeed: speed,
-      saturation,
-    });
-  }, [warp, speed, saturation, generation]);
   return (
     <div
       className={`ambience ${reduceMotion ? "still" : ""}`}
@@ -276,7 +256,7 @@ export const Ambience = memo(function Ambience({
       />
       {isLocalArtwork(source) && (loadedLocalCover?.source !== source || loadedLocalCover.generation !== generation) &&
         <img className="ambient-local-cover" src={source} alt="" />}
-      {shade && <div className="ambient-shade" />}
+      <div className="ambient-shade" />
     </div>
   );
 });
