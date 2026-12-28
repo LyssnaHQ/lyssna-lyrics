@@ -1,6 +1,7 @@
 import { isNumber } from "./value-types";
 import { createChangeListeners } from "./change-listeners";
-import { readLocal, readLocalJson, writeLocalJson } from "./local-storage";
+import { tryReadLocal, writeLocal } from "./local-storage";
+import { isRecord } from "./lyssna/transfer-format";
 import { automationBadge, automationIds, shortcutBadge, shortcutIds } from "./creator/preference-ids";
 
 export const lastPublicBuildKey = "lyssna-lyrics.v1.last-public-build";
@@ -135,7 +136,7 @@ let state: BadgeState | undefined;
 let pending: ReadonlySet<string> = new Set();
 let expiryTimer: number | undefined;
 
-function update(next: BadgeState) {
+function update(next: BadgeState, saved?: string | null) {
   window.clearTimeout(expiryTimer);
   const now = Date.now();
   const expires: Record<string, number> = {};
@@ -153,32 +154,39 @@ function update(next: BadgeState) {
   if (Number.isFinite(earliest)) {
     expiryTimer = window.setTimeout(() => { if (state) update(state); }, Math.min(badgeLifetime, earliest - now));
   }
-  try { writeLocalJson(storageKey, state); }
-  catch { /* Badges still work for the current session. */ }
+  try {
+    const text = JSON.stringify(state);
+    if (text !== saved) writeLocal(storageKey, text);
+  } catch { /* Badges still work for the current session. */ }
   subscribers.notify();
 }
 
 export function initializeSettingsBadges(version: string | null | undefined) {
   if (!version) return;
   let previous = state;
-  let lastPublicBuild: string | null = null;
-  try {
-    lastPublicBuild = readLocal(lastPublicBuildKey);
-    const saved = readLocalJson(storageKey) as BadgeState | null;
-    if (saved?.version && saved.revisions && Array.isArray(saved.pending)) previous = saved;
+  const saved = tryReadLocal(storageKey);
+  if (saved) try {
+    const history = JSON.parse(saved);
+    if (history?.version && history.revisions && Array.isArray(history.pending)) {
+      // Reuse the parsed map. Normalize malformed records before adding revisions.
+      if (!isRecord(history.revisions)) history.revisions = { ...history.revisions };
+      previous = history;
+    }
   } catch { /* Missing or invalid history starts with the available build information. */ }
+  const lastPublicBuild = !previous && tryReadLocal(lastPublicBuildKey);
   const sameBuild = previous?.version === version ? previous : undefined;
   const upgrading = !sameBuild && (previous || (lastPublicBuild && lastPublicBuild !== version));
   const ids = sameBuild ? sameBuild.pending.filter(id => Object.hasOwn(revisions, id)) : [];
   // Moving back to an older channel does not make a previously installed revision new again.
-  const installed = { ...previous?.revisions };
+  const installed = previous?.revisions ?? {};
   for (const id of registered) {
     const { revision } = revisions[id];
     const prior = installed[id] ?? 0;
+    if (isNumber(prior) && prior >= revision) continue;
     if (upgrading && revision > prior) ids.push(id);
     installed[id] = Math.max(revision, prior);
   }
-  update({ version, revisions: installed, pending: ids, expires: sameBuild?.expires });
+  update({ version, revisions: installed, pending: ids, expires: sameBuild?.expires }, saved);
 }
 
 export const readSettingsBadges = () => pending;
