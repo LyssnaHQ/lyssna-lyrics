@@ -1,4 +1,4 @@
-import { createChangeListeners } from "../change-listeners";
+import { createChangeListeners, noSnapshot, noSubscription } from "../change-listeners";
 import { useSyncExternalStore } from "react";
 import { preserveLocalTtmlBounds, replaceLocalTtmlWords } from "../local-lyrics";
 import type { ReviewSubmission } from "./review-api";
@@ -197,12 +197,9 @@ export function createReviewEditor() {
 
 export type ReviewEditor = ReturnType<typeof createReviewEditor>;
 
-const noQuoteContext = () => undefined;
-const noReviewSubscription = () => () => {};
-
 export function useReviewComments(editor: ReviewEditor | undefined, uri: string | undefined,
   submission?: { id: string; revision?: string }) {
-  const context = useSyncExternalStore(editor?.subscribe ?? noReviewSubscription, editor?.quoteContext ?? noQuoteContext);
+  const context = useSyncExternalStore(editor?.subscribe ?? noSubscription, editor?.quoteContext ?? noSnapshot);
   if (!context || context.uri !== uri) return;
   if (submission && (context.id !== submission.id || context.revision !== submission.revision)) return;
   return context.comment;

@@ -1,3 +1,4 @@
+import { noSnapshot, noSubscription } from "./change-listeners";
 import { ignoreFailure } from "./ignore-failure";
 import { focusWithoutScroll } from "./focus";
 import { motionPreference } from "./motion-preference";
@@ -70,8 +71,6 @@ export function PopoutView({ host, view, close, preview }: { host: Host; view: W
 }
 
 export type FullscreenRequest = { mode: FullscreenMode };
-const noReviewSubscription = () => () => {};
-const noReviewDraft = () => undefined;
 export type SettingsRequest = { page: "settings" | "storage"; trigger?: HTMLElement | null };
 
 export function requestDisplayFullscreen(parent: HTMLElement, onError?: () => void) {
@@ -134,8 +133,8 @@ export function LyricsView({ host, options, close, parent, view = window, fullsc
   const duration = host.duration();
   const review = reviewPreview?.uri === draftUri ? reviewPreview : undefined;
   const editorDraft = useSyncExternalStore(
-    review ? reviewEditor?.subscribe ?? noReviewSubscription : noReviewSubscription,
-    reviewEditor?.draft ?? noReviewDraft,
+    review ? reviewEditor?.subscribe ?? noSubscription : noSubscription,
+    reviewEditor?.draft ?? noSnapshot,
   );
   const currentReviewDraft = review && !review.exact && editorDraft?.uri === review.uri &&
     editorDraft.submission.id === review.submission.id && editorDraft.submission.revision === review.submission.revision

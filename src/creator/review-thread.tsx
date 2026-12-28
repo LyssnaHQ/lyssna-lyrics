@@ -1,3 +1,4 @@
+import { noSnapshot, noSubscription } from "../change-listeners";
 import { ignoreFailure } from "../ignore-failure";
 import { hideBrokenImage } from "../listen";
 import { dateAndTime } from "../local-date";
@@ -8,7 +9,7 @@ import { currentReviewLinkPolicy, watchReviewLinkPolicy } from "../review-link-p
 import type { ReviewComment, ReviewSubmission, ReviewTimelineEvent } from "./review-api";
 import { reviewDecisionLabel } from "./review-timeline";
 import type { reviewVersions } from "./review-actions";
-import { TimestampText } from "./review-timestamps";
+import { hasReviewLink, TimestampText } from "./review-timestamps";
 import { readFeedbackReviewer } from "./feedback-history";
 
 type Message = {
@@ -68,14 +69,19 @@ export const ReviewThread = memo(function ReviewThread({ comments, notes, upload
   seek?: (ms: number) => void;
 }) {
   const messages = useMemo(() => threadMessages(comments, notes, uploads, submission), [comments, notes, uploads, submission]);
-  const linkPolicy = useSyncExternalStore(watchReviewLinkPolicy, currentReviewLinkPolicy);
-  const provided = useMemo(() => {
+  const { provided, links } = useMemo(() => {
     const profiles = new Map<string, string | null>();
-    for (const { authorId, avatar } of messages) {
+    let links = false;
+    for (const { authorId, avatar, body } of messages) {
+      links ||= hasReviewLink(body);
       if (authorId && avatar !== undefined && (!profiles.has(authorId) || avatar)) profiles.set(authorId, avatar);
     }
-    return profiles;
+    return { provided: profiles, links };
   }, [messages]);
+  const linkPolicy = useSyncExternalStore(
+    links ? watchReviewLinkPolicy : noSubscription,
+    links ? currentReviewLinkPolicy : noSnapshot,
+  );
   const [profiles, setProfiles] = useState(() => new Map<string, Awaited<ReturnType<typeof readFeedbackReviewer>>>());
   const sentMessage = useRef<HTMLLIElement>(null);
 
@@ -117,7 +123,7 @@ export const ReviewThread = memo(function ReviewThread({ comments, notes, upload
               {Number.isFinite(millis) && <time className="review-meta" dateTime={at}>{dateAndTime(millis)}</time>}
               {decision && <span className="review-decision-label" data-decision={decision}>{reviewDecisionLabel(decision) ?? "Review note"}</span>}
             </div>
-            {body && <p><TimestampText body={body} seek={seek} links policy={linkPolicy} /></p>}
+            {body && <p><TimestampText body={body} seek={seek} links={links} policy={linkPolicy} /></p>}
           </div>
         </li>;
       })}

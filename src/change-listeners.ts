@@ -15,3 +15,7 @@ export function createChangeListeners() {
     },
   };
 }
+
+// Stable fallbacks for useSyncExternalStore when a view has no active store.
+export const noSnapshot = () => undefined;
+export const noSubscription = () => noSnapshot;

@@ -2,23 +2,41 @@ import type { ReactNode } from "react";
 import { reviewLink } from "../review-link-policy";
 
 const timestampPattern = /(?<![\d:])(?:\d{1,3}:)?\d{1,3}:[0-5]\d(?:[.,]\d{1,3})?(?![\d:])/g;
-const urlPattern = /\bhttps?:\/\/[^\s<>"`]+/gi;
+const urlPattern = /(\bhttps?:\/\/[^\s<>"`]+)/i;
+const linksOnly = new RegExp(urlPattern, "gi");
+const linksAndTimes = new RegExp(`${urlPattern.source}|${timestampPattern.source}`, "gi");
+
+export const hasReviewLink = (body: string) => urlPattern.test(body);
+
+const pairs = [["(", ")"], ["[", "]"], ["{", "}"]];
+function skipPunctuation(text: string, end: number) {
+  while (end && ".,!?;:'’”".includes(text[end - 1])) end--;
+  return end;
+}
 
 function linkText(token: string) {
-  let text = token.replace(/[.,!?;:'’”]+$/u, "");
-  for (const [open, close] of [["(", ")"], ["[", "]"], ["{", "}"]]) {
-    while (text.endsWith(close) && text.split(close).length > text.split(open).length) {
-      text = text.slice(0, -1).replace(/[.,!?;:'’”]+$/u, "");
+  let end = skipPunctuation(token, token.length);
+  for (const [open, close] of pairs) {
+    if (token[end - 1] !== close) continue;
+    // Count unmatched closers once, even with punctuation between them.
+    let extra = 0;
+    for (let i = 0; i < end; i++) {
+      if (token[i] === close) extra++;
+      else if (token[i] === open) extra--;
+    }
+    while (extra > 0 && token[end - 1] === close) {
+      end = skipPunctuation(token, end - 1);
+      extra--;
     }
   }
-  return text;
+  return token.slice(0, end);
 }
 
 export function TimestampText({ body, seek, links, policy }: {
   body: string; seek?: (ms: number) => void; links?: boolean; policy?: Parameters<typeof reviewLink>[1];
 }) {
-  if (!seek && !links) return body;
-  const pattern = links ? new RegExp(`(${urlPattern.source})${seek ? `|${timestampPattern.source}` : ""}`, "gi") : timestampPattern;
+  if ((!seek && !links) || !body.includes(":")) return body;
+  const pattern = links ? seek ? linksAndTimes : linksOnly : timestampPattern;
   const parts: ReactNode[] = [];
   let end = 0;
   for (const match of body.matchAll(pattern)) {
