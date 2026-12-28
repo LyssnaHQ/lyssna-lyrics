@@ -54,8 +54,8 @@
   object-fit: contain;
   opacity: 0;
 }
-.lyssna-support-link:is(:hover, :focus-visible) .lyssna-support-logo::before { opacity: 0; }
-.lyssna-support-link:is(:hover, :focus-visible) .lyssna-support-logo img { opacity: 1; }
+.lyssna-support-link:is(:hover, :focus-visible) .lyssna-support-logo:has(> img[data-loaded])::before { opacity: 0; }
+.lyssna-support-link:is(:hover, :focus-visible) .lyssna-support-logo img[data-loaded] { opacity: 1; }
 
 .lyssna-support-links .lyssna-support-github {
   gap: 6px;

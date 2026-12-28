@@ -6,6 +6,18 @@ export function pluginUrls(path: string, ref = revision) {
   return [pluginAsset(path, ref), `https://cdn.jsdelivr.net/gh/${repo}@${ref}/${path}`];
 }
 
+// Leave the local icon visible if neither host can supply the artwork.
+export function pluginImage(path: string) {
+  const [mirror, src] = pluginUrls(path);
+  return {
+    loading: "lazy", crossOrigin: "anonymous", referrerPolicy: "no-referrer", src,
+    onError({ currentTarget: image }: { currentTarget: HTMLImageElement }) {
+      if (image.src === src) image.src = mirror;
+      else image.hidden = true;
+    },
+  } as const;
+}
+
 export function assetLoader(path: string, integrity: string, ref = revision) {
   return downloadFrom(path, integrity, pluginUrls(path, ref));
 }

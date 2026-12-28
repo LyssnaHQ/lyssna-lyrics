@@ -1,11 +1,13 @@
 import { hideBrokenImage } from "./listen";
 import { useContext, useEffect, useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
-import { UserRound } from "lucide-react";
-import appleMusicAvatar from "./apple-music-avatar.webp?inline";
+import { Music2, UserRound } from "lucide-react";
+import { pluginImage } from "./optional-assets";
 import { readLyssnaAppleCredit, readLyssnaContributors, readLyssnaPendingAuthor } from "./lyssna-provider";
 import type { Contributor, Lyrics, LyssnaContributor, LyssnaReviewer } from "./lyssna/types";
 import { lyssnaProfileUrl, lyssnaSongUrl, openCreditSheet, SongSheetContext } from "./song-sheet";
 import { unisonProfileUrl } from "./unison-profile";
+
+const appleMusicAvatar = pluginImage("src/apple-music-avatar.webp");
 
 function CreditAvatar({ url }: { url?: string }) {
   return url ? <img key={url} src={url} alt="" loading="lazy" referrerPolicy="no-referrer"
@@ -162,7 +164,8 @@ function LyssnaContributors({ attribution, wordSynced, refresh }: {
         const position = { "--avatar-layer": avatarStack.length - index } as CSSProperties;
         if (person === "apple-music") return <a key={person} className="lyssna-contributor-avatar" style={position}
           onClick={openCredit} href={songUrl} target="_blank" rel="noopener noreferrer" title="Apple Music sync" aria-label="Apple Music sync credit">
-          <img src={appleMusicAvatar} alt="" />
+          <Music2 aria-hidden="true" />
+          <img {...appleMusicAvatar} alt="" />
         </a>;
         const { user_id, username, avatar_url } = person;
         const reviewer = reviewers.find(entry => entry === person);
