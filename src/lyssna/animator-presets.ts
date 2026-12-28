@@ -112,6 +112,12 @@ export const resetValues = (settings: AnimatorSettings): AnimatorSettings => ({
   ...settings,
   custom: { ...ANIMATOR_DEFAULTS },
 });
+export function savedPreset(settings: AnimatorSettings, id?: string | null) {
+  return Array.isArray(settings.saved)
+    ? settings.saved.find(item => hasPresetName(item) && item.id === id)
+    : undefined;
+}
+
 /** The saved-preset list's built-in entry: Lyssna (Default)'s values. */
 export const DEFAULT_PRESET_ID = "default";
 export function loadPreset(
@@ -121,7 +127,7 @@ export function loadPreset(
   if (id === DEFAULT_PRESET_ID) {
     return { ...settings, preset: "Custom", custom: { ...ANIMATOR_DEFAULTS }, selected: id };
   }
-  const preset = Array.isArray(settings.saved) && settings.saved.find(item => hasPresetName(item) && item.id === id);
+  const preset = savedPreset(settings, id);
   if (!preset) return settings;
   return { ...settings, preset: "Custom", custom: completeValues(preset.values), selected: id };
 }

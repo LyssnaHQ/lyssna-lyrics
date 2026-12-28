@@ -1,6 +1,7 @@
+import { useCommittedRef } from "../component-refs";
 import { cancelImmediateEvent, listen } from "../listen";
-import { Dropdown } from "../dropdown";
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Dropdown, type DropdownOption } from "../dropdown";
+import { Fragment, memo, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { X } from "lucide-react";
 import { SettingRow } from "./setting-row";
 import { SliderReset } from "./settings-range";
@@ -12,7 +13,7 @@ import {
   ANIMATOR_PRESET_LABELS,
   animatorValues,
   choosePreset,
-  cleanSavedPresets,
+  hasPresetName,
   presetOf,
   type AnimatorDetail,
   type AnimatorPreset,
@@ -27,6 +28,7 @@ import {
   randomize,
   resetValues,
   savePreset,
+  savedPreset,
   setValue,
   shareCode,
   visibleParameters,
@@ -35,6 +37,18 @@ import {
 
 const presetOptions = ANIMATOR_PRESETS.map(name => [name, ANIMATOR_PRESET_LABELS[name]] as const);
 const detailOptions = ANIMATOR_DETAILS.map(level => [level, level] as const);
+
+function savedOptions(saved: AnimatorSettings["saved"], placeholder: boolean) {
+  const options: DropdownOption[] = [];
+  if (placeholder) options.push(["", "Choose…", { disabled: true }]);
+  options.push([DEFAULT_PRESET_ID, "Default"]);
+  if (Array.isArray(saved)) {
+    for (const item of saved) {
+      if (hasPresetName(item)) options.push([item.id, item.name]);
+    }
+  }
+  return options;
+}
 
 // The webview refuses clipboard reads while its document lacks focus, so
 // the app reads the clipboard natively.
@@ -85,12 +99,14 @@ function ValueSlider({
   const defaultValue = ANIMATOR_DEFAULTS[parameter.id];
   const clamped = Math.min(parameter.max, Math.max(parameter.min, value));
   const fill = (clamped - parameter.min) / (parameter.max - parameter.min) * 100;
-  const [typed, setTyped] = useState(String(value));
-  useEffect(() => setTyped(String(value)), [value]);
+  const [draft, setDraft] = useState<string>();
+  const typed = draft ?? String(value);
+  // Only a changed slider value clears an in-progress text edit.
+  useEffect(() => { if (draft !== undefined) setDraft(undefined); }, [value]);
   const commit = () => {
     const number = Number(typed);
     if (typed.trim() && Number.isFinite(number)) onChange(number);
-    else setTyped(String(value));
+    else setDraft(undefined);
   };
   return (
     <span className="animator-slider">
@@ -111,7 +127,7 @@ function ValueSlider({
         aria-label={`${parameter.label} value`}
         inputMode="decimal"
         value={typed}
-        onChange={(event) => setTyped(event.target.value)}
+        onChange={(event) => setDraft(event.target.value)}
         onBlur={commit}
         onKeyDown={(event) => {
           if (event.key === "Enter") commit();
@@ -123,6 +139,21 @@ function ValueSlider({
     </span>
   );
 }
+
+type Edit = (id: AnimatorParameter["id"], value: number) => void;
+
+// Editing a slider should leave the other sliders and their inputs alone.
+const ParameterRow = memo(function ParameterRow({ parameter, value, edit }: {
+  parameter: AnimatorParameter;
+  value: number;
+  edit: RefObject<Edit>;
+}) {
+  return (
+    <SettingRow label={parameter.label} help={parameter.description} stacked>
+      <ValueSlider parameter={parameter} value={value} onChange={next => edit.current(parameter.id, next)} />
+    </SettingRow>
+  );
+});
 
 /** The Animator Behavior panel: saved presets, share codes, detail
  * level and live Custom tuning. */
@@ -138,8 +169,8 @@ export function AnimatorBehavior({
   const detail = ANIMATOR_DETAILS.includes(animator.detail as AnimatorDetail)
     ? animator.detail!
     : "Basic";
-  const values = animatorValues(animator);
-  const presets = cleanSavedPresets(animator.saved);
+  const edit = useCommittedRef<Edit>((id, value) => onChange(setValue(animator, id, value)));
+  const values = useMemo(() => animatorValues(animator), [animator]);
   const [name, setName] = useState("");
   const [feedback, setFeedback] = useState<Feedback>();
   const [presetToLoad, setPresetToLoad] = useState(animator.selected ?? "");
@@ -147,13 +178,14 @@ export function AnimatorBehavior({
     () => setPresetToLoad(animator.selected ?? ""),
     [animator.selected],
   );
-  const visible = visibleParameters(detail);
-  const groups = [...new Set(visible.map((parameter) => parameter.group))];
-  const shared =
-    presetToLoad === DEFAULT_PRESET_ID
-      ? { name: "Default", values: ANIMATOR_DEFAULTS }
-      : (presets.find((preset) => preset.id === presetToLoad) ??
-        presets.find((preset) => preset.id === animator.selected));
+  const placeholder = !presetToLoad;
+  const options = useMemo(() => savedOptions(animator.saved, placeholder), [animator.saved, placeholder]);
+  const { visible, groups } = useMemo(() => {
+    const visible = visibleParameters(detail);
+    const groups: Record<string, AnimatorParameter[]> = Object.create(null);
+    for (const item of visible) (groups[item.group] ??= []).push(item);
+    return { visible, groups: Object.entries(groups) };
+  }, [detail]);
   const importFrom = (code: string) => {
     const result = importCode(animator, code.trim());
     onChange(result.settings);
@@ -183,11 +215,7 @@ export function AnimatorBehavior({
             aria-label="Saved preset"
             value={presetToLoad}
             onChange={choice => setPresetToLoad(choice)}
-            options={[
-              ...(!presetToLoad ? [["", "Choose…", { disabled: true }]] as const : []),
-              [DEFAULT_PRESET_ID, "Default"],
-              ...presets.map(preset => [preset.id, preset.name] as const),
-            ]} />
+            options={options} />
           <button
             className="pill outline"
             disabled={!presetToLoad}
@@ -229,10 +257,10 @@ export function AnimatorBehavior({
         <button
           className="pill outline"
           onClick={() => {
-            const code = shareCode(
-              shared?.name ?? name,
-              shared?.values ?? animator.custom,
-            );
+            const shared = presetToLoad === DEFAULT_PRESET_ID
+              ? { name: "Default", values: ANIMATOR_DEFAULTS }
+              : savedPreset(animator, presetToLoad) ?? savedPreset(animator, animator.selected);
+            const code = shareCode(shared?.name ?? name, shared ? shared.values : animator.custom);
             navigator.clipboard
               .writeText(code)
               .then(() => setFeedback({ message: "Preset copied to clipboard.", tone: "success" }))
@@ -297,27 +325,12 @@ export function AnimatorBehavior({
           Reset all
         </button>
       </SettingRow>
-      {groups.map((group) => (
+      {groups.map(([group, parameters]) => (
         <Fragment key={group}>
           <h3 className="animator-heading">{group}</h3>
-          {visible
-            .filter((parameter) => parameter.group === group)
-            .map((parameter) => (
-              <SettingRow
-                key={parameter.id}
-                label={parameter.label}
-                help={parameter.description}
-                stacked
-              >
-                <ValueSlider
-                  parameter={parameter}
-                  value={values[parameter.id]}
-                  onChange={(value) =>
-                    onChange(setValue(animator, parameter.id, value))
-                  }
-                />
-              </SettingRow>
-            ))}
+          {parameters.map(parameter => (
+            <ParameterRow key={parameter.id} parameter={parameter} value={values[parameter.id]} edit={edit} />
+          ))}
         </Fragment>
       ))}
       {(detail === "Full" || detail === "Full + Extras") && (
