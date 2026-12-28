@@ -630,6 +630,8 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 50fb9bf6 | Split Creator tools and reuse voice matches | 1,417,235 | 708.46 |
 | cc2ea4a3 | Price text matches with actual Huffman widths | 1,416,771 | 708.05 |
 | b3087113 | Pack the Wrapped decoder only once | 1,414,971 | 706.68 |
+| f96e4aec | Share export worker packing and stabilize panel assets | 1,412,853 | 702.99 |
+| f861adea | Cache Creator and Wrapped styles with private panels | 1,412,782 | 702.94 |
 
 ## Clean builds at 6761838c
 
@@ -1901,6 +1903,15 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - At b3087113 the Wrapped panel carries the video decoder as source inside its existing compressed payload. The decoded production worker matched all 6,420 bytes, SHA-256 `f038dc8c4b421533a28ea76a9aadae2addb54a91c185fe50a33267fa59336afb`. The panel went from 30,848 to 29,498 bytes. The regular plugin shed 1,800 bytes. The private plugin size held steady.
 - All 52 simulated cases matched including blocked workers, fallback URLs, abort, timeout, playback, pause, replay, synthetic frames, draw failure and termination. Across 23 alternating pairs, 60 starts and cancellations took 5.967 and 0.843 ms with mocked Blob workers, 7.743 and 1.702 ms with data URL fallback. This excludes actual worker startup, decoding and Spotify.
 - The compression change refreshes all three private panel hashes once. Their combined cold size is 160,229 bytes, including 26,074 for review, 104,657 for Creator and 29,498 for Wrapped.
+
+## Export worker and stable panel assets
+
+- At f96e4aec, the existing packed text table now carries the export script. Sharing the worker factory keeps Blob and data URL fallback in one place. The decoded 14,308-byte script matches SHA-256 `8f8851173b9f2ce0aa13d74c82046d554da1e175976f1a661f913b9cc5c5fd6d`. All 44 previous asset values matched. Across 44 simulated worker scenarios the client handled success, failures, cancellation and cleanup. For 23 alternating pairs of 50 starts and mocked reads, medians fell from 9.778 to 1.150 ms with Blob and 12.224 to 2.885 ms with data URLs. These omit actual worker startup and video encoding.
+- Compared with b3087113, regular output lost 2,118 bytes and private output went from 1,203,556 to 1,201,412 bytes. Regular startup in 297 alternating Node VM pairs without notices went from 39.420 to 39.805 ms. The median paired change was +0.310 ms, with 135 faster pairs. Keeping the whole exporter in a separate embedded module reached 1,198,793 private bytes but added 1,977 gzip bytes and another import on resume. Rejected.
+- Asset lookups now stay in the main module. A script addition previously changed every panel digest by shifting the numeric indexes. After this one-time panel update, script, stylesheet, template and mixed additions in four builds preserved all three digests, including with the final private stylesheet layout.
+- At f861adea, private Creator and Wrapped panels include their own styles. The launcher keeps its mounting styles. Recombined Wrapped styles matched all 58,934 original characters, both Creator styles matched and the other assets were unchanged. Moving both styles into panels for regular builds cost 6,554 bytes, so those still share a stylesheet table. Separating the leading literal into a compression block and adjusting dictionary coverage cut private Creator from 116,407 to 115,508 bytes and Wrapped from 40,990 to 40,316 bytes. Review is 26,059 bytes. All three decoded bodies matched before and after the packing changes.
+- Private startup JSON went from 552,095 to 431,716 bytes with the stylesheet change. Against 0acf5190 the combined changes cut the private main file to 1,176,986 bytes. Local gzip fell from 557,699 to 536,345 bytes. Including all three panels it went from 717,928 to 718,228 bytes. Fonts and reading engines are separate.
+- Across 89 alternating Node VM import pairs with simulated host globals, local responses and rotating opens, startup went from 34.466 to 33.266 ms. Creator went from 10.605 to 11.117 ms, Wrapped 2.673 to 3.297 ms, Settings 2.622 to 2.578 ms and Review 3.013 to 2.997 ms. The median for startup plus opening everything went from 53.906 to 53.851 ms. Network, painting and Spotify cache behavior are unmeasured.
 
 ## Follow-up measurements
 
