@@ -1,7 +1,7 @@
 import { databaseOpener, requestResult, transactionDone } from "../indexed-db";
 import { hasVerifiedSeal, legacySampleRate, type RecordedSongInfo, type RecordingCoverage, type RecordingVersion, type TrackRecording } from "./recording-inventory";
 import { opusSampleRate, type OpusRecording } from "./recording-opus";
-import { combineTiles, type Range } from "./recording-timeline";
+import { combineTiles, type Range, type TileTiming } from "./recording-timeline";
 
 export type RecordingTile = {
   uri: string; index: number; samples: Int16Array<ArrayBuffer> | Uint8Array<ArrayBuffer>; ranges: Range[];
@@ -99,6 +99,28 @@ export async function readRecordedTilesByKey(uri: string, first: number, last: n
   const version: RecordingVersion = raw?.version ?? compact?.version ?? 1;
   const [pcm, encoded] = await readTileSets(tiles, key, sampleRate, first, last);
   return { version, sampleRate, tiles: combineTiles(pcm, encoded, sampleRate) };
+}
+
+// Release each audio buffer as the cursor advances. A visitor can reject
+// the entire scan early by returning false. Never return partial timings.
+export function readTileTimings(
+  store: IDBObjectStore, uri: string,
+  visit?: (tile: RecordingTile) => void | false, direction: "next" | "prev" = "next",
+) {
+  return new Promise<TileTiming[]>((resolve, reject) => {
+    const timings: TileTiming[] = [];
+    const request = store.openCursor(tileRange(uri), direction);
+    request.onsuccess = () => {
+      const cursor = request.result;
+      if (!cursor) { resolve(timings); return; }
+      const tile = cursor.value as RecordingTile;
+      if (visit?.(tile) === false) { resolve([]); return; }
+      const { index, ranges } = tile;
+      timings.push({ index, ranges });
+      cursor.continue();
+    };
+    request.onerror = () => reject(request.error);
+  });
 }
 
 export async function recordedTileBoundsByKey(uri: string) {

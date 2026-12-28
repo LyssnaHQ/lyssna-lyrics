@@ -2,25 +2,26 @@ import { ignoreFailure } from "../ignore-failure";
 import { onAbort } from "../listen";
 import { copyRecordedStereo, mixRecordedMono, replayMono, resampleReplay } from "./recording-pcm";
 import { packLegacyPcm, pcm24, pcm24Bytes } from "./pcm24";
+import { checkV4Gaps, sealRecording, type RecordingEdges } from "./recording-seal";
 import { channels, joinTileWrites, splitTileWrites, writeRecordingTile } from "./recording-tiles";
 import {
   deleteRecordingEntries, latestLocation, openRecording, opusUri, recordingLocation, recordingWrite,
-  readRecordedTilesByKey, readTileSets, recordedTileBoundsByKey, tileRange, tileReader, trackCoverage, trackRecords,
+  readRecordedTilesByKey, readTileSets, readTileTimings, recordedTileBoundsByKey, tileRange, tileReader, trackCoverage, trackRecords,
   upgradeUri, v3Uri, type RecordingTile as Tile,
 } from "./recording-store";
 import { requestResult } from "../indexed-db";
 import type { DiagnosticFields } from "../diagnostics";
 import { forgetRecording, indexRecording, recordingCode, recordingKey, resolveRecording } from "./recording-identity";
 import { decodeRecordingOpus, opusSampleRate } from "./recording-opus";
-import { dropoutLimits, matchRecordingSamples, recordingSearchMs, shoulderOffset, type RecordingMatch } from "./recording-alignment";
+import { matchRecordingSamples, recordingSearchMs, shoulderOffset, type RecordingMatch } from "./recording-alignment";
 import { repairRecordingClicks } from "./recording-declick";
 import { pcmWavHeader } from "./pcm-wav";
 import {
-  combineTiles, couldBeComplete, coverage, indexTiles, mergeRanges, recordingEdgeToleranceMs,
-  nearestRecordingRange, recordingClip, recordingTimeline, unrecordedRanges, v4HeadMs, v4TailMs, type Range, type TileTiming,
+  combineTiles, couldBeComplete, coverage, indexTiles, mergeRanges,
+  nearestRecordingRange, recordingClip, recordingTimeline, unrecordedRanges, v4HeadMs, v4TailMs, type Range,
 } from "./recording-timeline";
 import {
-  hasVerifiedSeal, legacySampleRate, publicUri, recordingInventory, recordingSealVersion, recordingUri, recordingVersions,
+  hasVerifiedSeal, legacySampleRate, publicUri, recordingInventory, recordingUri, recordingVersions,
   type RecordedSongInfo, type RecordingCoverage, type RecordingVersion, type TrackRecording,
 } from "./recording-inventory";
 export { couldBeComplete } from "./recording-timeline";
@@ -45,7 +46,6 @@ export type ReplayPacket = {
 };
 export type SavedRecording = { version: RecordingVersion; blob: Blob; startMs: number; endMs: number; full: boolean };
 
-type RecordingEdges = { leadingZeroFrames: number; trailingZeroFrames: number; inspectedFrames: number };
 export type RecordingUpdate = RecordingCoverage & {
   seconds: number[]; duration?: number; missingFrames?: number; edges?: RecordingEdges;
 };
@@ -325,98 +325,6 @@ async function inspectGap(store: IDBObjectStore, key: string, rate: number, dura
     packets.sort((a, b) => a.startFrame - b.startFrame);
   }
   return removed + check.start - fillStart;
-}
-
-// Measure the saved edges once during the existing completion scan. This
-// includes any overlap corrections and never adds audio samples to the log.
-function measureEdges(tile: Tile, rate: number, total: number, edges: RecordingEdges) {
-  const pcm = tile.samples;
-  if (!(pcm instanceof Uint8Array)) return;
-  const base = tile.index * rate;
-  const audible = (frame: number) => {
-    const at = frame * channels * pcm24Bytes;
-    return pcm24(pcm, at) !== 0 || pcm24(pcm, at + pcm24Bytes) !== 0;
-  };
-  for (const range of tile.ranges) {
-    const first = base + range.start;
-    const last = Math.min(total, base + range.end);
-    for (let i = first; i < Math.min(last, edges.leadingZeroFrames); i++) {
-      if (audible(i - base)) { edges.leadingZeroFrames = i; break; }
-    }
-    for (let i = last - 1; i >= Math.max(first, total - edges.trailingZeroFrames); i--) {
-      if (audible(i - base)) { edges.trailingZeroFrames = total - i - 1; break; }
-    }
-  }
-}
-
-async function sealRecording(write: ReturnType<typeof recordingWrite>, record: TrackRecording, duration: number) {
-  const { tracks, tiles } = write;
-  const rate = record.sampleRate!;
-  if (!couldBeComplete(record.frames, duration, rate)) return;
-  const total = Math.ceil(duration * rate / 1000);
-  const inspectedFrames = Math.min(total, Math.round(rate * recordingEdgeToleranceMs / 1000));
-  const edges = { leadingZeroFrames: inspectedFrames, trailingZeroFrames: inspectedFrames, inspectedFrames };
-  const timings = await readTileTimings(tiles, record.uri, tile => measureEdges(tile, rate, total, edges));
-  if (!recordingTimeline(timings, rate, total, duration, true).full) return;
-  tracks.put({ ...record, sealed: true, sealVersion: recordingSealVersion });
-  const uri = publicUri(record.uri);
-  deleteRecordingEntries(write, uri);
-  deleteRecordingEntries(write, v3Uri(uri));
-  return edges;
-}
-
-// Earlier V4 builds accepted some short blocks of digital silence. Inspect
-// each recording once, carrying a run across one-second storage boundaries.
-// Only change coverage. Keep the original PCM until a repair succeeds.
-async function checkV4Gaps(tiles: IDBObjectStore, tracks: IDBObjectStore, record: TrackRecording) {
-  const rate = record.sampleRate ?? legacySampleRate;
-  const { minimum, limit, shoulder, edge } = dropoutLimits(rate);
-  const gaps: Range[] = [];
-  let expected = -1, zeroStart = -1, lastSignal = -Infinity;
-  const timings = await readTileTimings(tiles, record.uri, ({ index, samples, ranges }) => {
-    if (!(samples instanceof Uint8Array)) return;
-    const base = index * rate;
-    for (const { start, end } of ranges) {
-      if (base + start !== expected) {
-        zeroStart = -1;
-        lastSignal = -Infinity;
-      }
-      expected = base + end;
-      for (let i = start; i < end; i++) {
-        const at = i * channels * pcm24Bytes;
-        const peak = Math.max(Math.abs(pcm24(samples, at)), Math.abs(pcm24(samples, at + pcm24Bytes)));
-        const frame = base + i;
-        if (!peak) {
-          if (zeroStart < 0) zeroStart = frame;
-          continue;
-        }
-        if (zeroStart >= 0 && zeroStart - lastSignal <= shoulder && frame - zeroStart >= minimum &&
-            frame - zeroStart <= limit && peak >= edge) gaps.push({ start: zeroStart, end: frame });
-        zeroStart = -1;
-        if (peak >= edge) lastSignal = frame;
-      }
-    }
-  });
-  const affected = new Map<number, Range[]>();
-  for (const { start, end } of gaps) {
-    for (let index = Math.floor(start / rate); index * rate < end; index++) {
-      const ranges = affected.get(index) ?? [];
-      ranges.push({ start: Math.max(0, start - index * rate), end: Math.min(rate, end - index * rate) });
-      affected.set(index, ranges);
-    }
-  }
-  for (const [index, holes] of affected) {
-    const tile = await requestResult<Tile>(tiles.get([record.uri, index]));
-    tile.ranges = tile.ranges.flatMap(({ start, end }) => unrecordedRanges(holes, start, end));
-    tiles.put(tile);
-  }
-  const duration = record.duration ?? record.track?.duration;
-  record.frames -= coverage(gaps);
-  record.sealed = hasVerifiedSeal(record) && !gaps.length && !!duration &&
-    recordingTimeline(timings, rate, Math.ceil(rate * duration / 1000), duration, true).full;
-  record.checkedGaps = true;
-  tracks.put(record);
-  return [...affected.keys()];
 }
 
 async function recheckV4(db: IDBDatabase, key: string) {
@@ -735,23 +643,6 @@ async function readRecordingLayout(uri: string, duration: number) {
   const v4 = key.startsWith("v4:");
   const { timeline, full } = recordingTimeline(tiles, sampleRate, total, duration, v4);
   return { version, byIndex, sampleRate, bytesPerSample, bytesPerFrame, total, timeline, full, v4 };
-}
-
-function readTileTimings(store: IDBObjectStore, uri: string, visit?: (tile: Tile) => void) {
-  return new Promise<TileTiming[]>((resolve, reject) => {
-    const timings: TileTiming[] = [];
-    const request = store.openCursor(tileRange(uri));
-    request.onsuccess = () => {
-      const cursor = request.result;
-      if (!cursor) { resolve(timings); return; }
-      const tile = cursor.value as Tile;
-      visit?.(tile);
-      const { index, ranges } = tile;
-      timings.push({ index, ranges });
-      cursor.continue();
-    };
-    request.onerror = () => reject(request.error);
-  });
 }
 
 async function readRecordingTiming(uri: string, duration: number, signal?: AbortSignal, latest = false) {
