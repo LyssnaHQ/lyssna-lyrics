@@ -1,154 +1,38 @@
-import { isString } from "../value-types";
 import { ignoreFailure } from "../ignore-failure";
-import { removeLocal, readLocalJson, writeLocalJson } from "../local-storage";
 import { catalogueTrack } from "../spotify-song";
-import { listen } from "../listen";
 import { upperBound } from "../timeline";
 import type { Host } from "../host";
 import type { RecordingCode } from "./recording-store";
 import { normalizeIsrc } from "../spotify-track-metadata";
+import {
+  hasRecordingCode, indexSongCodes, lookupBatchSize, missingRecordingCodes as unindexed, recordingKey,
+  remember, restoreRecordings, saveCodes, setRecordingWriter, storedRecordings as stored, type Stored,
+} from "./recording-index";
+
+export {
+  forgetRecording, indexRecording, recordingAliases, recordingCode, recordingKey, watchRecordingMatches,
+} from "./recording-index";
 
 type Song = { uri: string; duration?: number; isrc?: string; title?: string };
-type Stored = { key: string; duration?: number; isrc?: string; track?: { title: string }; coverage: { sealed?: boolean; frames: number } };
-const stored = new Map<string, Stored>();
-const unindexed = new Set<string>();
-let backfill: Promise<void> | undefined;
-const codes = new Map<string, string>();
-const releases = new Map<string, Set<string>>();
-// Playback often asks about the same release several times between writes.
-let lastGroup: Set<string> | undefined;
-let lastPreferred: Stored | undefined;
 const pending = new Map<string, Promise<void>>();
-const matches = new EventTarget();
-const aliasCache = "lyssna:recording-releases";
-let cacheTimer: ReturnType<typeof setTimeout> | undefined;
+let backfill: Promise<void> | undefined;
 let host: Host | undefined;
 let load: (() => Promise<Stored[]>) | undefined;
 let loaded: Promise<void> | undefined;
-const lookupBatchSize = 50;
-let persist: ((changes: RecordingCode[]) => Promise<void>) | undefined;
 let singlesUntil = 0;
 
 // Keep the original storage URI. Workers get that URI from the main window,
 // so existing recordings need neither a tile migration nor a second copy.
-export function configureRecordingMatches(source: Host, list: () => Promise<Stored[]>, save: typeof persist) {
+export function configureRecordingMatches(
+  source: Host, list: () => Promise<Stored[]>, save: ((changes: RecordingCode[]) => Promise<void>) | undefined,
+) {
   host = source;
   load = list;
-  persist = save;
-}
-
-export function watchRecordingMatches(refresh: () => void, signal?: AbortSignal) {
-  return listen(matches, "change", refresh, { signal });
-}
-
-// Only retain verified siblings of saved recordings, never the whole playlist.
-function cacheAliases() {
-  if (cacheTimer !== undefined) return;
-  cacheTimer = setTimeout(() => {
-    cacheTimer = undefined;
-    const visited = new Set<string>();
-    const aliases: [string, string][] = [];
-    for (const key of stored.keys()) {
-      const code = codes.get(key);
-      if (!code) continue;
-      const group = releases.get(code);
-      if (!group || group.size < 2) continue;
-      // A pair with any aliases has just one stored key.
-      if (group.size > 2) {
-        if (visited.has(code)) continue;
-        visited.add(code);
-      }
-      for (const uri of group) if (!stored.has(uri)) aliases.push([uri, code]);
-    }
-    try {
-      if (aliases.length) writeLocalJson(aliasCache, aliases.slice(-512));
-      else removeLocal(aliasCache);
-    } catch { /* Storage may be full. */ }
-  }, 500);
-}
-
-function hasRecording(group: Set<string>) {
-  for (const key of group) if (stored.has(key)) return true;
-  return false;
-}
-
-// Keep metadata transactions bounded, even for large playlists.
-function saveCodes(changes: RecordingCode[]) {
-  for (let i = 0; i < changes.length; i += lookupBatchSize) {
-    const batch = changes.length <= lookupBatchSize ? changes : changes.slice(i, i + lookupBatchSize);
-    void persist?.(batch).catch(ignoreFailure);
-  }
-}
-
-function remember(uri: string, code: string, changes?: RecordingCode[]) {
-  unindexed.delete(uri);
-  const known = codes.get(uri);
-  if (known === code) return;
-  lastGroup = lastPreferred = undefined;
-  const previous = releases.get(known ?? "");
-  previous?.delete(uri);
-  codes.set(uri, code);
-  const group = releases.get(code) ?? new Set<string>();
-  group.add(uri);
-  releases.set(code, group);
-  const record = stored.get(uri);
-  if (record && !record.isrc) {
-    record.isrc = code;
-    const change = { uri, isrc: code };
-    if (changes) changes.push(change);
-    else saveCodes([change]);
-  }
-  if (previous || (group.size > 1 && (record || hasRecording(group)))) {
-    cacheAliases();
-    matches.dispatchEvent(new Event("change"));
-  }
-}
-
-export function indexRecording(item: Stored) {
-  const { key, duration, isrc, coverage } = item;
-  const previous = stored.get(key);
-  const code = normalizeIsrc(isrc) ?? codes.get(key);
-  stored.set(key, { key, duration: duration ?? previous?.duration, isrc: code,
-    coverage: { frames: coverage.frames, sealed: coverage.sealed },
-    track: item.track ? { title: item.track.title } : previous?.track });
-  if (code) {
-    if (codes.get(key) !== code) return remember(key, code);
-    lastGroup = lastPreferred = undefined;
-    if ((!previous || !!previous.coverage.sealed !== !!coverage.sealed) && (releases.get(code)?.size ?? 0) > 1) {
-      cacheAliases();
-      matches.dispatchEvent(new Event("change"));
-    }
-  } else if (catalogueTrack.test(key)) unindexed.add(key);
-}
-
-export function forgetRecording(uri?: string) {
-  // A sibling with its own partial still has physical coverage after deletion.
-  const cleared = uri ? [uri, ...recordingAliases(uri).filter(key => key !== uri && !stored.has(key))] : [];
-  lastGroup = lastPreferred = undefined;
-  if (uri) {
-    stored.delete(uri);
-    unindexed.delete(uri);
-  } else {
-    stored.clear();
-    unindexed.clear();
-  }
-  matches.dispatchEvent(new Event("change"));
-  cacheAliases();
-  return cleared;
+  setRecordingWriter(save);
 }
 
 async function ready() {
-  if (!load) return;
-  await (loaded ??= load().then(items => {
-    items.forEach(indexRecording);
-    try {
-      const aliases = readLocalJson(aliasCache, []);
-      for (const [uri, code] of aliases) {
-        if (catalogueTrack.test(uri) && isString(code) && normalizeIsrc(code) === code &&
-            releases.has(code) && !codes.has(uri)) remember(uri, code);
-      }
-    } catch { /* Resolve missing codes through Spotify. */ }
-  }).catch(() => { loaded = undefined; }));
+  if (load) await (loaded ??= load().then(restoreRecordings).catch(() => { loaded = undefined; }));
 }
 
 // Only the primary recording code counts. Alternate IDs on a Spotify track
@@ -164,11 +48,11 @@ async function lookup(source: Host, uris: string[]) {
       if (code && track?.uri === uris[i]) remember(uris[i], code, changes);
     });
     saveCodes(changes);
-    if (tracks && uris.every(uri => codes.has(uri))) return;
+    if (tracks && uris.every(uri => hasRecordingCode(uri))) return;
   }
   for (let i = 0; i < uris.length; i += 4) {
     await Promise.all(uris.slice(i, i + 4).map(async (uri, j) => {
-      if (codes.has(uri)) return;
+      if (hasRecordingCode(uri)) return;
       const code = normalizeIsrc(await source.lookupIsrc(ids[i + j]).catch(ignoreFailure));
       if (code) remember(uri, code);
     }));
@@ -177,7 +61,7 @@ async function lookup(source: Host, uris: string[]) {
 
 async function identify(keys: string[], signal?: AbortSignal) {
   if (!host) return;
-  const missing = [...new Set(keys)].filter(uri => catalogueTrack.test(uri) && !codes.has(uri));
+  const missing = [...new Set(keys)].filter(uri => catalogueTrack.test(uri) && !hasRecordingCode(uri));
   for (let start = 0; start < missing.length && !signal?.aborted;) {
     const batch = missing.slice(start, start + (Date.now() < singlesUntil ? 4 : lookupBatchSize));
     start += batch.length;
@@ -187,14 +71,14 @@ async function identify(keys: string[], signal?: AbortSignal) {
     const tasks = new Set<Promise<void> | undefined>();
     for (const uri of batch) {
       const active = pending.get(uri);
-      if (!active && !codes.has(uri)) fresh.push(uri);
+      if (!active && !hasRecordingCode(uri)) fresh.push(uri);
       else tasks.add(active);
     }
     if (fresh.length) {
       // A new view can join this batch before the previous one closes.
       const task = lookup(host, fresh).finally(() => {
         for (const uri of fresh) {
-          if (codes.has(uri)) pending.delete(uri);
+          if (hasRecordingCode(uri)) pending.delete(uri);
           else setTimeout(() => pending.delete(uri), 60_000);
         }
       });
@@ -203,46 +87,6 @@ async function identify(keys: string[], signal?: AbortSignal) {
     }
     await Promise.all(tasks);
   }
-}
-
-export const recordingCode = (uri: string) => codes.get(uri);
-
-function preferredRecording(group: Set<string>) {
-  if (group === lastGroup) return lastPreferred;
-  let best: Stored | undefined;
-  for (const key of group) {
-    const item = stored.get(key);
-    if (!item) continue;
-    const sealed = !!item.coverage.sealed;
-    if (!best || (sealed !== !!best.coverage.sealed ? sealed : item.coverage.frames > best.coverage.frames)) best = item;
-  }
-  lastGroup = group;
-  lastPreferred = best;
-  return best;
-}
-
-// Each complete recording owns its own audio. Partial recordings keep theirs
-// until a complete sibling is available.
-function resolvedKey(uri: string, own: Stored | undefined, best: Stored | undefined) {
-  return own && (own.coverage.sealed || !best?.coverage.sealed) ? uri : best?.key ?? uri;
-}
-
-export function recordingKey(uri: string) {
-  const own = stored.get(uri);
-  if (own?.coverage.sealed) return uri;
-  const group = releases.get(codes.get(uri) ?? "");
-  return group && group.size > 1 ? resolvedKey(uri, own, preferredRecording(group)) : uri;
-}
-
-export function recordingAliases(key: string) {
-  const group = releases.get(codes.get(key) ?? "");
-  if (!group || group.size < 2) return [key];
-  const best = preferredRecording(group);
-  const aliases: string[] = [];
-  for (const uri of group) {
-    if (resolvedKey(uri, stored.get(uri), best) === key) aliases.push(uri);
-  }
-  return aliases;
 }
 
 // Duration and title prioritize metadata requests for unindexed releases.
@@ -288,14 +132,9 @@ function sortedDurations(items: { duration?: number }[]) {
 export async function matchRecordingRows(songs: Song[], signal?: AbortSignal) {
   await ready();
   if (signal?.aborted) return;
-  const changes: RecordingCode[] = [];
-  for (const song of songs) {
-    const code = normalizeIsrc(song.isrc);
-    if (code && catalogueTrack.test(song.uri)) remember(song.uri, code, changes);
-  }
-  saveCodes(changes);
-  if (!stored.size) return;
-  const rows = songs.filter(song => (unindexed.size > 0 || !codes.has(song.uri)) &&
+  const missing = indexSongCodes(songs);
+  if (!stored.size || (!missing && !unindexed.size)) return;
+  const rows = songs.filter(song => (unindexed.size > 0 || !hasRecordingCode(song.uri)) &&
     catalogueTrack.test(song.uri) && !stored.get(recordingKey(song.uri))?.coverage.sealed);
   if (!rows.length) return;
   const records = [...stored.values()].filter(item => catalogueTrack.test(item.key));
@@ -305,12 +144,12 @@ export async function matchRecordingRows(songs: Song[], signal?: AbortSignal) {
   const groups = [titles, first, rest];
   let rowPriority, recordingPriority;
   for (const item of records) {
-    if (codes.has(item.key)) continue;
+    if (hasRecordingCode(item.key)) continue;
     rowPriority ??= lookupPriority(rows, song => song.title);
     groups[rowPriority(item.track?.title, item.duration)].push(item.key);
   }
   for (const song of rows) {
-    if (codes.has(song.uri)) continue;
+    if (hasRecordingCode(song.uri)) continue;
     recordingPriority ??= lookupPriority(records, item => item.track?.title);
     groups[recordingPriority(song.title, song.duration)].push(song.uri);
   }
@@ -322,7 +161,7 @@ export async function resolveRecording(uri: string, duration?: number) {
   await ready();
   const key = recordingKey(uri);
   if (stored.get(key)?.coverage.sealed) {
-    if (!codes.has(uri)) void identify([uri]);
+    if (!hasRecordingCode(uri)) void identify([uri]);
     return key;
   }
   const playing = host.track();
@@ -330,8 +169,8 @@ export async function resolveRecording(uri: string, duration?: number) {
   const song = { uri, duration: duration || (current ? host.duration() : undefined), title: current ? playing.title : undefined };
   const known = current && normalizeIsrc(playing.isrc);
   if (known) remember(uri, known);
-  else if (!codes.has(uri)) await identify([uri]);
-  if (unindexed.size && codes.has(uri) && !stored.get(recordingKey(uri))?.coverage.sealed) {
+  else if (!hasRecordingCode(uri)) await identify([uri]);
+  if (unindexed.size && hasRecordingCode(uri) && !stored.get(recordingKey(uri))?.coverage.sealed) {
     // Join pending lookups for likely matches before starting a second copy.
     await identify([...unindexed].filter(key => candidate(song, stored.get(key)!)));
     if (!backfill && unindexed.size) {
