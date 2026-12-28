@@ -623,6 +623,8 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 23b04c3d | Render static lyric words together | 1,445,502 | 710.83 |
 | 142726f1 | Refresh lyric highlights on font swaps | 1,445,593 | 710.92 |
 | c0e46985 | Cache private panels by content | 1,445,593 | 710.92 |
+| b3f7d50b | Skip unchanged countdown styles | 1,445,266 | 710.85 |
+| 00778a49 | Compact the third-party notice header | 1,442,818 | 710.85 |
 
 ## Clean builds at 6761838c
 
@@ -1864,6 +1866,13 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - The private file went from 1,446,617 to 1,249,350 bytes. Local gzip went from 721,184 to 572,312. The three verified files add 91,828, 26,112 and 30,913 bytes on a cache miss. Cold gzip plus files totals 721,165 bytes before headers. Two local private builds preserved the same files and timestamps. All three HTTPS responses matched SHA-256 with CORS enabled and four hours of freshness.
 - In 61 alternating Node VM pairs with in-memory responses, median startup took 29.95 and 29.77 ms. Startup plus four opens took 44.28 and 43.63 ms. Treat these as similar. Spotify cache retention, network latency and time to first use need in-client measurement.
 - Production modules shared concurrent opens and kept live imports. Settings opened during stalled and offline downloads. Verified preloads opened offline. A cold offline start can leave the three optional panels unavailable until a retry. Missing keys, 404s and damaged or swapped bytes failed before import. Reopening retried with cache bypass. Simulated Blob failures recovered and closed panels stayed closed.
+
+## Countdown springs and notice formatting
+
+- Compared e6d13849 to b3f7d50b with the production component in React and LinkeDOM. Across 4,013 simulated frames, all dot CSS values and visibility flags matched through seeks, pauses, motion changes and clock replacement. Writes fell from 48,156 to 7,669. Median elapsed time for 1,080 updates at a 60 Hz cadence fell from 7.06 to 2.80 ms over 47 alternating pairs. At 120 Hz, 2,160 updates took 14.44 and 5.45 ms. These measurements exclude browser layout and paint.
+- One closure per property made the file smaller but increased retained heap in the active case. Keeping the last formatted value on each spring took about 12.0 KB per active row against 13.3 KB originally and 13.9 KB for closures. Estimates use 13 rounds with 480 instances and forced collection.
+- At 00778a49 one block comment saved 2,448 bytes including updates to the spring path and font description. The notice text matched after those edits. The JS payload stayed identical. Both the regular block and a line comment fallback for embedded terminators and Unicode line breaks compiled. Node gzip saved 216 bytes in the regular file. Brotli varied by quality, from a 1,255-byte saving at level 4 to a 135-byte increase at level 5.
+- Live e6d13849 transferred 566,376 bytes with Brotli, or 715,229 bytes including the three panels on a cold cache, versus 717,311 for 0cc37596. All three panel hashes carried over to 00778a49.
 
 ## Follow-up measurements
 
