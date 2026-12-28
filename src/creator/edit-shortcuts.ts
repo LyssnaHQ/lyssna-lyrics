@@ -2,7 +2,7 @@ import type { RefObject } from "react";
 import { focusWithoutScroll } from "../focus";
 import { cancelImmediateEvent, captureKeys, listen, preventDefault } from "../listen";
 import { playbarSelectors } from "../playbar-controls";
-import { IS_MAC } from "./environment";
+import { IS_MAC } from "../platform";
 import type { CreatorLine, Cursor } from "./ttml-creator-model";
 
 export const shortcutTargets = {

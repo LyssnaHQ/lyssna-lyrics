@@ -1,3 +1,6 @@
+// Keep the panel styles together for the bundle compressor.
+import css from "./ttml-creator.css?inline&panel";
+import submitCss from "./submit-check.css?inline&panel";
 import { isNumber } from "../value-types";
 import { ignoreFailure } from "../ignore-failure";
 import { useCommittedRef } from "../component-refs";
@@ -30,7 +33,8 @@ import { importedLrc } from "../lrc";
 import { submitLyssnaTtml, type SubmissionFeedback } from "../lyssna-submission";
 import { lyssnaInstallReady } from "../lyssna-api";
 import { pageZoom, useDisplayScale } from "../display-scale";
-import { IS_MAC, CreatorEnvironment, type CreatorEnvironmentValue, type CreatorScrub } from "./environment";
+import { IS_MAC } from "../platform";
+import { CreatorEnvironment, type CreatorEnvironmentValue, type CreatorScrub } from "./environment";
 import { couldBeComplete, readRecordedClip, recordedCoverage, previousPercent, recordingPercent, savedAudioCleared, type RecordingCoverage, type SavedRecording } from "./captured-replay";
 import { recordedAudioSaved, type SpotifyCapture } from "./spotify-capture";
 import { recordingExportEnabled, type RecordingFormat } from "./recording-export";
@@ -44,15 +48,13 @@ import { createEditorAudioVolume, importedAudioBoostDb } from "./editor-audio-vo
 import { scheduleEditorAudioClip, type EditorAudioClip } from "./editor-audio-clip";
 import { legacyRecordingGain, spotifyVolumeGain, usesMeasuredSpotifyVolume } from "./spotify-volume-curve";
 import { creatorPitchSpectrum, creatorSpectrum, creatorWaveform } from "./audio";
-import { findCreatorTempos } from "./recorded-spectrum";
+import { findCreatorTempos } from "./tempo-detection";
 import { readSpotifyBeat, resolveTempoCandidates, type TapFit } from "./beat-tempo";
 import { TtmlCreator } from "./ttml-creator";
 import type { ReviewEditor } from "./review-editor";
 import { currentCreatorLyrics, within } from "./current-lyrics";
 import { dismissDraft } from "./ttml-working";
 import type { CreatorState, PlayerRequest, Track } from "./types";
-import css from "./ttml-creator.css?inline&panel";
-import submitCss from "./submit-check.css?inline&panel";
 import { meterStyles } from "../plugin-styles";
 import { useRecordingKey } from "./recording-meter";
 

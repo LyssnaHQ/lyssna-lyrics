@@ -3,7 +3,7 @@ import { ChevronDown, Trash2, X } from "lucide-react";
 import { dismissOnBackdrop } from "../backdrop";
 import { stopPropagation } from "../listen";
 import { artistLabel } from "../spotify-song";
-import { IS_MAC } from "./environment";
+import { IS_MAC } from "../platform";
 import { type DraftVersion, type SavedSong, savedLabel } from "./ttml-saves";
 import type { Track } from "./types";
 

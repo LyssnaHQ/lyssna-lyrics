@@ -2,10 +2,20 @@ import { ignoreFailure } from "../ignore-failure";
 import { useCallback, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useCreatorEnvironment } from "./environment";
 import { recordedCoverage, savedAudioCleared, type RecordingUpdate } from "./captured-replay";
-import { readCreatorSpectrumTile } from "./recorded-spectrum";
+import { readRecordedSpectrumTile } from "./recorded-spectrum";
 import { recordedAudioSaved } from "./spotify-capture";
-import { hasLiveSpectrum, LIVE_TILE_MS, liveSpectrumCleared } from "./spectrum-storage";
+import { hasLiveSpectrum, LIVE_TILE_MS, liveSpectrumCleared, mergeLiveTile, readLiveTiles } from "./spectrum-storage";
 import type { TimingSpectrumTile } from "./spectrum-timing";
+
+async function readCreatorSpectrumTile(uri: string, index: number, signal: AbortSignal, voice = false) {
+  if (voice) return readRecordedSpectrumTile(uri, index, signal, 512, 256, true);
+  const [recorded, [legacy]] = await Promise.all([
+    readRecordedSpectrumTile(uri, index, signal).catch(ignoreFailure),
+    readLiveTiles(uri, index, index).catch(() => []),
+  ]);
+  signal.throwIfAborted();
+  return recorded && legacy ? mergeLiveTile(recorded, legacy) : recorded ?? legacy;
+}
 
 export function useLiveSpectrum(uri: string, preferVoice = false) {
   const { capture, view } = useCreatorEnvironment();

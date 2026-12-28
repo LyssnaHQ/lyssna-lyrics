@@ -13,7 +13,7 @@ import { hasLyssnaSession, subscribeLyssnaAccount } from "./lyssna-account";
 import { LyssnaSignIn } from "./lyssna-sign-in";
 import { FeedbackNotice } from "./feedback-notice";
 import { Ambience } from "./lyssna/ambience";
-import { IS_MAC } from "./creator/environment";
+import { IS_MAC } from "./platform";
 import { lyricsChanged } from "./local-lyrics";
 import { MotionArtwork, useAlbumMotionArtwork } from "./motion-artwork";
 import { usePlayback } from "./playback";

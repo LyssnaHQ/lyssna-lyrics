@@ -1,7 +1,8 @@
 import { useLatest } from "../component-refs";
 import { listen, preventDefault } from "../listen";
 import { playbarSelectors } from "../playbar-controls";
-import { IS_MAC, MODIFIER, useCreatorEnvironment } from "./environment";
+import { IS_MAC, MODIFIER } from "../platform";
+import { useCreatorEnvironment } from "./environment";
 import {
   type ReactNode,
   useEffect,

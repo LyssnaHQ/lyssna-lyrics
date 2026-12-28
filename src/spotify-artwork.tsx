@@ -8,7 +8,7 @@ import type { ReadyMotionCover } from "./motion-artwork";
 import { LyricsVisualiser } from "./lyssna/lyrics-visualiser";
 import { VISUALISER_BARS, type VisualiserFrame } from "./lyssna/visualiser-frame";
 import { playCanvasMedia } from "./canvas-media";
-import { IS_MAC } from "./creator/environment";
+import { IS_MAC } from "./platform";
 import type { SpotifyCapture } from "./creator/spotify-capture";
 import { useSavedSpectrum } from "./creator/use-saved-spectrum";
 import { cappedFps } from "./lyssna/frame-cap";

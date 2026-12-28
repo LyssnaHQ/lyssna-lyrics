@@ -75,7 +75,8 @@ import {
   X,
 } from "lucide-react";
 import { readHiddenShortcuts, shortcutAvailable, shortcutKey, type Shortcut } from "./creator-shortcuts";
-import { IS_MAC, MODIFIER, useCreatorClock, useCreatorEnvironment, useCreatorMenuDismiss, useCreatorTick } from "./environment";
+import { IS_MAC, MODIFIER } from "../platform";
+import { useCreatorClock, useCreatorEnvironment, useCreatorMenuDismiss, useCreatorTick } from "./environment";
 import type { Host } from "../host";
 import { diagnosticLoggingEnabled, logCreatorTiming, type DiagnosticFields } from "../diagnostics";
 import type { CreatorState, Lyrics, PlayerRequest, Track } from "./types";

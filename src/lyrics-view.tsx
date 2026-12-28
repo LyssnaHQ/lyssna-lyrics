@@ -40,7 +40,7 @@ import { useLocalTrackIsrc } from "./local-track-isrc";
 import { useFirstUploadNotice } from "./first-upload-notice";
 import type { CreatorPlayback } from "./creator/surface";
 import { useReviewComments, type ReviewEditor, type ReviewPreview } from "./creator/review-editor";
-import { IS_MAC } from "./creator/environment";
+import { IS_MAC } from "./platform";
 import { useCreatorRepeat } from "./creator/repeat";
 import { type SpotifyCapture } from "./creator/spotify-capture";
 import { toLyrics } from "./creator/preview-lyrics";

@@ -4,7 +4,7 @@ import { focusWithoutScroll } from "./focus";
 import { cancelEvent, preventDefault } from "./listen";
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
 import { ChevronLeft, ChevronRight, Disc3, MicVocal, Play, RotateCw, UserRound } from "lucide-react";
-import { IS_MAC } from "./creator/environment";
+import { IS_MAC } from "./platform";
 import { spotifySongKey } from "./spotify-song";
 import { spotifyTrackMetadata } from "./spotify-track-metadata";
 import type { WrappedPackArt, WrappedSong } from "./wrapped-data";

@@ -3,7 +3,8 @@ import { cancelEvent, listen } from "../listen";
 import { Dropdown } from "../dropdown";
 import { automationBadge, creatorAutomations, readAutomationStart, saveAutomationStart, type Automation, type AutomationStart } from "./automations";
 import { shortcutBadge, shortcutGroups, type Shortcut, type ShortcutPins } from "./creator-shortcuts";
-import { IS_MAC, MODIFIER, useCreatorEnvironment } from "./environment";
+import { IS_MAC, MODIFIER } from "../platform";
+import { useCreatorEnvironment } from "./environment";
 import { type ReactElement, useEffect, useState } from "react";
 import {
   ArrowRightToLine, AudioLines, Brackets, Copy, Crosshair, Download, Eye, FileInput, FlaskConical, Gauge,

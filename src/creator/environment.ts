@@ -92,9 +92,6 @@ export function useCreatorMenuDismiss(open: boolean, close: () => void,
   }, [open, view, menu, trigger]);
 }
 
-export const IS_MAC = /Mac/i.test(navigator.platform);
-export const MODIFIER = IS_MAC ? "Cmd" : "Ctrl";
-
 export function useCreatorTick(playing: boolean, enabled: boolean, onPosition: (position: number) => void, frameInterval = 15) {
   const { view, read, watchPosition } = useCreatorEnvironment();
   const callback = useCommittedRef(onPosition);
