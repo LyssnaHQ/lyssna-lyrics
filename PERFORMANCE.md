@@ -697,6 +697,7 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 705c48dd | Cache compact Apple song candidates and pick the closest in one pass | 1,358,017 | 688.28 |
 | 177cea7b | Decode missing local tags on demand and prepare each playlist match once | 1,358,171 | 688.38 |
 | 1de9831e | Release stale local scans with a shared cache timer | 1,358,372 | 688.42 |
+| fe0dd734 | Share lookup lifetimes and release idle request caches | 1,358,574 | 688.51 |
 
 ## Clean builds at 6761838c
 
@@ -2232,6 +2233,14 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - Compared with d53f3bfd in 13 alternating Node pairs, four inactive playlists of 3,500 synthetic rows held 16,977,560 vs 592 median net heap bytes after expiry and forced collection. All 12 sampled weak references survived in the old version and none in the new one. Before expiry both held about 17 MB. Active views, queues and other owners can still hold the rows. This measures the cache in isolation with simulated time and host calls.
 - Rejected a smaller projection of active tracks. Retained heap for one 3,500-row fixture fell from 4,494,800 to 925,624 bytes but loading including JSON parsing rose from 7.154 to 8.912 ms and later restrictions on shared rows could be missed. With the retained references, queue sizes in both builds went from 3,492 to 3,491 after a post-expiry restriction, with the same selected UID and metadata changes. Clearing lyrics kept the active queue. Disposing the plugin's local playback handler released it.
 - Compared the built modules across 61 local request callbacks, including in-flight expiry, rejected replacements, evictions, clock rollback, clearing and shutdown. Matched 25,559 lyric callbacks with 16,365 reads, 9,194 cache hits and 4,551 timer firings. In 2,100 sort simulations, 53,151 requests and 7,203 refreshes matched. Also matched 28 delayed requests, 250 row edits and 565 repeated-reference edits. No timer remained after teardown. Added 201 regular and 205 private module bytes. The private build measured 1,068,978 bytes, 481,056 with gzip and 454,094 with Brotli 5. Panel hashes stayed the same.
+
+## Lookup lifetimes and cold requests
+
+- Compared with 428c1878. Apple search, Spotify metadata, songwriter credits and translations reuse pending requests and start their distinct freshness windows when each request settles. One timer clears a cache once all of its results are stale. Stopping the plugin drops the registered caches. A late completion cannot rearm the timer. Standalone reads still check freshness without starting a timer. A synchronous Spotify host exception used to keep the rejected promise forever. The next lookup now retries.
+- Two minified Node traces of 16,000 operations each matched result and network request hashes, with 165 delayed responses and 10,648 shared songwriter or translation promises in each. Also matched 593 Spotify batch cases, 11,838 Apple outputs and 1,020 Apple requests. A per-entry sweep changed translation behavior under eviction pressure, with 3,456 vs 3,534 requests. Kept whole-cache expiry. Starting fresh after idle time can still change future eviction order.
+- With 128 synthetic tracks, 96 songwriter and Apple queries each and 32 translations of 140 lines, the median net heap after idle expiry and forced collection was 1,576,752 vs 1,176 bytes in 11 alternating Node pairs. All 24 sampled references survived before and none after. The retained design fired 9 times vs 97 with individual expiry on the same workload.
+- Median of 43 alternating pairs with simulated responses, excluding real Spotify and network time. For 28,000 hits, validating track IDs only on misses and returning cached promises directly took Spotify reads from 3.050 to 0.933 ms and songwriter reads from 2.681 to 0.996 ms. For 6,300 misses, Spotify took 5.906 vs 5.375 ms and songwriter reads 4.578 vs 3.333 ms. The first shared implementation slowed credit reads. Collecting names in one pass fixed that. Translation timings were mixed at 1.650 vs 1.647 ms for 5,500 hits and 7.498 vs 7.648 ms for 900 misses.
+- Private file 1,068,978 to 1,069,172 bytes, gzip 481,056 to 481,230 and local Brotli 5 from 454,094 to 454,176. Three panel hashes stayed the same. The clean regular build repeated byte for byte. Beat Saber grew from 60,529 to 60,641 bytes.
 
 ## Follow-up measurements
 
