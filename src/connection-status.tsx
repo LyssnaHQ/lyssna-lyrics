@@ -7,7 +7,7 @@ import type { Host } from "./host";
 import { createPortal } from "./host-dom";
 import { hasLyssnaSession, lyssnaAccountRequest, subscribeLyssnaAccount } from "./lyssna-account";
 import { lyssnaApiOrigin, lyssnaRequest } from "./lyssna-api";
-import type { BuildOptions } from "./settings-panel";
+import type { BuildOptions } from "./build-options";
 
 type Probe = {
   label: string;

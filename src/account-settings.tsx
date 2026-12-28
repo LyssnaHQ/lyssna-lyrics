@@ -11,7 +11,8 @@ import { WinterGimmickSetting } from "./gimmick-settings";
 import { SettingRow, SettingsSection, Toggle } from "./lyssna/setting-row";
 import { setCloudSettings, syncNow, useCloudSettings } from "./cloud-settings";
 import { readActAs } from "./lyssna-act-as";
-import { SubmissionPlaylist, submissionPlaylistName } from "./submission-playlist";
+import { submissionPlaylistName } from "./submission-playlist";
+import { SubmissionPlaylist } from "./submission-playlist-settings";
 import type { Host, Track } from "./host";
 
 async function accountPages<T>(path: string) {

@@ -10,7 +10,7 @@ import { setFrameCap } from "./lyssna/frame-cap";
 import type { Lyrics } from "./lyssna/types";
 import { setWindowActivity } from "./lyssna/window-activity";
 import { readSettingFlag, readSettings, saveSettings, settingsEvent, type Settings } from "./settings";
-import { channelLabels, type BuildOptions } from "./build-channels";
+import { channelLabels, type BuildOptions } from "./build-options";
 import { ReviewPanel, SettingsPanel } from "./lazy-panels";
 import { applySettingsReset, takeSettingsReset } from "./settings-reset";
 import { copySpotifyFonts } from "./font-settings";

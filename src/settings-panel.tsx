@@ -32,13 +32,12 @@ import { StoredDataSettings } from "./creator/stored-data-settings";
 import { recordingOutputs, watchRecordingOutputs } from "./creator/recording-output";
 import { usesMeasuredSpotifyVolume } from "./creator/spotify-volume-curve";
 import { SettingsScrollArea } from "./overlay-scrollbar";
-import { channelLabels, useBuildChannels, type BuildOptions } from "./build-channels";
+import { useBuildChannels } from "./build-channels";
+import { channelLabels, type BuildOptions } from "./build-options";
 import { SupportLinks } from "./support-links";
 import { showContextMenu, popoverClosed } from "./anchored-popover";
 import { FeedbackNotice, type Feedback, type ReportFeedback } from "./feedback-notice";
 import type { Host, Track } from "./host";
-
-export { channelLabels, type BuildOptions, type Channel } from "./build-channels";
 
 const Firework = createIcon(["firework", [
   ["path", { d: "M12 22v-8m0-8V2M9 7 6 4m9 3 3-3M8 10Q4 8 2 11m14-1q4-2 6 1M9 13q-3 1-3 4m9-4q3 1 3 4", key: "burst" }],

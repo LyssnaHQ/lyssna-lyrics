@@ -1,38 +1,26 @@
 import { ignoreFailure } from "./ignore-failure";
-import { readLocal, writeLocal, removeLocal, writeLocalJson } from "./local-storage";
-import { listen } from "./listen";
-import { useEffect, useState } from "react";
+import { readLocal, writeLocal, writeLocalJson } from "./local-storage";
 import { orders, playlistTracks, submissionHistory, type Contribution } from "./contribution-order";
-import { ListMusic, RefreshCw } from "lucide-react";
 import { logDiagnostic } from "./diagnostics";
-import { Dropdown } from "./dropdown";
-import { FeedbackNotice, type Feedback } from "./feedback-notice";
+import type { Feedback } from "./feedback-notice";
 import { spicetify, spotikit, type Host } from "./host";
 import { cachedLyssnaProfile, lyssnaAccountRequest, lyssnaSessionIdentity, subscribeLyssnaAccount } from "./lyssna-account";
 import { readActAs, subscribeActAs } from "./lyssna-act-as";
 import type { LyssnaNotifications } from "./lyssna-notifications";
 import { submittedTrack, syncFeedbackChanged } from "./creator/submission-feedback";
 import { playlistContentsChanged, playlistId as parsePlaylistId } from "./spotify-song";
-import { SettingRow, Toggle } from "./lyssna/setting-row";
 import { playlistTitles as kinds, submissionCover } from "./submission-cover";
 import { canReview, reviewApproved, type ReviewLink, type ReviewSubmission } from "./creator/review-api";
 
-type Kind = keyof typeof kinds;
-const withReviews = (kind: Kind) => kind === "reviewed" || kind === "combined";
-const minimumShare = (kind: Kind) => kind === "submissions" ? 30 : 10;
-const descriptions: Record<Kind, string> = {
-  submissions: `Your originals and edits with at least ${minimumShare("submissions")}% credit by default.`,
-  contributions: "Your credited edits to other people's songs.",
-  reviewed: "Other people's syncs you approved, excluding self-approvals.",
-  combined: "Your credited edits and other people's syncs you approved.",
-};
-
-const submissionOrders = { ...orders, newest: "Newest first", oldest: "Oldest first" };
-const schedules = [
+export type Kind = keyof typeof kinds;
+export const withReviews = (kind: Kind) => kind === "reviewed" || kind === "combined";
+export const minimumShare = (kind: Kind) => kind === "submissions" ? 30 : 10;
+export const submissionOrders = { ...orders, newest: "Newest first", oldest: "Oldest first" };
+export const schedules = [
   ["upload", "On Upload"], ["6", "Every 6 hours"], ["12", "Every 12 hours"],
   ["24", "Every 24 hours"], ["72", "Every 3 days"], ["168", "Every 7 days"], ["manual", "Manual only"],
 ] as const;
-type Preferences = {
+export type Preferences = {
   pendingTracks?: Record<string, string>;
   approvedTracks?: Record<string, { id: string; submittedAt: string }>;
   order: keyof typeof orders; includeMinor: boolean; uri?: string; managed?: string[]; cover?: string;
@@ -65,7 +53,7 @@ const playlistPlatform = () => (spotikit()?.Platform ?? spicetify()?.Platform) a
 const owned = (item: LibraryItem, spotify: string) => item.isOwnedBySelf ?? item.owner?.username === spotify;
 
 const normalizeName = (text: string) => text.trim().replaceAll("\u2019", "'").toLowerCase();
-async function ownedPlaylists(spotify: string, startup = false) {
+export async function ownedPlaylists(spotify: string, startup = false) {
   const root = playlistPlatform()?.RootlistAPI;
   const library = await (root?.getContents?.() ?? root?.getRootContents?.());
   if (!Array.isArray(library?.items)) throw new Error("Couldn't check your Spotify library. Try again or paste a playlist link.");
@@ -84,10 +72,11 @@ async function ownedPlaylists(spotify: string, startup = false) {
   return (name: string) => [...(matches.get(normalizeName(name)) ?? [])];
 }
 const running = new Map<string, Promise<Feedback>>();
-const changes = new EventTarget();
-const playlistKey = (account: string, spotify: string, kind: Kind) =>
+export const playlistJob = (key: string) => running.get(key);
+export const playlistChanges = new EventTarget();
+export const playlistKey = (account: string, spotify: string, kind: Kind) =>
   `lyssna.${kind === "submissions" ? "submission" : kind}-playlist.${account}.${encodeURIComponent(spotify)}`;
-function read(key: string): Preferences {
+export function readPlaylist(key: string): Preferences {
   const defaults: Preferences = { order: "newest", includeMinor: false, schedule: "upload" };
   const raw = readLocal(key);
   if (!raw) return defaults;
@@ -321,7 +310,7 @@ async function sync(host: Host, account: string, spotify: string, key: string, u
         host.spotifyUsername() !== spotify) throw new Error("Account changed. Reopen Account settings.");
   };
   guard();
-  const prefs = read(key);
+  const prefs = readPlaylist(key);
   const platform = playlistPlatform();
   const api = platform?.PlaylistAPI;
   if (!api?.getContents || !api.add || !api.remove)
@@ -337,7 +326,7 @@ async function sync(host: Host, account: string, spotify: string, key: string, u
     if (!owned(metadata, spotify) || metadata.canAdd === false || metadata.canRemove === false)
       throw new Error("Choose a playlist you own and can edit in Spotify.");
     for (const other of Object.keys(kinds) as Kind[]) {
-      if (other !== kind && read(playlistKey(account, spotify, other)).uri === uri)
+      if (other !== kind && readPlaylist(playlistKey(account, spotify, other)).uri === uri)
         throw new Error("This playlist is already linked to " + kinds[other] + " on this device.");
     }
     prefs.uri = uri;
@@ -449,23 +438,23 @@ async function sync(host: Host, account: string, spotify: string, key: string, u
   return { tone: "success", message: `${tracks.length} tracks synced.` + details };
 }
 
-function refreshPlaylist(host: Host, account: string, spotify: string, username: string, kind: Kind, link?: string) {
+export function refreshPlaylist(host: Host, account: string, spotify: string, username: string, kind: Kind, link?: string) {
   const key = playlistKey(account, spotify, kind);
   const current = running.get(key);
   if (current) return current;
   const job = (async () => {
     // Persist the start, including failed attempts, so a broken link cannot
     // trigger a tight retry loop. Uploads during the job remain newer.
-    writeLocalJson(key, { ...read(key), reviewScheduleActive: withReviews(kind), lastRun: Date.now() });
+    writeLocalJson(key, { ...readPlaylist(key), reviewScheduleActive: withReviews(kind), lastRun: Date.now() });
     return sync(host, account, spotify, key, username, kind, link);
   })().catch((error): Feedback => ({
     tone: "error", message: error instanceof Error ? error.message : "Couldn't update the playlist. Try refreshing again.",
   })).finally(() => {
     running.delete(key);
-    changes.dispatchEvent(new Event("schedule"));
+    playlistChanges.dispatchEvent(new Event("schedule"));
   });
   running.set(key, job);
-  changes.dispatchEvent(new Event("start"));
+  playlistChanges.dispatchEvent(new Event("start"));
   return job;
 }
 
@@ -490,7 +479,7 @@ export function startSubmissionPlaylist(host: Host, notifications: LyssnaNotific
       const identity = JSON.stringify([profile.id, spotify, profile.username, reviewer]);
       if (scanned === identity) return;
       // Spotify's username can become available after the initial schedule check.
-      changes.dispatchEvent(new Event("schedule"));
+      playlistChanges.dispatchEvent(new Event("schedule"));
       const keyFor = (kind: Kind) => playlistKey(account, spotify, kind);
       // Unlink keeps a preferences record. Only adopt on an unconfigured client.
       const fresh = (kind: Kind) => !running.has(keyFor(kind)) && readLocal(keyFor(kind)) === null;
@@ -512,13 +501,13 @@ export function startSubmissionPlaylist(host: Host, notifications: LyssnaNotific
         if (metadata.uri !== uri || !owned(metadata, spotify) ||
             metadata.canAdd === false || metadata.canRemove === false ||
             normalizeName(metadata.name ?? "") !== normalizeName(name) || !fresh(kind) ||
-            types.some(other => read(keyFor(other)).uri === uri)) continue;
+            types.some(other => readPlaylist(keyFor(other)).uri === uri)) continue;
         const key = keyFor(kind);
-        const prefs: Preferences = { ...read(key), uri, managedName: metadata.name === name ? name : null,
+        const prefs: Preferences = { ...readPlaylist(key), uri, managedName: metadata.name === name ? name : null,
           lastRun: kind === "submissions" ? undefined : Date.now(), reviewScheduleActive: withReviews(kind) };
         writeLocalJson(key, prefs);
-        changes.dispatchEvent(new Event("linked"));
-        changes.dispatchEvent(new Event("schedule"));
+        playlistChanges.dispatchEvent(new Event("linked"));
+        playlistChanges.dispatchEvent(new Event("schedule"));
       }
       if (incomplete) retry();
       else scanned = identity;
@@ -549,7 +538,7 @@ function startSchedule(host: Host, notifications: LyssnaNotifications, kind: Kin
     if (!profile?.id || !spotify || readActAs() || (withReviews(kind) && !canReview(profile.role))) return;
     const key = playlistKey(profile.id, spotify, kind);
     try {
-      const prefs = read(key);
+      const prefs = readPlaylist(key);
       if (!prefs.uri || prefs.schedule === "manual") return;
       const now = Date.now();
       // A newly discovered Submissions playlist hasn't synced on this client yet.
@@ -594,7 +583,7 @@ function startSchedule(host: Host, notifications: LyssnaNotifications, kind: Kin
   const stopAccount = subscribeLyssnaAccount(update);
   const stopNotifications = notifications.subscribe(update);
   const stopActAs = subscribeActAs(update);
-  changes.addEventListener("schedule", update);
+  playlistChanges.addEventListener("schedule", update);
   window.addEventListener(syncFeedbackChanged, uploaded);
   window.addEventListener("online", update);
   document.addEventListener("visibilitychange", update);
@@ -604,167 +593,10 @@ function startSchedule(host: Host, notifications: LyssnaNotifications, kind: Kin
     stopAccount();
     stopNotifications();
     stopActAs();
-    changes.removeEventListener("schedule", update);
+    playlistChanges.removeEventListener("schedule", update);
     window.removeEventListener(reviewApproved, approved);
     window.removeEventListener(syncFeedbackChanged, uploaded);
     window.removeEventListener("online", update);
     document.removeEventListener("visibilitychange", update);
   };
-}
-
-type PlaylistProps = {
-  setFeedback: (feedback?: Feedback) => void;
-  host: Host; account: string; spotify: string; username: string;
-};
-
-export function SubmissionPlaylist({ reviewer, ...props }: PlaylistProps & { reviewer: boolean }) {
-  const [selected, setSelected] = useState<Kind>("submissions");
-  const kind = !reviewer && withReviews(selected) ? "submissions" : selected;
-  return <>
-    <SettingRow settingId="submission-playlist-kind" label="Playlist type"
-      help={descriptions[kind] + " Order, filters and refresh schedules apply on this device."}>
-      <Dropdown className="settings-select" aria-label="Playlist type" value={kind}
-        onChange={value => { props.setFeedback(undefined); setSelected(value as Kind); }}
-        options={(Object.keys(kinds) as Kind[]).filter(key => reviewer || !withReviews(key))
-          .map(key => [key, kinds[key]])} />
-    </SettingRow>
-    <PlaylistControls kind={kind} {...props} key={kind} />
-  </>;
-}
-
-function PlaylistControls({ host, account, spotify, username, setFeedback, kind }: PlaylistProps & { kind: Kind }) {
-  const key = playlistKey(account, spotify, kind);
-  const [prefs, setPrefs] = useState(() => {
-    try { return read(key); } catch { return undefined; }
-  });
-  const [task, setTask] = useState(() => running.get(key));
-  const [forget, setForget] = useState(false);
-  const [link, setLink] = useState("");
-  const [matches, setMatches] = useState<string[] | null>();
-  const [retry, setRetry] = useState(0);
-  const name = submissionPlaylistName(username, kind);
-  const uri = prefs?.uri;
-  useEffect(() => {
-    setMatches(undefined);
-    if (uri) setLink("");
-    if (uri || task) return;
-    let live = true;
-    void ownedPlaylists(spotify).then(find => find(name)).then(
-      found => { if (live) setMatches(found); },
-      () => { if (live) setMatches(null); },
-    );
-    return () => { live = false; };
-  }, [name, spotify, uri, task, retry]);
-  useEffect(() => {
-    const linked = () => {
-      try { setPrefs(read(key)); } catch { setPrefs(undefined); }
-    };
-    return listen(changes, "linked", linked);
-  }, [key]);
-  useEffect(() => {
-    const started = () => {
-      const job = running.get(key);
-      if (job) {
-        setFeedback(undefined);
-        setForget(false);
-        setTask(job);
-      }
-    };
-    changes.addEventListener("start", started);
-    started();
-    return () => changes.removeEventListener("start", started);
-  }, [key, setFeedback]);
-  useEffect(() => {
-    if (!task) return;
-    let live = true;
-    void task.then(result => {
-      if (!live) return;
-      try { setPrefs(read(key)); } catch { setPrefs(undefined); }
-      setFeedback(result);
-      setTask(undefined);
-    });
-    return () => { live = false; };
-  }, [key, task, setFeedback]);
-  if (!prefs) return <FeedbackNotice tone="error">Couldn't read the saved Lyssna playlist. Check Spotify's local storage.</FeedbackNotice>;
-
-  function save(next: Preferences) {
-    try {
-      if (running.has(key)) return;
-      if (!next.uri) removeLocal(key + ".upload");
-      writeLocalJson(key, next);
-      setPrefs(next);
-      setFeedback(undefined);
-      setForget(false);
-      if (kind === "submissions" && next.uri && next.schedule !== "manual" && next.includeMinor !== prefs?.includeMinor)
-        void refreshPlaylist(host, account, spotify, username, kind);
-      changes.dispatchEvent(new Event("schedule"));
-    } catch {
-      setFeedback({ tone: "error", message: "Couldn't save your playlist settings." });
-    }
-  }
-  const playlistId = uri?.split(":")[2];
-  const match = matches?.length === 1 ? matches[0] : undefined;
-  const target = uri ? undefined : link.trim() || match;
-  const help = uri && kind === "submissions" ? "Refresh to use the Spotify releases linked to your submissions and update the artwork." :
-    uri ? "Refresh to update tracks and artwork." :
-    task ? "Syncing your playlist..." :
-    link.trim() ? "Link a playlist you own. Sync updates its tracks and artwork." :
-    matches === undefined ? "Checking your Spotify library..." :
-    matches === null ? "Couldn't check your library. Retry or paste a playlist URL or ID." :
-    match ? "Found a matching playlist in your library. Link it to sync tracks and artwork on this device." :
-    matches.length ? "Several playlists match. Paste the URL or ID of the one you want to sync." :
-    "Create a playlist or paste the URL or ID of one you already own to sync its tracks and artwork.";
-  return <>
-    <SettingRow settingId="submission-playlist-order" label="Playlist order">
-      <Dropdown className="settings-select" aria-label="Playlist order" value={prefs.order} disabled={!!task}
-        onChange={order => save({ ...prefs, order: order as Preferences["order"] })}
-        options={Object.entries(kind === "submissions" ? submissionOrders : orders)
-          .filter(([value]) => !withReviews(kind) || ["newest", "oldest", "title"].includes(value))} />
-    </SettingRow>
-    {kind !== "reviewed" && <SettingRow settingId="submission-playlist-minor" label="Include minor contributions"
-      help={kind === "submissions" ? `Include songs below ${minimumShare(kind)}% credit and pending submissions without credit yet.` :
-        `Include edits where your share is below ${minimumShare(kind)}%.`}>
-      <Toggle label="Include minor contributions" disabled={!!task} checked={prefs.includeMinor}
-        onChange={includeMinor => save({ ...prefs, includeMinor })} />
-    </SettingRow>}
-    <SettingRow settingId="submission-playlist-schedule" label="Automatic refresh"
-      help={prefs.schedule === "upload" && kind === "reviewed" ? "Refresh when you approve another person's sync in Spotify." :
-        prefs.schedule === "upload" && kind === "submissions" ? "Refresh on startup, on upload and after review." :
-        prefs.schedule === "upload" ? "Refresh after uploads and approvals. Pending songs appear once approved." :
-        prefs.schedule === "manual" ? "Only refresh when you click Refresh." : "Missed refreshes run once when Spotify reopens."}>
-      <Dropdown className="settings-select" aria-label="Automatic refresh" value={prefs.schedule} disabled={!!task}
-        onChange={schedule => save({ ...prefs, schedule: schedule as Preferences["schedule"], lastRun: Date.now() })}
-        options={schedules.map(([value, label]) => [value, value === "upload" && withReviews(kind)
-          ? kind === "reviewed" ? "On approval" : "On upload or approval" : label])} />
-    </SettingRow>
-    <SettingRow settingId="submission-playlist" label={name} stacked={!uri} help={help}
-      keywords="playlist link existing Spotify URL ID sync device">
-      <div className={uri ? "settings-actions lyssna-account-actions" : "lyssna-account-form"}>
-        {!uri && <input type="text" aria-label="Spotify playlist URL or ID" autoComplete="off" spellCheck={false}
-          disabled={!!task} value={link} placeholder={match?.split(":")[2] ?? "Spotify playlist URL or ID"}
-          onChange={event => setLink(event.target.value)} />}
-        {match && !link.trim() && <button type="button" className="pill outline"
-          onClick={() => host.navigate("/playlist/" + match.split(":")[2])}>Open playlist</button>}
-        {!uri && !target && matches === null ?
-          <button type="button" className="pill outline" onClick={() => setRetry(value => value + 1)}>Retry</button> :
-        <button type="button" className="pill outline" disabled={!!task || (!uri && !target && matches?.length !== 0)}
-          aria-busy={!!task} onClick={() => void refreshPlaylist(host, account, spotify, username, kind, target)}>
-          {uri ? <RefreshCw size={14} className={task ? "playlist-refreshing" : undefined} /> : <ListMusic size={14} />}
-          {task ? "Syncing..." : uri ? "Refresh" : target || matches?.length ? "Link & sync" : matches ? "Create playlist" : "Checking..."}
-        </button>}
-      </div>
-    </SettingRow>
-    {playlistId && <SettingRow label="Playlist link"
-      labelAction={<span className="setting-badge playlist-id" title="Spotify playlist ID">{playlistId}</span>}
-      help="Unlink to start over. The playlist stays in Spotify.">
-      <div className="settings-actions lyssna-account-actions">
-        {!forget && <button type="button" className="pill outline" onClick={() => host.navigate(`/playlist/${playlistId}`)}>Open playlist</button>}
-        {forget && <button type="button" className="pill outline" onClick={() => setForget(false)}>Cancel</button>}
-        <button type="button" className="pill outline" disabled={!!task}
-          onClick={() => forget ? save({ order: prefs.order, includeMinor: prefs.includeMinor, schedule: prefs.schedule }) : setForget(true)}>
-          {forget ? "Confirm unlink" : "Unlink"}
-        </button>
-      </div>
-    </SettingRow>}
-  </>;
 }

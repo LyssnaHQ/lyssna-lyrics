@@ -7,7 +7,7 @@ import { previewNewYear } from "./new-year";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { ArrowUpRight, MicVocal, TriangleAlert, X } from "lucide-react";
 import type { Host, Root } from "./host";
-import type { BuildOptions } from "./settings-panel";
+import type { BuildOptions } from "./build-options";
 import { applySpotifyTweaksPreset, setSetting } from "./enhancements/config";
 import { legacyPreferencesMigrated } from "./settings";
 import { SupportLinks } from "./support-links";

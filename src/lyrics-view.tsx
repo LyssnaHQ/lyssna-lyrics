@@ -15,7 +15,7 @@ import { CinemaModeIcon, CompactIcon, FullScreenIcon, HideArtworkIcon, RetryIcon
 import type { Lyrics } from "./lyssna/types";
 import { setWindowPosition } from "./lyssna/window-activity";
 import { escapeDestination, readSettings, saveSettings, type Settings } from "./settings";
-import type { BuildOptions } from "./build-channels";
+import type { BuildOptions } from "./build-options";
 import { CreatorSurface, SettingsPanel } from "./lazy-panels";
 import { appFontStyles, useLyricSizeStyles } from "./font-settings";
 import { downloadTtml, listLocalLyrics, removeLocalLyrics } from "./local-lyrics";
