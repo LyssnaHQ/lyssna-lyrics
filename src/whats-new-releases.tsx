@@ -2,41 +2,14 @@ import { isBoolean } from "./value-types";
 import { ignoreFailure } from "./ignore-failure";
 import { showContextMenu } from "./anchored-popover";
 import { cancelEvent } from "./listen";
-import { newsDate } from "./news-date";
-import { cloneElement, Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactElement, type ReactNode, type RefObject } from "react";
+import { cloneElement, Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactElement, type ReactNode, type RefObject } from "react";
 import { CircleCheck, CirclePlus, Disc3, Play, RefreshCw, X } from "lucide-react";
 import type { Host, SpotifyMenuProps } from "./host";
 import { TrackArtwork } from "./spotify-artwork";
 import { SpotifyReleaseMenuBoundary, SpotifyReleaseMenuScope, useSpotifyReleaseMenu } from "./spotify-release-menu-scope";
 import { CatalogueLink } from "./track-metadata";
 import type { SpotifyReleaseBadge } from "./whats-new-topbar";
-import { releasePage, type FeedItem, type Filter } from "./whats-new-feed";
-
-type Release = {
-  uri: string; path: string; title: string; byline?: string; artists: { uri?: string; name?: string }[]; cover?: string;
-  kind: string; date?: string; fresh: boolean; playable: boolean;
-};
-
-function release(item: FeedItem): Release | undefined {
-  const content = item.content?.data;
-  const match = /^spotify:(album|episode):([\da-z]{22})$/i.exec(content?.uri ?? "");
-  if (!match || !content?.uri || !content.name) return;
-  const music = content.__typename === "Album" && match[1] === "album";
-  const podcast = content.__typename === "Episode" && match[1] === "episode";
-  if (!music && !podcast) return;
-  const sources = content.coverArt?.sources?.length ? content.coverArt.sources : content.podcastV2?.data?.coverArt?.sources;
-  const cover = sources?.find(image => (image.width ?? 0) >= 112)?.url ?? sources?.[0]?.url;
-  const seen = Date.parse(item.state?.timestamp?.isoString ?? "");
-  return {
-    uri: content.uri, path: `/${match[1]}/${match[2]}`, title: content.name, cover,
-    byline: podcast ? content.podcastV2?.data?.name : undefined,
-    artists: (content.artists?.items ?? []).map(artist => ({ uri: artist.uri, name: artist.profile?.name })),
-    kind: podcast ? "Episode" : content.albumType === "SINGLE" ? "Single" : content.albumType === "EP" ? "EP" : content.albumType === "COMPILATION" ? "Compilation" : "Album",
-    date: content.date?.isoString ?? content.releaseDate?.isoString ?? item.timestamp?.isoString,
-    fresh: Number.isFinite(seen) ? Date.now() - seen <= 3_600_000 : item.state?.state === "NEW",
-    playable: content.playability?.playable !== false,
-  };
-}
+import { release, releasePage, type Filter, type Release } from "./whats-new-feed";
 
 function ResolvingTrackMenu({ host, loadTrack, onResolve, ...menuProps }: SpotifyMenuProps & {
   host: Host; loadTrack: () => Promise<string | null>; onResolve(uri: string | null): void;
@@ -62,7 +35,7 @@ function ReleaseFallbackMenu({ row, initial, label, actions }: {
   row: ReactElement<{ onContextMenu?: (event: MouseEvent<HTMLLIElement>) => void; children?: ReactNode }>;
   initial: RefObject<MenuPosition | undefined>;
   label: string;
-  actions: { label: string; run(): void }[];
+  actions(): { label: string; run(): void }[];
 }) {
   const [position, setPosition] = useState(() => initial.current);
   const menu = useRef<HTMLDivElement>(null);
@@ -77,16 +50,16 @@ function ReleaseFallbackMenu({ row, initial, label, actions }: {
       if (event.target instanceof Node && menu.current?.contains(event.target)) return;
       setPosition(menuPosition(event));
     },
-  }, row.props.children, <div ref={menu} className="review-options" popover="auto" role="group" aria-label={label}>
-    {actions.map(action => <button key={action.label} type="button" onClick={() => {
+  }, row.props.children, position && <div ref={menu} className="review-options" popover="auto" role="group" aria-label={label}>
+    {actions().map(action => <button key={action.label} type="button" onClick={() => {
       menu.current?.hidePopover();
       action.run();
     }}>{action.label}</button>)}
   </div>);
 }
 
-function ReleaseRow({ item, host, saved, onSave, onMenuClose }: {
-  item: Release; host: Host; saved?: boolean; onSave(): Promise<void>; onMenuClose(): void;
+const ReleaseRow = memo(function ReleaseRow({ item, host, saved, onSaved }: {
+  item: Release; host: Host; saved?: boolean; onSaved(uri: string, saved: boolean): void;
 }) {
   const [saving, setSaving] = useState(false);
   const [menuTrack, setMenuTrack] = useState<string | null>();
@@ -99,19 +72,39 @@ function ReleaseRow({ item, host, saved, onSave, onMenuClose }: {
   }), [host, item.uri]);
   const loadTrack = useCallback(() => loadTracks().then(tracks => {
     if (tracks.length === 1) return tracks[0].uri;
-    const matching = tracks.filter(track => track.name.localeCompare(item.title, undefined, { sensitivity: "accent" }) === 0);
-    return matching.length === 1 ? matching[0].uri : null;
+    let match: string | null = null;
+    for (const track of tracks) {
+      if (track.name.localeCompare(item.title, undefined, { sensitivity: "accent" })) continue;
+      if (match !== null) return null;
+      match = track.uri;
+    }
+    return match;
   }).catch(() => null), [loadTracks, item.title]);
   const action = saved ? "Remove from Your Library" : "Save to Your Library";
-  const date = newsDate(item.date);
+  const onMenuClose = () => {
+    const library = host.spotifyLibrary;
+    if (saved === undefined || !library) return;
+    void library.contains(item.uri).then(([stored]) => {
+      if (isBoolean(stored)) onSaved(item.uri, stored);
+    }).catch(ignoreFailure);
+  };
   const toggle = async () => {
+    const library = host.spotifyLibrary;
+    if (!library) return;
     setSaving(true);
-    try { await onSave(); }
-    catch { host.notifyError("Couldn't update Your Library. Try again."); }
-    finally { setSaving(false); }
+    try {
+      const options = { uris: [item.uri] };
+      if (saved) await library.remove(options);
+      else await library.add(options);
+      onSaved(item.uri, !saved);
+    } catch {
+      host.notifyError("Couldn't update Your Library. Try again.");
+    } finally {
+      setSaving(false);
+    }
   };
   const play = () => void host.playTrack(item.uri).catch(() => host.notifyError("Spotify couldn't play this release."));
-  const album = item.uri.startsWith("spotify:album:");
+  const album = item.kind !== "Episode";
   const namedArtists = item.artists.filter(artist => artist.name);
   const row = <li className="whats-new-release">
     <button type="button" className="whats-new-cover" aria-label={`Open ${item.title}`} onClick={() => host.navigate(item.path)}>
@@ -123,7 +116,7 @@ function ReleaseRow({ item, host, saved, onSave, onMenuClose }: {
         <Fragment key={`${uri ?? name}:${index}`}>{index > 0 && ", "}<CatalogueLink host={host} uri={uri}>{name}</CatalogueLink></Fragment>,
       )}</span>}
       {item.byline && <span>{item.byline}</span>}
-      <small>{album ? <CatalogueLink host={host} uri={item.uri}>{item.kind}</CatalogueLink> : item.kind}{date && ` · ${date}`}</small>
+      <small>{album ? <CatalogueLink host={host} uri={item.uri}>{item.kind}</CatalogueLink> : item.kind}{item.date && ` · ${item.date}`}</small>
     </div>
     <div className="whats-new-release-actions">
       {saved !== undefined && <button type="button" className={`review-icon${saved ? " saved" : ""}`} disabled={saving}
@@ -136,7 +129,7 @@ function ReleaseRow({ item, host, saved, onSave, onMenuClose }: {
       </button>}
     </div>
   </li>;
-  const fallback = <ReleaseFallbackMenu row={row} initial={lastMenuPosition} label={`Actions for ${item.title}`} actions={[
+  const fallback = <ReleaseFallbackMenu row={row} initial={lastMenuPosition} label={`Actions for ${item.title}`} actions={() => [
     { label: "Open in Spotify", run: () => host.navigate(item.path) },
     ...(item.playable ? [{ label: "Play", run: play }] : []),
     ...(item.playable && host.queueSpotifyItems ? [{
@@ -162,7 +155,7 @@ function ReleaseRow({ item, host, saved, onSave, onMenuClose }: {
       {cloneElement(row, { onContextMenuCapture: (event: MouseEvent<HTMLLIElement>) => { lastMenuPosition.current = menuPosition(event); } })}
     </RightClickMenu>
   </SpotifyReleaseMenuBoundary>;
-}
+});
 
 const filters: [Filter, string][] = [["all", "All"], ["ALBUM", "Music"], ["EPISODE", "Podcasts & Shows"]];
 
@@ -183,7 +176,7 @@ function WhatsNewReleases({ host, active, scroll, openNative, releaseBadge }: {
   host: Host; active: boolean; scroll: RefObject<HTMLElement | null>; openNative(): void; releaseBadge?: SpotifyReleaseBadge;
 }) {
   const [filter, setFilter] = useState<Filter>("all");
-  const [items, setItems] = useState<Release[]>([]);
+  const [items, setItems] = useState(() => new Map<string, Release>());
   const [saved, setSaved] = useState<Record<string, boolean>>({});
   const [nextOffset, setNextOffset] = useState<number>();
   const [busy, setBusy] = useState(false);
@@ -203,7 +196,12 @@ function WhatsNewReleases({ host, active, scroll, openNative, releaseBadge }: {
       const feed = await releasePage(host, offset, filter);
       if (id !== request.current) return;
       const batch = feed.items.map(release).filter((item): item is Release => !!item);
-      setItems(before => [...new Map([...(offset ? before : []), ...batch].map(item => [item.uri, item])).values()]);
+      setItems(before => {
+        // Overlapping pages replace metadata without changing the first position.
+        const updated = new Map(offset ? before : undefined);
+        for (const item of batch) updated.set(item.uri, item);
+        return updated;
+      });
       last.current = { filter, fetchedAt: Date.now() };
       setNextOffset(feed.next);
       const library = host.spotifyLibrary;
@@ -211,7 +209,11 @@ function WhatsNewReleases({ host, active, scroll, openNative, releaseBadge }: {
         typeof library.remove === "function" && batch.length) {
         void library.contains(...batch.map(item => item.uri)).then(states => {
           if (id !== request.current || !Array.isArray(states)) return;
-          setSaved(current => ({ ...current, ...Object.fromEntries(batch.map((item, index) => [item.uri, !!states[index]])) }));
+          setSaved(current => {
+            const updated = { ...current };
+            for (let i = 0; i < batch.length; i++) updated[batch[i].uri] = !!states[i];
+            return updated;
+          });
         }).catch(ignoreFailure);
       }
       const { unseen } = feed;
@@ -230,7 +232,7 @@ function WhatsNewReleases({ host, active, scroll, openNative, releaseBadge }: {
   useEffect(() => {
     if (!active) return;
     const changed = last.current?.filter !== filter;
-    if (changed) setItems([]);
+    if (changed) setItems(new Map());
     if (changed || releaseBadge?.hasNewReleases() || Date.now() - (last.current?.fetchedAt ?? 0) >= 5 * 60_000) void load(0);
   }, [active, filter, load, releaseBadge]);
   useEffect(() => {
@@ -242,26 +244,22 @@ function WhatsNewReleases({ host, active, scroll, openNative, releaseBadge }: {
     return () => observer.disconnect();
   }, [active, busy, failedOffset, load, nextOffset, scroll]);
 
-  const renderGroup = (title: string, group: Release[]) => group.length > 0 && <section className="whats-new-group">
-    <h4>{title}</h4>
-    <ul className="review-list">{group.map(item => <ReleaseRow key={item.uri} item={item} host={host} saved={saved[item.uri]}
-      onMenuClose={() => {
-        const library = host.spotifyLibrary;
-        if (saved[item.uri] === undefined || !library) return;
-        void library.contains(item.uri).then(([stored]) => {
-          if (isBoolean(stored)) setSaved(before => ({ ...before, [item.uri]: stored }));
-        }).catch(ignoreFailure);
-      }}
-      onSave={async () => {
-        const library = host.spotifyLibrary;
-        if (!library) return;
-        const current = saved[item.uri];
-        const options = { uris: [item.uri] };
-        if (current) await library.remove(options);
-        else await library.add(options);
-        setSaved(before => ({ ...before, [item.uri]: !current }));
-      }} />)}</ul>
-  </section>;
+  const onSaved = useCallback((uri: string, stored: boolean) => {
+    setSaved(before => before[uri] === stored ? before : { ...before, [uri]: stored });
+  }, []);
+  const groups = useMemo(() => {
+    const fresh: ReactElement[] = [];
+    const earlier: ReactElement[] = [];
+    for (const item of items.values()) {
+      const group = item.fresh ? fresh : earlier;
+      group.push(<ReleaseRow key={item.uri} item={item} host={host} saved={saved[item.uri]} onSaved={onSaved} />);
+    }
+    const render = (title: string, rows: ReactElement[]) => rows.length > 0 && <section className="whats-new-group">
+      <h4>{title}</h4>
+      <ul className="review-list">{rows}</ul>
+    </section>;
+    return <>{render("New", fresh)}{render("Earlier", earlier)}</>;
+  }, [items, host, saved, onSaved]);
 
   return <SpotifyReleaseMenuScope active={active}><div className="whats-new-pane" hidden={!active}>
     <div className="whats-new-controls">
@@ -272,14 +270,13 @@ function WhatsNewReleases({ host, active, scroll, openNative, releaseBadge }: {
       <button type="button" className="review-icon" aria-label="Refresh releases" title="Refresh releases" disabled={busy}
         onClick={() => void load(0)}><RefreshCw size={15} /></button>
     </div>
-    {renderGroup("New", items.filter(item => item.fresh))}
-    {renderGroup("Earlier", items.filter(item => !item.fresh))}
+    {groups}
     {busy && <p className="review-empty" role="status">Loading releases...</p>}
     {failedOffset !== undefined ? <div className="whats-new-message">
       <p role="alert">Couldn't load Spotify releases.</p>
       <div className="review-buttons"><button onClick={() => void load(failedOffset)}>Retry</button>
         <button onClick={openNative}>Open Spotify feed</button></div>
-    </div> : !busy && !items.length && nextOffset === undefined && <p className="review-empty"><Disc3 size={14} /> No releases here yet.</p>}
+    </div> : !busy && !items.size && nextOffset === undefined && <p className="review-empty"><Disc3 size={14} /> No releases here yet.</p>}
     {nextOffset !== undefined && <div ref={end} className="whats-new-list-end" aria-hidden="true" />}
   </div></SpotifyReleaseMenuScope>;
 }
