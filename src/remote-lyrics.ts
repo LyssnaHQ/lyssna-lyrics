@@ -111,8 +111,6 @@ async function fetchUnison(url: URL, duration: number, signal: AbortSignal): Pro
   return lyrics;
 }
 
-export { within } from "./request-timeout";
-
 export function parseSpotifyLyrics(response: unknown, duration: number): Lyrics | undefined {
   const lyrics = (response as { lyrics?: { syncType?: string; lines?: unknown[] } } | null)?.lyrics;
   if (!lyrics || !Array.isArray(lyrics.lines)) return;

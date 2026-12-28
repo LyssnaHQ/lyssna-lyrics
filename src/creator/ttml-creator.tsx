@@ -85,15 +85,14 @@ import { GeniusLookupError, TemporaryGeniusError } from "./genius-match";
 import { useGeniusRequests, type GeniusEditor } from "./use-genius-requests";
 import { creatorSpotifyTrack, readCreatorTrackMetadata } from "./track-metadata";
 import { parseLocalTtml } from "../local-lyrics";
-import { useUploadReview } from "../first-upload-notice";
 import type { SubmissionFeedback, UploadReview } from "../lyssna-submission";
-import { FormatReview, useLiveFormatting } from "./format-review";
+import { FormatReview, useLiveFormatting, useUploadReview } from "./format-review";
 import { submissionBaseline, useSyncComparison } from "./sync-diff";
 import { autoFix } from "./format-check";
 import { FormatFailure, type FormatOptions, type FormatReport } from "./format-report";
 import { applySongDraftToReview, matchesReview, resumeReviewLines, reviewMetadata, reviewTtmlWithEdits, useReviewComments, type ReviewEditor, type ReviewRevision } from "./review-editor";
 import { creatorWordQuote, matchingReviewLines } from "./review-quotes";
-import { resendSync } from "./submission-feedback";
+import { resendSync } from "./resend-sync";
 import {
   dismissSubmittedDraft,
   publishDraftPreview,

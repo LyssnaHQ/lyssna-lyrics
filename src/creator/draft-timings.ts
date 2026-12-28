@@ -1,8 +1,22 @@
 import type { CreatorLine, CreatorUnit } from "./ttml-creator-model";
-import { parseDraft, textBody, textUnits, withoutSection } from "./creator-text";
+import { OPPOSITE_PREFIX, parseDraft, sectionFrom, textBody, textUnits, withoutSection } from "./creator-text";
 import { hasWordTiming } from "./line-timing";
+import { sectionLabel } from "./song-parts";
 import { divided } from "./unit-splits";
 import { inheritOpeningCase } from "./word-placement";
+
+export function toText(lines: CreatorLine[]): string {
+  return lines
+    .map((line) => {
+      const body = textBody(line);
+      const wrapped = line.background ? `(${body})` : body;
+      const text = line.opposite ? `${OPPOSITE_PREFIX} ${wrapped}` : wrapped;
+      const section = sectionFrom(line);
+      if (!section) return text;
+      return `[${sectionLabel(section)}]\n${text}`;
+    })
+    .join("\n");
+}
 
 /**
  * Plain text to lines. One lyric line per text line; `|` splits a word into

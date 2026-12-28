@@ -5,7 +5,7 @@ import { setBounded } from "./bounded-cache";
 import type { Host, Track } from "./host";
 import { enabledSources, readLyricsSelection, songLyricSource } from "./lyric-sources";
 import { vocalGap } from "./lyssna/lyric-motion";
-import { within } from "./remote-lyrics";
+import { within } from "./request-timeout";
 import type { Settings } from "./settings";
 import { spotifySongKey } from "./spotify-song";
 import { spotifyTrackMetadata } from "./spotify-track-metadata";

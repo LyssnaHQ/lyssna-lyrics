@@ -1,12 +1,10 @@
 import { ignoreFailure } from "../ignore-failure";
 import type { Host, Track } from "../host";
 import { readLyrics, songLyricSource, type LyricSource } from "../lyric-sources";
-import { within } from "../remote-lyrics";
+import { within } from "../request-timeout";
 import { readLyssnaLyrics, withoutLinkOffset } from "../lyssna-provider";
 import type { AppleSyncPreference } from "../settings";
 import { canSeed } from "./import-lyrics";
-
-export { within } from "../remote-lyrics";
 
 export async function readCreatorSongwriters(host: Host, track: Track, duration: number) {
   const apple = await within(readLyssnaLyrics(track, host.lookupIsrc, "apple_music", duration), 7000);

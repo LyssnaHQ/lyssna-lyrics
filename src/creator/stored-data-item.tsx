@@ -10,7 +10,7 @@ import { readStoredMotionArtwork } from "../motion-artwork-storage";
 import { downloadStoredFile } from "../download";
 import { recordingExportEnabled, recordingFormatOptions, type RecordingFormat } from "./recording-export";
 import { exportSpectrogram } from "./spectrogram-export";
-import { within } from "./current-lyrics";
+import { within } from "../request-timeout";
 import { timestamp, type Entry } from "./use-stored-list";
 import { previousPercent, recordingLabel, recordingPercent } from "./captured-replay";
 import { exportSingle } from "./stored-export";

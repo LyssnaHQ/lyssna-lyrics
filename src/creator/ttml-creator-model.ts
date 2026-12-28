@@ -53,15 +53,16 @@ export interface Cursor {
 }
 
 export {
-  AUTHOR_KEYS, META_KEYS, RESERVED_META_KEYS, creatorTrackMeta, defaultMetadata, filled, metaProblem,
+  AUTHOR_KEYS, META_KEYS, RESERVED_META_KEYS, creatorTrackMeta, defaultMetadata, filled,
   songwriterNames, withSongwriters, withTrackMetadata, type MetaEntry, type SongMeta,
 } from "./song-metadata";
+export { metaProblem } from "./metadata-validation";
 export type { GeniusChanges, GeniusKind } from "./genius-review";
 export {
-  geniusBackgrounds, hasKana, isSectionLine, joinHyphenated, lineDirection, runsOn,
-  sectionFrom, sectionName, sectionOf, textOf, toText, wordDirection,
+  hasKana, isSectionLine, joinHyphenated, lineDirection, runsOn,
+  sectionFrom, sectionName, sectionOf, textOf, wordDirection,
 } from "./creator-text";
-export { keepTimings, parseText } from "./draft-timings";
+export { keepTimings, parseText, toText } from "./draft-timings";
 export {
   adjacentLine, clampCursor, clearTiming, markEnd, markLine, markNext, markStart,
   nextCursor, previousCursor, timingCursor,
@@ -86,7 +87,7 @@ export { bracketsToBackground, canSeed, fromLyrics, splitBrackets } from "./impo
 export { restoreGeneratedBackgroundOrder } from "./generated-backgrounds";
 export { fixSplits, splitAllWords, splitJapanese } from "./automatic-splits";
 export { sectionEnd, sectionStart } from "./song-parts";
-export type { GeniusAlignment } from "./genius-source";
+export { geniusBackgrounds, type GeniusAlignment } from "./genius-source";
 export {
   addMissing, applyGeniusLyrics, applySections, fillGeniusTranslations,
   fillSectionSingers, geniusChanges, linesFromGenius, unknownSections,

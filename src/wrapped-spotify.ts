@@ -5,7 +5,7 @@ import { spotifyAccessToken } from "./spotify-media";
 import { getPlaylistImageFromGraphQL, getPlaylistImageSource } from "./enhancements/playlist-artwork";
 import { Spicetify } from "./enhancements/compat";
 import type { Host } from "./host";
-import { within } from "./remote-lyrics";
+import { within } from "./request-timeout";
 import { spotifyImageUrl } from "./spotify-image";
 import { parseWrapped, type Wrapped } from "./wrapped-data";
 

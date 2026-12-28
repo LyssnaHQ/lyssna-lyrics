@@ -2,7 +2,7 @@ import { ignoreFailure } from "./ignore-failure";
 import { deleteIfCurrent } from "./bounded-cache";
 import type { Host } from "./host";
 import { waitForPlayer } from "./playback";
-import { within } from "./remote-lyrics";
+import { within } from "./request-timeout";
 import { spotifySongKey, spotifySongUri } from "./spotify-song";
 import { analyzeWrappedClip } from "./wrapped-alignment";
 import { setWrappedCue } from "./wrapped-cue";

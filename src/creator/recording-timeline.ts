@@ -66,29 +66,6 @@ export function unrecordedRanges(ranges: Range[], start: number, end: number) {
   return missing;
 }
 
-export function recordingClip<T extends TileTiming>(tiles: T[], first: number, end: number, sampleRate: number) {
-  if (end <= first) return;
-
-  // The store returns one tile per second, but mixed PCM and Opus can
-  // arrive out of order. Place each part in playback order as we check it.
-  const firstSecond = Math.floor(first / sampleRate);
-  const count = Math.ceil(end / sampleRate) - firstSecond;
-  if (tiles.length < count) return;
-  const parts = [];
-  let covered = 0;
-  for (const tile of tiles) {
-    const offset = tile.index * sampleRate;
-    const start = Math.max(0, first - offset);
-    const stop = Math.min(sampleRate, end - offset);
-    if (stop <= start) continue;
-    const range = tile.ranges[0];
-    if (!range || range.start > start || (range.end < stop && unrecordedRanges(tile.ranges, start, stop).length)) return;
-    parts[tile.index - firstSecond] = { tile, start, stop };
-    covered++;
-  }
-  if (covered === count) return parts;
-}
-
 export function recordingTimeline(tiles: TileTiming[], sampleRate: number, total: number, duration: number, v4: boolean) {
   const edgeTolerance = Math.round(sampleRate * recordingEdgeToleranceMs / 1000);
   // Cursors normally yield consecutive tiles. Compact those while reading.

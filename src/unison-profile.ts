@@ -2,7 +2,7 @@ import { isNumber, isString } from "./value-types";
 import { ignoreFailure } from "./ignore-failure";
 import { safeAvatarUrl } from "./avatar-url";
 import type { Host } from "./host";
-import { within } from "./remote-lyrics";
+import { within } from "./request-timeout";
 import { normalizeIsrc } from "./spotify-track-metadata";
 
 const site = "https://unison.betterlyrics.org";

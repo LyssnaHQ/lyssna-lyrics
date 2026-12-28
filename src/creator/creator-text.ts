@@ -1,9 +1,8 @@
 import { joinText } from "../lyssna/word-groups";
 import { lyricDirection } from "../lyssna/text-direction";
 import { lineTimingOnly } from "./line-timing";
-import { collapseWhitespace } from "../whitespace";
 import type { CreatorLine, CreatorUnit } from "./ttml-creator-model";
-import { bareSongPart, normalizeSongPart, sectionLabel, songSection, type SongSection } from "./song-parts";
+import { bareSongPart, normalizeSongPart, songSection, type SongSection } from "./song-parts";
 import { plainDraftWords, repeatedPieces, symbolPieces } from "./ttml-syllables";
 
 /** "eigh-" runs straight on into the next word, with no space. */
@@ -122,50 +121,7 @@ function splitDraftWords(words: string[], editing: boolean, splits?: Map<string,
 }
 
 export const OPPOSITE_PREFIX = "v2:";
-const hasOppositePrefix = (text: string) => text.slice(0, OPPOSITE_PREFIX.length).toLowerCase() === OPPOSITE_PREFIX;
-
-/** Move Genius backing vocals to separate lines after their lead. */
-export function geniusBackgrounds(text: string): string {
-  if (!text.includes("(")) return text.replaceAll("\r\n", "\n");
-  const lines: string[] = [];
-  for (const raw of text.split(/\r?\n/)) {
-    const opening = raw.indexOf("(");
-    if (opening < 0) {
-      lines.push(raw);
-      continue;
-    }
-    // Slice only at outer parentheses so nested groups keep their punctuation.
-    const groups: string[] = [];
-    let main = "";
-    let depth = 0;
-    let from = 0;
-    for (let i = opening; i < raw.length; i++) {
-      if (raw[i] === "(") {
-        if (depth++ > 0) continue;
-        main += raw.slice(from, i) + " ";
-        from = i + 1;
-      } else if (raw[i] === ")" && depth && --depth === 0) {
-        groups.push(raw.slice(from, i));
-        from = i + 1;
-      }
-    }
-    if (depth) {
-      lines.push(raw);
-      continue;
-    }
-    const prefix = hasOppositePrefix(raw.trimStart()) ? OPPOSITE_PREFIX + " " : "";
-    main = collapseWhitespace(main + raw.slice(from)).replace(/ (?=[,.!?])/g, "");
-    if (prefix) main = main.slice(OPPOSITE_PREFIX.length).trimStart();
-    if (main) lines.push(prefix + main);
-    for (const group of groups) {
-      for (const part of group.split(";")) {
-        const trimmed = part.trim();
-        if (trimmed) lines.push(prefix + "(" + trimmed + ")");
-      }
-    }
-  }
-  return lines.join("\n");
-}
+export const hasOppositePrefix = (text: string) => text.slice(0, OPPOSITE_PREFIX.length).toLowerCase() === OPPOSITE_PREFIX;
 
 /**
  * The Genius section a "[Chorus]" style line names, in any language Genius
@@ -234,17 +190,4 @@ export function parseDraft(text: string, bareSections = false, editing = false):
   }
   if (section) lines.push(emptySection(section));
   return lines;
-}
-
-export function toText(lines: CreatorLine[]): string {
-  return lines
-    .map((line) => {
-      const body = textBody(line);
-      const wrapped = line.background ? `(${body})` : body;
-      const text = line.opposite ? `${OPPOSITE_PREFIX} ${wrapped}` : wrapped;
-      const section = sectionFrom(line);
-      if (!section) return text;
-      return `[${sectionLabel(section)}]\n${text}`;
-    })
-    .join("\n");
 }

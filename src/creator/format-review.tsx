@@ -2,7 +2,8 @@ import { useLatest } from "../component-refs";
 import { preventDefault, stopPropagation } from "../listen";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, Check, LoaderCircle, ChevronDown, ExternalLink, LocateFixed, Send, X } from "lucide-react";
-import { uploadNotice, uploadTerms, type useUploadReview } from "../first-upload-notice";
+import { checkUploadHistory, type UploadReview } from "../lyssna-submission";
+import { uploadNotice, uploadTerms } from "../first-upload-notice";
 import { dismissOnBackdrop } from "../backdrop";
 import { autoFix, checkFormatting, formatTargets, saveFormatStyle } from "./format-check";
 import type { StyleOverride, FormatIssue, FormatOptions, FormatReport } from "./format-report";
@@ -12,6 +13,27 @@ import { formatTime, type CreatorLine } from "./ttml-creator-model";
 import { SyncDiff, type SyncComparison } from "./sync-diff";
 
 type Context = Parameters<typeof checkFormatting>[1];
+
+// Keep one history check through formatting corrections. A new submission gets a fresh check.
+export function useUploadReview(request?: Promise<unknown>) {
+  const [attempt, setAttempt] = useState(0);
+  const [result, setResult] = useState<{ request: Promise<unknown>; attempt: number; review?: UploadReview; error?: string }>();
+  useEffect(() => {
+    if (!request) {
+      setResult(undefined);
+      return;
+    }
+    let live = true;
+    void checkUploadHistory().then(review => {
+      if (live) setResult({ request, attempt, review });
+    }, error => {
+      if (live) setResult({ request, attempt, error: error instanceof Error ? error.message : String(error) });
+    });
+    return () => { live = false; };
+  }, [request, attempt]);
+  const current = result && result.request === request && result.attempt === attempt ? result : undefined;
+  return { review: current?.review, error: current?.error, retry: () => setAttempt(n => n + 1) };
+}
 
 export function useLiveFormatting(uri: string | undefined, revision: string | undefined, ttml: string,
   { spotify, isrc, submission, title, artists }: Context, options: FormatOptions | undefined, paused: boolean) {

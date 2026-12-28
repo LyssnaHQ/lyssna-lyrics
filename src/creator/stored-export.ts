@@ -10,7 +10,7 @@ import { couldBeComplete, type RecordingCoverage, type SavedRecording } from "./
 import { downloadStoredFile } from "../download";
 import { encodeRecording, recordingExportEnabled, type RecordingFormat } from "./recording-export";
 import { exportSavedAudio, readRecordingMetadata, recordingTitle } from "./recording-metadata";
-import { within } from "./current-lyrics";
+import { within } from "../request-timeout";
 import type { PlaylistSong, RecordedPlaylist } from "./playlist-library";
 import { resolveRecording } from "./recording-identity";
 

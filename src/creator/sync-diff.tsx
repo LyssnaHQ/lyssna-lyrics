@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { Host } from "../host";
 import { parseLocalTtml } from "../local-lyrics";
 import { readLyssnaLyrics, withoutLinkOffset } from "../lyssna-provider";
-import { within } from "../remote-lyrics";
+import { within } from "../request-timeout";
 import { creatorSpotifyTrack } from "./track-metadata";
 import { revisionTtml } from "./review-api";
 import { compareSync, heading, voice, words, type Row } from "./sync-comparison";

@@ -1,34 +1,12 @@
 import { stopPropagation } from "./listen";
-import { useEffect, useState, useId, useLayoutEffect, useRef, type CSSProperties } from "react";
+import { useId, useLayoutEffect, useRef, type CSSProperties } from "react";
 import { BookOpen, Send, X } from "lucide-react";
 import { accountChanged } from "./lyssna-account";
-import { checkUploadHistory, type UploadReview } from "./lyssna-submission";
 
 export const uploadTerms = "https://lyssna.org/developers/terms#8-rights-in-the-data";
 
 export const uploadNotice = "By uploading, you agree that you can't remove your lyrics from Lyssna once they're published. " +
   "The community can build on your sync, and removing it would disrupt their edits.";
-
-// Keep one history check through formatting corrections. A new submission gets a fresh check.
-export function useUploadReview(request?: Promise<unknown>) {
-  const [attempt, setAttempt] = useState(0);
-  const [result, setResult] = useState<{ request: Promise<unknown>; attempt: number; review?: UploadReview; error?: string }>();
-  useEffect(() => {
-    if (!request) {
-      setResult(undefined);
-      return;
-    }
-    let live = true;
-    void checkUploadHistory().then(review => {
-      if (live) setResult({ request, attempt, review });
-    }, error => {
-      if (live) setResult({ request, attempt, error: error instanceof Error ? error.message : String(error) });
-    });
-    return () => { live = false; };
-  }, [request, attempt]);
-  const current = result && result.request === request && result.attempt === attempt ? result : undefined;
-  return { review: current?.review, error: current?.error, retry: () => setAttempt(n => n + 1) };
-}
 
 export function useFirstUploadNotice(style: CSSProperties, glass: boolean) {
   const dialog = useRef<HTMLDialogElement>(null);

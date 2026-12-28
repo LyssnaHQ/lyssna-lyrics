@@ -1,8 +1,8 @@
-import { geniusBackgrounds, isSectionLine, sectionFrom, sectionName, textOf } from "./creator-text";
+import { isSectionLine, sectionFrom, sectionName, textOf } from "./creator-text";
 import { parseText } from "./draft-timings";
 import { geniusGaps, type MissingLine } from "./genius-gaps";
 import { reviewLyrics, reviewSections, type GeniusChanges, type GeniusKind } from "./genius-review";
-import { alignGenius, bracketRuns, namedVerses, styledSource } from "./genius-source";
+import { alignGenius, bracketRuns, geniusBackgrounds, namedVerses, styledSource } from "./genius-source";
 import { balanceStyles, plain, unmark } from "./genius-tokens";
 import { capitalFirst, splitBrackets } from "./import-lyrics";
 import { duetsFromSingers, lineVoice, sectionVoices } from "./section-voices";

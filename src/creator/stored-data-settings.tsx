@@ -20,7 +20,7 @@ import { clearMotionArtworkCache, removeMotionArtworkCache } from "../motion-art
 import { cachedMotionArtworkBytes, listStoredMotionArtwork, motionArtworkBudget } from "../motion-artwork-storage";
 import { stopCreatorCaptures } from "./capture-sessions";
 import { recordingExportEnabled, recordingFormatOptions, type RecordingFormat } from "./recording-export";
-import { within } from "./current-lyrics";
+import { within } from "../request-timeout";
 import { FeedbackNotice, type ReportFeedback } from "../feedback-notice";
 
 let coverHelp: string | undefined;

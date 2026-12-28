@@ -1,9 +1,52 @@
 import { collapseWhitespace } from "../whitespace";
-import { isSectionLine, sectionOf } from "./creator-text";
+import { hasOppositePrefix, isSectionLine, OPPOSITE_PREFIX, sectionOf } from "./creator-text";
 import { balanceStyles, headerStyles, styleVoice, tokenize, unmark, type GeniusWord, type Token } from "./genius-tokens";
 import { voicesOf } from "./song-parts";
 import type { CreatorLine } from "./ttml-creator-model";
 import { alignWords } from "./word-alignment";
+
+/** Move Genius backing vocals to separate lines after their lead. */
+export function geniusBackgrounds(text: string): string {
+  if (!text.includes("(")) return text.replaceAll("\r\n", "\n");
+  const lines: string[] = [];
+  for (const raw of text.split(/\r?\n/)) {
+    const opening = raw.indexOf("(");
+    if (opening < 0) {
+      lines.push(raw);
+      continue;
+    }
+    // Slice only at outer parentheses so nested groups keep their punctuation.
+    const groups: string[] = [];
+    let main = "";
+    let depth = 0;
+    let from = 0;
+    for (let i = opening; i < raw.length; i++) {
+      if (raw[i] === "(") {
+        if (depth++ > 0) continue;
+        main += raw.slice(from, i) + " ";
+        from = i + 1;
+      } else if (raw[i] === ")" && depth && --depth === 0) {
+        groups.push(raw.slice(from, i));
+        from = i + 1;
+      }
+    }
+    if (depth) {
+      lines.push(raw);
+      continue;
+    }
+    const prefix = hasOppositePrefix(raw.trimStart()) ? OPPOSITE_PREFIX + " " : "";
+    main = collapseWhitespace(main + raw.slice(from)).replace(/ (?=[,.!?])/g, "");
+    if (prefix) main = main.slice(OPPOSITE_PREFIX.length).trimStart();
+    if (main) lines.push(prefix + main);
+    for (const group of groups) {
+      for (const part of group.split(";")) {
+        const trimmed = part.trim();
+        if (trimmed) lines.push(prefix + "(" + trimmed + ")");
+      }
+    }
+  }
+  return lines.join("\n");
+}
 
 /**
  * Rap battles and cyphers head each verse on Genius with only who raps it,

@@ -1,6 +1,6 @@
 import { ignoreFailure } from "../ignore-failure";
 import { onAbort } from "../listen";
-import { copyRecordedStereo, mixRecordedMono, replayMono, resampleReplay } from "./recording-pcm";
+import { mixRecordedMono, replayMono, resampleReplay } from "./recording-pcm";
 import { packLegacyPcm, pcm24, pcm24Bytes } from "./pcm24";
 import { checkV4Gaps, sealRecording, type RecordingEdges } from "./recording-seal";
 import { channels, joinTileWrites, splitTileWrites, writeRecordingTile } from "./recording-tiles";
@@ -18,7 +18,7 @@ import { repairRecordingClicks } from "./recording-declick";
 import { pcmWavHeader } from "./pcm-wav";
 import {
   combineTiles, couldBeComplete, coverage, indexTiles, mergeRanges,
-  nearestRecordingRange, recordingClip, recordingTimeline, unrecordedRanges, v4HeadMs, v4TailMs, type Range,
+  nearestRecordingRange, recordingTimeline, unrecordedRanges, v4HeadMs, v4TailMs, type Range,
 } from "./recording-timeline";
 import {
   hasVerifiedSeal, legacySampleRate, publicUri, recordingInventory, recordingUri, recordingVersions,
@@ -429,25 +429,6 @@ export async function recordedCoverage(requested: string, latest = false): Promi
   const { key, legacy, raw: stored, compact } = await recordingLocation(store, uri, latest);
   const raw = stored?.version === 4 && !stored.checkedGaps ? await recheckV4(db, key) : stored;
   if (raw || compact) return { legacy, ...trackCoverage(requested, raw, compact) };
-}
-
-export async function readRecordedClip(context: AudioContext, uri: string, fromMs: number, toMs: number, current: () => boolean) {
-  const { version, sampleRate, tiles } = await readRecordedTilesByKey(await resolveRecording(uri), Math.floor(fromMs / 1000), Math.floor(toMs / 1000));
-  if (!tiles.length || !current()) return;
-  const first = Math.round(fromMs * sampleRate / 1000);
-  const end = Math.round(toMs * sampleRate / 1000);
-  const parts = recordingClip(tiles, first, end, sampleRate);
-  if (!parts) return;
-
-  const buffer = context.createBuffer(channels, end - first, sampleRate);
-  const left = buffer.getChannelData(0);
-  const right = buffer.getChannelData(1);
-  for (const { tile, start, stop } of parts) {
-    const samples = tile.opus ? await decodeRecordingOpus({ ...tile.opus, bytes: tile.samples as Uint8Array<ArrayBuffer> }, sampleRate) : tile.samples;
-    if (!current()) return;
-    copyRecordedStereo(samples, start, stop, left, right, tile.index * sampleRate - first);
-  }
-  return { buffer, version };
 }
 
 export async function recordedTileBounds(uri: string) {

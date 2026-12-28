@@ -1,6 +1,6 @@
 import { artistLabel, catalogueAlbum, catalogueArtist } from "../spotify-song";
 import type { Host, Track as SpotifyTrack } from "../host";
-import { within } from "../remote-lyrics";
+import { within } from "../request-timeout";
 import { copyrightTexts } from "../spotify-album";
 import { normalizeIsrc } from "../spotify-track-metadata";
 import { filled, type MetaEntry, type SongMeta } from "./song-metadata";
