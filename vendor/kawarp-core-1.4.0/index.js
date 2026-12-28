@@ -36,26 +36,29 @@ function positions() {
 
 export default class Kawarp extends Surface {
     // The output doubles as blur scratch space while a fade is active.
-    fade = null;
+    #fade = null;
+    #blurOffset;
+    #blendUniform;
+    #motionUniform;
     // Animation state
-    lastFrameTime = 0;
-    accumulatedTime = 0;
+    #lastFrameTime = 0;
+    #accumulatedTime = 0;
     isPlaying = false;
-    disposed = false;
+    #disposed = false;
     hasImage = false;
     sampler = null;
     // A pending cover serves as the poster until the first video frame.
-    imageRequest = null;
+    #imageRequest = null;
     constructor(canvas) {
         super(canvas);
         try {
-            this.initialize();
+            this.#initialize();
         } catch (error) {
             this.dispose();
             throw error;
         }
     }
-    initialize() {
+    #initialize() {
         const gl = this.gl;
         // Only the output stage reads the interpolated warp coordinates.
         this.createPrograms(WARP_SHADER + VERTEX_SHADER, {
@@ -72,30 +75,28 @@ export default class Kawarp extends Surface {
         // except when binding a second input for blending.
         gl.useProgram(blend);
         gl.uniform1i(gl.getUniformLocation(blend, "u_texture2"), 1);
-        // Cache uniform locations
-        this.uniforms = {
-            blurOffset: gl.getUniformLocation(blur, "u_offset"),
-            blend: gl.getUniformLocation(blend, "u_blend"),
-            motion: gl.getUniformLocation(output, "u_motion"),
-        };
+        // Video downsizing uses the same blur shader and offset.
+        this.#blurOffset = gl.getUniformLocation(blur, "u_offset");
+        this.#blendUniform = gl.getUniformLocation(blend, "u_blend");
+        this.#motionUniform = gl.getUniformLocation(output, "u_motion");
         // Use high precision where available to avoid banding.
         this.album = this.createAlbumTarget();
         this.applyFloatDrawingBuffer();
     }
     get fading() {
-        return !!this.fade;
+        return !!this.#fade;
     }
     createAlbumTarget() {
         return this.createFramebuffer(BLUR_SIZE, BLUR_SIZE);
     }
     cancelImage() {
-        this.imageRequest?.abort();
-        this.imageRequest = null;
+        this.#imageRequest?.abort();
+        this.#imageRequest = null;
     }
     async loadImage(src) {
         this.cancelImage();
-        if (!src || this.disposed) return false;
-        const request = this.imageRequest = new AbortController();
+        if (!src || this.#disposed) return false;
+        const request = this.#imageRequest = new AbortController();
         const { signal } = request;
         let bitmap;
         try {
@@ -127,7 +128,7 @@ export default class Kawarp extends Surface {
             return true;
         } finally {
             signal.onabort = null;
-            if (this.imageRequest === request) this.imageRequest = null;
+            if (this.#imageRequest === request) this.#imageRequest = null;
             bitmap?.close?.();
         }
     }
@@ -146,7 +147,7 @@ export default class Kawarp extends Surface {
         }
     }
     loadVideo(video, options) {
-        if (this.disposed) return;
+        if (this.#disposed) return;
         if (this.sampler?.video !== video) {
             const sampler = new VideoSampler(this, video);
             this.unloadVideo();
@@ -165,38 +166,43 @@ export default class Kawarp extends Surface {
         gl.activeTexture(gl.TEXTURE1);
         gl.bindTexture(gl.TEXTURE_2D, to.texture);
         gl.activeTexture(gl.TEXTURE0);
-        gl.uniform2f(this.uniforms.blend, amount, step);
+        gl.uniform2f(this.#blendUniform, amount, step);
         this.drawInto(from.texture, target);
     }
     // Keep the previous album as the starting point for a crossfade.
     processNewImage(texture, fade = true) {
         if (this.hasImage && fade) {
             // An interrupted fade can reuse both textures.
-            if (!this.fade) {
+            if (!this.#fade) {
                 const from = this.createAlbumTarget();
                 try {
-                    this.fade = { from, output: this.createAlbumTarget() };
+                    this.#fade = { from, output: this.createAlbumTarget() };
                 } catch (error) {
                     this.deleteFramebuffer(from);
                     throw error;
                 }
             }
-            const transition = this.fade;
+            const transition = this.#fade;
             const next = transition.from;
             transition.from = this.album;
             this.album = next;
             transition.start = performance.now();
         } else {
-            this.endTransition();
+            this.#endTransition();
         }
         this.blurSourceInto(texture, this.album);
         this.hasImage = true;
     }
-    endTransition() {
-        if (!this.fade) return;
-        this.deleteFramebuffer(this.fade.from);
-        this.deleteFramebuffer(this.fade.output);
-        this.fade = null;
+    #endTransition() {
+        if (!this.#fade) return;
+        this.deleteFramebuffer(this.#fade.from);
+        this.deleteFramebuffer(this.#fade.output);
+        this.#fade = null;
+    }
+    // Set the viewport and select the blur program once for a chain of passes.
+    blurPass(texture, target, x, y) {
+        this.gl.uniform2f(this.#blurOffset, x, y);
+        this.drawInto(texture, target);
     }
     // Resample once to a square before applying the eight Kawase passes.
     blurSourceInto(texture, targetFBO) {
@@ -206,8 +212,8 @@ export default class Kawarp extends Surface {
         // A new video sample replaces the old easing start, so the
         // previous start is safe to reuse until the next swap.
         let scratch;
-        if (this.fade)
-            scratch = this.fade.output;
+        if (this.#fade)
+            scratch = this.#fade.output;
         else if (this.sampler)
             scratch = this.sampler.from ??= this.createAlbumTarget();
         else
@@ -221,11 +227,10 @@ export default class Kawarp extends Surface {
         for (let i = 0; i < BLUR_PASSES; i++) {
             const target = source === targetFBO ? scratch : targetFBO;
             const offset = (i + 0.5) / BLUR_SIZE;
-            gl.uniform2f(this.uniforms.blurOffset, offset, offset);
-            this.drawInto(source.texture, target);
+            this.blurPass(source.texture, target, offset, offset);
             source = target;
         }
-        if (!this.fade && !this.sampler) this.deleteFramebuffer(scratch);
+        if (!this.#fade && !this.sampler) this.deleteFramebuffer(scratch);
     }
     pause() {
         this.isPlaying = false;
@@ -234,12 +239,12 @@ export default class Kawarp extends Surface {
     // Ambience owns the frame clock. Drain a pending video frame without
     // starting a second animation loop, then resume sampling if requested.
     restart(sampleVideo) {
-        if (this.disposed)
+        if (this.#disposed)
             return;
         if (!this.isPlaying) {
             this.isPlaying = true;
-            this.lastFrameTime = performance.now();
-            this.sampler?.restart(this.lastFrameTime);
+            this.#lastFrameTime = performance.now();
+            this.sampler?.restart(this.#lastFrameTime);
         }
         this.isPlaying = false;
         this.renderFrame();
@@ -247,36 +252,36 @@ export default class Kawarp extends Surface {
     }
     renderFrame() {
         const now = performance.now();
-        const dt = (now - this.lastFrameTime) / 1000;
-        this.lastFrameTime = now;
-        this.accumulatedTime += dt;
-        this.render(this.accumulatedTime, now);
+        const dt = (now - this.#lastFrameTime) / 1000;
+        this.#lastFrameTime = now;
+        this.#accumulatedTime += dt;
+        this.render(now);
     }
     dispose() {
-        if (this.disposed)
+        if (this.#disposed)
             return;
-        this.disposed = true;
+        this.#disposed = true;
         this.cancelImage();
         this.isPlaying = false;
         this.unloadVideo();
-        this.endTransition();
+        this.#endTransition();
         if (this.album) this.deleteFramebuffer(this.album);
         this.releaseResources();
     }
-    render(time, timestamp = performance.now()) {
-        if (this.disposed || !this.hasImage)
+    render(timestamp = performance.now()) {
+        if (this.#disposed || !this.hasImage)
             return;
         this.sampler?.advance(timestamp);
         const gl = this.gl;
         const width = Math.max(1, this.canvas.width);
         const height = Math.max(1, this.canvas.height);
         let currentTexture = this.album.texture;
-        const fade = this.fade;
+        const fade = this.#fade;
         if (fade) {
             // A video callback may have delivered a new source after the frame timestamp.
             const elapsed = Math.max(0, timestamp - fade.start);
             if (elapsed >= CROSSFADE_MS) {
-                this.endTransition();
+                this.#endTransition();
             } else {
                 const easedBlend = 0.5 - 0.5 * Math.cos(elapsed / CROSSFADE_MS * Math.PI);
                 this.blendInto(fade.from, this.album, fade.output, easedBlend);
@@ -291,7 +296,7 @@ export default class Kawarp extends Surface {
         gl.bindTexture(gl.TEXTURE_2D, currentTexture);
         // Below this size, drawing the grid can cost more than the noise.
         const grid = width * height >= 256 * 192;
-        gl.uniform2f(this.uniforms.motion, time, grid ? 1 : 0);
+        gl.uniform2f(this.#motionUniform, this.#accumulatedTime, grid ? 1 : 0);
         gl.drawArrays(gl.TRIANGLE_STRIP, grid ? 4 : 0, grid ? GRID_VERTICES : 4);
     }
 }

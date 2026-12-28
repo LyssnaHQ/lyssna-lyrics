@@ -1,6 +1,8 @@
 // Adapted from @kawarp/core 1.4.0 by Better Lyrics. See LICENSE.
 // All buffers and shader programs belong to this one WebGL context.
 export class Surface {
+    #gl2;
+    #positionBuffer;
     programs = {};
 
     constructor(canvas) {
@@ -18,7 +20,7 @@ export class Surface {
         if (!gl)
             throw new Error("WebGL not supported");
         this.gl = gl;
-        this.gl2 = gl2;
+        this.#gl2 = gl2;
         if (gl2) {
             this.halfFloatType = (gl.getExtension("EXT_color_buffer_float") ||
                 gl.getExtension("EXT_color_buffer_half_float")) && gl.HALF_FLOAT;
@@ -28,12 +30,12 @@ export class Surface {
                 half.HALF_FLOAT_OES;
         }
     }
-    createShader(type, source) {
+    #createShader(type, source) {
         const gl = this.gl;
         const shader = gl.createShader(type);
         if (!shader)
             throw new Error("Failed to create shader");
-        gl.shaderSource(shader, this.gl2 && type === gl.FRAGMENT_SHADER
+        gl.shaderSource(shader, this.#gl2 && type === gl.FRAGMENT_SHADER
             ? `precision highp sampler2D;\n${source}`
             : source);
         gl.compileShader(shader);
@@ -41,13 +43,13 @@ export class Surface {
     }
     createPrograms(vertexSource, fragmentSources) {
         const gl = this.gl;
-        const vertex = this.createShader(gl.VERTEX_SHADER, vertexSource);
+        const vertex = this.#createShader(gl.VERTEX_SHADER, vertexSource);
         try {
             for (const name of Object.keys(fragmentSources)) {
                 const program = gl.createProgram();
                 if (!program) throw new Error("Failed to create program");
                 this.programs[name] = program;
-                const fragment = this.createShader(gl.FRAGMENT_SHADER, fragmentSources[name]);
+                const fragment = this.#createShader(gl.FRAGMENT_SHADER, fragmentSources[name]);
                 gl.attachShader(program, vertex);
                 gl.attachShader(program, fragment);
                 gl.deleteShader(fragment);
@@ -74,13 +76,13 @@ export class Surface {
         const gl = this.gl;
         gl.useProgram(null);
         for (const program of Object.values(this.programs)) gl.deleteProgram(program);
-        if (this.positionBuffer) gl.deleteBuffer(this.positionBuffer);
+        if (this.#positionBuffer) gl.deleteBuffer(this.#positionBuffer);
     }
     bindPositions(data) {
         const gl = this.gl;
-        this.positionBuffer = gl.createBuffer();
-        if (!this.positionBuffer) throw new Error("Failed to create buffer");
-        gl.bindBuffer(gl.ARRAY_BUFFER, this.positionBuffer);
+        this.#positionBuffer = gl.createBuffer();
+        if (!this.#positionBuffer) throw new Error("Failed to create buffer");
+        gl.bindBuffer(gl.ARRAY_BUFFER, this.#positionBuffer);
         gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
         gl.enableVertexAttribArray(0);
         gl.vertexAttribPointer(0, 2, gl.UNSIGNED_BYTE, false, 0, 0);
@@ -115,8 +117,8 @@ export class Surface {
         }
         // WebGL1 uses RGBA for both formats. WebGL2 uses sized formats.
         const half = this.halfFloatType;
-        const rgba8 = this.gl2 ? gl.RGBA8 : gl.RGBA;
-        const format = half && this.gl2 ? gl.RGBA16F : rgba8;
+        const rgba8 = this.#gl2 ? gl.RGBA8 : gl.RGBA;
+        const format = half && this.#gl2 ? gl.RGBA16F : rgba8;
         gl.texImage2D(gl.TEXTURE_2D, 0, format, width, height, 0, gl.RGBA, half || gl.UNSIGNED_BYTE, null);
         gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
         gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
@@ -128,7 +130,7 @@ export class Surface {
         return { framebuffer, texture, width, height };
     }
     applyFloatDrawingBuffer() {
-        const gl = this.gl2;
+        const gl = this.#gl2;
         if (!gl?.drawingBufferStorage || !this.halfFloatType)
             return;
         gl.drawingBufferStorage(gl.RGBA16F, Math.max(1, this.canvas.width), Math.max(1, this.canvas.height));

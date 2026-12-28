@@ -11,95 +11,96 @@ const VIDEO_SMOOTHING_SETTLE_RESPONSES = 8;
 // Each video owns its callbacks, sampling clock and intermediate textures.
 // The renderer keeps the last displayed album when the video is detached.
 export class VideoSampler {
-    options = null;
-    callbackId = null;
-    uploadTexture = null;
-    stages = [];
-    blur = null;
+    #engine;
+    #options = null;
+    #callbackId = null;
+    #uploadTexture = null;
+    #stages = [];
+    #blur = null;
     from = null;
-    blendStart = 0;
-    step = 0;
+    #blendStart = 0;
+    #step = 0;
     // A fresh sample starts as the last downsampled texture. Once shown
     // it points to the blur texture until a new sample arrives or easing settles.
-    smoothingTarget = null;
-    smoothedAt = 0;
+    #smoothingTarget = null;
+    #smoothedAt = 0;
     // Ideal time of the last sample on the fixed cadence
-    sampleSlot = Number.NEGATIVE_INFINITY;
-    targetsStale = true;
-    sourceWidth = 0;
-    sourceHeight = 0;
-    frameTime = 0;
-    mediaTime = 0;
-    frameShown = false;
-    framePending = false;
+    #sampleSlot = Number.NEGATIVE_INFINITY;
+    // Width zero invalidates all stages until the next nonempty frame.
+    #sourceWidth = 0;
+    #sourceHeight = 0;
+    #frameTime = 0;
+    #mediaTime = 0;
+    #frameShown = false;
+    #framePending = false;
 
     constructor(engine, video) {
         if (typeof video.requestVideoFrameCallback !== "function") {
             throw new Error("Video sources require requestVideoFrameCallback");
         }
-        this.engine = engine;
+        this.#engine = engine;
         this.video = video;
     }
     configure(options) {
-        const first = !this.options;
-        if (first || options.sampleWidth !== this.options.sampleWidth ||
-            options.sampleHeight !== this.options.sampleHeight) {
-            this.targetsStale = true;
+        const first = !this.#options;
+        if (first || options.sampleWidth !== this.#options.sampleWidth ||
+            options.sampleHeight !== this.#options.sampleHeight) {
+            this.#sourceWidth = 0;
         }
-        this.options = options;
-        this.requestFrame();
+        this.#options = options;
+        this.#requestFrame();
         const video = this.video;
         if (video.readyState >= video.HAVE_CURRENT_DATA &&
-            (first || (video.paused && this.targetsStale))) {
+            (first || (video.paused && !this.#sourceWidth))) {
             // The clock presents new sources immediately after attaching.
-            this.processFrame(performance.now(), video.currentTime, !first);
+            this.#processFrame(performance.now(), video.currentTime, !first);
         }
     }
     suspend() {
-        if (this.callbackId !== null) {
-            this.video.cancelVideoFrameCallback(this.callbackId);
-            this.callbackId = null;
+        if (this.#callbackId !== null) {
+            this.video.cancelVideoFrameCallback(this.#callbackId);
+            this.#callbackId = null;
         }
-        this.video.removeEventListener("pause", this.requestFrame);
-        this.framePending = true;
+        this.video.removeEventListener("pause", this.#requestFrame);
+        this.#framePending = true;
     }
     dispose() {
         this.suspend();
-        this.releaseTargets();
-        if (this.uploadTexture) this.engine.gl.deleteTexture(this.uploadTexture);
+        this.#releaseTargets();
+        if (this.#uploadTexture) this.#engine.gl.deleteTexture(this.#uploadTexture);
     }
     restart(now) {
-        this.video.removeEventListener("pause", this.requestFrame);
-        this.requestFrame();
-        if (this.framePending) {
-            this.framePending = false;
-            this.processFrame(now, this.video.currentTime);
+        this.video.removeEventListener("pause", this.#requestFrame);
+        this.#requestFrame();
+        if (this.#framePending) {
+            this.#framePending = false;
+            this.#processFrame(now, this.video.currentTime);
         }
     }
-    requestFrame = () => {
-        if (this.callbackId === null && this.engine.sampler === this)
-            this.callbackId = this.video.requestVideoFrameCallback(this.handleFrame);
+    #requestFrame = () => {
+        if (this.#callbackId === null && this.#engine.sampler === this)
+            this.#callbackId = this.video.requestVideoFrameCallback(this.#handleFrame);
     };
-    handleFrame = (now, metadata) => {
-        if (this.callbackId === null) return;
-        this.callbackId = null;
+    #handleFrame = (now, metadata) => {
+        if (this.#callbackId === null) return;
+        this.#callbackId = null;
         const video = this.video;
         // While stopped, wake on pause so a paused seek still redraws.
-        if (!this.engine.isPlaying && !video.paused) {
-            this.framePending = true;
-            video.addEventListener("pause", this.requestFrame, {
+        if (!this.#engine.isPlaying && !video.paused) {
+            this.#framePending = true;
+            video.addEventListener("pause", this.#requestFrame, {
                 once: true,
             });
             return;
         }
-        this.requestFrame();
+        this.#requestFrame();
         // Allow some jitter without halving the rate. Paused seeks draw immediately.
-        if (!video.paused && now < this.sampleSlot + VIDEO_INTERVAL_MS * 0.75)
+        if (!video.paused && now < this.#sampleSlot + VIDEO_INTERVAL_MS * 0.75)
             return;
-        this.processFrame(now, metadata.mediaTime, true);
+        this.#processFrame(now, metadata.mediaTime, true);
     };
-    processFrame(now, mediaTime, drawIfStopped = false) {
-        const engine = this.engine;
+    #processFrame(now, mediaTime, drawIfStopped = false) {
+        const engine = this.#engine;
         const video = this.video;
         if (video.readyState < video.HAVE_CURRENT_DATA ||
             video.videoWidth === 0 ||
@@ -107,97 +108,95 @@ export class VideoSampler {
             return;
         }
         const gl = engine.gl;
-        const expectedAdvance = (now - this.frameTime) / 1000 * video.playbackRate;
-        const seeked = Math.abs(mediaTime - this.mediaTime - expectedAdvance) > VIDEO_SEEK_THRESHOLD_SECONDS;
+        const expectedAdvance = (now - this.#frameTime) / 1000 * video.playbackRate;
+        const seeked = Math.abs(mediaTime - this.#mediaTime - expectedAdvance) > VIDEO_SEEK_THRESHOLD_SECONDS;
         try {
-            const reset = this.prepareTargets(video.videoWidth, video.videoHeight);
+            const reset = this.#prepareTargets(video.videoWidth, video.videoHeight);
             const snap = reset || !engine.isPlaying || video.paused || seeked;
-            if (!snap && !this.blur)
-                this.prepareSmoothing();
-            gl.bindTexture(gl.TEXTURE_2D, this.uploadTexture);
+            if (!snap && !this.#blur)
+                this.#prepareSmoothing();
+            gl.bindTexture(gl.TEXTURE_2D, this.#uploadTexture);
             gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
             gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, video);
-            this.acceptFrame(now, mediaTime, snap);
+            this.#acceptFrame(now, mediaTime, snap);
             // Paused seeks have no animation loop to display the new frame.
-            if (drawIfStopped && !engine.isPlaying) engine.render(engine.accumulatedTime);
+            if (drawIfStopped && !engine.isPlaying) engine.render();
         } catch (error) {
-            const { onError } = this.options;
+            const { onError } = this.#options;
             engine.unloadVideo();
             onError?.(error);
         } finally {
             gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
         }
     }
-    acceptFrame(now, mediaTime, snap) {
-        const frameTexture = this.downsample();
+    #acceptFrame(now, mediaTime, snap) {
+        const frameTexture = this.#downsample();
         // Advance on a fixed cadence. Restart after falling behind.
-        this.sampleSlot = now - this.sampleSlot > VIDEO_INTERVAL_MS * 2
+        this.#sampleSlot = now - this.#sampleSlot > VIDEO_INTERVAL_MS * 2
             ? now
-            : this.sampleSlot + VIDEO_INTERVAL_MS;
-        this.frameTime = now;
-        this.mediaTime = mediaTime;
+            : this.#sampleSlot + VIDEO_INTERVAL_MS;
+        this.#frameTime = now;
+        this.#mediaTime = mediaTime;
         if (snap) {
-            this.smoothingTarget = null;
-            this.showFrame(frameTexture);
+            this.#smoothingTarget = null;
+            this.#showFrame(frameTexture);
         } else {
-            if (!this.smoothingTarget)
-                this.smoothedAt = now;
-            this.smoothingTarget = frameTexture;
+            if (!this.#smoothingTarget)
+                this.#smoothedAt = now;
+            this.#smoothingTarget = frameTexture;
         }
     }
     // Easing per animation frame keeps a low frame rate source from stepping
     advance(timestamp) {
-        const engine = this.engine;
-        const target = this.smoothingTarget;
+        const engine = this.#engine;
+        const target = this.#smoothingTarget;
         if (!target)
             return;
         // Blur once per visible sample. Between samples the blur is linear,
         // so blend the blurred endpoints using the total elapsed time.
         // Keep the last shown color as the fixed start to avoid rounding
         // the result back into the history on every animation frame.
-        if (target !== this.blur.texture) {
-            engine.blurSourceInto(target, this.blur);
-            this.smoothingTarget = this.blur.texture;
+        if (target !== this.#blur.texture) {
+            engine.blurSourceInto(target, this.#blur);
+            this.#smoothingTarget = this.#blur.texture;
             const from = engine.album;
             engine.album = this.from;
             this.from = from;
-            this.blendStart = this.smoothedAt;
+            this.#blendStart = this.#smoothedAt;
         }
-        if (timestamp - this.frameTime >= VIDEO_SMOOTHING_MS * VIDEO_SMOOTHING_SETTLE_RESPONSES) {
+        if (timestamp - this.#frameTime >= VIDEO_SMOOTHING_MS * VIDEO_SMOOTHING_SETTLE_RESPONSES) {
             // The texture already contains the final color.
             const spare = engine.album;
-            engine.album = this.blur;
-            this.blur = spare;
-            this.smoothingTarget = null;
+            engine.album = this.#blur;
+            this.#blur = spare;
+            this.#smoothingTarget = null;
             return;
         }
-        const elapsedMs = Math.max(0, timestamp - this.blendStart);
-        this.smoothedAt = timestamp;
+        const elapsedMs = Math.max(0, timestamp - this.#blendStart);
+        this.#smoothedAt = timestamp;
         const response = 1 - Math.exp(-elapsedMs / VIDEO_SMOOTHING_MS);
-        engine.blendInto(this.from, this.blur, engine.album, response, this.step);
+        engine.blendInto(this.from, this.#blur, engine.album, response, this.#step);
     }
-    showFrame(texture) {
-        const engine = this.engine;
-        if (this.frameShown) {
+    #showFrame(texture) {
+        const engine = this.#engine;
+        if (this.#frameShown) {
             engine.blurSourceInto(texture, engine.album);
         } else {
-            this.frameShown = true;
+            this.#frameShown = true;
             engine.cancelImage();
             // A stopped instance cannot animate a crossfade.
             engine.processNewImage(texture, engine.isPlaying);
         }
     }
     // A new source or shape has no color history to blend from.
-    prepareTargets(videoWidth, videoHeight) {
-        const engine = this.engine;
-        if (!this.targetsStale &&
-            videoWidth === this.sourceWidth &&
-            videoHeight === this.sourceHeight) {
+    #prepareTargets(videoWidth, videoHeight) {
+        const engine = this.#engine;
+        if (videoWidth === this.#sourceWidth && videoHeight === this.#sourceHeight) {
             return false;
         }
-        this.releaseTargets();
-        this.uploadTexture ??= engine.createTexture();
-        const { sampleWidth, sampleHeight } = this.options;
+        this.#releaseTargets();
+        this.#uploadTexture ??= engine.createTexture();
+        const { sampleWidth, sampleHeight } = this.#options;
         let width = videoWidth;
         let height = videoHeight;
         do {
@@ -208,43 +207,40 @@ export class VideoSampler {
             const scale = quarter ? 4 : 2;
             width = Math.max(sampleWidth, Math.ceil(width / scale));
             height = Math.max(sampleHeight, Math.ceil(height / scale));
-            this.stages.push(engine.createFramebuffer(width, height));
+            this.#stages.push(engine.createFramebuffer(width, height));
         } while (width > sampleWidth || height > sampleHeight);
-        this.sourceWidth = videoWidth;
-        this.sourceHeight = videoHeight;
-        this.targetsStale = false;
+        this.#sourceWidth = videoWidth;
+        this.#sourceHeight = videoHeight;
         return true;
     }
     // Allocate history only when easing between samples. A paused seek
     // can already have scratch space from its initial blur.
-    prepareSmoothing() {
-        const engine = this.engine;
-        this.blur = engine.createAlbumTarget();
+    #prepareSmoothing() {
+        const engine = this.#engine;
+        this.#blur = engine.createAlbumTarget();
         this.from ??= engine.createAlbumTarget();
         // Largest half-float spacing below 1, or a threshold halfway
         // between one and two 8-bit levels to allow sampling roundoff.
-        this.step = engine.halfFloatType ? 1 / 2048 : 1.5 / 255;
+        this.#step = engine.halfFloatType ? 1 / 2048 : 1.5 / 255;
     }
-    releaseTargets() {
-        const engine = this.engine;
-        for (const target of this.stages) engine.deleteFramebuffer(target);
-        if (this.blur) engine.deleteFramebuffer(this.blur);
+    #releaseTargets() {
+        const engine = this.#engine;
+        for (const target of this.#stages) engine.deleteFramebuffer(target);
+        if (this.#blur) engine.deleteFramebuffer(this.#blur);
         if (this.from) engine.deleteFramebuffer(this.from);
         this.from = null;
-        this.stages.length = 0;
-        this.blur = null;
-        this.smoothingTarget = null;
-        this.targetsStale = true;
+        this.#stages.length = 0;
+        this.#blur = null;
+        this.#smoothingTarget = null;
     }
-    downsample() {
-        const engine = this.engine;
+    #downsample() {
+        const engine = this.#engine;
         const gl = engine.gl;
-        let source = this.uploadTexture;
+        let source = this.#uploadTexture;
         gl.useProgram(engine.programs.blur);
-        for (const target of this.stages) {
+        for (const target of this.#stages) {
             gl.viewport(0, 0, target.width, target.height);
-            gl.uniform2f(engine.uniforms.blurOffset, 0.25 / target.width, 0.25 / target.height);
-            engine.drawInto(source, target);
+            engine.blurPass(source, target, 0.25 / target.width, 0.25 / target.height);
             source = target.texture;
         }
         return source;
