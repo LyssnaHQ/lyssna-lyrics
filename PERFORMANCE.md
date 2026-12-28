@@ -622,6 +622,7 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | b8b8328a | Reuse groups of unchanged lyric lines | 1,445,642 | 710.89 |
 | 23b04c3d | Render static lyric words together | 1,445,502 | 710.83 |
 | 142726f1 | Refresh lyric highlights on font swaps | 1,445,593 | 710.92 |
+| c0e46985 | Cache private panels by content | 1,445,593 | 710.92 |
 
 ## Clean builds at 6761838c
 
@@ -1856,6 +1857,13 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - Separated marker playback from React and built word spans without keeping index lists. On 30 lines, observer creations fell from 129 to one. The 1,791 snapshots matched through text changes, timing updates, two font swaps, resizes, floating words, right-to-left text and seeks. Observers alone slightly increased heap use in two samples. With the other changes, median retained JS heap over 11 forced-GC pairs fell from 2,304,379 to 2,201,747 bytes on 45 fully rendered lines and 2,297,498 to 2,263,798 for a window over 200. These are local React and LinkeDOM measurements with simulated layout, clocks and observers.
 - At unchanged timestamps, let the pen finish easing and skip redundant redraws. Across 4,200 snapshots, animation callbacks fell from 3,945 to 939 with identical HTML and anchors. Used a clock advancing on every tick, including skipped frames. In 23 alternating pairs, 360 stationary updates with 17 markers took 3.086 to 0.192 ms and 1,080 updates with five markers moving once every 16 frames took 7.324 to 4.522 ms. Normal playback was steady, 15.051 to 15.055 ms for 220 frames with 12 markers.
 - Cost was 91 bytes in the regular build and 79 in the private plugin. The previous private build transferred 717,597 Brotli bytes. A clean install reproduced the module and built both companions. All four panel imports and 590 reading requests matched.
+
+## Reuse private panels across updates
+
+- Across the last five keyed builds through 0cc37596 all four panel bodies matched. Their import tables changed with every build. For private builds with `LYSSNA_PACK_HIDDEN_PANELS=1`, keep the tables and Settings in the plugin. Cache the TTML Creator, review sidebar and Wrapped by body digest. Standard output matched byte for byte, including a clean install.
+- The private file went from 1,446,617 to 1,249,350 bytes. Local gzip went from 721,184 to 572,312. The three verified files add 91,828, 26,112 and 30,913 bytes on a cache miss. Cold gzip plus files totals 721,165 bytes before headers. Two local private builds preserved the same files and timestamps. All three HTTPS responses matched SHA-256 with CORS enabled and four hours of freshness.
+- In 61 alternating Node VM pairs with in-memory responses, median startup took 29.95 and 29.77 ms. Startup plus four opens took 44.28 and 43.63 ms. Treat these as similar. Spotify cache retention, network latency and time to first use need in-client measurement.
+- Production modules shared concurrent opens and kept live imports. Settings opened during stalled and offline downloads. Verified preloads opened offline. A cold offline start can leave the three optional panels unavailable until a retry. Missing keys, 404s and damaged or swapped bytes failed before import. Reopening retried with cache bypass. Simulated Blob failures recovered and closed panels stayed closed.
 
 ## Follow-up measurements
 
