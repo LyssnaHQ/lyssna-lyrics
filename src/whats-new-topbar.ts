@@ -1,3 +1,4 @@
+import { spotifyFiber } from "./spotify-fiber";
 import { focusWithoutScroll } from "./focus";
 import { cancelEvent } from "./listen";
 import type { Host } from "./host";
@@ -21,23 +22,17 @@ export type SpotifyReleaseBadge = {
   markSeen(ids: string[], firstAllPage: boolean): void;
 };
 
-function nativeFiber(element: Element) {
-  const fields = element as unknown as Record<string, unknown>;
-  const key = Object.keys(fields).find(name => name.startsWith("__reactFiber$"));
-  return key ? fields[key] as SpotifyFiber | undefined : undefined;
-}
-
 function nativeReleaseDot(button: HTMLElement) {
   for (let child = button.firstElementChild; child; child = child.nextElementSibling) {
     if (child.matches('[data-testid="notification-dot"], div:has(> span + svg > circle)') ||
-        nativeFiber(child)?.memoizedProps?.[""] === "notification-dot") return child;
+        spotifyFiber<SpotifyFiber>(child)?.memoizedProps?.[""] === "notification-dot") return child;
   }
 }
 
 function clearNativeReleaseDot(button: HTMLElement) {
   if (!nativeReleaseDot(button)) return;
   let nativeClick: unknown;
-  for (let fiber = nativeFiber(button); fiber; fiber = fiber.return) {
+  for (let fiber = spotifyFiber<SpotifyFiber>(button); fiber; fiber = fiber.return) {
     if (fiber.memoizedProps?.testId === "whats-new-feed-button") {
       nativeClick = fiber.memoizedProps.onClick;
       continue;

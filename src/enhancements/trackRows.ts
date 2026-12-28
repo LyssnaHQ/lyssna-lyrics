@@ -1,3 +1,4 @@
+import { spotifyFiberKey } from "../spotify-fiber";
 import { isNumber, isString } from "../value-types";
 import { catalogueTrack, spotifySongUri } from "../spotify-song";
 
@@ -11,7 +12,7 @@ let fiberKey: string | undefined;
 function rowFiber(element: Element, committed: boolean) {
   const fields = element as unknown as Record<string, unknown>;
   if (!fiberKey || !Object.hasOwn(fields, fiberKey)) {
-    fiberKey = Object.keys(fields).find(key => key.startsWith("__reactFiber$"));
+    fiberKey = spotifyFiberKey(element);
   }
   let fiber = fiberKey ? fields[fiberKey] as Fiber : undefined;
   // Persistent sort controls can still point at the previous React tree

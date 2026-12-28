@@ -1,3 +1,4 @@
+import { spotifyFiber } from "../../spotify-fiber";
 import { isBoolean, isString } from "../../value-types";
 import { subscribeSettings } from "../config";
 import { readMarketplaceCard, type MarketplaceIndex, type MarketplaceRepository } from "./marketplaceIndex";
@@ -27,9 +28,7 @@ type MarketplaceGrid = {
 type Fiber = { stateNode?: Partial<MarketplaceGrid>; return?: Fiber };
 
 function findGrid(footer: HTMLElement) {
-  const fields = footer as unknown as Record<string, unknown>;
-  const key = Object.keys(fields).find(name => name.startsWith("__reactFiber$"));
-  for (let fiber = key ? fields[key] as Fiber : undefined; fiber; fiber = fiber.return) {
+  for (let fiber = spotifyFiber<Fiber>(footer); fiber; fiber = fiber.return) {
     const grid = fiber.stateNode;
     if (grid?.CONFIG?.visual && typeof grid.loadAmount === "function" && typeof grid.loadPage === "function" &&
       typeof grid.fetchRepoCards === "function" && typeof grid.isStaleRequest === "function" &&

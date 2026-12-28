@@ -1,4 +1,5 @@
 import React, { useMemo, type Context, type ReactNode } from "react";
+import { spotifyFiber } from "./spotify-fiber";
 import { topbar } from "./topbar";
 
 type Fiber = {
@@ -10,10 +11,8 @@ type Fiber = {
 
 function spotifyMenuProviders() {
   const bell = document.querySelector(topbar.bell);
-  const fields = bell as unknown as Record<string, unknown> | null;
-  const key = fields && Object.keys(fields).find(name => name.startsWith("__reactFiber$"));
   const providers: { context: Context<unknown>; value: unknown }[] = [];
-  for (let fiber = key && fields ? fields[key] as Fiber | undefined : undefined; fiber; fiber = fiber.return) {
+  for (let fiber = spotifyFiber<Fiber>(bell); fiber; fiber = fiber.return) {
     if (fiber.tag !== 10) continue;
     const context = fiber.type?._context ?? fiber.type;
     const props = fiber.memoizedProps;
