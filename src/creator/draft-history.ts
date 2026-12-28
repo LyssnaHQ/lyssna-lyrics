@@ -2,7 +2,8 @@ import type { DraftAssist } from "./assist";
 import { sameCreatorText } from "./romanization-view";
 import type { CreatorLine, Cursor, MetaEntry } from "./ttml-creator-model";
 import { sameDraftLine, sameDraftLines } from "./ttml-saves";
-import { applyVoicePalette, voicePalette } from "./voice-palette";
+import { voicePalette } from "./voice-palette";
+import { applyVoicePalette } from "./voice-color-edits";
 import type { Lyrics } from "./types";
 
 export type HistoryAction = "undo" | "redo";

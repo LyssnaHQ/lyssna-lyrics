@@ -6,15 +6,8 @@ import { cachedLyssnaProfile, lyssnaAccountRequest } from "../lyssna-account";
 import { readActAs } from "../lyssna-act-as";
 import { canReview } from "./review-api";
 import { artistNames, voicesOf } from "./song-parts";
-import {
-  artistKey,
-  voicePalette,
-  type VoiceColors,
-  suggestVoiceColors,
-  validVoiceColor,
-  hasMultipleVoices,
-  type StoredVoiceColor,
-} from "./voice-palette";
+import { voicePalette, validVoiceColor, type VoiceColors } from "./voice-palette";
+import { artistKey, suggestVoiceColors, hasMultipleVoices, type StoredVoiceColor } from "./voice-color-edits";
 
 export type VoiceColorAnswer = Record<string, StoredVoiceColor>;
 

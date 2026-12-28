@@ -1,7 +1,7 @@
 import { useCallback, useMemo } from "react";
 import { resolveSongVoices, type LineVoice } from "../lyssna/voice-colors";
 import { sectionVoices, type CreatorLine } from "./ttml-creator-model";
-import { applyVoicePalette } from "./voice-palette";
+import { applyVoicePalette } from "./voice-color-edits";
 import { headingVoices, shownVoicePalette, useStoredVoiceColors, useVoiceColorFetch } from "./voice-suggestions";
 
 function hasMultipleColors(lines: LineVoice[]) {

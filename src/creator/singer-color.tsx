@@ -5,7 +5,8 @@ import { preventDefault } from "../listen";
 import { useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { Check, Pipette, RotateCcw, X } from "lucide-react";
 import { useCreatorEnvironment } from "./environment";
-import { validVoiceColor, type StoredVoiceColor, type VoiceSuggestion } from "./voice-palette";
+import { validVoiceColor } from "./voice-palette";
+import type { StoredVoiceColor, VoiceSuggestion } from "./voice-color-edits";
 import { setDefaultVoiceColor } from "./voice-suggestions";
 
 const presets = ["#ff808b", "#ffa567", "#ffda68", "#87e39a", "#54ded6", "#68baff", "#b59bff", "#ff95d3"];
