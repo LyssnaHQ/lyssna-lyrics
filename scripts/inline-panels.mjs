@@ -1,5 +1,6 @@
-import { packAsset } from "./pack-asset.mjs";
-import { alphabet, bindingName, panelSource } from "../src/panel-source.ts";
+import { createHash } from "node:crypto";
+import { packAsset, packBytes } from "./pack-asset.mjs";
+import { alphabet, bindingName, panelFilename, panelSource } from "../src/panel-source.ts";
 import { packWords } from "./pack-words.mjs";
 
 // Keep static imports and modules shared by several lazy panels in the
@@ -86,7 +87,22 @@ function importTable(specifiers, bindings) {
   return bytes;
 }
 
-async function packPanel(chunk, imports, bindings) {
+const digest = bytes => createHash("sha256").update(bytes).digest("hex");
+
+// Only publish assets referenced by the final plugin. Fail before changing
+// the private manifest if the bundler omitted or transformed one.
+export function hiddenPanels(output, bundle) {
+  const digests = new Set([...bundle.matchAll(/"~([a-f0-9]{64})/g)].map(match => match[1]));
+  if (!digests.size) throw new Error("Missing private panels");
+  return Array.from(digests, sha256 => {
+    const filename = panelFilename(sha256);
+    const file = output.find(entry => entry.type === "asset" && entry.fileName === filename);
+    if (!file || digest(file.source) !== sha256) throw new Error("Invalid private panel " + filename);
+    return { filename, bytes: Buffer.from(file.source) };
+  });
+}
+
+async function packPanel(chunk, imports, bindings, emit) {
   if (imports?.type !== "ImportDeclaration" || imports.source.value !== bindings.source)
     throw new Error("Unexpected panel linkage");
 
@@ -95,6 +111,14 @@ async function packPanel(chunk, imports, bindings) {
   // For shorter modules the one-byte codes pay for themselves, but
   // a second tier costs more than it saves.
   const limit = body.length > 150_000 ? 416 : 157;
+  // Keep Settings and build selection in the main download. A panel's
+  // import table can change with every build even when its body is identical.
+  if (emit && !chunk.exports.includes("SettingsPanel")) {
+    const bytes = await packBytes(packWords([body], { end: 1, limit, script: true }));
+    const sha256 = digest(bytes);
+    emit({ type: "asset", fileName: panelFilename(sha256), source: bytes });
+    return "~" + sha256 + table.toString("base64");
+  }
   return packAsset(packWords([body, table], { end: 1, limit, script: true }));
 }
 
@@ -107,8 +131,9 @@ function replaceImport(code, fileName, packed) {
   throw new Error("Expected a single panel import for " + fileName);
 }
 
-// Ship one file. Each panel remains compressed until it first opens.
+// Standard builds ship one file. Each panel stays compressed until it opens.
 export function inlinePanels() {
+  let split = false;
   return {
     name: "lyssna-inline-panels",
     apply(config, { command }) {
@@ -121,12 +146,16 @@ export function inlinePanels() {
       const groups = [{ name: pluginGroup, debugName: "panels", includeDependenciesRecursively: true }];
       return { build: { rolldownOptions: { output: { codeSplitting: { groups } } } } };
     },
+    configResolved(config) {
+      split = config.define?.["import.meta.env.LYSSNA_PRIVATE_PANELS"] === "true";
+    },
     async generateBundle(_, bundle) {
       const { entry, main, panels } = pluginChunks(bundle);
       const exports = this.parse(main.code).body.at(-1);
       const bindings = pluginBindings(this.parse(entry.code).body, exports);
+      const emit = split ? file => this.emitFile(file) : undefined;
       const packed = await Promise.all(panels.map(panel =>
-        packPanel(panel, this.parse(panel.code).body[0], bindings)));
+        packPanel(panel, this.parse(panel.code).body[0], bindings, emit)));
       let body = main.code.slice(0, exports.start);
       for (const [index, panel] of panels.entries()) {
         body = replaceImport(body, panel.fileName, packed[index]);

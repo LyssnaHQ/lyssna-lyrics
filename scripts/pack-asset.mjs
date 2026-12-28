@@ -2,9 +2,13 @@ import { buffer } from "node:stream/consumers";
 import { constants, createGzip, deflateRawSync, gunzipSync, gzipSync } from "node:zlib";
 import { repack } from "./deflate-plan.mjs";
 
+export async function packAsset(sections) {
+  return (await packBytes(sections)).toString("base64");
+}
+
 // Give each section its own Huffman codes without resetting the sliding
 // window or adding another gzip header. The browser still opens one stream.
-export async function packAsset(sections) {
+export async function packBytes(sections) {
   const chunks = sections.map(value => Buffer.isBuffer(value) ? value : Buffer.from(value));
   const gzip = createGzip({ level: 9, memLevel: 9 });
   const result = buffer(gzip);
@@ -13,7 +17,7 @@ export async function packAsset(sections) {
     gzip.write(chunks[index]);
   }
   gzip.end();
-  return checkedGzip(Buffer.concat(chunks), chunks, await result).toString("base64");
+  return checkedGzip(Buffer.concat(chunks), chunks, await result);
 }
 
 // Standalone downloads keep their binary gzip format and integrity checks.

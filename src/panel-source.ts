@@ -6,6 +6,10 @@ export function bindingName(code: number) {
   return alphabet[code % 54] + (alphabet[Math.floor(code / 54) - 1] ?? "");
 }
 
+export function panelFilename(sha256: string) {
+  return "lyric-panel-" + sha256.slice(0, 16) + ".bin";
+}
+
 // The final two bytes give the length of the import table. Keep the panel
 // code as a byte view so only its small import declaration needs decoding.
 export function panelSource(bytes: Uint8Array<ArrayBuffer>) {

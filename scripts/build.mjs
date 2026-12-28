@@ -1,3 +1,4 @@
+import { hiddenPanels } from "./inline-panels.mjs";
 import { hiddenRomanization } from "./hidden-romanization.mjs";
 import { licenseHeader } from "./license-notices.mjs";
 import { execFileSync } from "node:child_process";
@@ -43,8 +44,12 @@ function copy(source, target) {
 
 execFileSync(process.execPath, ["node_modules/typescript/bin/tsc"], { stdio: "inherit" });
 const { specs, files } = hiddenRomanization(output, hiddenBuild ? process.env.LYSSNA_PACK_HIDDEN_ROMANIZATION : undefined);
-await build({
-  define: specs.length ? { "import.meta.env.LYSSNA_PRIVATE_ENGINE": JSON.stringify(specs) } : {},
+const splitPanels = hiddenBuild && process.env.LYSSNA_PACK_HIDDEN_PANELS === "1";
+const define = {};
+if (specs.length) define["import.meta.env.LYSSNA_PRIVATE_ENGINE"] = JSON.stringify(specs);
+if (splitPanels) define["import.meta.env.LYSSNA_PRIVATE_PANELS"] = "true";
+const [result] = await build({
+  define,
   build: { outDir: join(output, "bundle") },
 });
 
@@ -66,9 +71,10 @@ if (hiddenBuild) {
       throw new Error("No existing hidden build matches the supplied key.");
     }
   }
-  for (const engine of files) {
-    const target = join(folder, engine.filename);
-    if (!existsSync(target) || !readFileSync(target).equals(engine.bytes)) write(target, engine.bytes);
+  if (splitPanels) files.push(...hiddenPanels(result.output, bundle));
+  for (const { filename, bytes } of files) {
+    const target = join(folder, filename);
+    if (!existsSync(target) || !readFileSync(target).equals(bytes)) write(target, bytes);
   }
   write(join(folder, filename), bundle);
   write(join(folder, "release.json"), JSON.stringify({ protocol: 1, version }) + "\n");

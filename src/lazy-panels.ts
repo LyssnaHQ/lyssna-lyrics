@@ -1,5 +1,6 @@
 import { createElement, useLayoutEffect, useState, type ComponentType } from "react";
 import type { Host } from "./host";
+import { preloadHiddenPanel } from "./hidden-panel";
 import { panelSource } from "./panel-source";
 import { importModule, unpackText } from "./inline-assets";
 
@@ -13,16 +14,20 @@ function lazyPanel<K extends string, P extends PanelProps>(
   type Panel = Record<K, ComponentType<P>>;
   let loaded: Panel | undefined;
   let pending: Promise<Panel> | undefined;
+  let preload = import.meta.env.LYSSNA_PRIVATE_PANELS ? preloadHiddenPanel(load()) : undefined;
 
   async function open(): Promise<Panel> {
     const source = load();
     if (typeof source !== "string") return source;
-    const { body, imports } = panelSource(await unpackText(source));
+    const { body, imports } = preload ? await preload() : panelSource(await unpackText(source));
     return importModule<Panel>(body, imports + JSON.stringify(import.meta.url));
   }
 
   function request() {
-    return pending ??= open().then(module => loaded = module).catch(error => {
+    return pending ??= open().then(module => {
+      if (import.meta.env.LYSSNA_PRIVATE_PANELS) preload = undefined;
+      return loaded = module;
+    }).catch(error => {
       pending = undefined;
       throw error;
     });
