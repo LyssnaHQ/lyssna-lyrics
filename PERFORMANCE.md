@@ -673,6 +673,9 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | fd48e5d2 | Use the shared artwork settings directly | 1,361,825 | 691.76 |
 | 7f708e86 | Reuse an album texture during blur | 1,361,553 | 691.71 |
 | 9d3aa9cc | Share one shader for downsampling and blur | 1,360,593 | 691.55 |
+| b7c48211 | Blur video once per visible sample | 1,359,648 | 691.36 |
+| aa7a056a | Specialize video sampling and release callbacks | 1,358,644 | 691.05 |
+| 97b2a591 | Release idle crossfade and video textures | 1,357,872 | 691.00 |
 
 ## Clean builds at 6761838c
 
@@ -2084,6 +2087,20 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - Captured Vite-built commands with simulated WebGL. For 129 screen draws with covers, crossfades, 15 Hz samples, smoothing, two video shapes, seeks, resizes and disposal, the WebGL2 half-float configuration fell from 6,102 to 4,361 calls and 916 to 787 draws. The 31 uploads matched. At 640 x 360 the removed textures sum to 1,974,272 requested bytes in half-float, half that in RGBA8. Excludes driver overhead.
 - Replayed generated inputs on a Radeon RX 9070 XT using desktop OpenGL 3.3 shader syntax. With RGBA8 output the largest change was 3 channel levels with 8-bit intermediates, 1 with half-float. Mean absolute changes 0.198 and 0.039. Compared with the old renderer using a full float warp texture, all 258 RGBA8 frames matched. For half-float output at most 17 of 29,835,392 channels differed per configuration by at most 0.000489. Avoiding the intermediate rounding changes the result slightly.
 - Median elapsed GPU query time per frame for the final passes only, 47 alternating pairs of 100 frames with a half-float warp texture in the original. At 512 x 288, 7.43 to 4.42 microseconds. At 640 x 360, 10.35 to 7.33. At 640 x 640, 17.28 to 13.14. Excludes uploads and browser compositing. Spotify, WebGL drivers and lower-end GPU timings still need on-device measurement.
+
+## Sampling and smoothing video colors
+
+- b7c48211. Blur each new visible video sample once. Reuse the crossfade shader to ease between the last displayed color and the new sample. With fixed endpoints the elapsed response is exponential, avoiding repeated rounding in the history. Preserve the last storage step at low precision. Local private 1,079,654 to 1,078,713 bytes, Node gzip 490,826 to 490,650. Same panel bodies. The two video textures now use 128 x 128 each, an extra 112 KiB with half-float or 56 KiB with RGBA8 while following video.
+- Replayed Vite-built draws in desktop OpenGL on a Radeon RX 9070 XT. In 423 screen draws, 116 uploads, varied frame rates, seeks, a stall and two video shapes, 4,212 draws became 2,072 and simulated WebGL2 calls 21,417 to 12,326. In eight steady frames at 60 Hz with two video samples, work between upload and final warp fell from 84 to 30 draws. Median elapsed GPU query per frame over 37 alternating pairs of 11 loops, 23.918 to 7.104 microseconds on half-float and 25.828 to 7.518 on RGBA8. Excludes upload, Spotify and compositing.
+- Compared 423 frames each for generated patterned inputs, slow gradients, abrupt cuts, near-flat colors and frozen frames. Reference used the previous order with full-float intermediates and no minimum step. Mean absolute RGB error on the 0 to 255 scale for the four changing sequences fell from 0.572, 0.691, 0.296 and 0.281 to 0.454, 0.222, 0.215 and 0.088 for half-float. RGBA8 fell from 1.010, 1.541, 0.613 and 0.536 to 0.973, 1.256, 0.570 and 0.467. Rounding changes remain, up to 4 levels from the previous version in half-float and 10 in RGBA8. Some frame-to-frame difference errors rose slightly. Frozen frames were unchanged. All adjacent 8-bit and half-float steps up to 1 converged at a blend of 0.154. Skipping the last copy when settled matched all 3,384 additional frames.
+- Rejected blending each displayed frame back into the history after blur. It raised mean absolute RGB error on the 8-bit 129-frame replay from 1.074 to 1.257 over changed frames. Blending from the fixed start lowered it to 0.996. A plain mix could stall one level short on repeated samples.
+
+## Texture lifetime and video callbacks
+
+- The 8195d0ce private bundle measured 1,079,654 bytes on disk and 485,038 bytes over HTTPS with Brotli. Creator, Review and Wrapped added 215,390 bytes if all three were uncached. Fonts, dictionaries and reading engines are separate.
+- aa7a056a. The two in-app video shapes share a 15 Hz sampling clock and a 100 ms response. Clear the callback holding the previous element when detaching. The local private file fell to 1,077,713 bytes, Node gzip 490,352. The 129 and 423 frame replays matched b7c48211 across four context configurations and two output precisions.
+- 97b2a591. Use one allocator with half-float fallback for both WebGL versions. Retain a previous cover and a fade output only during a transition. The fade output or the previous easing start can also serve as blur scratch space. Release them separately from the current album. In a simulated half-float context, textures retained per settled cover fell from 384 to 128 KiB. For a 320 x 480 video opened paused, 1,692 to 1,308 KiB. After playback began, 1,692 to 1,436 KiB. Peak during a video fade stayed 1,692 KiB. RGBA8 saved half as many bytes. These are requested texture sizes, excluding the drawing buffer and driver overhead.
+- Added a 50-frame sequence with interrupted fades, paused seeks and switches between stills and video. All 4,816 output comparisons matched aa7a056a. Profiling 44 simulated failures on upload or allocation, including incomplete half-float targets, left no resources or video callbacks on disposal. Recreating targets for the next transition costs extra calls. WebGL2 half-float requests rose from 12,326 to 12,337 over the 423-frame sequence and from 2,902 to 2,965 over the 50-frame sequence. Local private 1,076,941 bytes, Node gzip 490,289. Local Brotli quality 4 grew 311 bytes over aa7a056a while shrinking 163 bytes from b7c48211. All three panel files unchanged.
 
 ## Follow-up measurements
 
