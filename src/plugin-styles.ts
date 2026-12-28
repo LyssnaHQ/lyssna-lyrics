@@ -6,7 +6,7 @@ import supportCss from "./support-links.css?inline";
 import toggleCss from "./lyssna/toggle.css?inline";
 import settingsCss from "./lyssna/settings.css?inline";
 import ttmlCss from "./lyssna/load-ttml.css?inline";
-import reviewCss from "./creator/review.css?inline";
+import sidebarCss from "./sidebar.css?inline";
 import whatsNewCss from "./whats-new.css?inline";
 import viewCss from "./view.css?inline";
 import dropdownCss from "./dropdown.css?inline";
@@ -24,8 +24,10 @@ function style(page: Document, sheets: string[]) {
   return element;
 }
 
-export function sidebarStyles() {
-  return style(document, [feedbackCss + reviewCss, toggleCss + whatsNewCss, scrollbars, dropdownCss]);
+// Review adds its content styles when the panel loads. What's New
+// shares the frame, list and menus and can open independently.
+export function sidebarStyles(review: boolean) {
+  return style(document, review ? [feedbackCss + sidebarCss] : [sidebarCss, whatsNewCss, scrollbars]);
 }
 
 // Font faces belong to the document, including each detached window.

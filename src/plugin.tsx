@@ -495,7 +495,7 @@ function startPlugin(host: Host, options: BuildOptions) {
       const panel = document.createElement("div");
       panel.className = "review-sidebar-content";
       panel.id = `lyssna-${kind}-content`;
-      shadow.append(sidebarStyles(), panel);
+      shadow.append(sidebarStyles(kind === "review"), panel);
       mounted = panels[kind] = { container, shadow, root: host.mount(panel), panelId: panel.id };
     }
     const { container, shadow, panelId } = mounted;

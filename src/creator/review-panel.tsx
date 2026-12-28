@@ -1,3 +1,9 @@
+import clipboardCss from "./clipboard.css?inline&panel";
+import clipboardFeedbackCss from "./clipboard-feedback.css?inline&panel";
+import toggleCss from "../lyssna/toggle.css?inline";
+import whatsNewCss from "../whats-new.css?inline";
+import scrollbars from "../scrollbars.css?inline";
+import dropdownCss from "../dropdown.css?inline";
 import { ignoreFailure } from "../ignore-failure";
 import { useLatest } from "../component-refs";
 import { focusWithoutScroll } from "../focus";
@@ -93,6 +99,8 @@ import {
 } from "./review-actions";
 
 const noPublicRows: PendingSubmission[] = [];
+
+const styles = [toggleCss, clipboardCss, whatsNewCss, clipboardFeedbackCss, scrollbars, dropdownCss].join("\n");
 
 export function ReviewPanel({ host, editor, notifications, active, preview, notificationSubmission, onPlay, onOpen, onClose,
   onFeedbackPlay, onFeedbackReview, onReviewed, onDismissPreview }: {
@@ -283,6 +291,7 @@ export function ReviewPanel({ host, editor, notifications, active, preview, noti
   const fullscreen = document.fullscreenElement;
   return (
     <SongSheetScope container={fullscreen instanceof HTMLElement ? fullscreen : document.body}>
+    <style>{styles}</style>
     <aside className={picked ? "review-panel" : "review-panel whats-new-panel"} aria-label="Lyssna clipboard" ref={panel} tabIndex={-1}>
       {active && savedDetail && <p className="review-notice" role="status">Reopening submission…</p>}
       <div hidden={!listActive} className="clipboard">
