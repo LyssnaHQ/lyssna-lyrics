@@ -1,6 +1,6 @@
-declare module "*?packed-worker" {
-  const base64: string;
-  export default base64;
+declare module "*?module-worker" {
+  const source: string;
+  export default source;
 }
 
 declare module "*?panel-worker" {

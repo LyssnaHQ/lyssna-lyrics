@@ -15,7 +15,9 @@ function pluginGroup(id, context) {
     visited.add(next);
     const info = context.getModuleInfo(next);
     if (!info) continue;
-    if (info.isEntry) return "main";
+    // Store asset indexes in the plugin. Renumbering the table then
+    // changes only the plugin, keeping cached panel bodies reusable.
+    if (info.isEntry || info.meta.lyssnaAsset) return "main";
     if (info.dynamicImporters.length) {
       if (panel && panel !== next) return "main";
       panel = next;

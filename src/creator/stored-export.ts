@@ -1,11 +1,8 @@
 import { ignoreFailure } from "../ignore-failure";
-import { onAbort } from "../listen";
 import { forgetExport, pendingExports, savedFile, saveExport, saveFile } from "./export-recovery";
 import { Spicetify } from "../enhancements/compat";
+import { createExportWorker, WorkerFailure, type ExportWorker } from "./export-worker-client";
 import { exportProgress, type ExportTrack } from "./export-progress";
-import { createEmbeddedWorker } from "../inline-assets";
-import exportSource from "./stored-export-worker.ts?packed-worker";
-import type { ExportRequest } from "./stored-export-worker";
 import type { Host, Track, TtmlTrack } from "../host";
 import { artistLabel, localSongTags, spotifySongKey } from "../spotify-song";
 import { readStoredMotionArtwork } from "../motion-artwork-storage";
@@ -22,44 +19,6 @@ type Item = { key: string; savedAt?: number; duration?: number; coverage?: Recor
 function clean(text: string) {
   return text.replace(/[<>:"/\\|?*\x00-\x1f]/g, "_").trim().slice(0, 100);
 }
-
-// Requests are sequential so a large playlist never queues multiple decoded songs.
-class WorkerFailure extends Error {}
-function createExportWorker(signal: AbortSignal) {
-  let active: Worker | undefined;
-
-  async function request<T>(data: ExportRequest): Promise<T> {
-    signal.throwIfAborted();
-    // Cover downloads and skipped recordings never need to start a worker.
-    if (!active) {
-      try {
-        active = await createEmbeddedWorker(exportSource, signal);
-      } catch (error) {
-        signal.throwIfAborted();
-        throw new WorkerFailure("Could not start the export worker.", { cause: error });
-      }
-    }
-    const worker = active;
-    let removeAbort: (() => void) | undefined;
-    try {
-      signal.throwIfAborted();
-      return await new Promise<T>((resolve, reject) => {
-        removeAbort = onAbort(signal, () => reject(signal.reason));
-        worker.onerror = () => reject(new WorkerFailure("Export worker stopped."));
-        worker.onmessageerror = () => reject(new WorkerFailure("Could not read the export result."));
-        worker.onmessage = event => event.data.error ? reject(new Error(event.data.error)) : resolve(event.data.value);
-        worker.postMessage(data);
-      });
-    } finally {
-      removeAbort?.();
-      worker.onerror = worker.onmessageerror = worker.onmessage = null;
-    }
-  }
-
-  return { request, terminate: () => active?.terminate() };
-}
-
-type ExportWorker = ReturnType<typeof createExportWorker>;
 
 async function prepare(host: Host, item: Item, format: RecordingFormat | "cover", worker: ExportWorker,
   { song, fullOnly = !!song, signal, onSong }: {

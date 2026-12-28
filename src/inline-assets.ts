@@ -44,37 +44,16 @@ export async function importModule<T>(source: BlobPart, suffix = ""): Promise<T>
   }
 }
 
-export async function createEmbeddedWorker(packed: string, signal: AbortSignal) {
-  signal.throwIfAborted();
-  const blob = await inflate(packed).blob();
-  signal.throwIfAborted();
-  try {
-    return blobWorker(blob, "module");
-  } catch {
-    const text = await blob.text();
-    signal.throwIfAborted();
-    return dataWorker(text, "module");
-  }
-}
-
 export function startScriptWorker(source: string, type: WorkerType = "module") {
   try {
-    return blobWorker(source, type);
+    const url = URL.createObjectURL(new Blob([source], { type: "text/javascript" }));
+    try {
+      return new Worker(url, { type });
+    } finally {
+      URL.revokeObjectURL(url);
+    }
   } catch {
-    return dataWorker(source, type);
+    // Some extension hosts accept data workers but disable blob workers.
+    return new Worker("data:text/javascript;charset=utf-8," + encodeURIComponent(source), { type });
   }
-}
-
-function blobWorker(source: BlobPart, type: WorkerType) {
-  const url = URL.createObjectURL(new Blob([source], { type: "text/javascript" }));
-  try {
-    return new Worker(url, { type });
-  } finally {
-    URL.revokeObjectURL(url);
-  }
-}
-
-// Some extension hosts accept data workers but disable blob workers.
-function dataWorker(source: string, type: WorkerType) {
-  return new Worker("data:text/javascript;charset=utf-8," + encodeURIComponent(source), { type });
 }

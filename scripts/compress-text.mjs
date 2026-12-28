@@ -106,6 +106,10 @@ async function packIcons(code, ast, icons) {
   };
 }
 
+function isScript(id) {
+  return id.endsWith("?inline-script") || id.endsWith("?module-worker");
+}
+
 // The plugin ships as one ES module. Pack its large text assets together
 // so the browser needs only one decompression stream during module import.
 export function compressText() {
@@ -119,6 +123,7 @@ export function compressText() {
     // Encode paths as valid identifiers until renderChunk knows every index.
     const token = "__LYSSNA_SLOT_" + Buffer.from(key).toString("hex") + "__";
     return {
+      meta: { lyssnaAsset: true },
       code: `import assets from "${moduleId}"; export default assets[${token}];`,
       map: null,
     };
@@ -156,7 +161,7 @@ export function compressText() {
       const html = id.startsWith(sourceRoot) && /-(skeleton|dialog)\.html\?raw$/.test(id);
       const shortcodes = id.endsWith("?raw&shortcodes");
       const gibberish = id.endsWith("?raw&gibberish");
-      const script = id.startsWith(sourceRoot) && id.endsWith("?inline-script");
+      const script = id.startsWith(sourceRoot) && isScript(id);
       if (!svg && !stylesheet && !html && !shortcodes && !gibberish && !script) return;
       if (stylesheet && (code.includes("data:font/") || code.includes("__VITE_ASSET__"))) return;
       const match = /^export default (".*");?$/s.exec(code.trim());
@@ -181,7 +186,7 @@ export function compressText() {
       const sheets = keys.filter(key => key.endsWith(".css?inline"));
       const scoped = key => assets.get(key).includes(".lyssna-lyrics-view");
       sheets.sort((a, b) => Number(scoped(b)) - Number(scoped(a)) || assets.get(a).length - assets.get(b).length);
-      const scripts = keys.filter(key => key.endsWith("?inline-script"));
+      const scripts = keys.filter(isScript);
       const images = keys.filter(key => /\.svg(?:\?.*)?$/.test(key));
       const paths = keys.filter(key => key.endsWith(".paths.json"));
       const dictionaries = keys.filter(key => key.endsWith(".packed.json"));
