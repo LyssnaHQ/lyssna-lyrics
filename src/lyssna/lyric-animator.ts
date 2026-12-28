@@ -7,13 +7,14 @@ import {
   clear,
   letterPieces,
   noLetters,
+  scaleTo,
   shadow,
   sweep,
+  translateTo,
   updateWave,
-  write,
 } from "./animation-pieces";
 import { motionPreference } from "../motion-preference";
-import { fixed } from "./motion-format";
+import { fixed, liftText, radiusText, scaleText } from "./motion-format";
 import { AnimationSchedule } from "./animation-schedule";
 import type { Lyrics } from "./types";
 import {
@@ -329,8 +330,8 @@ export class LyricAnimator {
     if (!motion) {
       if (!this.#reduceMotion) {
         // Untouched letters have their first paint before their springs.
-        write(target, "scale", "1.0000");
-        write(target, "translate", "0 0.0000em");
+        scaleTo(target, "1.0000");
+        translateTo(target, "0 0.0000em");
         shadow(target, "", 0);
       }
       return;
@@ -349,12 +350,12 @@ export class LyricAnimator {
     if (motion.lastScale === undefined || (scale !== motion.lastScale &&
       (!tail || scaleDone || Math.abs(scale - motion.lastScale) >= 0.0005))) {
       motion.lastScale = scale;
-      write(target, "scale", fixed(scale, 4));
+      scaleTo(target, scaleText(scale));
     }
     if (motion.lastLift === undefined || (lift !== motion.lastLift &&
       (!tail || liftDone || Math.abs(lift - motion.lastLift) >= 0.0005))) {
       motion.lastLift = lift;
-      write(target, "translate", `0 ${fixed(lift, 4)}em`);
+      translateTo(target, liftText(lift));
     }
     if (!glow) return;
     const strength = motion.glow.position * this.#motionStrength;
@@ -364,7 +365,7 @@ export class LyricAnimator {
     motion.lastGlow = strength;
     const radius = 4 + glow.blur * strength,
       opacity = Math.min(100, Math.max(0, strength * glow.opacity));
-    shadow(target, opacity < 0.05 ? "" : `${fixed(radius, 2)}px`, opacity);
+    shadow(target, opacity < 0.05 ? "" : radiusText(radius), opacity);
   }
   // Untimed words fill top to bottom, staying empty during the lead-in.
   #paintFill = (index: number, time: number) => {
@@ -406,7 +407,7 @@ export class LyricAnimator {
       if (!lift) continue;
       lift.stepLift(goal.lift, seconds, time >= end);
       if (lift.position !== lift.goal || lift.velocity) syllable.rest = undefined;
-      write(syllable, "translate", `0 ${fixed(lift.position, 4)}em`);
+      translateTo(syllable, liftText(lift.position));
       awake ||= !lift.asleep;
     }
     return awake;
