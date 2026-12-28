@@ -12,8 +12,8 @@ const scriptPattern = /var\(--|--|(?:function|let|var|new|throw|typeof|async|awa
 // while keeping a shared code for names that appear in many contexts.
 function withPunctuation(source, script) {
   const pattern = script ? scriptPattern : wordPattern;
-  const prefixes = script ? "." : ".:![";
-  const suffixes = script ? " :(-" : ":-(";
+  const prefixes = script ? "." : ".:![# ";
+  const suffixes = script ? " :(-" : ":-( .";
   const counts = new Map();
   const count = name => counts.set(name, (counts.get(name) ?? 0) + 1);
   for (const match of source.matchAll(pattern)) {
@@ -47,19 +47,27 @@ function compareNames(a, b) {
   return a.length - b.length || (a < b ? -1 : a > b ? 1 : 0);
 }
 
-function dictionary(source, limit, word) {
-  // Each token costs one or two bytes. Rank by estimated bytes saved.
-  const scores = new Map();
+function dictionary(source, limit, word, script) {
+  const counts = new Map();
   for (const [value] of source.matchAll(word)) {
     if (value.length > 1 && value.length < 256)
-      scores.set(value, (scores.get(value) ?? 0) + value.length - 1.5);
+      counts.set(value, (counts.get(value) ?? 0) + 1);
   }
-  const entries = [...scores].sort((a, b) => b[1] - a[1]).slice(0, limit);
-  // Keep the most valuable names in the one-byte tier. Group similar
-  // names within each tier to compress the dictionary itself.
+
+  // Promoting a word from two bytes to one saves a byte on each use.
+  // Favor the most frequent tokens in styles. Scripts compress better
+  // when both tiers rank by bytes saved at the average code length.
+  const entries = [...counts];
+  const savings = cost => ([a, n], [b, m]) => (b.length - cost) * m - (a.length - cost) * n;
+  entries.sort(script ? savings(1.5) : (a, b) => b[1] - a[1]);
+  const singles = entries.splice(0, Math.min(limit, singleWords));
+  if (!script) entries.sort(savings(2));
+  const pairs = entries.slice(0, limit - singles.length);
+
+  // Group similar names within each tier to compress the dictionary itself.
   const order = ([a], [b]) => compareNames(a, b);
-  const singles = entries.slice(0, singleWords).sort(order);
-  const pairs = entries.slice(singleWords).sort(order);
+  singles.sort(order);
+  pairs.sort(order);
   const codes = new Map();
   for (const [name] of [...singles, ...pairs]) {
     const code = wordCode(codes.size);
@@ -76,7 +84,7 @@ export function packWords(sections, { end = sections.length, limit = singleWords
   const text = input.slice(0, end).map(chunk => chunk.toString("latin1"));
   const source = text.join("");
   const word = withPunctuation(source, script);
-  const codes = dictionary(source, limit, word);
+  const codes = dictionary(source, limit, word, script);
   const table = Buffer.from([...codes.keys()].map(name => String.fromCharCode(name.length) + name).join(""), "latin1");
   const body = text.map(section => Buffer.from(section
     .replace(/[\x00-\x1f\x80-\xff]/g, byte => "\0" + byte)
