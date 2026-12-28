@@ -44,7 +44,7 @@ import { SubmissionNotice, useSubmissionNotice } from "../submission-notice";
 import { fromLyrics } from "./import-lyrics";
 import { joinHyphenated } from "./creator-text";
 import { creatorTrackMeta, withTrackMetadata } from "./song-metadata";
-import { draftSnapshot, parseDraft, watchDraft } from "./ttml-saves";
+import { draftSnapshot, parseDraft, watchDraft } from "./draft-store";
 import { dismissSubmittedDraft } from "./ttml-working";
 import type { Lyrics } from "./types";
 import {

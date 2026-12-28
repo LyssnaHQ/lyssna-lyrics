@@ -232,16 +232,15 @@ const FORMAT_NAMES: Record<ExportFormat | "ttml", string> = {
 import { fixedAction, keyBindings, keyLabel, loadKeys, saveKeys, type KeyMap } from "./key-actions";
 import { CreatorRomanizationSelect, CreatorSettingsDialog, fixSplitsLabel, defaultPrimaryShare } from "./ttml-keys";
 import { automationKey, creatorAutomations, type Automation } from "./automations";
+import { hasUnsavedDraft, loadDraft } from "./draft-store";
 import {
   type DraftVersion,
   type SavedSong,
   addVersion,
   draftContent,
   deleteSaves,
-  hasUnsavedDraft,
   listDrafts,
   listVersions,
-  loadDraft,
   newVersionDue,
   savedLabel,
   sameDraftLines,

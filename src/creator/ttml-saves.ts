@@ -1,31 +1,16 @@
-import { isString } from "../value-types";
 import { databaseOpener, requestResult, transactionDone } from "../indexed-db";
 import { localDate } from "../local-date";
-import { readLocal, tryReadLocal, tryWriteLocal } from "../local-storage";
-import { isPacked, packText, unpackText } from "./pack-text";
+import { readLocal, tryWriteLocal } from "../local-storage";
+import { DRAFT_PREFIX, parseDraft, publishDraftWrite, type Draft } from "./draft-store";
+import { packText } from "./pack-text";
+import { isPacked, unpackText } from "./unpack-text";
 import type { CreatorLine, MetaEntry } from "./ttml-creator-model";
 import type { Track } from "./types";
 import type { AppleOriginal } from "../lyssna/types";
-import type { ReviewRevision } from "./review-editor";
 
-// Like amll-ttml-tool's autosave: the latest state per song plus a few dated
-// versions. The latest state stays in localStorage so it is written
-// synchronously and survives the window closing mid-edit.
-const DRAFT_PREFIX = "lyssna.ttml-draft.";
 const VERSION_LIMIT = 10;
 const VERSION_INTERVAL_MS = 10 * 60_000;
 
-interface Draft {
-  lines: CreatorLine[];
-  text: string;
-  metadata?: MetaEntry[];
-  appleOriginal?: AppleOriginal;
-  assist?: import("./assist").DraftAssist;
-  review?: ReviewRevision;
-  automationPaused?: boolean;
-  savedAt?: number;
-  song?: Track;
-}
 export interface SavedSong {
   uri: string;
   savedAt?: number;
@@ -89,38 +74,6 @@ export function sameDraftLines(left: CreatorLine[], right: CreatorLine[]) {
     left.every((line, index) => sameDraftLine(line, right[index])));
 }
 
-export function parseDraft(raw: string | null): Draft | null {
-  if (!raw) return null;
-  try {
-    const draft = JSON.parse(unpackText(raw)) as Draft;
-    return Array.isArray(draft.lines) && isString(draft.text)
-      ? draft
-      : null;
-  } catch {
-    return null;
-  }
-}
-
-// Keep the latest edit across track switches if Spotify denies a write.
-const unsaved = new Map<string, string | null>();
-export const hasUnsavedDraft = (uri: string) => unsaved.has(uri);
-export const draftSnapshot = (uri: string) => unsaved.has(uri) ? unsaved.get(uri)! : tryReadLocal(DRAFT_PREFIX + uri);
-export const loadDraft = (uri: string) => parseDraft(draftSnapshot(uri));
-
-const draftChanges = new Set<(uri: string) => void>();
-export function watchDraft(uri: string, update: () => void) {
-  const changed = (song: string) => { if (song === uri) update(); };
-  const stored = (event: StorageEvent) => {
-    if (event.key === null || event.key === DRAFT_PREFIX + uri) update();
-  };
-  draftChanges.add(changed);
-  window.addEventListener("storage", stored);
-  return () => {
-    draftChanges.delete(changed);
-    window.removeEventListener("storage", stored);
-  };
-}
-
 function compactOtherDrafts(currentKey: string) {
   try {
     for (let i = 0; i < localStorage.length; i++) {
@@ -158,9 +111,7 @@ export function writeDraft(uri: string, draft: DraftWrite | null) {
       saved = tryWriteLocal(key, smaller ? packed : raw);
     }
   }
-  if (saved) unsaved.delete(uri);
-  else unsaved.set(uri, raw);
-  draftChanges.forEach(changed => changed(uri));
+  publishDraftWrite(uri, raw, saved);
   return saved;
 }
 
