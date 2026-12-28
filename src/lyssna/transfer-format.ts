@@ -1,3 +1,4 @@
+import { downloadBlob } from "../download";
 import { isBoolean, isNumber, isString } from "../value-types";
 import { exceedsUtf8Limit } from "../utf8-limit";
 
@@ -253,12 +254,6 @@ export function standalonePreferences(file: SettingsTransfer): SettingsRecord {
 export function downloadTransfer(file: SettingsTransfer, prefix = "lyssna-settings"): void {
   const text = JSON.stringify(file, null, 2);
   parseTransfer(text);
-  const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = `${prefix}-${new Date().toISOString().replace(/[:.]/g, "-")}.lyssna.json`;
-  document.body.append(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 30_000);
+  const filename = `${prefix}-${new Date().toISOString().replace(/[:.]/g, "-")}.lyssna.json`;
+  downloadBlob(new Blob([text], { type: "application/json" }), filename);
 }
