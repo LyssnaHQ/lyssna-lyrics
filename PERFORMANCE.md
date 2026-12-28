@@ -646,6 +646,10 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | f59345a0 | Skip impossible gaps in saved stereo audio | 1,399,455 | 694.99 |
 | ef544bc7 | Skip confirmed zero samples during live capture | 1,399,684 | 695.19 |
 | db386624 | Load Wrapped playback, captions and controls with the recap | 1,389,508 | 694.22 |
+| 8bd77499 | Load formatting in Creator and reuse parsed rejections | 1,386,185 | 693.71 |
+| f173ab64 | Defer tempo search and editor hooks | 1,383,688 | 693.82 |
+| bdafb174 | Defer draft repairs and preview comparisons | 1,380,705 | 693.58 |
+| 2624957e | Share live draft snapshots and defer writing | 1,379,071 | 693.18 |
 
 ## Clean builds at 6761838c
 
@@ -2006,6 +2010,13 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - Compared with d55b7d2e. Regular file 1,399,684 to 1,389,508 bytes including notices. Node gzip 704,957 to 704,622. Brotli quality 5 grew from 673,304 to 673,909. Private plugin 1,146,723 to 1,127,185. Gzip 514,601 to 506,547, Brotli quality 5 from 482,283 to 475,025. The cached Wrapped file grows from 40,316 to 47,337 bytes. Review and Creator retained the same hashes. With all three panels included, quality 4 went from 703,880 to 703,307 bytes. Quality 9 grew 791 bytes. A single HTML string for the resume buttons added seven bytes to the new panel.
 - Measured 159 alternating pairs of production imports in Node VM contexts. Median private startup 29.277 vs 29.547 ms, standard 26.875 vs 26.506. First Wrapped import took 2.881 vs 3.389 ms private and 2.165 vs 2.648 ms standard. No consistent startup speedup. Timings exclude network transfers.
 - Compared 14 launcher states in LinkeDOM, including suspend, resume, dismissal, account and sidebar changes. The visible states, active observers and mount counts matched. Initial resize observer creation dropped from two to zero. Over 31 alternating pairs, 200 launcher setups with disposal took 8.344 vs 3.655 ms. On a synthetic page with 300 rows before the main view, 150 layout updates while Wrapped was closed took 25.030 vs 0.474 ms. The cost of the skipped DOM query depends on layout and engine. Spotify timing remains unmeasured.
+
+## Creator startup and shared drafts
+
+- From 7561d782 to 2624957e. Creator owns the formatting tools, tempo search, React context, draft repairs, preview comparison, track lookup, save compression and version history. Keep the Mac flag separate. Review reads draft snapshots and sees pending writes through the same store. In both builds the Creator catch and uploader refer to the same formatting error class. Reuse a transport rejection when available and consume the original body directly on a miss.
+- Private file 1,127,185 to 1,108,084 bytes. Local gzip 506,547 to 498,753 and Brotli quality 4 from 501,326 to 493,191. The private Creator download grew from 115,508 to 121,449. Review and Wrapped kept their digests. With all three cold, local quality 4 fell from 703,307 to 701,113 bytes. Regular gzip including notices went from 704,622 to 702,616. The separate Beat Saber module grew from 60,956 to 61,019 bytes.
+- Grouping Creator style imports first kept the large stylesheet in a separate compression block, saving 1,400 bytes over the initial tempo split. A more general block detector saved a further 32 bytes in Creator and changed the Wrapped digest for a three-byte increase. Kept the simpler packer. Splitting the save encoder from the decoder saved another 449 private bytes at a cost of 220 cached Creator bytes. The storage codec recombines to the previous source after normalizing constant names and exports. The parser, unsaved write handling and version history code were unchanged.
+- Across 153 alternating Node VM import pairs, median private startup went from 27.348 to 26.554 ms and first Creator use from 9.415 to 10.096 ms. Regular startup went from 29.102 to 28.116 ms and Creator from 9.084 to 9.985 ms. Importing everything took 45.189 vs 45.135 ms private and 46.213 vs 46.323 ms regular. These timings exclude Spotify and network transfers.
 
 ## Follow-up measurements
 
