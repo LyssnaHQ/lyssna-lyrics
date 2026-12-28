@@ -74,10 +74,41 @@ export function recordedFrames(samples: Samples) {
   return Math.floor(samples.length / (samples instanceof Int16Array ? 2 : 6));
 }
 
+const packedViews = new WeakMap<Uint8Array, DataView>();
+
+// Waveform bins and gaps can split a tile into many ranges. Reuse the view
+// without retaining the samples. Fall back to the byte decoder for truncated
+// tiles, where out-of-bounds bytes have always behaved like zeros.
+function pcmView(bytes: Uint8Array, start: number, end: number) {
+  if (start < 0 || end <= start || end * 6 > bytes.length || !Number.isInteger(start) || !Number.isInteger(end)) return;
+  let view = packedViews.get(bytes);
+  if (!view) {
+    // Bound reads by the checked byte range, including on resizable buffers.
+    view = new DataView(bytes.buffer, bytes.byteOffset);
+    packedViews.set(bytes, view);
+  }
+  return view;
+}
+
+// Each packed stereo frame occupies six bytes. Overlapping 32-bit reads
+// stay inside the frame. Align both signed samples to the high 24 bits.
+const pcm32Scale = pcm24Scale * 256;
+
 export function mixRecordedMono(samples: Samples, start: number, end: number, output: Float32Array, offset = 0) {
   if (samples instanceof Int16Array) {
     for (let i = start; i < end; i++) {
       output[offset + i] = (samples[i * 2] + samples[i * 2 + 1]) / (2 * 32_768);
+    }
+    return;
+  }
+  const view = pcmView(samples, start, end);
+  if (view) {
+    // Sign-extend both channels before adding. Use the smaller 24-bit
+    // values here so the sum always fits a signed 32-bit integer.
+    for (let at = start * 6, i = start + offset; at < end * 6; at += 6, i++) {
+      const left = view.getInt32(at, true) << 8 >> 8;
+      const right = view.getInt32(at + 2, true) >> 8;
+      output[i] = (left + right) / (2 * pcm24Scale);
     }
   } else {
     for (let i = start; i < end; i++) {
@@ -92,6 +123,15 @@ export function copyRecordedStereo(samples: Samples, start: number, end: number,
       left[offset + i] = samples[i * 2] / 32_768;
       right[offset + i] = samples[i * 2 + 1] / 32_768;
     }
+    return;
+  }
+  const view = pcmView(samples, start, end);
+  if (view) {
+    const scale = 1 / pcm32Scale;
+    for (let i = start; i < end; i++) {
+      left[offset + i] = (view.getInt32(i * 6, true) << 8) * scale;
+      right[offset + i] = (view.getInt32(i * 6 + 2, true) & ~255) * scale;
+    }
   } else {
     for (let i = start; i < end; i++) {
       left[offset + i] = pcm24(samples, i * 6) / pcm24Scale;
@@ -105,6 +145,13 @@ export function recordedPeak(samples: Samples, start: number, end: number) {
   if (samples instanceof Int16Array) {
     for (let i = start * 2; i < end * 2; i++) peak = Math.max(peak, Math.abs(samples[i]));
     return peak / 32_768;
+  }
+  const view = pcmView(samples, start, end);
+  if (view) {
+    for (let i = start * 6; i < end * 6; i += 6) {
+      peak = Math.max(peak, Math.abs(view.getInt32(i, true) << 8), Math.abs(view.getInt32(i + 2, true) & ~255));
+    }
+    return peak / pcm32Scale;
   }
   for (let i = start * 6; i < end * 6; i += 3) peak = Math.max(peak, Math.abs(pcm24(samples, i)));
   return peak / pcm24Scale;
