@@ -85,6 +85,14 @@ export class Surface {
         gl.enableVertexAttribArray(0);
         gl.vertexAttribPointer(0, 2, gl.UNSIGNED_BYTE, false, 0, 0);
     }
+    // The caller selects the program, uniforms and viewport. Consecutive
+    // passes at the same size can keep the viewport and change only the target.
+    drawInto(texture, target) {
+        const gl = this.gl;
+        gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
+        gl.bindTexture(gl.TEXTURE_2D, texture);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    }
     createTexture() {
         const gl = this.gl;
         const texture = gl.createTexture();

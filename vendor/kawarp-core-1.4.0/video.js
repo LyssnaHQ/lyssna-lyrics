@@ -200,12 +200,16 @@ export class VideoSampler {
         const { sampleWidth, sampleHeight } = this.options;
         let width = videoWidth;
         let height = videoHeight;
-        while (width > sampleWidth * 2 || height > sampleHeight * 2) {
-            width = Math.max(sampleWidth, Math.ceil(width / 2));
-            height = Math.max(sampleHeight, Math.ceil(height / 2));
+        do {
+            // At an exact 4:1 reduction, each of the shader's four taps
+            // averages a 2 x 2 block. Skip the intermediate half-size texture.
+            const quarter = width % 4 === 0 && height % 4 === 0 &&
+                width >= sampleWidth * 4 && height >= sampleHeight * 4;
+            const scale = quarter ? 4 : 2;
+            width = Math.max(sampleWidth, Math.ceil(width / scale));
+            height = Math.max(sampleHeight, Math.ceil(height / scale));
             this.stages.push(engine.createFramebuffer(width, height));
-        }
-        this.stages.push(engine.createFramebuffer(sampleWidth, sampleHeight));
+        } while (width > sampleWidth || height > sampleHeight);
         this.sourceWidth = videoWidth;
         this.sourceHeight = videoHeight;
         this.targetsStale = false;
@@ -238,11 +242,9 @@ export class VideoSampler {
         let source = this.uploadTexture;
         gl.useProgram(engine.programs.blur);
         for (const target of this.stages) {
-            gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
             gl.viewport(0, 0, target.width, target.height);
-            gl.bindTexture(gl.TEXTURE_2D, source);
             gl.uniform2f(engine.uniforms.blurOffset, 0.25 / target.width, 0.25 / target.height);
-            gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+            engine.drawInto(source, target);
             source = target.texture;
         }
         return source;

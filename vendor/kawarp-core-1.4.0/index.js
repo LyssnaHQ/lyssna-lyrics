@@ -161,14 +161,12 @@ export default class Kawarp extends Surface {
     blendInto(from, to, target, amount, step = 0) {
         const gl = this.gl;
         gl.useProgram(this.programs.blend);
-        gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
         gl.viewport(0, 0, BLUR_SIZE, BLUR_SIZE);
         gl.activeTexture(gl.TEXTURE1);
         gl.bindTexture(gl.TEXTURE_2D, to.texture);
         gl.activeTexture(gl.TEXTURE0);
-        gl.bindTexture(gl.TEXTURE_2D, from.texture);
         gl.uniform2f(this.uniforms.blend, amount, step);
-        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        this.drawInto(from.texture, target);
     }
     // Keep the previous album as the starting point for a crossfade.
     processNewImage(texture, fade = true) {
@@ -216,19 +214,15 @@ export default class Kawarp extends Surface {
             scratch = this.createAlbumTarget();
         let source = BLUR_PASSES % 2 ? scratch : targetFBO;
         gl.useProgram(this.programs.copy);
-        gl.bindFramebuffer(gl.FRAMEBUFFER, source.framebuffer);
         gl.viewport(0, 0, BLUR_SIZE, BLUR_SIZE);
-        gl.bindTexture(gl.TEXTURE_2D, texture);
-        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        this.drawInto(texture, source);
 
         gl.useProgram(this.programs.blur);
         for (let i = 0; i < BLUR_PASSES; i++) {
             const target = source === targetFBO ? scratch : targetFBO;
-            gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
-            gl.bindTexture(gl.TEXTURE_2D, source.texture);
             const offset = (i + 0.5) / BLUR_SIZE;
             gl.uniform2f(this.uniforms.blurOffset, offset, offset);
-            gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+            this.drawInto(source.texture, target);
             source = target;
         }
         if (!this.fade && !this.sampler) this.deleteFramebuffer(scratch);
