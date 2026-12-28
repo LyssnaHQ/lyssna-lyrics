@@ -5,7 +5,6 @@ import KAWASE_BLUR_SHADER from "./shaders/kawase-blur.glsl?raw";
 import BLEND_SHADER from "./shaders/blend.glsl?raw";
 import COPY_SHADER from "./shaders/copy.glsl?raw";
 import OUTPUT_SHADER from "./shaders/output.glsl?raw";
-import SMOOTHING_SHADER from "./shaders/smoothing.glsl?raw";
 
 const BLUR_SIZE = 128;
 const BLUR_PASSES = 8;
@@ -62,10 +61,13 @@ export default class Kawarp extends Surface {
     videoCallbackId = null;
     videoUploadTexture = null;
     videoStages = [];
-    videoHistory = [];
-    videoHistoryIndex = 0;
+    videoBlur = null;
+    videoFrom = null;
+    videoBlendStart = 0;
+    videoStep = 0;
     hasVideoHistory = false;
-    // Latest downsampled frame the history is easing toward, null once settled
+    // A fresh sample starts as the last downsampled texture. Once shown
+    // it points to videoBlur until a new sample arrives or easing settles.
     videoSmoothingTarget = null;
     videoSmoothingTargetAt = 0;
     videoSmoothedAt = 0;
@@ -78,7 +80,6 @@ export default class Kawarp extends Surface {
     videoMediaTime = 0;
     videoFrameShown = false;
     videoFramePending = false;
-    smoothingProgram = null;
     // Cached uniform locations
     uniforms;
     constructor(canvas) {
@@ -112,7 +113,7 @@ export default class Kawarp extends Surface {
         this.copyProgram = this.createProgram(COPY_SHADER);
         this.outputProgram = this.createProgram(OUTPUT_SHADER);
         // This context belongs to the renderer. Keep unit zero active
-        // except when binding a second input for blending or smoothing.
+        // except when binding a second input for blending.
         gl.useProgram(this.blendProgram);
         gl.uniform1i(gl.getUniformLocation(this.blendProgram, "u_texture2"), 1);
         // Cache uniform locations
@@ -316,9 +317,8 @@ export default class Kawarp extends Surface {
         finally {
             gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
         }
-        let frameTexture = this.downsampleVideo();
+        const frameTexture = this.downsampleVideo();
         const { smoothing } = this.videoOptions;
-        let easedByRenderLoop = false;
         if (smoothing > 0) {
             const expectedMediaAdvance = (elapsedMs / 1000) * video.playbackRate;
             const seeked = Math.abs(mediaTime - this.videoMediaTime - expectedMediaAdvance) >
@@ -329,7 +329,6 @@ export default class Kawarp extends Surface {
                 video.paused ||
                 seeked;
             if (snap) {
-                frameTexture = this.drawSmoothing(frameTexture, 1);
                 this.videoSmoothingTarget = null;
             }
             else {
@@ -337,7 +336,6 @@ export default class Kawarp extends Surface {
                     this.videoSmoothedAt = now;
                 this.videoSmoothingTarget = frameTexture;
                 this.videoSmoothingTargetAt = now;
-                easedByRenderLoop = true;
             }
             this.hasVideoHistory = true;
         }
@@ -355,8 +353,7 @@ export default class Kawarp extends Surface {
         }
         this.videoFrameTime = now;
         this.videoMediaTime = mediaTime;
-        if (!easedByRenderLoop)
-            this.showVideoFrame(frameTexture);
+        if (!this.videoSmoothingTarget) this.showVideoFrame(frameTexture);
     }
     // Easing per animation frame keeps a low frame rate source from stepping
     advanceVideoSmoothing(timestamp) {
@@ -364,14 +361,30 @@ export default class Kawarp extends Surface {
         if (!target)
             return;
         const { smoothing } = this.videoOptions;
-        const settled = timestamp - this.videoSmoothingTargetAt >=
-            smoothing * VIDEO_SMOOTHING_SETTLE_RESPONSES;
-        const elapsedMs = Math.max(0, timestamp - this.videoSmoothedAt);
-        this.videoSmoothedAt = timestamp;
-        const response = settled ? 1 : 1 - Math.exp(-elapsedMs / smoothing);
-        this.blurSourceInto(this.drawSmoothing(target, response), this.nextAlbumFBO);
-        if (settled)
+        // Blur once per visible sample. Between samples the blur is linear,
+        // so blend the blurred endpoints using the total elapsed time.
+        // Keep the last shown color as the fixed start to avoid rounding
+        // the result back into the history on every animation frame.
+        if (target !== this.videoBlur.texture) {
+            this.blurSourceInto(target, this.videoBlur);
+            this.videoSmoothingTarget = this.videoBlur.texture;
+            const from = this.nextAlbumFBO;
+            this.nextAlbumFBO = this.videoFrom;
+            this.videoFrom = from;
+            this.videoBlendStart = this.videoSmoothedAt;
+        }
+        if (timestamp - this.videoSmoothingTargetAt >= smoothing * VIDEO_SMOOTHING_SETTLE_RESPONSES) {
+            // The texture already contains the final color.
+            const spare = this.nextAlbumFBO;
+            this.nextAlbumFBO = this.videoBlur;
+            this.videoBlur = spare;
             this.videoSmoothingTarget = null;
+            return;
+        }
+        const elapsedMs = Math.max(0, timestamp - this.videoBlendStart);
+        this.videoSmoothedAt = timestamp;
+        const response = 1 - Math.exp(-elapsedMs / smoothing);
+        this.blendInto(this.videoFrom, this.videoBlur, this.nextAlbumFBO, response, this.videoStep);
     }
     showVideoFrame(texture) {
         if (this.videoFrameShown) {
@@ -412,13 +425,12 @@ export default class Kawarp extends Surface {
         }
         this.videoStages.push(this.createFramebuffer(sampleWidth, sampleHeight, true));
         if (smoothing > 0) {
-            for (let i = 0; i < 2; i++) {
-                this.videoHistory.push(this.createFramebuffer(sampleWidth, sampleHeight, true));
-            }
-            const halfFloatHistory = this.gl2
-                ? this.halfFloatRenderTargets
-                : !!(this.halfFloatExt && this.halfFloatLinearExt);
-            this.setupSmoothing(halfFloatHistory ? 1 / 1024 : 1 / 255);
+            this.videoBlur = this.createFramebuffer(BLUR_SIZE, BLUR_SIZE, true);
+            this.videoFrom = this.createFramebuffer(BLUR_SIZE, BLUR_SIZE, true);
+            const halfFloat = this.gl2 ? this.halfFloatRenderTargets : this.halfFloatExt && this.halfFloatLinearExt;
+            // Largest half-float spacing below 1, or a threshold halfway
+            // between one and two 8-bit levels to allow sampling roundoff.
+            this.videoStep = halfFloat ? 1 / 2048 : 1.5 / 255;
         }
         this.hasVideoHistory = false;
         this.videoSourceWidth = videoWidth;
@@ -427,29 +439,13 @@ export default class Kawarp extends Surface {
     }
     releaseVideoTargets() {
         for (const target of this.videoStages) this.deleteFramebuffer(target);
-        for (const target of this.videoHistory) this.deleteFramebuffer(target);
+        if (this.videoBlur) this.deleteFramebuffer(this.videoBlur);
+        if (this.videoFrom) this.deleteFramebuffer(this.videoFrom);
+        this.videoFrom = null;
         this.videoStages = [];
-        this.videoHistory = [];
+        this.videoBlur = null;
         this.videoSmoothingTarget = null;
         this.videoTargetsStale = true;
-    }
-    // Load the history shader only for videos. The smallest representable
-    // step stays fixed until the next set of history textures.
-    setupSmoothing(step) {
-        const gl = this.gl;
-        if (!this.smoothingProgram) {
-            const program = this.createProgram(SMOOTHING_SHADER);
-            gl.useProgram(program);
-            gl.uniform1i(gl.getUniformLocation(program, "u_history"), 1);
-            this.smoothingProgram = {
-                program,
-                response: gl.getUniformLocation(program, "u_response"),
-                minStep: gl.getUniformLocation(program, "u_minStep"),
-            };
-        } else {
-            gl.useProgram(this.smoothingProgram.program);
-        }
-        gl.uniform1f(this.smoothingProgram.minStep, step);
     }
     downsampleVideo() {
         const gl = this.gl;
@@ -465,28 +461,19 @@ export default class Kawarp extends Surface {
         }
         return source;
     }
-    drawSmoothing(source, response) {
+    blendInto(from, to, target, amount, step = 0) {
         const gl = this.gl;
-        const history = this.videoHistory[this.videoHistoryIndex];
-        this.videoHistoryIndex = 1 - this.videoHistoryIndex;
-        const target = this.videoHistory[this.videoHistoryIndex];
-        if (!history || !target)
-            return source;
-        gl.useProgram(this.smoothingProgram.program);
+        gl.useProgram(this.blendProgram);
         gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
-        gl.viewport(0, 0, target.width, target.height);
+        gl.viewport(0, 0, BLUR_SIZE, BLUR_SIZE);
         gl.activeTexture(gl.TEXTURE1);
-        gl.bindTexture(gl.TEXTURE_2D, history.texture);
+        gl.bindTexture(gl.TEXTURE_2D, to.texture);
         gl.activeTexture(gl.TEXTURE0);
-        gl.bindTexture(gl.TEXTURE_2D, source);
-        gl.uniform1f(this.smoothingProgram.response, response);
+        gl.bindTexture(gl.TEXTURE_2D, from.texture);
+        gl.uniform2f(this.uniforms.blend, amount, step);
         gl.drawArrays(gl.TRIANGLES, 0, 6);
-        return target.texture;
     }
-    /**
-     * Process a new image: blur it and start transition
-     * This is the key optimization - blur only runs here, not every frame!
-     */
+    // Keep the previous album as the starting point for a crossfade.
     processNewImage(texture) {
         if (!this.hasImage) {
             this.blurSourceInto(texture, this.nextAlbumFBO);
@@ -561,7 +548,6 @@ export default class Kawarp extends Surface {
         this.isPlaying = false;
         this.unloadVideo();
         const gl = this.gl;
-        if (this.smoothingProgram) gl.deleteProgram(this.smoothingProgram.program);
         gl.deleteShader(this.vertexShader);
         gl.deleteProgram(this.blurProgram);
         gl.deleteProgram(this.blendProgram);
@@ -595,16 +581,8 @@ export default class Kawarp extends Surface {
         }
         let currentTexture;
         if (this.isTransitioning && blendFactor < 1.0) {
-            gl.useProgram(this.blendProgram);
-            gl.bindFramebuffer(gl.FRAMEBUFFER, this.blurFBO.framebuffer);
-            gl.viewport(0, 0, BLUR_SIZE, BLUR_SIZE);
-            gl.activeTexture(gl.TEXTURE1);
-            gl.bindTexture(gl.TEXTURE_2D, this.nextAlbumFBO.texture);
-            gl.activeTexture(gl.TEXTURE0);
-            gl.bindTexture(gl.TEXTURE_2D, this.currentAlbumFBO.texture);
             const easedBlend = 0.5 - 0.5 * Math.cos(blendFactor * Math.PI);
-            gl.uniform1f(this.uniforms.blend, easedBlend);
-            gl.drawArrays(gl.TRIANGLES, 0, 6);
+            this.blendInto(this.currentAlbumFBO, this.nextAlbumFBO, this.blurFBO, easedBlend);
             currentTexture = this.blurFBO.texture;
         }
         else {
