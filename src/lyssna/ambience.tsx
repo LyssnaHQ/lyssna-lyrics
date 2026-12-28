@@ -196,11 +196,6 @@ export const Ambience = memo(function Ambience({
           // Keep the source's shape in the colour map.
           sampleWidth: motion ? 96 : 72,
           sampleHeight: motion ? 96 : 128,
-          // Sample colors independently of foreground playback and the
-          // 60 Hz warp. Kawarp smooths between video texture uploads.
-          frameRate: 15,
-          // Fast cuts ease in instead of flashing across the panel.
-          smoothing: 100,
           onError: () => {
             failed.add(video);
             stopFollowing();

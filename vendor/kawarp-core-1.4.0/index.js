@@ -8,20 +8,14 @@ import OUTPUT_SHADER from "./shaders/output.glsl?raw";
 
 const BLUR_SIZE = 128;
 const BLUR_PASSES = 8;
-const DEFAULT_VIDEO_OPTIONS = {
-    sampleWidth: 128,
-    sampleHeight: 72,
-    downsampleFactor: 2,
-    frameRate: 0,
-    smoothing: 0,
-};
+// Follow foreground playback at 15 samples per second. Let fast cuts
+// ease into the background between uploads, independent of the warp clock.
+const VIDEO_INTERVAL_MS = 1000 / 15;
+const VIDEO_SMOOTHING_MS = 100;
 // A media-time jump larger than this between frames is a seek, not playback.
 const VIDEO_SEEK_THRESHOLD_SECONDS = 0.25;
 // Time constants after the last video frame before easing snaps and goes idle
 const VIDEO_SMOOTHING_SETTLE_RESPONSES = 8;
-const boundedOption = (value, fallback, min, max) => typeof value === "number" && Number.isFinite(value)
-    ? Math.min(max, Math.max(min, value))
-    : fallback;
 export default class Kawarp extends Surface {
     canvas;
     gl;
@@ -57,7 +51,7 @@ export default class Kawarp extends Surface {
     video = null;
     // A pending cover serves as the poster until the first video frame.
     imageRequest = null;
-    videoOptions = { ...DEFAULT_VIDEO_OPTIONS };
+    videoOptions = null;
     videoCallbackId = null;
     videoUploadTexture = null;
     videoStages = [];
@@ -65,13 +59,11 @@ export default class Kawarp extends Surface {
     videoFrom = null;
     videoBlendStart = 0;
     videoStep = 0;
-    hasVideoHistory = false;
     // A fresh sample starts as the last downsampled texture. Once shown
     // it points to videoBlur until a new sample arrives or easing settles.
     videoSmoothingTarget = null;
-    videoSmoothingTargetAt = 0;
     videoSmoothedAt = 0;
-    // Ideal time of the last sample on the frameRate cadence
+    // Ideal time of the last sample on the fixed cadence
     videoSampleSlot = Number.NEGATIVE_INFINITY;
     videoTargetsStale = true;
     videoSourceWidth = 0;
@@ -192,18 +184,9 @@ export default class Kawarp extends Surface {
             gl.deleteTexture(texture);
         }
     }
-    /**
-     * Use a playing video as the source. Each decoded frame is imported on the
-     * GPU, downsampled in stages, optionally smoothed over time, and blurred in
-     * place. The first frame crossfades from the current image (instantly on a
-     * stopped instance). Video renders
-     * upright; images keep their historical flipped orientation.
-     *
-     * Calling again with the same element only updates the options. A stopped
-     * instance skips frames from a playing video and draws single frames from a
-     * paused one, so seeking while paused stays visible.
-     */
-    loadVideo(video, options = {}) {
+    // The first visible frame replaces the poster. While stopped, only
+    // draw paused seeks. Video is upright, images keep their flipped orientation.
+    loadVideo(video, options) {
         if (this.disposed)
             return;
         if (typeof video.requestVideoFrameCallback !== "function") {
@@ -214,26 +197,14 @@ export default class Kawarp extends Surface {
             this.unloadVideo();
             this.video = video;
             this.videoFrameShown = false;
-            this.hasVideoHistory = false;
             this.videoSampleSlot = Number.NEGATIVE_INFINITY;
         }
-        const nextOptions = {
-            sampleWidth: Math.round(boundedOption(options.sampleWidth, DEFAULT_VIDEO_OPTIONS.sampleWidth, 1, 1024)),
-            sampleHeight: Math.round(boundedOption(options.sampleHeight, DEFAULT_VIDEO_OPTIONS.sampleHeight, 1, 1024)),
-            downsampleFactor: boundedOption(options.downsampleFactor, DEFAULT_VIDEO_OPTIONS.downsampleFactor, 1.25, 4),
-            frameRate: boundedOption(options.frameRate, DEFAULT_VIDEO_OPTIONS.frameRate, 0, 240),
-            smoothing: boundedOption(options.smoothing, DEFAULT_VIDEO_OPTIONS.smoothing, 0, 10000),
-            onError: options.onError,
-        };
-        const previousOptions = this.videoOptions;
         if (isNewVideo ||
-            nextOptions.sampleWidth !== previousOptions.sampleWidth ||
-            nextOptions.sampleHeight !== previousOptions.sampleHeight ||
-            nextOptions.downsampleFactor !== previousOptions.downsampleFactor ||
-            nextOptions.smoothing > 0 !== previousOptions.smoothing > 0) {
+            options.sampleWidth !== this.videoOptions.sampleWidth ||
+            options.sampleHeight !== this.videoOptions.sampleHeight) {
             this.videoTargetsStale = true;
         }
-        this.videoOptions = nextOptions;
+        this.videoOptions = options;
         this.requestVideoFrame();
         if (video.readyState >= video.HAVE_CURRENT_DATA &&
             (isNewVideo || (video.paused && this.videoTargetsStale))) {
@@ -254,6 +225,7 @@ export default class Kawarp extends Surface {
         }
         video.removeEventListener("pause", this.resumeVideoCallbacks);
         this.video = null;
+        this.videoOptions = null;
         this.videoFramePending = false;
         this.releaseVideoTargets();
         if (this.videoUploadTexture) {
@@ -280,13 +252,9 @@ export default class Kawarp extends Surface {
             return;
         }
         this.requestVideoFrame();
-        const { frameRate } = this.videoOptions;
-        if (frameRate > 0 && !video.paused) {
-            const interval = 1000 / frameRate;
-            // Slack keeps jittery frame timing from halving the rate
-            if (now < this.videoSampleSlot + interval * 0.75)
-                return;
-        }
+        // Allow some jitter without halving the rate. Paused seeks draw immediately.
+        if (!video.paused && now < this.videoSampleSlot + VIDEO_INTERVAL_MS * 0.75)
+            return;
         this.processVideoFrame(now, metadata.mediaTime);
     };
     resumeVideoCallbacks = () => {
@@ -301,9 +269,12 @@ export default class Kawarp extends Surface {
             return;
         }
         const gl = this.gl;
-        const elapsedMs = now - this.videoFrameTime;
+        const expectedAdvance = (now - this.videoFrameTime) / 1000 * video.playbackRate;
+        const seeked = Math.abs(mediaTime - this.videoMediaTime - expectedAdvance) > VIDEO_SEEK_THRESHOLD_SECONDS;
+        let snap;
         try {
-            this.prepareVideoTargets(video.videoWidth, video.videoHeight);
+            const reset = this.prepareVideoTargets(video.videoWidth, video.videoHeight);
+            snap = reset || !this.isPlaying || video.paused || seeked;
             gl.bindTexture(gl.TEXTURE_2D, this.videoUploadTexture);
             gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
             gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, video);
@@ -318,49 +289,26 @@ export default class Kawarp extends Surface {
             gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
         }
         const frameTexture = this.downsampleVideo();
-        const { smoothing } = this.videoOptions;
-        if (smoothing > 0) {
-            const expectedMediaAdvance = (elapsedMs / 1000) * video.playbackRate;
-            const seeked = Math.abs(mediaTime - this.videoMediaTime - expectedMediaAdvance) >
-                VIDEO_SEEK_THRESHOLD_SECONDS;
-            const snap = !this.hasVideoHistory ||
-                !this.videoFrameShown ||
-                !this.isPlaying ||
-                video.paused ||
-                seeked;
-            if (snap) {
-                this.videoSmoothingTarget = null;
-            }
-            else {
-                if (!this.videoSmoothingTarget)
-                    this.videoSmoothedAt = now;
-                this.videoSmoothingTarget = frameTexture;
-                this.videoSmoothingTargetAt = now;
-            }
-            this.hasVideoHistory = true;
-        }
-        else {
-            this.hasVideoHistory = false;
-        }
-        const { frameRate } = this.videoOptions;
-        if (frameRate > 0) {
-            const interval = 1000 / frameRate;
-            // Advance on a fixed cadence; restart it after falling behind
-            this.videoSampleSlot =
-                now - this.videoSampleSlot > interval * 2
-                    ? now
-                    : this.videoSampleSlot + interval;
-        }
+        // Advance on a fixed cadence. Restart after falling behind.
+        this.videoSampleSlot = now - this.videoSampleSlot > VIDEO_INTERVAL_MS * 2
+            ? now
+            : this.videoSampleSlot + VIDEO_INTERVAL_MS;
         this.videoFrameTime = now;
         this.videoMediaTime = mediaTime;
-        if (!this.videoSmoothingTarget) this.showVideoFrame(frameTexture);
+        if (snap) {
+            this.videoSmoothingTarget = null;
+            this.showVideoFrame(frameTexture);
+        } else {
+            if (!this.videoSmoothingTarget)
+                this.videoSmoothedAt = now;
+            this.videoSmoothingTarget = frameTexture;
+        }
     }
     // Easing per animation frame keeps a low frame rate source from stepping
     advanceVideoSmoothing(timestamp) {
         const target = this.videoSmoothingTarget;
         if (!target)
             return;
-        const { smoothing } = this.videoOptions;
         // Blur once per visible sample. Between samples the blur is linear,
         // so blend the blurred endpoints using the total elapsed time.
         // Keep the last shown color as the fixed start to avoid rounding
@@ -373,7 +321,7 @@ export default class Kawarp extends Surface {
             this.videoFrom = from;
             this.videoBlendStart = this.videoSmoothedAt;
         }
-        if (timestamp - this.videoSmoothingTargetAt >= smoothing * VIDEO_SMOOTHING_SETTLE_RESPONSES) {
+        if (timestamp - this.videoFrameTime >= VIDEO_SMOOTHING_MS * VIDEO_SMOOTHING_SETTLE_RESPONSES) {
             // The texture already contains the final color.
             const spare = this.nextAlbumFBO;
             this.nextAlbumFBO = this.videoBlur;
@@ -383,7 +331,7 @@ export default class Kawarp extends Surface {
         }
         const elapsedMs = Math.max(0, timestamp - this.videoBlendStart);
         this.videoSmoothedAt = timestamp;
-        const response = 1 - Math.exp(-elapsedMs / smoothing);
+        const response = 1 - Math.exp(-elapsedMs / VIDEO_SMOOTHING_MS);
         this.blendInto(this.videoFrom, this.videoBlur, this.nextAlbumFBO, response, this.videoStep);
     }
     showVideoFrame(texture) {
@@ -401,48 +349,41 @@ export default class Kawarp extends Surface {
         if (!this.isPlaying)
             this.render(this.accumulatedTime);
     }
+    // A new source or shape has no color history to blend from.
     prepareVideoTargets(videoWidth, videoHeight) {
         if (!this.videoTargetsStale &&
             videoWidth === this.videoSourceWidth &&
             videoHeight === this.videoSourceHeight) {
-            return;
+            return false;
         }
         this.releaseVideoTargets();
         this.videoUploadTexture ??= this.createTexture();
-        const { sampleWidth, sampleHeight, downsampleFactor, smoothing } = this.videoOptions;
+        const { sampleWidth, sampleHeight } = this.videoOptions;
         let width = videoWidth;
         let height = videoHeight;
-        while (width > sampleWidth * downsampleFactor ||
-            height > sampleHeight * downsampleFactor) {
-            const nextWidth = Math.max(sampleWidth, Math.ceil(width / downsampleFactor));
-            const nextHeight = Math.max(sampleHeight, Math.ceil(height / downsampleFactor));
-            // Rounding up can stop shrinking tiny stages; the final stage covers the rest
-            if (nextWidth === width && nextHeight === height)
-                break;
-            width = nextWidth;
-            height = nextHeight;
+        while (width > sampleWidth * 2 || height > sampleHeight * 2) {
+            width = Math.max(sampleWidth, Math.ceil(width / 2));
+            height = Math.max(sampleHeight, Math.ceil(height / 2));
             this.videoStages.push(this.createFramebuffer(width, height, true));
         }
         this.videoStages.push(this.createFramebuffer(sampleWidth, sampleHeight, true));
-        if (smoothing > 0) {
-            this.videoBlur = this.createFramebuffer(BLUR_SIZE, BLUR_SIZE, true);
-            this.videoFrom = this.createFramebuffer(BLUR_SIZE, BLUR_SIZE, true);
-            const halfFloat = this.gl2 ? this.halfFloatRenderTargets : this.halfFloatExt && this.halfFloatLinearExt;
-            // Largest half-float spacing below 1, or a threshold halfway
-            // between one and two 8-bit levels to allow sampling roundoff.
-            this.videoStep = halfFloat ? 1 / 2048 : 1.5 / 255;
-        }
-        this.hasVideoHistory = false;
+        this.videoBlur = this.createFramebuffer(BLUR_SIZE, BLUR_SIZE, true);
+        this.videoFrom = this.createFramebuffer(BLUR_SIZE, BLUR_SIZE, true);
+        const halfFloat = this.gl2 ? this.halfFloatRenderTargets : this.halfFloatExt && this.halfFloatLinearExt;
+        // Largest half-float spacing below 1, or a threshold halfway
+        // between one and two 8-bit levels to allow sampling roundoff.
+        this.videoStep = halfFloat ? 1 / 2048 : 1.5 / 255;
         this.videoSourceWidth = videoWidth;
         this.videoSourceHeight = videoHeight;
         this.videoTargetsStale = false;
+        return true;
     }
     releaseVideoTargets() {
         for (const target of this.videoStages) this.deleteFramebuffer(target);
         if (this.videoBlur) this.deleteFramebuffer(this.videoBlur);
         if (this.videoFrom) this.deleteFramebuffer(this.videoFrom);
         this.videoFrom = null;
-        this.videoStages = [];
+        this.videoStages.length = 0;
         this.videoBlur = null;
         this.videoSmoothingTarget = null;
         this.videoTargetsStale = true;

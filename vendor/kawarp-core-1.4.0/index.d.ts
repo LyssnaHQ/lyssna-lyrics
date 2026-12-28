@@ -6,10 +6,8 @@ export default class Kawarp {
   loadImage(src: string): Promise<boolean>;
   loadImageElement(source: HTMLCanvasElement): void;
   loadVideo(video: HTMLVideoElement, options: {
-    sampleWidth: number;
-    sampleHeight: number;
-    frameRate: number;
-    smoothing: number;
+    sampleWidth: 72 | 96;
+    sampleHeight: 96 | 128;
     onError: (error: unknown) => void;
   }): void;
   unloadVideo(): void;
