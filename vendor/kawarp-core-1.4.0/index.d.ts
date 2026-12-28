@@ -14,7 +14,6 @@ export default class Kawarp {
     onError: (error: unknown) => void;
   }): void;
   unloadVideo(): void;
-  resize(): void;
   restart(sampleVideo: boolean): void;
   renderFrame(): void;
   dispose(): void;

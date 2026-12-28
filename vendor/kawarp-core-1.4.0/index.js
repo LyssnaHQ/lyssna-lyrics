@@ -4,7 +4,6 @@ import VERTEX_SHADER from "./shaders/vertex.glsl?raw";
 import KAWASE_BLUR_SHADER from "./shaders/kawase-blur.glsl?raw";
 import BLEND_SHADER from "./shaders/blend.glsl?raw";
 import COPY_SHADER from "./shaders/copy.glsl?raw";
-import DOMAIN_WARP_SHADER from "./shaders/domain-warp.glsl?raw";
 import OUTPUT_SHADER from "./shaders/output.glsl?raw";
 import DOWNSAMPLE_SHADER from "./shaders/downsample.glsl?raw";
 import SMOOTHING_SHADER from "./shaders/smoothing.glsl?raw";
@@ -34,19 +33,15 @@ export default class Kawarp extends Surface {
     blurProgram;
     blendProgram;
     copyProgram;
-    warpProgram;
     outputProgram;
     // Buffers
     positionBuffer;
-    texCoordBuffer;
     // Small FBOs for blur (BLUR_SIZE x BLUR_SIZE)
     blurFBO1;
     blurFBO2;
     // Album FBOs for crossfade (BLUR_SIZE x BLUR_SIZE)
     currentAlbumFBO;
     nextAlbumFBO;
-    // Full-res FBO for warp output
-    warpFBO;
     // Animation state
     lastFrameTime = 0;
     accumulatedTime = 0;
@@ -125,7 +120,6 @@ export default class Kawarp extends Surface {
         this.blurProgram = this.createProgram(KAWASE_BLUR_SHADER);
         this.blendProgram = this.createProgram(BLEND_SHADER);
         this.copyProgram = this.createProgram(COPY_SHADER);
-        this.warpProgram = this.createProgram(DOMAIN_WARP_SHADER);
         this.outputProgram = this.createProgram(OUTPUT_SHADER);
         // All samplers start on texture unit zero. Only the second input
         // of a two-texture program needs to be assigned to unit one.
@@ -140,36 +134,26 @@ export default class Kawarp extends Surface {
             blend: {
                 blend: gl.getUniformLocation(this.blendProgram, "u_blend"),
             },
-            warp: {
-                time: gl.getUniformLocation(this.warpProgram, "u_time"),
-                intensity: gl.getUniformLocation(this.warpProgram, "u_intensity"),
-            },
             output: {
+                intensity: gl.getUniformLocation(this.outputProgram, "u_intensity"),
                 saturation: gl.getUniformLocation(this.outputProgram, "u_saturation"),
-                dithering: gl.getUniformLocation(this.outputProgram, "u_dithering"),
                 time: gl.getUniformLocation(this.outputProgram, "u_time"),
-                scale: gl.getUniformLocation(this.outputProgram, "u_scale"),
-                resolution: gl.getUniformLocation(this.outputProgram, "u_resolution"),
             },
         };
         gl.useProgram(this.blurProgram);
         gl.uniform2f(this.uniforms.blur.resolution, BLUR_SIZE, BLUR_SIZE);
-        gl.useProgram(this.outputProgram);
-        gl.uniform1f(this.uniforms.output.dithering, 0.008);
-        gl.uniform1f(this.uniforms.output.scale, 1);
         // Create buffers
         this.positionBuffer = this.createBuffer(new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]));
-        this.texCoordBuffer = this.createBuffer(new Float32Array([0, 0, 1, 0, 0, 1, 0, 1, 1, 0, 1, 1]));
-        this.setupAttributes();
+        // All programs use attribute zero. The vertex shader derives the
+        // matching texture coordinates from these clip-space corners.
+        gl.enableVertexAttribArray(0);
+        gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
         // Create small FBOs for blur operations (high precision to avoid banding)
         this.blurFBO1 = this.createFramebuffer(BLUR_SIZE, BLUR_SIZE, true);
         this.blurFBO2 = this.createFramebuffer(BLUR_SIZE, BLUR_SIZE, true);
         // Create album FBOs for crossfade (high precision to avoid banding)
         this.currentAlbumFBO = this.createFramebuffer(BLUR_SIZE, BLUR_SIZE, true);
         this.nextAlbumFBO = this.createFramebuffer(BLUR_SIZE, BLUR_SIZE, true);
-        const initW = Math.max(1, canvas.width || 640);
-        const initH = Math.max(1, canvas.height || 360);
-        this.warpFBO = this.createFramebuffer(initW, initH, true);
         this.applyFloatDrawingBuffer();
     }
     setOptions({ warpIntensity, animationSpeed, saturation }) {
@@ -576,15 +560,6 @@ export default class Kawarp extends Surface {
             source = target;
         }
     }
-    resize() {
-        const width = Math.max(1, this.canvas.width);
-        const height = Math.max(1, this.canvas.height);
-        if (this.warpFBO.width !== width || this.warpFBO.height !== height) {
-            if (this.warpFBO)
-                this.deleteFramebuffer(this.warpFBO);
-            this.warpFBO = this.createFramebuffer(width, height, true);
-        }
-    }
     // Ambience owns the frame clock. Drain a pending video frame without
     // starting a second animation loop, then resume sampling if requested.
     restart(sampleVideo) {
@@ -631,15 +606,12 @@ export default class Kawarp extends Surface {
         gl.deleteProgram(this.blurProgram);
         gl.deleteProgram(this.blendProgram);
         gl.deleteProgram(this.copyProgram);
-        gl.deleteProgram(this.warpProgram);
         gl.deleteProgram(this.outputProgram);
         gl.deleteBuffer(this.positionBuffer);
-        gl.deleteBuffer(this.texCoordBuffer);
         this.deleteFramebuffer(this.blurFBO1);
         this.deleteFramebuffer(this.blurFBO2);
         this.deleteFramebuffer(this.currentAlbumFBO);
         this.deleteFramebuffer(this.nextAlbumFBO);
-        this.deleteFramebuffer(this.warpFBO);
     }
     render(time, timestamp = performance.now()) {
         if (this.disposed || !this.hasImage)
@@ -648,10 +620,6 @@ export default class Kawarp extends Surface {
         const gl = this.gl;
         const width = Math.max(1, this.canvas.width);
         const height = Math.max(1, this.canvas.height);
-        if (this.warpFBO.width !== width || this.warpFBO.height !== height) {
-            this.deleteFramebuffer(this.warpFBO);
-            this.warpFBO = this.createFramebuffer(width, height, true);
-        }
         // Calculate transition blend factor
         let blendFactor = 1.0;
         if (this.isTransitioning) {
@@ -683,32 +651,16 @@ export default class Kawarp extends Surface {
         else {
             currentTexture = this.nextAlbumFBO.texture;
         }
-        // Warp upscales the blended result to full resolution
-        gl.useProgram(this.warpProgram);
-        gl.bindFramebuffer(gl.FRAMEBUFFER, this.warpFBO.framebuffer);
-        gl.viewport(0, 0, width, height);
-        gl.activeTexture(gl.TEXTURE0);
-        gl.bindTexture(gl.TEXTURE_2D, currentTexture);
-        gl.uniform1f(this.uniforms.warp.time, time);
-        gl.uniform1f(this.uniforms.warp.intensity, this._warpIntensity);
-        gl.drawArrays(gl.TRIANGLES, 0, 6);
-        // Output with saturation and dithering
+        // Warp, color and dither in one pass. The output uses the same
+        // pixel grid, so no full-resolution intermediate texture is needed.
         gl.useProgram(this.outputProgram);
         gl.bindFramebuffer(gl.FRAMEBUFFER, null);
         gl.viewport(0, 0, width, height);
-        gl.bindTexture(gl.TEXTURE_2D, this.warpFBO.texture);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, currentTexture);
+        gl.uniform1f(this.uniforms.output.intensity, this._warpIntensity);
         gl.uniform1f(this.uniforms.output.saturation, this._saturation);
         gl.uniform1f(this.uniforms.output.time, time);
-        gl.uniform2f(this.uniforms.output.resolution, width, height);
         gl.drawArrays(gl.TRIANGLES, 0, 6);
-    }
-    setupAttributes() {
-        const gl = this.gl;
-        gl.bindBuffer(gl.ARRAY_BUFFER, this.positionBuffer);
-        gl.enableVertexAttribArray(0);
-        gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-        gl.bindBuffer(gl.ARRAY_BUFFER, this.texCoordBuffer);
-        gl.enableVertexAttribArray(1);
-        gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 0, 0);
     }
 }

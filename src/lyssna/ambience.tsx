@@ -126,11 +126,8 @@ export const Ambience = memo(function Ambience({
         ),
         width = Math.max(1, Math.round(box.width * scale)),
         height = Math.max(1, Math.round(box.height * scale));
-      const resizeWidth = canvas.width !== width;
-      const resizeHeight = canvas.height !== height;
-      if (resizeWidth) canvas.width = width;
-      if (resizeHeight) canvas.height = height;
-      if (resizeWidth || resizeHeight) engine.resize();
+      if (canvas.width !== width) canvas.width = width;
+      if (canvas.height !== height) canvas.height = height;
       restart();
     };
     const sizes = new ResizeObserver(resize);

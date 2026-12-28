@@ -25,10 +25,7 @@ export class Surface {
             throw new Error("Failed to create program");
         gl.attachShader(program, this.vertexShader);
         gl.attachShader(program, fragmentShader);
-        // The renderer owns this canvas. Fix the same attribute locations
-        // across programs so setupAttributes only runs once per context.
         gl.bindAttribLocation(program, 0, "a_position");
-        gl.bindAttribLocation(program, 1, "a_texCoord");
         gl.linkProgram(program);
         if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
             const error = gl.getProgramInfoLog(program);
