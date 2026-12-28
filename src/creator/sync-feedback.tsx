@@ -17,16 +17,25 @@ import { lyssnaProfileUrl, SongSheetContext, SongSheetScope } from "../song-shee
 import { TrackArtwork } from "../spotify-artwork";
 import { readSidebarDetail, saveSidebarDetail } from "../sidebar-location";
 import type { LyssnaNotification, LyssnaNotifications } from "../lyssna-notifications";
-import { reviewDecisionLabel, revisionTtml, type ReviewComment, type ReviewSubmission } from "./review-api";
+import { revisionTtml, type ReviewComment, type ReviewSubmission } from "./review-api";
+import { reviewDecisionLabel } from "./review-timeline";
 import { reviewTrackInfo, type ReviewTrack, type ReviewTrackSource } from "./review-track";
 import type { ReviewOpen } from "./review-editor";
 import { TimestampText } from "./review-timestamps";
 import { useReviewTrack } from "./use-review-track";
+import { canReviseSubmission, isReviewerNotification, syncFeedbackChanged } from "./submission-feedback";
 import {
-  canReviseSubmission, isReviewerNotification, listSyncFeedback, syncHistory, notificationFeedbackSection, notificationLabel,
-  readFeedbackReviewer, readSyncFeedback, replyToSyncFeedback,
-  syncFeedbackChanged, type FeedbackReviewer, type SyncFeedbackItem, type SyncFeedbackList,
-} from "./submission-feedback";
+  listSyncFeedback,
+  syncHistory,
+  notificationFeedbackSection,
+  notificationLabel,
+  readFeedbackReviewer,
+  readSyncFeedback,
+  replyToSyncFeedback,
+  type FeedbackReviewer,
+  type SyncFeedbackItem,
+  type SyncFeedbackList,
+} from "./feedback-history";
 
 const feedbackSections = [
   ["to_review", "To review"],

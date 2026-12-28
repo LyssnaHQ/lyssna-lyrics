@@ -8,7 +8,7 @@ import { ReviewSkeleton } from "../review-skeleton";
 import { ClipboardSection, JumpMenu } from "../clipboard-section";
 import { QueueRow, type PendingSubmission } from "../queue-row";
 import { SyncFeedback } from "./sync-feedback";
-import { newestFirst } from "./submission-feedback";
+import { newestFirst } from "./feedback-history";
 import { useClipboardActivity, useClipboardQueue, type PendingQueue } from "./clipboard-queue";
 import { assistHints } from "./assist";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEvent } from "react";
@@ -70,16 +70,14 @@ import type { ReviewTrack } from "./review-track";
 import { useReviewTrack } from "./use-review-track";
 import { useReviewField } from "./review-field";
 import {
-  isReviewDecision,
-  reviewDecisionLabel,
   canReview,
   reviewSubmission,
   revisionTtml,
-  timelineComments,
   type ReviewComment,
   type ReviewSubmission,
   type ReviewTimelineEvent,
 } from "./review-api";
+import { isReviewDecision, reviewDecisionLabel, timelineComments } from "./review-timeline";
 import {
   GRADES,
   REJECT_REASONS,

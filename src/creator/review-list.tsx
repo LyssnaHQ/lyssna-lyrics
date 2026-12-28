@@ -8,11 +8,12 @@ import { stopPropagation } from "../listen";
 import { cachedLyssnaProfile } from "../lyssna-account";
 import { ReviewSkeleton } from "../review-skeleton";
 import { TrackArtwork } from "../spotify-artwork";
-import { isSelfApprovedSubmission, reviewDecisionLabel, reviewSubmission, type ReviewLock, type ReviewSubmission } from "./review-api";
+import { reviewSubmission, type ReviewLock, type ReviewSubmission } from "./review-api";
+import { isSelfApprovedSubmission, reviewDecisionLabel } from "./review-timeline";
 import type { useReviewHistory } from "./review-history";
 import { ignoredReviews, ignoreReasons } from "./review-ignore";
 import { ago, HolderFace, reviewTime, reviewTimes, ReviewUsername, submitterRole } from "./review-labels";
-import { newestFirst } from "./submission-feedback";
+import { newestFirst } from "./feedback-history";
 import { useReviewTrack } from "./use-review-track";
 
 const historyEntryMaxAge = 5 * 60_000;

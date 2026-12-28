@@ -5,10 +5,11 @@ import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExt
 import { ReviewUsername } from "./review-labels";
 import { UserRound } from "lucide-react";
 import { currentReviewLinkPolicy, watchReviewLinkPolicy } from "../review-link-policy";
-import { reviewDecisionLabel, type ReviewComment, type ReviewSubmission, type ReviewTimelineEvent } from "./review-api";
+import type { ReviewComment, ReviewSubmission, ReviewTimelineEvent } from "./review-api";
+import { reviewDecisionLabel } from "./review-timeline";
 import type { reviewVersions } from "./review-actions";
 import { TimestampText } from "./review-timestamps";
-import { readFeedbackReviewer } from "./submission-feedback";
+import { readFeedbackReviewer } from "./feedback-history";
 
 type Message = {
   key: string;

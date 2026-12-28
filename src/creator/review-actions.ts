@@ -1,7 +1,8 @@
 import {
-  getReview, isReviewDecision, requestReview, reviewApproved, reviewDecisionLabel, submissionPath,
+  getReview, requestReview, reviewApproved, submissionPath,
   type ReviewComment, type ReviewLockState, type ReviewSubmission, type ReviewTimelineEvent,
 } from "./review-api";
+import { reviewDecisionLabel } from "./review-timeline";
 
 export type ReviewAction = "approve" | "reject" | "request-changes";
 export type RejectReason =
@@ -19,9 +20,6 @@ export const GRADES: [1 | 2 | 3, string][] = [
   [2, "Minor fixes"],
   [1, "Heavy fixes"],
 ];
-
-export const isReviewerActivity = (event: ReviewTimelineEvent) =>
-  event.kind === "comment" || event.kind === "edited" || isReviewDecision(event);
 
 export async function reviewHistory(offset: number, limit: number) {
   const maxOffset = 100_000; // The submissions API caps the offset here.
