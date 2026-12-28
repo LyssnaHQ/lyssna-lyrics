@@ -691,6 +691,8 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 25cd7d7e | Stream playlist rows and share history and schedule work | 1,356,572 | 692.60 |
 | 62bbe83d | Reuse playlist schedules and notification dates | 1,356,777 | 692.73 |
 | 3c9afb99 | Keep embedded gzip payloads together for HTTP transfer | 1,356,831 | 687.69 |
+| ed7a43dc | Release expired playlist rows and isolate the Spotify page cache | 1,357,553 | 687.99 |
+| 4a51b884 | Cache the Spotify export logo with Wrapped | 1,357,553 | 687.99 |
 
 ## Clean builds at 6761838c
 
@@ -2185,6 +2187,19 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - 3c9afb99. Place the large gzip strings together before the JavaScript so they no longer interrupt HTTP compression of the source. Use Vite's syntax visitor to resolve panel imports and reference the original data. Undoing the layout reproduced both 62bbe83d modules byte for byte. No extra files or network requests. The three private panels kept their names and bytes.
 - The private file grew 30 bytes to 1,073,852. Including notices, Node gzip fell from 490,623 to 485,405 bytes, Brotli quality 4 from 485,028 to 483,237 and quality 5 from 460,337 to 458,857. In the regular build Node gzip fell from 702,843 to 697,864. Moving data to functions at the end saved more transfer bytes but added around 0.7 ms at startup in both builds over 87 rounds.
 - Median of 143 paired fresh Node VM runs with local responses and rotating panel order. Private startup took 25.51 to 25.05 ms, or 45.14 to 44.56 ms including all panels. Regular startup took 26.61 to 25.97 ms and the full sequence 45.34 to 44.16 ms. Small differences can vary. Network time and Spotify rendering are excluded. The previously hosted private build at 686ff014 transferred 484,930 bytes over HTTPS with Brotli.
+
+## Playlist memory after scrolling
+
+- ed7a43dc. Separate sort and page handling from the menu. One timer releases completed Spotify results after five seconds. Random needs no rows after expiry. Progress still watches for recordings that change the sort. It retains the objects sent to Spotify and keeps only the URI and duration for the rest. If Spotify requests the whole playlist, all Progress rows remain live. Leaving the playlist or changing the sort still clears the cache.
+- Against 3c9afb99, matched 65,711 requests and 9,013 sort refreshes in 2,600 simulated sessions with both Spotify APIs, playback, sparse rows, errors, recording changes and resets. Another 28 requests covered delayed completion, pending eviction and expiry. No timers remained. Copying every item missed 149 refreshes after a caller edited a shared object. Tracking positions missed edits to duplicate references. The final version matched all 250 edits and 565 additional edits on repeated objects. Weak references per published row slowed checks for full playlists.
+- In minified Node builds, requested 20 rows per 10,000-track list and collected garbage before measuring the heap plus array buffers. Median of nine alternating pairs, excluding the simulated recording database. One Progress result retained 8,218 to 869 KiB, six retained 48,748 to 4,655 KiB. One Random result retained 9,551 to 0 KiB rounded and six retained 57,304 to 2 KiB. Tracking every object separately found 120 of 60,000 original rows still live for Progress and zero for Random. Simultaneous expiry of six Progress results cost 4.02 ms, one cost 0.47 ms.
+- Median of 39 alternating pairs with synthetic tracks and no network. Three 10,000-track Progress sorts including expiry took 2.00 to 2.04 ms for 20-row pages and 1.96 to 1.81 ms for full reads. Twelve order checks after partial reads took 3.10 to 3.01 ms. For 250 small 100-track Progress sorts, time increased from 1.39 to 1.61 ms. The private file grew 722 bytes to 1,074,574 and Node gzip grew 199 bytes to 485,604. The previous hosted version ebfebfcd transferred 482,458 Brotli bytes.
+
+## Wrapped export logo
+
+- 4a51b884. Keep the existing Spotify data URL with the private Wrapped panel. The regular build is byte-identical to ed7a43dc. Compared the 4,616-byte image URL and all other 41 expanded entries byte for byte. The export code did not change. Creator and Review retained both digests.
+- Private plugin 1,074,574 to 1,072,093 bytes. Local gzip 485,604 to 483,868 bytes, Brotli quality 4 from 483,895 to 481,832 and quality 5 from 459,042 to 456,960. The first update replaces the 47,337-byte Wrapped panel with 49,435 bytes. Future updates can reuse it while its digest stays the same and the cache retains it. A fresh download of all three panels plus the plugin grew 35 bytes at quality 4 and 362 bytes at gzip. Including the image directly inside the compressed script cost over 200 extra bytes. Grouping it at the end uses the same loader as the Review dictionary.
+- In 97 alternating Node VM measurements with file-backed responses, private startup took 27.06 vs 27.01 ms and Wrapped import took 3.49 vs 3.54 ms. No speed claim. Reproduced the regular build from a clean install and exercised the generated private loader with cold, missing, delayed and corrupt responses. These checks do not measure rendering or cache eviction in Spotify.
 
 ## Follow-up measurements
 
