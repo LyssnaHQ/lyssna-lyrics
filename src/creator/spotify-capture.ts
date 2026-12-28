@@ -1,7 +1,6 @@
 import { ignoreFailure } from "../ignore-failure";
 import { createChangeListeners } from "../change-listeners";
-import { encodeCapture, firstAudibleSample } from "./recording-pcm";
-import { queueCaptureBatch, type ReplayBatch } from "./capture-batches";
+import { encodeCapture, queueCaptureBatch, type ReplayBatch } from "./capture-batches";
 import { dropoutLimits } from "./recording-alignment";
 import { checkLocalPlayback, localPlaybackMessage, playbackIsLocal, watchLocalPlayback } from "../spotify-connect";
 import type { Host } from "../host";
@@ -659,8 +658,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
           if (last > readyThrough || (!closing && batch.firstFrame + batch.samples.length / 2 > safeThrough)) break;
           window.pending.shift();
           if (last <= start) continue;
-          const input = batch.samples.subarray((start - batch.firstFrame) * 2, (last - batch.firstFrame) * 2);
-          const { samples, clipped } = encodeCapture(input);
+          const { samples, clipped, audible } = encodeCapture(batch, start, last, !window.heard);
           if (!clippingReported && clipped) {
             clippingReported = true;
             logDiagnostic?.("creator", "capture-v4-clipping", { sampleRate, positionMs: (start + window.origin) * 1000 / sampleRate });
@@ -669,7 +667,6 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
             sampleRate, samples, pass: window.pass,
             suspect: batch.suspect && start + window.origin > 0 && last < endFrame(window, window.origin) };
           if (!window.heard) {
-            const audible = firstAudibleSample(samples);
             if (audible < 0) {
               window.leading.push(packet);
               if (window.leading.length > silentPlaybackLimitMs / 100) window.leading.shift();
