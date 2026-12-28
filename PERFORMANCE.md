@@ -689,6 +689,8 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | ace8adf3 | Reserve short asset codes for frequent tokens | 1,355,213 | 691.85 |
 | 4a9020e4 | Share recording groups and reuse preferred audio | 1,356,535 | 692.43 |
 | 25cd7d7e | Stream playlist rows and share history and schedule work | 1,356,572 | 692.60 |
+| 62bbe83d | Reuse playlist schedules and notification dates | 1,356,777 | 692.73 |
+| 3c9afb99 | Keep embedded gzip payloads together for HTTP transfer | 1,356,831 | 687.69 |
 
 ## Clean builds at 6761838c
 
@@ -2174,6 +2176,15 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - Compared minified production modules on Node 26.12.1 with generated service responses, storage, clocks and Spotify events. 1,900 library searches, 8,200 history selections (1,025 concurrent batches), 3,900 refreshes and 1,231 scheduling sessions agreed. These covered 14,496 writes, 15,520 Spotify page requests, 687 refresh errors, 22,035 timer starts and no residual timers or listeners. With storage full and a six-hour playlist overdue, the prior version hit a cap of 500 failed writes. The new version tried once. After restoring storage, visibility change triggered a successful track and cover update.
 - Median of 23 alternating rounds. Three four-name searches over 10,000 items without matches took 4.56 to 2.66 ms. A single search grew the heap by 1,709,672 to 267,584 bytes. At 200 notifications, 150 schedule updates took 6.82 to 3.67 ms with a moving clock. A 10,000-track refresh with 83 missing at the start took 7.31 to 4.40 ms (21 rounds), with median heap growth of 11,418,416 to 6,408,168 bytes. Heap deltas used 13 to 15 rounds with garbage collection before each sample. These figures exclude network time and Spotify rendering.
 - The private file grew 41 bytes, 220 bytes with gzip and 928 with local Brotli 4, with all three external panels unchanged. A map for one to four requested names was slower than scanning that short list. A separate attempt to change field order in saved JSON was discarded.
+
+## Playlist schedules and compressed downloads
+
+- 62bbe83d. Reuse read-only playlist preferences while storage matches. Editors still read fresh values. Cloud sync and playlist folders share the same weak parser. A notification page shares eligible submission dates until a future timestamp becomes eligible or a clock rollback invalidates the result.
+- Compared with 25cd7d7e using minified modules and simulated Spotify and storage events. 2,500 sessions matched, including 44,428 timer starts and 17,641 writes. None retained a listener or timer. 3,050 additional cloud and folder cases matched over 83,149 folder results per version. Forced collection between updates reclaimed all four snapshots for both 2,000 and 10,000 tracks per playlist. The next update parsed all four records again.
+- Median of 21 alternating Node rounds with 200 notifications. Ten updates with four 2,000-track playlists and a fresh copy of each stored string took 4.26 to 0.58 ms. Changing one record each update took 4.45 to 1.61 ms. With empty track lists, 150 updates on one page took 3.98 to 0.29 ms, skipping 25,800 date parses. Replacing the page every time took 3.94 to 3.58 ms. The shared parser saved 63 bytes over individual caches. Some isolated reads took slightly longer, including 30,000 cloud checks at 0.79 to 0.81 ms and 30,000 folder selections at 3.33 to 3.42 ms.
+- 3c9afb99. Place the large gzip strings together before the JavaScript so they no longer interrupt HTTP compression of the source. Use Vite's syntax visitor to resolve panel imports and reference the original data. Undoing the layout reproduced both 62bbe83d modules byte for byte. No extra files or network requests. The three private panels kept their names and bytes.
+- The private file grew 30 bytes to 1,073,852. Including notices, Node gzip fell from 490,623 to 485,405 bytes, Brotli quality 4 from 485,028 to 483,237 and quality 5 from 460,337 to 458,857. In the regular build Node gzip fell from 702,843 to 697,864. Moving data to functions at the end saved more transfer bytes but added around 0.7 ms at startup in both builds over 87 rounds.
+- Median of 143 paired fresh Node VM runs with local responses and rotating panel order. Private startup took 25.51 to 25.05 ms, or 45.14 to 44.56 ms including all panels. Regular startup took 26.61 to 25.97 ms and the full sequence 45.34 to 44.16 ms. Small differences can vary. Network time and Spotify rendering are excluded. The previously hosted private build at 686ff014 transferred 484,930 bytes over HTTPS with Brotli.
 
 ## Follow-up measurements
 
