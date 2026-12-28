@@ -694,6 +694,8 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | ed7a43dc | Release expired playlist rows and isolate the Spotify page cache | 1,357,553 | 687.99 |
 | 4a51b884 | Cache the Spotify export logo with Wrapped | 1,357,553 | 687.99 |
 | 13ebe8b4 | Cache the clipboard stylesheet and limit What's New to shared controls | 1,357,686 | 688.07 |
+| 705c48dd | Cache compact Apple song candidates and pick the closest in one pass | 1,358,017 | 688.28 |
+| 177cea7b | Decode missing local tags on demand and prepare each playlist match once | 1,358,171 | 688.38 |
 
 ## Clean builds at 6761838c
 
@@ -2208,6 +2210,20 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - Verified the style strings from the built modules against both expanded asset tables and panel bodies. In React with LinkeDOM, matched 12 renders of What's New with 14, zero and failed simulated releases while the private panel host was unavailable. The same calls marked releases seen. Review matched after removing style elements across four active and inactive renders in each format. In 41 alternating pairs, 400 What's New style element creations took 1.26 vs 0.51 ms. This excludes real browser CSS parsing, layout, themes and Spotify.
 - Moving all of What's New into Review saved 6,038 local Brotli quality 4 bytes per cached update but would make its first open depend on the private panel download. Kept the independent entry. Over 129 alternating Node VM pairs with file-backed responses, private startup took 24.21 vs 24.12 ms, first Review import 2.99 vs 3.21 ms and startup with all panels 43.38 vs 43.43 ms. Standard startup took 26.49 vs 26.22 ms and with panels 45.25 vs 45.02 ms.
 - Private file 1,072,093 to 1,068,292 bytes. Local gzip 483,868 to 480,683, Brotli quality 4 from 481,832 to 479,209 and quality 5 from 456,960 to 453,835. Creator and Wrapped are unchanged. Review grows from 42,762 to 46,891 bytes, so a cold download including all three panels grows 1,506 bytes at quality 4. The previous build ca05e800 transferred 480,673 bytes for the hosted plugin, 699,578 with panels. The savings depend on retaining the cached panel.
+
+## Apple song search memory and matching
+
+- Against 11ffc3a1, two Vite builds produced matching traces for 11,838 recorded values and 1,020 simulated requests. Covered multilingual names, alternate splits of the same query, artist boundaries, ties, the 2,000 ms cutoff, malformed data, concurrent callers, expiry from response time, eviction, clear, failed requests and Retry-After. The key still uses URLSearchParams encoding. Only cache misses construct the full URL. No calls to Apple.
+- In 15 alternating Node pairs, 96 JSON pages of 10 synthetic candidates each (9,673 bytes per page on average) retained 1,018,856 vs 213,088 median heap bytes after GC. Filling the cache, including JSON parsing, took 2.329 vs 1.998 ms. Raw projection alone held about 153 KB in a separate run. Keeping the keys used for matching trades some of that saving for faster reuse.
+- Across 21 alternating pairs with prebuilt responses, 3,600 hits took 24.687 vs 5.022 ms with ten matches, 13.773 vs 4.272 with one and 13.196 vs 4.135 with none. For 1,200 misses the medians were 9.361 vs 6.887, 4.933 vs 3.565 and 4.724 vs 3.390 ms. Eagerly preparing every artist slowed sparse matches and treating invalid fields as empty changed malformed responses. Prepare each artist only on a matching title and release the original after normalization.
+- This costs 331 regular and 335 private module bytes. The private panel files stayed identical. Synthetic heap and CPU measurements exclude Spotify and network latency.
+
+## Local library scans for playlist playback
+
+- Compared with 705c48dd, 1,024 synthetic scans of the Vite output produced identical traces for 144,290 playlist rows, 44,942 local files, 28,072 page requests, 10,427 recording lookups, 9,583 storage reads, 13,356 replacements and 2,929 queue builds. Included repeated row references, duplicate UIDs, restrictions, missing fields, escaped and malformed tags, saved and stale codes, partial pages, cancellations and lookup failures.
+- In 25 alternating Node pairs, four scans of a 5,200-file tagged library and 100 playlist rows took 21.535 vs 7.150 ms median. Five scans with no codes took 27.196 vs 8.190 ms. Six mixed 1,200-row scans took 8.853 vs 5.367 ms and four with all rows matched took 9.118 vs 7.443 ms. File tags needed for playback are added to a private metadata snapshot only for unambiguous matches. Title matches still set batch boundaries.
+- Decoding all fields at playback initially slowed dense matches. Deferring just the album and avoiding repeated decoding for duplicate playlist entries helped. Re-parsing URIs when validating saved matches also cost time. Reusing the parsed fields and known values brought four scans of 2,400 saved matches from 22.925 to 16.004 ms, five scans of 2,100 repeated matches from 5.507 to 4.777 ms and four scans of 3,500 partially tagged files from 14.279 to 7.298 ms (17 alternating pairs).
+- Added 154 regular and 146 private module bytes. Panel digests were unchanged. These are in-memory measurements with simulated host and storage calls, excluding Spotify rendering, real storage and network latency.
 
 ## Follow-up measurements
 
