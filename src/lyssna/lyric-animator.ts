@@ -237,7 +237,7 @@ export class LyricAnimator {
     const element = this.#line(index),
       words = this.#lyrics.lines[index].words;
     if (!element) return undefined;
-    const nodes = element.querySelectorAll<HTMLElement>(".lyric-syllable");
+    const nodes = element.getElementsByClassName("lyric-syllable") as HTMLCollectionOf<HTMLElement>;
     if (!nodes.length) return undefined;
     // Syllables may carry their own timing (Space Gravity splits words
     // across floating pieces); otherwise they match the line's words.
@@ -252,6 +252,8 @@ export class LyricAnimator {
     const colored = !!element.style.getPropertyValue("--voice-rgb");
     const direct = !gravity && !element.closest("[data-rainbow-lyrics]") &&
       !(colored && this.#reduceMotion);
+    // Translations and readings share the line, but only its main text uses voice color.
+    const main = direct && colored && !this.#simple && element.querySelector(".lyric-main");
     // Simple mode moves the whole syllable. Apple and reduced motion
     // paint directly from the clock. Only normal motion springs each letter.
     const move = !this.#reduceMotion && (this.#simple || !this.#appleStyle);
@@ -265,7 +267,7 @@ export class LyricAnimator {
       const node = nodes[part];
       const data = node.dataset;
       const emphasis = node.classList.contains("emphasis");
-      const voice = direct && colored && !this.#simple && !!node.closest(".lyric-main");
+      const voice = !!main && main.contains(node);
       const start = timed ? Number(data.start) : words[part].start_ms,
         end = timed ? Number(data.end) : words[part].end_ms;
       const letters = emphasis ? letterPieces(node, direct, voice) : noLetters;

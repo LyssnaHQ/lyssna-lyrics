@@ -57,7 +57,7 @@ export class Syllable extends Piece {
 }
 
 export function letterPieces(node: HTMLElement, direct: boolean, voice: boolean) {
-  const glyphs = node.querySelectorAll<HTMLElement>(".lyric-letter");
+  const glyphs = node.getElementsByClassName("lyric-letter") as HTMLCollectionOf<HTMLElement>;
   const letters = new Array<Piece>(glyphs.length);
   for (let i = 0; i < letters.length; i++) {
     letters[i] = new Piece(glyphs[i], undefined, direct, voice);
