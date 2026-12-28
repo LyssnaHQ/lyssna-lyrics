@@ -8,10 +8,12 @@ import { listen } from "./listen";
 import { removeLocal, writeLocalJson } from "./local-storage";
 import { SettingRow } from "./lyssna/setting-row";
 import { Toggle } from "./lyssna/toggle";
+import { minimumShare, withReviews } from "./submission-history";
+import { ownedPlaylists } from "./submission-library";
 import { playlistTitles as kinds } from "./submission-cover";
 import {
-  minimumShare, ownedPlaylists, playlistChanges, playlistJob, playlistKey, readPlaylist, refreshPlaylist,
-  schedules, submissionOrders, submissionPlaylistName, withReviews, type Kind, type Preferences,
+  playlistChanges, playlistJob, playlistKey, readPlaylist, refreshPlaylist,
+  schedules, submissionOrders, submissionPlaylistName, type Kind, type Preferences,
 } from "./submission-playlist";
 
 const descriptions: Record<Kind, string> = {
@@ -68,8 +70,8 @@ function PlaylistControls({ host, account, spotify, username, setFeedback, kind 
     if (uri) setLink("");
     if (uri || task) return;
     let live = true;
-    void ownedPlaylists(spotify).then(find => find(name)).then(
-      found => { if (live) setMatches(found); },
+    void ownedPlaylists(spotify, [name]).then(
+      ([found]) => { if (live) setMatches(found); },
       () => { if (live) setMatches(null); },
     );
     return () => { live = false; };

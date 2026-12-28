@@ -1,3 +1,4 @@
+import { catalogueId } from "./spotify-song";
 import type { ReviewSubmission } from "./creator/review-api";
 
 export const orders = {
@@ -48,8 +49,8 @@ export function playlistTracks(eligible: Contribution[], order: keyof typeof ord
   const tracks = new Set<string>();
   let missing = 0;
   for (const song of sortSongs(eligible, order)) {
-    if (/^[a-zA-Z0-9]{22}$/.test(song.spotify_id ?? "")) tracks.add("spotify:track:" + song.spotify_id);
+    if (catalogueId.test(song.spotify_id ?? "")) tracks.add("spotify:track:" + song.spotify_id);
     else missing++;
   }
-  return { tracks: [...tracks], missing };
+  return { tracks: [...tracks], wanted: tracks, missing };
 }
