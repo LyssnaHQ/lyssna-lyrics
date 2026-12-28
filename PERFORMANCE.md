@@ -702,6 +702,8 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | aa53f572 | Separate lyric drawing and keep paint state with springs | 1,358,743 | 688.46 |
 | a40108f3 | Reuse line and letter lookups when animation starts | 1,358,778 | 688.49 |
 | db407b1a | Normalize translation fragments once per response column | 1,358,889 | 688.52 |
+| 61db258d | Expand literal prefixes alongside dictionary words | 1,358,952 | 688.57 |
+| 05044d21 | Share RGB prefixes across style colors | 1,358,840 | 688.50 |
 
 ## Clean builds at 6761838c
 
@@ -2273,6 +2275,14 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - Compared with a40108f3. Join each valid column before collapsing whitespace, preserving line boundaries and trimming CR. Check the source before processing translated lines. Skip case conversion for identical strings. Matching results and URL hashes on 21,580 local requests with 23,101 simulated fetches, 310,245 lines and 92,192 translated map entries. Included broken UTF-16, failed requests, throttling, fragmented CRLF and unexpected columns. Matched another 173,947 partitions of Unicode and whitespace. Both 16,000-operation cache traces still matched, including delayed results.
 - All ten medians fell over 61 alternating Node pairs. For 60 translations of 245 plain lines, time went from 8.426 to 7.656 ms. For 56 sets of 180 Japanese lines, 8.269 to 7.700. For 70 sets of 200 fragmented lines, 7.814 to 6.447. For 80 sets of 130 lines with mixed whitespace, 12.402 to 12.095. These exclude real network and service latency. A per-line pass instead of column normalization had slowed that last case from 12.070 to 12.569. Custom cache keys also lost to JSON on most workloads.
 - Added 99 private bytes, 50 gzip and 21 Brotli 4. Brotli 5 fell 61. All three private panel files stayed unchanged.
+
+## Expanding bundled styles and panel code
+
+- Compared with db407b1a. Read four bytes in order, copy the leading literals and expand the first token in one iteration. If the payload ends with four literal-range bytes the last three must be unencoded. Leaving those for the final copy avoids padding Creator's entire input. Kept the same wire format. Matched 279,612 decodes covering 13,443,009 bytes including ten real streams, every word length, partial endings, byte offsets, short payloads, binary tails and dictionaries through 669 words.
+- Over 201 rotating Node VM rounds, cold expansion of all five regular streams took 3.674 vs 3.196 ms median in total. Private took 3.848 vs 3.321 ms. Over 83 warm rounds, regular went from 2.005 to 1.657 ms and private from 2.098 to 1.749 ms. Copying a minimum of eight bytes per word was faster on all five together (3.064 and 3.196 ms cold) but added another 99 private bytes and had a slower first decode than the four-byte version in both builds.
+- Over 93 alternating whole-module rounds with simulated host calls and local responses, startup plus opening all panels took 44.855 vs 44.366 ms median in private and 43.817 vs 43.290 in regular. Startup alone was close (24.949 vs 24.928 and 25.855 vs 25.653). Added 91 private bytes and 63 regular bytes. Panel files stayed identical. Excludes Spotify, layout and network time.
+- At 05044d21 share three or six RGB digits when building the style dictionary. Including alpha in the token cost 262 private and 296 regular bytes after gzip. Grouping pairs of selector prefixes and reordering the dictionary also lost. Preserving alpha separately saved 1,797 private and 2,451 regular bytes before gzip in the stream, 50 and 86 after. All 41 private and 48 regular assets expanded identically (378,048 and 554,383 bytes). Module contents outside the streams matched. Over 107 pairs the private paired startup difference was +0.022 ms median, regular -0.104 ms. Keep for size.
+- Private bytes 1,069,558 to 1,069,490, local gzip 481,138 to 481,099 and Brotli quality 5 from 454,279 to 454,169. Regular gzip with notices 698,595 to 698,490, Brotli quality 5 rose 20 bytes. Clean archive matched. Beat Saber, seasonal effects and all five reading assets built. The previous private version transferred 478,038 bytes with Brotli.
 
 ## Follow-up measurements
 
