@@ -640,6 +640,7 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 635cd1ef | Cache credit and support images across plugin updates | 1,398,187 | 694.08 |
 | 9625b881 | Render changed releases and create fallback menus on demand | 1,398,256 | 694.17 |
 | ee6cea68 | Share Spotify React property lookup | 1,398,120 | 694.03 |
+| 6cf4f36e | Reuse painted bar geometry for Space Gravity collisions | 1,398,218 | 694.08 |
 
 ## Clean builds at 6761838c
 
@@ -1962,6 +1963,13 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - For 120 entries, a save changed 121 vs 2 row renders. Medians across 31 alternating pairs fell from 2.402 to 0.233 ms with fallback menus, and from 1.924 to 0.192 ms with simulated native menus. Closing a native menu with unchanged saved state took 1.776 vs 0.020 ms. Element counts before opening a fallback menu fell from 2,760 to 2,074 in the all-fallback case. For the fifth page of 24 entries, 27 fresh paired runs gave 4.409 vs 1.372 ms with fallback menus and 4.356 vs 1.770 ms with native wrappers. This excludes Spotify rendering, network latency and layout.
 - The private module grew 69 bytes in 9625b881. Sharing the field lookup in ee6cea68 then saved 124. Compared 2,400 row snapshots with alternating React trees, 300 Marketplace states and 126 bell updates, and repeated the eight workflows. Kept the existing fast path on scrolling rows. Against the 7d67736a private build, 1,145,208 vs 1,145,153 bytes, 513,952 vs 513,970 in Node gzip. All three private panel digests stayed unchanged. The earlier HTTPS response used 507,906 Brotli bytes.
 - Tried a separate embedded module for What's New. It saved another 2,240 private file bytes but increased local Brotli size across all five measured qualities, including 1,212 extra bytes at quality 4. Dropped that split.
+
+## Space Gravity collisions and visualiser paint
+
+- Compared 6cf4f36e with ee6cea68. Space Gravity now checks the bounding circle against the tallest bar before rotating each word. It uses the canvas pixel positions and width from the visualiser and checks edge crossings by the signs of horizontal distances. A version checking only downward-facing edges matched random positions but differed at 166 values right at corners. Dropped it. The final minified code matched all 302,400 randomized word updates (107,478 contacts) and 151,200 extra boundary cases (127,100 contacts). Width reads fell from 620,121 to 3,526 across 4,200 randomized frames.
+- Over 31 paired runs of 1,600 frames with 36 words, median CPU time in Node fell from 3.819 to 2.359 ms with mixed positions, 3.175 to 1.449 ms with quiet bars, 2.657 to 0.045 ms in silence, 7.191 to 6.567 ms near the bars, 10.616 to 9.130 ms with dense contacts and 4.208 to 3.675 ms without rotation.
+- In production React and LinkeDOM, 39,300 frames with 1,886,400 bar samples matched for height, rise, visible paths and color across pauses, resizes, visibility changes, variable scale and changing input. Rechecking an unchanged color no longer forces a redraw. In 21 pairs of 20,000 callbacks at a simulated 120 Hz, steady fills fell from 345 to 18, with median times of 10.864 and 11.026 ms. Changing input repainted all 20,000 times, with 26.645 vs 23.515 ms. Bursts took 19.751 vs 17.642 and silence 3.292 vs 3.331. The mock canvas excludes native painting and GPU time. Private bytes rose by 94 to 1,145,247 and local gzip by 25 to 513,995. The prior f678489e private build used 508,349 Brotli bytes over HTTPS.
+- Also tried specializing 27 browser and clock wrappers by argument count, sharing a global reference and combining both. Across five variations, using both saved 390 private bytes and 49 gzip bytes but added 215 bytes at Brotli quality 4. On 27-run batches with 85,000 clock pairs and 370,000 simulated DOM or storage iterations, no reliable speedup appeared. Replacing the simulated storage methods repeatedly was slower in both run orders with the shared reference. Kept full argument forwarding and dynamic global lookup.
 
 ## Follow-up measurements
 
