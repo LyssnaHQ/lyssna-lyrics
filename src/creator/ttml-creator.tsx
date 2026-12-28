@@ -231,7 +231,8 @@ const FORMAT_NAMES: Record<ExportFormat | "ttml", string> = {
 };
 import { fixedAction, keyBindings, keyLabel, loadKeys, saveKeys, type KeyMap } from "./key-actions";
 import { CreatorRomanizationSelect, CreatorSettingsDialog, fixSplitsLabel, defaultPrimaryShare } from "./ttml-keys";
-import { automationKey, creatorAutomations, type Automation } from "./automations";
+import { automationKey } from "./automations";
+import { automationIds, type Automation } from "./preference-ids";
 import { hasUnsavedDraft, loadDraft } from "./draft-store";
 import {
   type DraftVersion,
@@ -428,7 +429,7 @@ export function TtmlCreator({
     const value = Number(tryReadLocal(PRIMARY_SHARE_KEY) ?? defaultPrimaryShare);
     return Number.isInteger(value) && value >= 0 && value <= 100 ? value : defaultPrimaryShare;
   });
-  const [automation, setAutomation] = useState(() => Object.fromEntries(creatorAutomations.map(([key]) =>
+  const [automation, setAutomation] = useState(() => Object.fromEntries(automationIds.map(key =>
     [key, tryReadLocal(automationKey(key)) !== "0"])) as Record<Automation, boolean>);
   // Reset belongs to this draft. Keep the user's automation preferences intact.
   const [resettingSource, setResettingSource] = useState(false);

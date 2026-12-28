@@ -1,4 +1,4 @@
-import { creatorAutomations } from "./automations";
+import { automationIds } from "./preference-ids";
 
 // Creator stores checkboxes as 1/0, enums as text and other preferences as JSON.
 type Field = [string, string, "flag" | "text" | "json"];
@@ -14,7 +14,7 @@ export function creatorFields() {
     ["keys", "keys", "json"],
     ["duet_primary_share", "duet-primary-share", "json"],
     ["automation_start", "automation-start", "text"],
-    ...creatorAutomations.map(([id]): Field => ["automations." + id, "auto-" + id, "flag"]),
+    ...automationIds.map((id): Field => ["automations." + id, "auto-" + id, "flag"]),
     ["romanization_view", "romanization-view", "text"],
     ["timing_assistance", "timing-assistance", "json"],
     ["beat_division", "spectrum-division", "json"],

@@ -1,44 +1,11 @@
 import { isString } from "../value-types";
 import { readLocalJson, writeLocalJson } from "../local-storage";
 import { creatorPreferenceChanged } from "./preference-event";
+import { DEFAULT_KEYS, KEY_ACTIONS, type KeyAction } from "./preference-ids";
 
-export const KEY_ACTIONS = [
-  ["start", "Start word"],
-  ["next", "End word and start next"],
-  ["end", "End word"],
-  ["previous", "Previous word"],
-  ["following", "Next word"],
-  ["lineUp", "Previous line"],
-  ["lineDown", "Next line"],
-  ["jumpBack", "Jump to previous word"],
-  ["jumpForward", "Jump to next word"],
-  ["replay", "Replay line"],
-  ["slower", "Slower"],
-  ["faster", "Faster"],
-  ["normalSpeed", "Normal speed"],
-  ["clear", "Clear word"],
-] as const;
-
-export type KeyAction = (typeof KEY_ACTIONS)[number][0];
+export { DEFAULT_KEYS, KEY_ACTIONS, type KeyAction };
 export type KeyMap = Record<KeyAction, string>;
 
-// AMLL TTML Tool's defaults, except replay, which AMLL has no key for.
-export const DEFAULT_KEYS: KeyMap = {
-  start: "f",
-  next: "g",
-  end: "h",
-  previous: "a",
-  following: "d",
-  lineUp: "w",
-  lineDown: "s",
-  jumpBack: "r",
-  jumpForward: "y",
-  replay: "t",
-  slower: "[",
-  faster: "]",
-  normalSpeed: "'",
-  clear: "c",
-};
 // Arrows, Space, Backspace, Delete and Ctrl shortcuts stay fixed.
 export const RESERVED = new Set([
   "delete",
@@ -63,7 +30,7 @@ export function loadKeys(): KeyMap {
   try {
     const saved = readLocalJson(KEYS_STORAGE, {});
     const keys = { ...DEFAULT_KEYS };
-    for (const [action] of KEY_ACTIONS)
+    for (const action of KEY_ACTIONS)
       if (
         isString(saved?.[action]) &&
         saved[action] &&
@@ -88,7 +55,7 @@ export function saveKeys(keys: KeyMap) {
 // first action in display order, just like the original linear lookup.
 export function keyBindings(keys: KeyMap) {
   const bindings = new Map<string, KeyAction>();
-  for (const [action] of KEY_ACTIONS) {
+  for (const action of KEY_ACTIONS) {
     const key = keys[action];
     if (!bindings.has(key)) bindings.set(key, action);
   }
@@ -107,7 +74,7 @@ export function fixedAction(key: string, rtl: boolean): KeyAction | undefined {
 
 /** Gives `action` the key, swapping with any action that had it. */
 export function rebind(keys: KeyMap, action: KeyAction, key: string): KeyMap {
-  const holder = KEY_ACTIONS.find(([item]) => keys[item] === key)?.[0];
+  const holder = KEY_ACTIONS.find(item => keys[item] === key);
   const next = { ...keys, [action]: key };
   if (holder && holder !== action) next[holder] = keys[action];
   return next;

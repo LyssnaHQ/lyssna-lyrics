@@ -1,7 +1,6 @@
 import { readLocal, writeLocal, removeLocal } from "./local-storage";
 import { creatorFields } from "./creator/preference-fields";
-import { shortcutGroups } from "./creator/creator-shortcuts";
-import { KEY_ACTIONS } from "./creator/key-actions";
+import { KEY_ACTIONS, shortcutIds } from "./creator/preference-ids";
 import { isRecord, type SettingsRecord } from "./lyssna/transfer-format";
 import { defaults, readSettings, saveSettings, sharedSettings as shared, type Settings } from "./settings";
 import { canSyncOffset, exportSongOffsets, importSongOffsets } from "./song-offsets";
@@ -58,7 +57,7 @@ export function preparePatch(patch: SettingsRecord, before: SettingsRecord, repl
     keepUnknown(patch, before, key, defaults.lyrics_source_order);
   }
   if (isRecord(patch.creator) && isRecord(before.creator)) {
-    keepUnknown(patch.creator, before.creator, "hidden_shortcuts", shortcutGroups.flatMap(([, group]) => group.map(([id]) => id)));
+    keepUnknown(patch.creator, before.creator, "hidden_shortcuts", shortcutIds);
     if (replacing) return; // The replacement already excludes other clients' options.
     // Creator writes complete forms. Never delete another client's actions or options.
     for (const key of ["keys", "split_options", "replace_options"]) {
@@ -102,7 +101,7 @@ export function supportedPreferences(cloud: SettingsRecord): SettingsRecord {
       else if (isRecord(value)) ((creator[group] ??= {}) as SettingsRecord)[child] = value[child];
     }
     const options: Record<string, readonly string[]> = {
-      keys: KEY_ACTIONS.map(([id]) => id),
+      keys: KEY_ACTIONS,
       split_options: ["applyAll", "remember", "ignoreCase"],
       replace_options: ["replaceAll", "matchCase"],
     };

@@ -1,8 +1,9 @@
 import type { CreatorToggle, CreatorToggles } from "./creator-toggles";
 import { cancelEvent, listen } from "../listen";
 import { Dropdown } from "../dropdown";
-import { automationBadge, creatorAutomations, readAutomationStart, saveAutomationStart, type Automation, type AutomationStart } from "./automations";
-import { shortcutBadge, shortcutGroups, type Shortcut, type ShortcutPins } from "./creator-shortcuts";
+import { automationDetails, readAutomationStart, saveAutomationStart, type AutomationStart } from "./automations";
+import { automationBadge, automationIds, shortcutBadge, shortcutGroups, type Automation, type Shortcut } from "./preference-ids";
+import type { ShortcutPins } from "./creator-shortcuts";
 import { IS_MAC, MODIFIER } from "../platform";
 import { useCreatorEnvironment } from "./environment";
 import { type ReactElement, useEffect, useState } from "react";
@@ -25,15 +26,43 @@ const spectrumSliders = [
 ] as const;
 const timingOptions = Object.entries(timingAssistanceModes);
 
-const shortcutIcons: Record<Shortcut, LucideIcon> = {
-  audio: Headphones, share: AudioLines, zoomOut: ZoomOut, zoomIn: ZoomIn, everyLine: Eye,
-  follow: ArrowRightToLine, center: Crosshair, voice: MicVocal, logPitch: Music2,
-  logVolume: SlidersHorizontal, beat: Timer, colors: Settings2,
-  saves: History, metadata: Tags, copy: Copy, genius: Globe, formatCheck: ListChecks, import: Upload, export: Download,
-  romanization: Languages, wordRoman: Languages, calibrate: Timer, readings: Languages,
-  undo: Undo2, redo: Redo2, clearTiming: RotateCcw, source: FileInput,
-  preview: Eye, brackets: Brackets, clearDraft: Trash2, seed: Wand2, text: Type,
-  romanize: Languages, translate: Languages, split: Wand2, japanese: Languages,
+const shortcutDetails: Record<Shortcut, [icon: LucideIcon, label: string]> = {
+  audio: [Headphones, "Load audio"],
+  share: [AudioLines, "Share Spotify audio"],
+  zoomOut: [ZoomOut, "Zoom out"],
+  zoomIn: [ZoomIn, "Zoom in"],
+  everyLine: [Eye, "Show every line"],
+  follow: [ArrowRightToLine, "Follow playback"],
+  center: [Crosshair, "Center playhead"],
+  voice: [MicVocal, "Voice view"],
+  logPitch: [Music2, "Log pitch"],
+  logVolume: [SlidersHorizontal, "Log volume"],
+  beat: [Timer, "Tempo and beat grid"],
+  colors: [Settings2, "Colors"],
+  saves: [History, "Saves"],
+  metadata: [Tags, "Metadata"],
+  copy: [Copy, "Copy TTML"],
+  genius: [Globe, "Genius"],
+  formatCheck: [ListChecks, "Check formatting (beta)"],
+  import: [Upload, "Import lyrics"],
+  export: [Download, "Export lyrics"],
+  romanization: [Languages, "Romanization display"],
+  wordRoman: [Languages, "Word romanization (classic tabs)"],
+  calibrate: [Timer, "Calibrate offset"],
+  readings: [Languages, "Time readings"],
+  undo: [Undo2, "Undo"],
+  redo: [Redo2, "Redo"],
+  clearTiming: [RotateCcw, "Clear timings"],
+  source: [FileInput, "Restore source lyrics"],
+  preview: [Eye, "Show preview"],
+  brackets: [Brackets, "Brackets to background"],
+  clearDraft: [Trash2, "Clear draft"],
+  seed: [Wand2, "Start from current lyrics"],
+  text: [Type, "Edit as text"],
+  romanize: [Languages, "Auto romanize"],
+  translate: [Languages, "Auto translate"],
+  split: [Wand2, "Split all syllables"],
+  japanese: [Languages, "Split Japanese per symbol"],
 };
 
 export const defaultPrimaryShare = 40;
@@ -51,7 +80,22 @@ const GROUPS: Record<string, KeyAction[]> = {
   ],
   Speed: ["slower", "faster", "normalSpeed"],
 };
-const LABELS = Object.fromEntries(KEY_ACTIONS) as Record<KeyAction, string>;
+const LABELS: Record<KeyAction, string> = {
+  start: "Start word",
+  next: "End word and start next",
+  end: "End word",
+  previous: "Previous word",
+  following: "Next word",
+  lineUp: "Previous line",
+  lineDown: "Next line",
+  jumpBack: "Jump to previous word",
+  jumpForward: "Jump to next word",
+  replay: "Replay line",
+  slower: "Slower",
+  faster: "Faster",
+  normalSpeed: "Normal speed",
+  clear: "Clear word",
+};
 
 // Plain instructions render in italics. Combinations mix keycaps,
 // separators and an optional mouse action, all in display order.
@@ -178,9 +222,7 @@ export function CreatorSettingsDialog({
     };
     return listen(window, "keydown", onKey, true);
   }, [listening, keys, onChange]);
-  const changed = KEY_ACTIONS.some(
-    ([action]) => keys[action] !== DEFAULT_KEYS[action],
-  );
+  const changed = KEY_ACTIONS.some(action => keys[action] !== DEFAULT_KEYS[action]);
   const shortcuts = lazySections(({ SettingRow }) => {
     const pin = <Pin size={13} aria-hidden="true" className="ttml-pin-mark" />;
     return [
@@ -192,8 +234,8 @@ export function CreatorSettingsDialog({
       ]],
       ...shortcutGroups.map(([title, group]): CreatorSettingsSection => {
         let shown = 0;
-        const rows = group.map(([id, label]) => {
-          const Icon = shortcutIcons[id];
+        const rows = group.map(id => {
+          const [Icon, label] = shortcutDetails[id];
           const pinned = !pins.hidden.has(id);
           if (pinned) shown++;
           return <SettingRow key={shortcutBadge(id)} label={label} keywords="pin unpin toolbar quick access" tile>
@@ -228,11 +270,12 @@ export function CreatorSettingsDialog({
           onChange={value => { setStart(value as AutomationStart); saveAutomationStart(value as AutomationStart); }}
           options={[["ask", "Ask each time"], ["always", "Run enabled tasks"], ["off", "Disable automated tasks"]]} />
       </SettingRow>,
-      ...creatorAutomations.map(([key, label, help]) => (
-        <SettingRow key={automationBadge(key)} label={label} help={help} keywords="automatic automation">
+      ...automationIds.map(key => {
+        const [label, help] = automationDetails[key];
+        return <SettingRow key={automationBadge(key)} label={label} help={help} keywords="automatic automation">
           <Toggle label={label} checked={automation[key]} onChange={on => onAutomation(key, on)} />
-        </SettingRow>
-      )),
+        </SettingRow>;
+      }),
       <SettingRow key="creator-suggest-duet" label="Use suggested Duet" keywords="singers Genius Spotify artists"
         help="Switch sides when the lead singer changes. Background vocals follow the lead.">
         {toggle("suggestDuet", "Use suggested Duet")}

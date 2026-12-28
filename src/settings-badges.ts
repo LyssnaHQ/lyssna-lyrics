@@ -1,8 +1,7 @@
 import { isNumber } from "./value-types";
 import { createChangeListeners } from "./change-listeners";
 import { readLocal, readLocalJson, writeLocalJson } from "./local-storage";
-import { shortcutBadge, shortcutGroups } from "./creator/creator-shortcuts";
-import { automationBadge, creatorAutomations } from "./creator/automations";
+import { automationBadge, automationIds, shortcutBadge, shortcutIds } from "./creator/preference-ids";
 
 export const lastPublicBuildKey = "lyssna-lyrics.v1.last-public-build";
 const storageKey = "lyssna-lyrics.v1.settings-badges";
@@ -50,7 +49,7 @@ const revisions: Record<string, BadgeRevision> = {
   "manage-storage": updated(4),
   recording_details_cache: { revision: 1, parents: storage },
   playlist_recording_progress: updated(13, storage),
-  ...Object.fromEntries(shortcutGroups.flatMap(([, group]) => group.map(([id]) => [shortcutBadge(id), shortcut]))),
+  ...Object.fromEntries(shortcutIds.map(id => [shortcutBadge(id), shortcut])),
   [shortcutBadge("translate")]: newBadge,
   [shortcutBadge("formatCheck")]: updated(5),
   [shortcutBadge("split")]: updated(3),
@@ -58,7 +57,7 @@ const revisions: Record<string, BadgeRevision> = {
   "creator-pin-reset": newBadge,
   "creator-automation": newBadge,
   "creator-automation-start": updated(2, automation),
-  ...Object.fromEntries(creatorAutomations.map(([key]) => [automationBadge(key), newAutomation])),
+  ...Object.fromEntries(automationIds.map(key => [automationBadge(key), newAutomation])),
   [automationBadge("lyrics")]: updated(2, automation),
   [automationBadge("sections")]: updated(3, automation),
   [automationBadge("singers")]: updated(3, automation),
