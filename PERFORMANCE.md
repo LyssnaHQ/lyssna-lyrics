@@ -678,6 +678,9 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 97b2a591 | Release idle crossfade and video textures | 1,357,872 | 691.00 |
 | 7d1b3f46 | Interpolate ambience motion on large surfaces | 1,357,909 | 691.13 |
 | d1dc8cc2 | Isolate live video sampling from still artwork | 1,357,378 | 691.19 |
+| 68c369d8 | Queue ambience shaders before reading link status | 1,357,289 | 691.22 |
+| b7ea3671 | Stop idle and hidden ambience frame loops | 1,357,281 | 691.27 |
+| 0d748ba7 | Suspend offscreen video searches and callbacks | 1,357,579 | 691.36 |
 
 ## Clean builds at 6761838c
 
@@ -2111,6 +2114,13 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - All 3,384 small-surface replay frames matched exactly. At 384 x 216 with a simulated 12-hour offset, 5,076 comparisons over six synthetic sources and two precisions had at most 3 levels of difference on the 0 to 255 RGB scale. Mean absolute differences ranged from 0.012 to 0.045 levels. Actual driver timing and appearance still need Spotify profiling.
 - d1dc8cc2. Move the sampling clock, pause listener, frame callbacks and downsample targets into a per-video object. Ignore callbacks from detached sources. All 12 captured command streams matched 7d1b3f46 byte for byte, including resize, pause, seek and video switches. All 44 upload and allocation fault profiles released their tracked resources. With shared mock GL handles and forced GC in Node, median retained JS heap for 3,200 renderers over five rounds fell from about 661 to 299 bytes each without video. Following a pending video rose from about 663 to 701 bytes. Native media and driver resources excluded.
 - Combined private file went from 1,076,941 to 1,076,439 bytes. Node gzip rose from 490,289 to 490,499. Local Brotli quality 4 fell from 484,483 to 484,459. Creator, Review and Wrapped stayed byte-identical.
+
+## WebGL startup and visible playback
+
+- 68c369d8. Submit all four shader links and bind the mesh before reading status. A successful startup asks for four link results, down from five compile and four link results. Report the program and shader logs together on failure. In 92 simulated startup profiles covering four contexts, compile, link, allocation and drawing buffer faults, 85 errors retained their expected diagnostics. Tracked objects left after failure or disposal fell from 268 across 77 profiles to zero. All 12 recorded command streams covering 3,900 output frames matched after normalizing program IDs. The named program map added about 24 bytes per idle renderer with stub GL handles. Driver wait time needs an in-client measurement.
+- Retained the separate copy shader. Using the blur shader with zero offsets saved 380 bytes in the standalone module, but half-float video time rose from 11.465 to 11.674 microseconds per frame at 384 x 216. Adding a single-tap branch took 11.872. These desktop GPU medians cover 77 alternating rounds of 23 groups of eight frames.
+- b7ea3671. Let the renderer report real fades to the frame clock. Stop when a still cover is ready and avoid drawing hidden or unchanged surfaces. Profiled production component builds with a simulated display, media and WebGL context across 576 combinations of frame cap, display rate, main or popout window, playback and motion preference. Across 432 still or reduced-motion starts, output draws fell from 9,144 to 432. Four repeated resize and visibility notifications went from 5,184 to zero extra draws. A 750 ms stall during interrupted fades previously left all 432 pending. All now reached the final frame. Across 144 animated cases, callbacks while waiting 450 ms for artwork fell from 5,676 to zero. Steady playback kept 4,880 draws and a one-second video segment kept 2,304 uploads.
+- 0d748ba7. Suspend discovery, video callbacks and pause listeners while hidden. Check for a replacement before drawing on return. Avoid presenting a new source twice. Across 48 one-minute hidden simulations, panel searches fell from 5,760 to zero. Delivering 24 paused seeks per session while hidden reduced 1,152 uploads and 1,152 draws to zero. The expanded 576-case replay resumed and switched sources with no leaked timers, observers, GL handles or callbacks. First video draws fell by one per session with unchanged visible sampling. Local private 1,076,439 to 1,076,648 bytes for the three changes, Node gzip 490,499 to 490,674. All three cached panels unchanged.
 
 ## Follow-up measurements
 
