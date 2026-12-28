@@ -644,6 +644,7 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 344a5755 | Check recording completion backwards and stop at short tiles | 1,398,394 | 694.19 |
 | a33b588f | Decode packed recording frames with two overlapping reads | 1,399,030 | 694.70 |
 | f59345a0 | Skip impossible gaps in saved stereo audio | 1,399,455 | 694.99 |
+| ef544bc7 | Skip confirmed zero samples during live capture | 1,399,684 | 695.19 |
 
 ## Clean builds at 6761838c
 
@@ -1990,6 +1991,13 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - Across 8,544 simulated old recordings, metadata and stored sample digests agreed, including 4,369 corrections spanning 4,549 tiles. All 17,372 tile writes agreed in output bytes, ranges, conflicts and thrown errors, including one truncated write rejected by both. The 26,600 completion scenarios and 1,300 packet saves also matched.
 - In 11 alternating pairs on 25 s at 48 kHz with structuredClone per tile, median scans fell from 5.723 to 1.677 ms on noise, 5.687 to 1.553 on quiet audio, 5.245 to 2.951 on silence and 11.817 to 9.690 with corrections in every tile, including hashing and copying changes. Without cursor copies noise took 4.402 vs 0.066 ms.
 - In 19 alternating pairs of 32 one-second revisit writes, noise went from 3.231 to 0.021 ms, silence from 5.694 to 1.940 and repeated repairs from 13.070 to 9.462. Low alignment confidence bypassed both scans at 0.006 ms. These local Node builds exclude Spotify and actual IndexedDB. Private bytes went from 1,146,041 to 1,146,502 and local gzip from 514,288 to 514,464. The three private panel digests stayed unchanged. Previous de27d426 transferred 508,406 Brotli bytes.
+
+## Live capture and silence
+
+- At ef544bc7 probe once per minimum stall length and find the exact bounds on a hit. The backward pass also detects whole silent batches. Reuse zero-filled storage when growing and converting batches. Preserve the original sample bits. One discarded version changed the sign of negative zero. Another started a loop index at negative zero and slowed 260 silent batches from 6.697 to 11.198 ms. Keep the scan relative to the end of the buffer.
+- Compared minified Vite output with 93593b2a on generated Float32 audio. Across 26,212 inputs, 13,898 more with irregular buffers and 1,080 signed-zero inputs, queue views, bytes, 9,130 diagnostic events and all returned flags matched. Compared 65,476,096 converted samples from queued batches, plus 22,360,871 in isolation with every signed 24-bit half step, clipping boundaries, infinities and NaNs. First audible positions and clipping flags matched.
+- At 48 kHz with signal in the first 100 ms then silence, 80 batches grew 14 times and copied 10,483,200 vs 537,600 bytes. For 260 batches, 33,984,000 vs 691,200 bytes copied, both retaining 11,494,220 bytes in the same final backing capacity. Over 17 rotating rounds, queueing 260 batches took 0.921 vs 0.020 ms on noise, 7.215 vs 2.479 on silence, 2.298 vs 0.907 with a gap spanning messages, 3.776 vs 4.087 with only a final frame of signal.
+- Including conversion, 15-round medians for 180 batches fell from 4.850 to 4.223 ms for noise, 9.030 to 1.842 for silence, 7.358 to 5.180 for signal in the final frame only, 6.356 to 5.409 for repeated stalls and 6.669 to 2.235 for long rests with trimming. In isolation, 132 conversions of ordinary signal took 2.879 vs 2.935 ms, alternating full-scale and clipped samples 7.927 vs 6.118. Local Node timings exclude worklet messaging and Spotify. Private bytes rose from 1,146,502 to 1,146,723, local gzip from 514,464 to 514,601. Panel digests stayed unchanged. Previous 93593b2a transferred 509,141 Brotli bytes.
 
 ## Follow-up measurements
 
