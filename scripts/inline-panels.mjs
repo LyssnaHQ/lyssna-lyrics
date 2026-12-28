@@ -114,15 +114,18 @@ function panelSections(code, start, first) {
   return [code.slice(start)];
 }
 
-// Emit a hoisted function after the script. Keep multilingual data
-// in the same gzip stream, outside the ASCII word dictionary.
+// Keep multilingual data and SVGs in the same gzip stream as the
+// script, outside the ASCII word dictionary.
 function panelData(context, chunk) {
   const data = [];
+  const names = new Set();
   for (const id of chunk.moduleIds) {
     const table = context.getModuleInfo(id)?.meta.lyssnaPanelData;
     if (!table) continue;
-    if (!chunk.code.includes(table.name)) throw new Error("Missing panel table reference");
-    data.push("\nfunction " + table.name + "(){return " + JSON.stringify(table.groups) + "}");
+    if (!chunk.code.includes(table.name)) throw new Error("Missing panel data reference " + table.name);
+    if (names.has(table.name)) throw new Error("Duplicate panel data name " + table.name);
+    names.add(table.name);
+    data.push("\nfunction " + table.name + "(){return " + JSON.stringify(table.value) + "}");
   }
   return data;
 }

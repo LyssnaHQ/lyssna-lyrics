@@ -28,7 +28,7 @@ declare module "*?raw&gibberish" {
   export default dictionary;
 }
 
-declare module "*.css?inline&panel" {
-  const css: string;
-  export default css;
+declare module "*?inline&panel" {
+  const source: string;
+  export default source;
 }

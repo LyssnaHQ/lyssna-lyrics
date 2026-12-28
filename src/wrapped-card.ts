@@ -3,7 +3,7 @@ import type { WrappedCard } from "./wrapped-layout";
 import { spotifyImageUrl } from "./spotify-image";
 import { within } from "./request-timeout";
 // White lockup from Spotify's developer brand assets.
-import spotifyLogo from "../assets/spotify-full-logo-white.svg?url&inline";
+import spotifyLogo from "../assets/spotify-full-logo-white.svg?inline&panel";
 
 const WIDTH = 1080;
 const HEIGHT = 1920;

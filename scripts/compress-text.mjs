@@ -109,6 +109,13 @@ async function packIcons(code, ast, icons) {
   };
 }
 
+// Refer to a hoisted function so panel-specific data can be compressed
+// separately from the script without an extra request at runtime.
+function panelData(key, value) {
+  const name = "__LYSSNA_" + key.replace(/[^a-z0-9]/gi, "_").toUpperCase() + "__";
+  return { code: "export default " + name + "();", meta: { lyssnaPanelData: { name, value } }, map: null };
+}
+
 function isScript(id) {
   return id.endsWith("?inline-script") || id.endsWith("?module-worker");
 }
@@ -161,10 +168,11 @@ export function compressText() {
       const svg = id.startsWith(assetRoot) && code.startsWith('export default "data:image/svg+xml,');
       // Vite already minified the CSS and resolved its URLs. Leave
       // embedded WOFF2 fonts and unresolved assets alone.
-      // Private panels cache their own styles. A single-file build
-      // compresses them more efficiently with the other stylesheets.
-      if (id.endsWith(".css?inline&panel")) {
-        if (split) return;
+      // Private panels cache their own styles and images. Single-file
+      // builds compress these alongside the rest of the asset table.
+      const panel = id.endsWith("?inline&panel");
+      if (panel) {
+        if (split && !svg) return;
         id = id.slice(0, -"&panel".length);
       }
       const stylesheet = id.startsWith(sourceRoot) && id.endsWith(".css?inline");
@@ -178,16 +186,14 @@ export function compressText() {
       if (!match && !stylesheet) throw new Error("Could not read asset " + id);
       if (!match) return;
       const text = JSON.parse(match[1]);
+      if (panel && split) return panelData(id.slice(assetRoot.length, -"?inline".length), text);
       // These templates have only block, flex or grid siblings.
       if (html) return embed(id.slice(sourceRoot.length), text.trim().replace(/>\s+</g, "><"));
       if (shortcodes) {
         const groups = packPrefixes(text.trimEnd().split(/\r?\n/).map(row => row.split(" ")));
         // Only Review uses these entries. Keep them in its cached file
         // so a plugin update need not transfer the same glyphs again.
-        if (main && split) {
-          const name = "__LYSSNA_SHORTCODES__";
-          return { code: "export default " + name + "();", meta: { lyssnaPanelData: { name, groups } }, map: null };
-        }
+        if (main && split) return panelData("shortcodes", groups);
         return embed("shortcodes", groups);
       }
       if (gibberish) return embed("gibberish", packGibberish(text));
