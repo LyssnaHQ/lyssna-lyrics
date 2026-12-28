@@ -700,6 +700,8 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | fe0dd734 | Share lookup lifetimes and release idle request caches | 1,358,574 | 688.51 |
 | 59cc3e8b | Delay the packed Han index and share spacing rules | 1,358,377 | 688.27 |
 | aa53f572 | Separate lyric drawing and keep paint state with springs | 1,358,743 | 688.46 |
+| a40108f3 | Reuse line and letter lookups when animation starts | 1,358,778 | 688.49 |
+| db407b1a | Normalize translation fragments once per response column | 1,358,889 | 688.52 |
 
 ## Clean builds at 6761838c
 
@@ -2259,6 +2261,18 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - In 27 alternating Node pairs of 1,450 frames, all 18 measured medians fell. Mixed words went from 11.230 to 9.101 ms, held words 18.534 to 15.157, split waves 26.043 to 20.607, indirect glow 17.594 to 13.587, simple 1.048 to 0.889 and Apple 2.576 to 2.185. Over 23 pairs of 125 setup, first paint and disposal cycles, mixed took 2.809 vs 2.703 ms, held 6.244 vs 5.924 and split 17.324 vs 15.160.
 - Median heap after forced collection over 13 pairs of 16 animators sharing two rows after 12 frames. Mixed used 746,336 vs 690,408 bytes. Large held rows (24 words of 12 letters) used 2,991,784 vs 2,562,008, Simple 674,712 vs 551,704 and Apple 830,864 vs 647,248.
 - Added 362 private bytes, 140 gzip bytes and 72 local Brotli 4 bytes, with unchanged private panels.
+
+## Animation setup
+
+- Compared with 05a6749c. Read syllables and letters by class while the row structure is fixed. Find the main text once per colored row and check containment so translated text and readings stay separate. Getting all children as letters instead was close in LinkeDOM but would include unrelated elements. Reading each timing via getAttribute added 92 minified bytes for mixed results.
+- Matched 3,999,873 simulated animation operations over 250 scenarios. For 24 groups of nine React-rendered rows, all 8,664 frame snapshots plus cleanup matched in LinkeDOM. These included 3,840 syllables, 2,504 letters, 144 colored rows and 120 rows with timed translations.
+- All 12 setup medians fell in 29 alternating Node pairs. Nine cycles creating an animator for two LinkeDOM rows, writing the first frame and disposing took 3.934 vs 3.216 ms for normal words, 10.873 vs 9.146 for joined, 10.838 vs 8.990 with readings and translations, and 21.184 vs 17.471 for a split Apple ripple. LinkeDOM selector costs may differ from Chromium. Private size changed by +35 bytes, +22 gzip and -70 Brotli 4. Panel files unchanged.
+
+## Translation response assembly
+
+- Compared with a40108f3. Join each valid column before collapsing whitespace, preserving line boundaries and trimming CR. Check the source before processing translated lines. Skip case conversion for identical strings. Matching results and URL hashes on 21,580 local requests with 23,101 simulated fetches, 310,245 lines and 92,192 translated map entries. Included broken UTF-16, failed requests, throttling, fragmented CRLF and unexpected columns. Matched another 173,947 partitions of Unicode and whitespace. Both 16,000-operation cache traces still matched, including delayed results.
+- All ten medians fell over 61 alternating Node pairs. For 60 translations of 245 plain lines, time went from 8.426 to 7.656 ms. For 56 sets of 180 Japanese lines, 8.269 to 7.700. For 70 sets of 200 fragmented lines, 7.814 to 6.447. For 80 sets of 130 lines with mixed whitespace, 12.402 to 12.095. These exclude real network and service latency. A per-line pass instead of column normalization had slowed that last case from 12.070 to 12.569. Custom cache keys also lost to JSON on most workloads.
+- Added 99 private bytes, 50 gzip and 21 Brotli 4. Brotli 5 fell 61. All three private panel files stayed unchanged.
 
 ## Follow-up measurements
 
