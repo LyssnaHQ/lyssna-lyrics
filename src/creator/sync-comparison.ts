@@ -1,5 +1,6 @@
 import { sameVoiceColors } from "./voice-palette";
-import { compareLines, type EditKind } from "./review-diff";
+import type { EditKind } from "./review-diff";
+import { compareLines } from "./sequence-alignment";
 import type { Line, Word } from "./types";
 
 export type Row = { before?: Line; after?: Line; changes: EditKind[]; splits: ReadonlySet<number>; times: ReadonlySet<number> };

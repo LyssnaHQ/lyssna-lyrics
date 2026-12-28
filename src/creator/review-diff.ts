@@ -1,6 +1,6 @@
 import { sameVoiceColors } from "./voice-palette";
 import type { Line, Lyrics } from "./types";
-import { suffixChoices } from "./sequence-alignment";
+import { compareLines } from "./sequence-alignment";
 
 type ReviewChange = {
   index: number;
@@ -10,34 +10,6 @@ type ReviewChange = {
 
 // A line counts as retimed when its start moves more than this.
 const RETIMED_MS = 40;
-
-// Normalize each line once. Identical drafts and ordinary retiming passes
-// need no suffix index. Only build it after the first differing line.
-export function compareLines<T>(
-  base: T[], head: T[], key: (line: T) => string,
-  same: (before: T, after: T) => void,
-  removed: (line: T) => void, added: (line: T) => void,
-) {
-  const left = base.map(key);
-  const right = head.map(key);
-  let i = 0, j = 0;
-  while (i < left.length && j < right.length && left[i] === right[j]) same(base[i++], head[j++]);
-  if (i < left.length && j < right.length) {
-    const masks = new Map<string, bigint>();
-    for (let row = i; row < left.length; row++) {
-      const bit = 1n << BigInt(left.length - 1 - row);
-      masks.set(left[row], (masks.get(left[row]) ?? 0n) | bit);
-    }
-    const skipHead = suffixChoices(left.length, right, j, text => masks.get(text) ?? 0n);
-    while (i < left.length && j < right.length) {
-      if (left[i] === right[j]) same(base[i++], head[j++]);
-      else if (skipHead(i, j)) added(head[j++]);
-      else removed(base[i++]);
-    }
-  }
-  while (i < left.length) removed(base[i++]);
-  while (j < right.length) added(head[j++]);
-}
 
 const EDIT_KINDS = [
   "Lyrics",
