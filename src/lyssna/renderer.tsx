@@ -8,7 +8,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { ChevronDown, ChevronUp, Music2 } from "lucide-react";
 import { LyricAnimator, lyricEntryLead } from "./lyric-animator";
 import { useBlurDiagnostics } from "./blur-diagnostics";
-import { presetOf } from "./animator-tuning";
+import { useMotionTuning } from "./use-motion-tuning";
 import { frameDue } from "./frame-cap";
 import { measureLyricScroll } from "./lyric-scroll";
 import { markerColour, nextMarkerStarts, type InkFrames } from "./highlighter";
@@ -325,11 +325,11 @@ export function LyricsDisplay({
   lastPosition.current = lyricTime;
   const animator = useRef<LyricAnimator>(undefined);
   // New springs pick up the animator preset's curves and tuning.
-  const tuning = useMemo(() => JSON.stringify(settings.lyrics_animator ?? {}), [settings.lyrics_animator]);
-  const preset = presetOf(settings.lyrics_animator);
+  const tuning = useMotionTuning(settings.lyrics_animator);
+  const { preset } = tuning;
   const appleStyle = preset === "AppleStyle" && lyrics.synced && !settings.lyrics_simple;
   useLayoutEffect(() => {
-    tuneMotion(JSON.parse(tuning));
+    tuneMotion(tuning);
     if (songVoices && scroll.current) registerPlaybackGlow(scroll.current.ownerDocument);
     const instance = new LyricAnimator(
       lyrics,
@@ -343,12 +343,12 @@ export function LyricsDisplay({
     );
     animator.current = instance;
     return instance.attachClock(scroll.current);
-  }, [lyrics, settings.reduce_motion, settings.lyrics_simple, settings.lyrics_highlighter, settings.lyrics_rainbow, songVoices, tuning, appleStyle]);
+  }, [lyrics, settings.reduce_motion, settings.lyrics_simple, settings.lyrics_highlighter, settings.lyrics_rainbow, songVoices, tuning.key, appleStyle]);
   useLayoutEffect(() => {
     if (!lyrics.synced) return animator.current?.syncWordVisibility(lyricTime);
     if (positionJumped || cueLine) animator.current?.reset();
     animator.current?.update(lyricTime, playing);
-  }, [lyricTime, playing, cueLine, lyrics, settings.reduce_motion, settings.lyrics_simple, settings.lyrics_highlighter, settings.lyrics_rainbow, songVoices, tuning, appleStyle]);
+  }, [lyricTime, playing, cueLine, lyrics, settings.reduce_motion, settings.lyrics_simple, settings.lyrics_highlighter, settings.lyrics_rainbow, songVoices, tuning.key, appleStyle]);
   // The first placement, as the page opens or an effect switches, lands on
   // the current line at once rather than sliding up from the top.
   const placed = useRef(false);
@@ -678,7 +678,7 @@ export function LyricsDisplay({
   const rows = useMemo(() => renderRows({
     distant, provisional, rowTime, scrollBoundary, active, primary, gapStart, voiceLead, voiceTime, fading,
   }), [renderRows, distant, provisional, rowTime, scrollBoundary, active, primary, gapStart,
-    voiceLead, voiceTime, fading, tuning]);
+    voiceLead, voiceTime, fading, tuning.key]);
   // Children subscribe in layout effects. Paint after every commit so a
   // newly visible row also gets the current position during a paused seek.
   useLayoutEffect(() => {

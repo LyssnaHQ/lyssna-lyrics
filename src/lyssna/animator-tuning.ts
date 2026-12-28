@@ -210,10 +210,6 @@ export function animatorValues(
   if (preset === "Bouncy") return { ...BOUNCY_ANIMATOR_VALUES };
   return preset === "Custom" ? completeValues(settings.custom) : { ...ANIMATOR_DEFAULTS };
 }
-/** Unsung text rests at full size under every preset, as the fork's Lyssna
- *  preset. Upstream rests it at 0.95, but words shrunk toward their own centres open wide
- *  gaps between them that close again as they are sung. */
-export const idleScale = (_settings: AnimatorSettings = {}) => 1;
 
 /** Choosing Custom the first time copies the values playing now. */
 export function choosePreset(

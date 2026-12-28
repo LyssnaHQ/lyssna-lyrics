@@ -4,12 +4,8 @@ import { naturalSpline, wordCurves } from "./motion-curves";
 import { preceding } from "../timeline";
 import type { Word, Line } from "./types";
 import { Spring, SpringFactors } from "./motion-springs";
-import {
-  animatorValues,
-  idleScale,
-  presetOf,
-  type AnimatorSettings,
-} from "./animator-tuning";
+import { animatorValues } from "./animator-tuning";
+import type { useMotionTuning } from "./use-motion-tuning";
 
 export { naturalSpline } from "./motion-curves";
 export { Spring, stepScroll, type ScrollSpring } from "./motion-springs";
@@ -116,8 +112,6 @@ export const MOTION = {
     lift: [1.45, 0.4] as [number, number],
     glow: [1.18, 0.56] as [number, number],
   },
-  /** Scale unsung text rests at on the active line. */
-  idleScale: 1,
   /** Glow left on sung letters while their held word waits between letters. */
   sungLetterGlow: 0.2,
   /** Held words finish their letters this much before the word ends. */
@@ -129,22 +123,15 @@ export const MOTION = {
   blurPerLine: 1.25,
   maxBlur: 1.25 * 5.465,
 };
-/** Applies an animator preset as the fork's rebuildAnimatorTuning: Legacy
- * keeps upstream's literal curves; other presets put their idle and peak
- * scales into the curves and multiply lift, glow and blur. */
-export function tuneMotion(settings: AnimatorSettings = {}) {
-  const preset = presetOf(settings),
-    upstream = preset === "Legacy",
-    tuning = animatorValues(settings),
-    idle = idleScale(settings);
+// Track changes need a fresh animator, but its curves depend only on the tuning.
+let activeKey: string | undefined;
+export function tuneMotion({ preset, key }: ReturnType<typeof useMotionTuning>) {
+  if (activeKey === key) return;
+  const tuning = animatorValues({ preset, custom: preset === "Custom" ? JSON.parse(key) : undefined });
   MOTION.settleWords = preset === "Lyssna";
-  MOTION.idleScale = idle;
+  // Every preset rests at full scale so adjacent words stay together.
   Object.assign(MOTION, wordCurves(
-    idle,
-    tuning.wordPeakScale,
-    tuning.letterPeakScale,
-    upstream ? 1 : tuning.verticalStrength,
-    upstream ? 1 : tuning.glowStrength,
+    1, tuning.wordPeakScale, tuning.letterPeakScale, tuning.verticalStrength, tuning.glowStrength,
   ));
   MOTION.springs = {
     scale: [tuning.scaleFrequency, tuning.scaleDamping],
@@ -153,6 +140,7 @@ export function tuneMotion(settings: AnimatorSettings = {}) {
   };
   MOTION.blurPerLine = 1.25 * tuning.blurStrength;
   MOTION.maxBlur = MOTION.blurPerLine * 5.465;
+  activeKey = key;
 }
 export type SungState = "unsung" | "active" | "sung";
 export const sungState = (start: number, end: number, time: number) =>

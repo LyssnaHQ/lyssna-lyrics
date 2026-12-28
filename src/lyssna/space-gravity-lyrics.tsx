@@ -22,7 +22,7 @@ import {
 } from "./lyric-motion";
 import type { AnimatorSettings } from "./animator-tuning";
 import { LyricAnimator } from "./lyric-animator";
-import { presetOf } from "./animator-tuning";
+import { useMotionTuning } from "./use-motion-tuning";
 import { renderLyricWord } from "./lyric-word";
 import { gravityRainbow, rainbowMode } from "./rainbow-text";
 import { LyricCountdown } from "./lyric-countdown";
@@ -228,9 +228,9 @@ export function SpaceGravityLyrics({
 
   // Let the sung syllables stand out against the words' floating motion.
   const animator = useRef<LyricAnimator>(undefined);
-  const tuningKey = useMemo(() => JSON.stringify(tuning ?? {}), [tuning]);
+  const activeTuning = useMotionTuning(tuning);
   useLayoutEffect(() => {
-    tuneMotion(JSON.parse(tuningKey));
+    tuneMotion(activeTuning);
     const instance = new LyricAnimator(
       lyrics,
       (index) =>
@@ -244,7 +244,7 @@ export function SpaceGravityLyrics({
     );
     animator.current = instance;
     return instance.attachClock(stage.current);
-  }, [lyrics, reduceMotion, highlighter, tuningKey]);
+  }, [lyrics, reduceMotion, highlighter, activeTuning.key]);
   const countdown = useRef<((position: number) => void) | undefined>(undefined);
   const [inkFrames] = useState<InkFrames>(() => new Set());
   const paint = useCallback((position: number) => {
@@ -261,7 +261,7 @@ export function SpaceGravityLyrics({
     // Keep the live position when the parent clock has not advanced.
     paint(committedTime.current === time ? lastTime.current : time);
     committedTime.current = time;
-  }, [paint, time, lyrics, reduceMotion, tuningKey, highlighter, shownLines]);
+  }, [paint, time, lyrics, reduceMotion, activeTuning.key, highlighter, shownLines]);
 
   // Physics reads the live clock independently. React handles visibility
   // changes and seeks, plus a periodic update for the queue and credits.
@@ -280,7 +280,7 @@ export function SpaceGravityLyrics({
 
   return (
     <div
-      data-animator={presetOf(tuning)}
+      data-animator={activeTuning.preset}
       data-rainbow-lyrics={rainbowMode(rainbow, reduceMotion)}
       className={`gravity-lyrics space-gravity ${highlighter ? "highlighter" : ""}`}
       style={
