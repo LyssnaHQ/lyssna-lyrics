@@ -683,6 +683,8 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 0d748ba7 | Suspend offscreen video searches and callbacks | 1,357,579 | 691.36 |
 | 9cc1611f | Reuse the settings backup downloader | 1,357,487 | 691.32 |
 | cd6d4e6f | Defer Creator tools and skip unused preview tiles | 1,355,544 | 691.39 |
+| 4ea39ae6 | Combine exact video reductions and reuse quad draws | 1,355,303 | 691.38 |
+| c60aeedf | Encapsulate video sampling and shader uniforms | 1,353,878 | 691.11 |
 
 ## Clean builds at 6761838c
 
@@ -2131,6 +2133,19 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - Preview reads use an exclusive clip end and check cancellation after resolving the recording. The store returns both endpoints. Across 250 half-second previews ending on a whole second at 48 kHz, requested tiles dropped from 500 to 250, modeled 24-bit audio bytes from 144,000,000 to 72,000,000. Across 2,500 more previews with fractional endpoints, gaps, cancellation and mixed formats, requests covered 4,699 vs 3,865 tiles. Matched 84,366,122 stereo frames overall. Another 250 canceled requests skipped 501 tiles. These are production functions with generated PCM, simulated storage and a stand-in Opus decoder. They measure work requested, excluding disk and codec time.
 - From 9cc1611f to cd6d4e6f. Private plugin 1,076,556 to 1,072,689 bytes, Node gzip 490,628 to 489,316, local Brotli quality 4 from 484,558 to 483,302. The new Creator file is 126,708 bytes, up 1,417. Review and Wrapped kept their URLs. With all panels cold the quality 4 total grew from 699,948 to 700,109 bytes before fonts and reading engines. Regular build including notices fell by 1,943 bytes and its Node gzip by 130.
 - Medians over 151 alternating Node VM pairs with simulated host globals and local responses. Private startup 29.384 to 29.154 ms, Creator 11.741 to 12.010 ms and startup with all panels 52.286 to 52.153 ms. Regular startup 30.309 to 29.967 ms and all panels 51.184 to 50.807 ms. Small differences fluctuate between runs. No Spotify UI or network timing included.
+
+## Artwork sampling and renderer state
+
+- 4ea39ae6. On exact 4:1 reductions each of the four bilinear taps covers a separate 2 x 2 block. Fuse pairs of half-size passes and retain the previous path on odd or undersized inputs. At 1920 x 1080, downsampling used 746,304 instead of 2,819,904 shader texture samples per upload, with 4,147,200 fewer bytes of half-float storage. At 3840 x 2160 the figures were 2,286,144 vs 11,098,944 and 17,625,600 fewer bytes. The RGBA8 savings are half as large. These figures exclude driver overhead. Skipping only the extra reads at exact 2:1 reductions retained all textures, so used the combined pass instead.
+- Alternating 53 rounds of 17 groups of eight display frames with two uploads per group, timing desktop GLSL ES 1.00 replays on an RX 9070 XT. Half-float medians in microseconds per displayed frame with warp at 384 x 216 went from 11.686 to 11.138 for 320 x 568, 11.708 to 11.128 for 640 x 640, 12.648 to 11.885 for 720 x 1280, 14.111 to 12.889 for 1920 x 1080 and 19.367 to 15.506 for 3840 x 2160. RGBA8 went from 13.572 to 12.663 for 1080p and 17.944 to 14.995 for 2160p. Upload time and Spotify scheduling excluded.
+- Compared 8,052 output frames at eleven input sizes over six synthetic patterns and two precisions. Largest RGBA difference was 1 level out of 255 for half-float and 7 for RGBA8. The 255 x 413 replay matched exactly. Skipping the intermediate rounding reduced mean absolute error vs the original pipeline with 32-bit float sources and intermediates across each of five sizes checked. At 1920 x 1080 this went from 0.12040 to 0.11835 for half-float and 0.29293 to 0.28123 for RGBA8. Kept the eight 128 x 128 blur passes. Reducing the grid to 64 or dropping the first pass changed edge weights in a numerical model of the filter.
+- c60aeedf. Give the sampler and renderer private fields and methods. Keep the clock on the renderer and share the offset setter between downsampling and blur. Matched all 16 captured command streams including 804 frames with cover aborts, fallbacks, video resizes and paused seeks. Closed all 200 simulated bitmaps and released all tracked objects in 92 startup and 44 media failure profiles. The first private fields trial added about 24 bytes per video renderer. Removing the extra uniforms object brought median JS heap from 316 to 301 bytes without video, 719 to 705 with pending video, across nine rounds of 3,200 renderers with shared mock GL handles and forced GC. Mock playback over 36,000 frames stayed within 0.02 ms at 5.816 vs 5.809 ms over 39 rounds.
+- From cd6d4e6f to c60aeedf, private plugin 1,072,689 to 1,071,023 bytes, gzip 489,316 to 489,048 and local Brotli quality 4 from 483,302 to 482,977. Quality 5 rose by 164 bytes. All three cached panels kept their digests.
+
+## Repeated JavaScript strings
+
+- Kept direct property access. Replacing 312 repeated property names with shared string constants reduced the private file by 55,328 bytes and Node gzip by 1,974. All 1,990 timing cases matched. Median Node VM startup over 69 rounds rose from 29.543 to 31.267 ms. Repairing 150 ten-word rows rose from 10.331 to 15.483 ms on dense data and 6.048 to 8.753 ms on bracketed rows over 25 rounds of 25 repairs. Limiting the rewrite to 57 names still took 13.373 and 6.850 ms.
+- Sharing 31 string literals used at least ten times as call or constructor arguments saved 3,747 raw bytes, 154 gzip and 369 with local Brotli quality 5. Quality 4 grew by 224. Broader sets increased quality 4 size by up to 1,094 bytes. Kept the original literals and skipped an extra compiler pass.
 
 ## Follow-up measurements
 
