@@ -1,5 +1,6 @@
 // Adapted from @kawarp/core 1.4.0 by Better Lyrics. See LICENSE.
 import { Surface } from "./surface.js";
+import WARP_SHADER from "./shaders/warp.glsl?raw";
 import VERTEX_SHADER from "./shaders/vertex.glsl?raw";
 import KAWASE_BLUR_SHADER from "./shaders/kawase-blur.glsl?raw";
 import BLEND_SHADER from "./shaders/blend.glsl?raw";
@@ -16,6 +17,29 @@ const VIDEO_SMOOTHING_MS = 100;
 const VIDEO_SEEK_THRESHOLD_SECONDS = 0.25;
 // Time constants after the last video frame before easing snaps and goes idle
 const VIDEO_SMOOTHING_SETTLE_RESPONSES = 8;
+
+// A quad for small draws and a 64 x 64 grid for the full-size warp.
+// Two coordinate units per cell keep half-cell offsets exact in bytes.
+const GRID = 64; // vertex.glsl divides by twice this value.
+const GRID_VERTICES = 2 * GRID * (GRID + 2);
+function positions() {
+    const data = new Uint8Array(8 + GRID_VERTICES * 2);
+    data.set([0, 0, 128, 0, 0, 128, 128, 128]);
+    let offset = 8;
+    // Alternate direction so adjacent strips meet at the same corner.
+    // Stagger alternate rows and clip the extra column at each edge.
+    for (let y = 0; y < GRID; y++) {
+        for (let i = 0; i <= GRID + 1; i++) {
+            const x = y % 2 ? GRID + 1 - i : i;
+            for (let row = y; row <= y + 1; row++) {
+                data[offset++] = Math.max(0, Math.min(2 * GRID, 2 * x - 1 + row % 2));
+                data[offset++] = row * 2;
+            }
+        }
+    }
+    return data;
+}
+
 export default class Kawarp extends Surface {
     // Shader programs
     vertexShader;
@@ -65,12 +89,12 @@ export default class Kawarp extends Surface {
     constructor(canvas) {
         super(canvas);
         const gl = this.gl;
-        // All passes share one vertex shader and the same full-screen quad.
-        this.vertexShader = this.createShader(gl.VERTEX_SHADER, VERTEX_SHADER);
+        // Only the output stage reads the interpolated warp coordinates.
+        this.vertexShader = this.createShader(gl.VERTEX_SHADER, WARP_SHADER + VERTEX_SHADER);
         this.blurProgram = this.createProgram(KAWASE_BLUR_SHADER);
         this.blendProgram = this.createProgram(BLEND_SHADER);
         this.copyProgram = this.createProgram(COPY_SHADER);
-        this.outputProgram = this.createProgram(OUTPUT_SHADER);
+        this.outputProgram = this.createProgram(WARP_SHADER + OUTPUT_SHADER);
         // This context belongs to the renderer. Keep unit zero active
         // except when binding a second input for blending.
         gl.useProgram(this.blendProgram);
@@ -79,14 +103,11 @@ export default class Kawarp extends Surface {
         this.uniforms = {
             blurOffset: gl.getUniformLocation(this.blurProgram, "u_offset"),
             blend: gl.getUniformLocation(this.blendProgram, "u_blend"),
-            time: gl.getUniformLocation(this.outputProgram, "u_time"),
+            motion: gl.getUniformLocation(this.outputProgram, "u_motion"),
         };
-        // Create buffers
-        this.positionBuffer = this.createBuffer(new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]));
-        // All programs use attribute zero. The vertex shader derives the
-        // matching texture coordinates from these clip-space corners.
+        this.positionBuffer = this.createBuffer(positions());
         gl.enableVertexAttribArray(0);
-        gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+        gl.vertexAttribPointer(0, 2, gl.UNSIGNED_BYTE, false, 0, 0);
         // Use high precision where available to avoid banding.
         this.album = this.createAlbumTarget();
         this.applyFloatDrawingBuffer();
@@ -366,7 +387,7 @@ export default class Kawarp extends Surface {
             gl.viewport(0, 0, target.width, target.height);
             gl.bindTexture(gl.TEXTURE_2D, source);
             gl.uniform2f(this.uniforms.blurOffset, 0.25 / target.width, 0.25 / target.height);
-            gl.drawArrays(gl.TRIANGLES, 0, 6);
+            gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
             source = target.texture;
         }
         return source;
@@ -381,7 +402,7 @@ export default class Kawarp extends Surface {
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, from.texture);
         gl.uniform2f(this.uniforms.blend, amount, step);
-        gl.drawArrays(gl.TRIANGLES, 0, 6);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     }
     // Keep the previous album as the starting point for a crossfade.
     processNewImage(texture, fade = true) {
@@ -432,7 +453,7 @@ export default class Kawarp extends Surface {
         gl.bindFramebuffer(gl.FRAMEBUFFER, source.framebuffer);
         gl.viewport(0, 0, BLUR_SIZE, BLUR_SIZE);
         gl.bindTexture(gl.TEXTURE_2D, texture);
-        gl.drawArrays(gl.TRIANGLES, 0, 6);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 
         gl.useProgram(this.blurProgram);
         for (let i = 0; i < BLUR_PASSES; i++) {
@@ -441,7 +462,7 @@ export default class Kawarp extends Surface {
             gl.bindTexture(gl.TEXTURE_2D, source.texture);
             const offset = (i + 0.5) / BLUR_SIZE;
             gl.uniform2f(this.uniforms.blurOffset, offset, offset);
-            gl.drawArrays(gl.TRIANGLES, 0, 6);
+            gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
             source = target;
         }
         if (!this.fade && !this.video) this.deleteFramebuffer(scratch);
@@ -517,7 +538,9 @@ export default class Kawarp extends Surface {
         gl.bindFramebuffer(gl.FRAMEBUFFER, null);
         gl.viewport(0, 0, width, height);
         gl.bindTexture(gl.TEXTURE_2D, currentTexture);
-        gl.uniform1f(this.uniforms.time, time);
-        gl.drawArrays(gl.TRIANGLES, 0, 6);
+        // Below this size, drawing the grid can cost more than the noise.
+        const grid = width * height >= 256 * 192;
+        gl.uniform2f(this.uniforms.motion, time, grid ? 1 : 0);
+        gl.drawArrays(gl.TRIANGLE_STRIP, grid ? 4 : 0, grid ? GRID_VERTICES : 4);
     }
 }

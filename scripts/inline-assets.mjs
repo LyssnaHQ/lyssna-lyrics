@@ -54,11 +54,13 @@ export function inlineAssets() {
         return hostedFonts(await readFile(path, "utf8"));
       if (query === "raw" && path.endsWith(".glsl")) {
         // These shaders have no preprocessor directives or block comments.
-        // Keep arithmetic tokens separate, including adjacent minus signs.
+        // Only compact + and - between operands to preserve adjacent signs.
         const source = await readFile(path, "utf8");
         if (source.includes("#") || source.includes("/*")) return;
         const compact = source.replace(/\/\/[^\n]*/g, "").replace(/\s+/g, " ")
-          .replace(/ *([(){};,]) */g, "$1").trim();
+          .replace(/(?<=[\w.)\]]) ([+-]) (?=[\w.(])/g, "$1")
+          .replace(/ *([(){};,*/=<>?:]) */g, "$1")
+          .replace(/(\d)\.0\b/g, "$1.").replace(/\b0\.(?=\d)/g, ".").trim();
         return "export default " + JSON.stringify(compact) + ";";
       }
       if (query === "inline-script" && path.endsWith(".ts")) {
