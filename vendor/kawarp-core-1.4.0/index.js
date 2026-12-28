@@ -10,6 +10,7 @@ import OUTPUT_SHADER from "./shaders/output.glsl?raw";
 
 const BLUR_SIZE = 128;
 const BLUR_PASSES = 8;
+const CROSSFADE_MS = 500;
 
 // A quad for small draws and a 64 x 64 grid for the full-size warp.
 // Two coordinate units per cell keep half-cell offsets exact in bytes.
@@ -41,7 +42,6 @@ export default class Kawarp extends Surface {
     accumulatedTime = 0;
     isPlaying = false;
     disposed = false;
-    transitionDuration = 500;
     hasImage = false;
     sampler = null;
     // A pending cover serves as the poster until the first video frame.
@@ -81,6 +81,9 @@ export default class Kawarp extends Surface {
         // Use high precision where available to avoid banding.
         this.album = this.createAlbumTarget();
         this.applyFloatDrawingBuffer();
+    }
+    get fading() {
+        return !!this.fade;
     }
     createAlbumTarget() {
         return this.createFramebuffer(BLUR_SIZE, BLUR_SIZE);
@@ -230,6 +233,9 @@ export default class Kawarp extends Surface {
         }
         if (!this.fade && !this.sampler) this.deleteFramebuffer(scratch);
     }
+    pause() {
+        this.isPlaying = false;
+    }
     // Ambience owns the frame clock. Drain a pending video frame without
     // starting a second animation loop, then resume sampling if requested.
     restart(sampleVideo) {
@@ -274,10 +280,10 @@ export default class Kawarp extends Surface {
         if (fade) {
             // A video callback may have delivered a new source after the frame timestamp.
             const elapsed = Math.max(0, timestamp - fade.start);
-            if (elapsed >= this.transitionDuration) {
+            if (elapsed >= CROSSFADE_MS) {
                 this.endTransition();
             } else {
-                const easedBlend = 0.5 - 0.5 * Math.cos(elapsed / this.transitionDuration * Math.PI);
+                const easedBlend = 0.5 - 0.5 * Math.cos(elapsed / CROSSFADE_MS * Math.PI);
                 this.blendInto(fade.from, this.album, fade.output, easedBlend);
                 currentTexture = fade.output.texture;
             }

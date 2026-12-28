@@ -1,11 +1,9 @@
 import { ignoreFailure } from "../ignore-failure";
 import { preventDefault } from "../listen";
-import { motionPreference } from "../motion-preference";
+import { watchAmbience } from "./ambience-clock";
 import { memo, useEffect, useRef, useState, type CSSProperties } from "react";
 import Kawarp from "../../vendor/kawarp-core-1.4.0";
 import { drawLocalArtwork, isLocalArtwork } from "./local-artwork";
-import { cappedFps } from "./frame-cap";
-import { onWindowActivity, windowActivity } from "./window-activity";
 
 export const Ambience = memo(function Ambience({
   image,
@@ -28,7 +26,7 @@ export const Ambience = memo(function Ambience({
   const source = image ?? "",
     surface = useRef<HTMLCanvasElement>(null),
     renderer = useRef<Kawarp | null>(null),
-    resume = useRef<((settleMs?: number) => void) | null>(null),
+    resume = useRef<(() => void) | null>(null),
     following = useRef<HTMLVideoElement | null>(null),
     artwork = useRef(source),
     motion = useRef(false);
@@ -51,9 +49,6 @@ export const Ambience = memo(function Ambience({
   useEffect(() => {
     const canvas = surface.current;
     if (!canvas) return;
-    const page = canvas.ownerDocument;
-    const view = page.defaultView ?? window;
-    const opener = view === window;
     let engine: Kawarp;
     try {
       engine = new Kawarp(canvas);
@@ -68,82 +63,11 @@ export const Ambience = memo(function Ambience({
       setGeneration((value) => value + 1);
     };
     canvas.addEventListener("webglcontextlost", lost);
-    let frame = 0,
-      nextFrame = 0,
-      // Still ambience keeps drawing until this time so artwork crossfades,
-      // which run on the wall clock, finish instead of freezing at the start.
-      settle = 0,
-      visible = true,
-      disposed = false;
-    const reduced = motionPreference(view);
-    // A popout follows its own visibility. Only Spotify's main window
-    // receives separate minimize events. Focus does not change the cap.
-    const drawable = () => !disposed && visible && !page.hidden && (!opener || !windowActivity().minimized);
-    const animating = () => motion.current && !reduced.matches;
-    const running = () => drawable() && (animating() || performance.now() < settle);
-    const tick = (time: number) => {
-      if (!running()) return;
-      if (time >= nextFrame - 1) {
-        const interval = 1000 / cappedFps(60);
-        engine.renderFrame();
-        // Keep the cadence on high-refresh displays without drawing missed frames.
-        nextFrame = (time - nextFrame < interval ? nextFrame : time) + interval;
-      }
-      frame = view.requestAnimationFrame(tick);
-    };
-    const restart = () => {
-      view.cancelAnimationFrame(frame);
-      if (disposed) return;
-      nextFrame = 0;
-      engine.restart(!!following.current && drawable() && animating());
-      if (running()) frame = view.requestAnimationFrame(tick);
-    };
-    resume.current = (settleMs = 0) => {
-      settle = Math.max(settle, performance.now() + settleMs);
-      restart();
-    };
-    const resize = () => {
-      const box = canvas.getBoundingClientRect(),
-        minimized = opener ? windowActivity().minimized : page.hidden,
-        longest = minimized ? 320 : 640,
-        scale = Math.min(
-          1,
-          longest / Math.max(1, box.width),
-          longest / Math.max(1, box.height),
-        ),
-        width = Math.max(1, Math.round(box.width * scale)),
-        height = Math.max(1, Math.round(box.height * scale));
-      if (canvas.width !== width) canvas.width = width;
-      if (canvas.height !== height) canvas.height = height;
-      restart();
-    };
-    const sizes = new ResizeObserver(resize);
-    sizes.observe(canvas);
-    resize();
-    const observer = new IntersectionObserver((entries) => {
-      visible = entries[0]?.isIntersecting ?? false;
-      restart();
-    });
-    observer.observe(canvas);
-    page.addEventListener("visibilitychange", restart);
-    // Release canvas space when the Spotify window is hidden.
-    const stopActivity = opener ? onWindowActivity(resize) : undefined;
-    if (!opener) {
-      view.addEventListener("focus", resize);
-      view.addEventListener("blur", resize);
-    }
-    reduced.addEventListener("change", restart);
+    const clock = watchAmbience(canvas, engine, motion, following);
+    resume.current = clock.restart;
     return () => {
-      disposed = true;
       canvas.removeEventListener("webglcontextlost", lost);
-      view.cancelAnimationFrame(frame);
-      sizes.disconnect();
-      observer.disconnect();
-      page.removeEventListener("visibilitychange", restart);
-      stopActivity?.();
-      view.removeEventListener("focus", resize);
-      view.removeEventListener("blur", resize);
-      reduced.removeEventListener("change", restart);
+      clock.stop();
       resume.current = null;
       renderer.current = null;
       following.current = null;
@@ -170,7 +94,7 @@ export const Ambience = memo(function Ambience({
       if (cover && panel)
         void loadCover(engine, cover, panel.ownerDocument, () =>
           renderer.current === engine && artwork.current === cover && !following.current)
-          .then(loaded => { if (loaded) resume.current?.(engine.transitionDuration + 100); })
+          .then(loaded => { if (loaded) resume.current?.(); })
           .catch(ignoreFailure);
     };
     // The panel's own Canvas comes and goes with songs; look for it twice a
@@ -227,7 +151,7 @@ export const Ambience = memo(function Ambience({
     void loadCover(engine, source, surface.current.ownerDocument, () =>
       !cancelled && renderer.current === engine && artwork.current === source && !following.current)
       .then(loaded => {
-        if (loaded && !cancelled) resume.current?.(engine.transitionDuration + 100);
+        if (loaded && !cancelled) resume.current?.();
       })
       .catch(ignoreFailure);
     return () => {

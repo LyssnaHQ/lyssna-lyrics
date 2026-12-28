@@ -1,7 +1,8 @@
 // Lyssna's subset of @kawarp/core 1.4.0.
 export default class Kawarp {
   constructor(canvas: HTMLCanvasElement);
-  readonly transitionDuration: number;
+  readonly hasImage: boolean;
+  readonly fading: boolean;
   cancelImage(): void;
   loadImage(src: string): Promise<boolean>;
   loadImageElement(source: HTMLCanvasElement): void;
@@ -11,6 +12,7 @@ export default class Kawarp {
     onError: (error: unknown) => void;
   }): void;
   unloadVideo(): void;
+  pause(): void;
   restart(sampleVideo: boolean): void;
   renderFrame(): void;
   dispose(): void;
