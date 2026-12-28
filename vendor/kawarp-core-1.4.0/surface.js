@@ -1,6 +1,8 @@
 // Adapted from @kawarp/core 1.4.0 by Better Lyrics. See LICENSE.
 // All buffers and shader programs belong to this one WebGL context.
 export class Surface {
+    programs = {};
+
     constructor(canvas) {
         this.canvas = canvas;
         const contextAttributes = {
@@ -35,39 +37,53 @@ export class Surface {
             ? `precision highp sampler2D;\n${source}`
             : source);
         gl.compileShader(shader);
-        if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
-            const error = gl.getShaderInfoLog(shader);
-            gl.deleteShader(shader);
-            throw new Error(`Shader compile error: ${error}`);
-        }
         return shader;
     }
-    createProgram(fragmentSource) {
+    createPrograms(vertexSource, fragmentSources) {
         const gl = this.gl;
-        const fragmentShader = this.createShader(gl.FRAGMENT_SHADER, fragmentSource);
-        const program = gl.createProgram();
-        if (!program)
-            throw new Error("Failed to create program");
-        gl.attachShader(program, this.vertexShader);
-        gl.attachShader(program, fragmentShader);
-        gl.bindAttribLocation(program, 0, "a_position");
-        gl.linkProgram(program);
-        if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-            const error = gl.getProgramInfoLog(program);
-            gl.deleteProgram(program);
-            throw new Error(`Program link error: ${error}`);
+        const vertex = this.createShader(gl.VERTEX_SHADER, vertexSource);
+        try {
+            for (const name of Object.keys(fragmentSources)) {
+                const program = gl.createProgram();
+                if (!program) throw new Error("Failed to create program");
+                this.programs[name] = program;
+                const fragment = this.createShader(gl.FRAGMENT_SHADER, fragmentSources[name]);
+                gl.attachShader(program, vertex);
+                gl.attachShader(program, fragment);
+                gl.deleteShader(fragment);
+                gl.bindAttribLocation(program, 0, "a_position");
+                gl.linkProgram(program);
+            }
+        } finally {
+            gl.deleteShader(vertex);
         }
-        gl.deleteShader(fragmentShader);
-        return program;
     }
-    createBuffer(data) {
+    // Only query results after every shader has been submitted.
+    checkPrograms() {
         const gl = this.gl;
-        const buffer = gl.createBuffer();
-        if (!buffer)
-            throw new Error("Failed to create buffer");
-        gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+        for (const program of Object.values(this.programs)) {
+            if (gl.getProgramParameter(program, gl.LINK_STATUS)) continue;
+            // A failed compile also fails the link. Fetch logs only here.
+            const errors = [gl.getProgramInfoLog(program)];
+            for (const shader of gl.getAttachedShaders(program) ?? [])
+                errors.push(gl.getShaderInfoLog(shader));
+            throw new Error("Program link error: " + errors.join("\n"));
+        }
+    }
+    releaseResources() {
+        const gl = this.gl;
+        gl.useProgram(null);
+        for (const program of Object.values(this.programs)) gl.deleteProgram(program);
+        if (this.positionBuffer) gl.deleteBuffer(this.positionBuffer);
+    }
+    bindPositions(data) {
+        const gl = this.gl;
+        this.positionBuffer = gl.createBuffer();
+        if (!this.positionBuffer) throw new Error("Failed to create buffer");
+        gl.bindBuffer(gl.ARRAY_BUFFER, this.positionBuffer);
         gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
-        return buffer;
+        gl.enableVertexAttribArray(0);
+        gl.vertexAttribPointer(0, 2, gl.UNSIGNED_BYTE, false, 0, 0);
     }
     createTexture() {
         const gl = this.gl;

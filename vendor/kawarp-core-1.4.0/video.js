@@ -230,7 +230,7 @@ export class VideoSampler {
         const engine = this.engine;
         const gl = engine.gl;
         let source = this.uploadTexture;
-        gl.useProgram(engine.blurProgram);
+        gl.useProgram(engine.programs.blur);
         for (const target of this.stages) {
             gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
             gl.viewport(0, 0, target.width, target.height);

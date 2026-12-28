@@ -34,15 +34,6 @@ function positions() {
 }
 
 export default class Kawarp extends Surface {
-    // Shader programs
-    vertexShader;
-    blurProgram;
-    blendProgram;
-    copyProgram;
-    outputProgram;
-    // Buffers
-    positionBuffer;
-    album;
     // The output doubles as blur scratch space while a fade is active.
     fade = null;
     // Animation state
@@ -55,30 +46,38 @@ export default class Kawarp extends Surface {
     sampler = null;
     // A pending cover serves as the poster until the first video frame.
     imageRequest = null;
-    // Cached uniform locations
-    uniforms;
     constructor(canvas) {
         super(canvas);
+        try {
+            this.initialize();
+        } catch (error) {
+            this.dispose();
+            throw error;
+        }
+    }
+    initialize() {
         const gl = this.gl;
         // Only the output stage reads the interpolated warp coordinates.
-        this.vertexShader = this.createShader(gl.VERTEX_SHADER, WARP_SHADER + VERTEX_SHADER);
-        this.blurProgram = this.createProgram(KAWASE_BLUR_SHADER);
-        this.blendProgram = this.createProgram(BLEND_SHADER);
-        this.copyProgram = this.createProgram(COPY_SHADER);
-        this.outputProgram = this.createProgram(WARP_SHADER + OUTPUT_SHADER);
+        this.createPrograms(WARP_SHADER + VERTEX_SHADER, {
+            blur: KAWASE_BLUR_SHADER,
+            blend: BLEND_SHADER,
+            copy: COPY_SHADER,
+            output: WARP_SHADER + OUTPUT_SHADER,
+        });
+        // Build the mesh while the shaders are in flight.
+        this.bindPositions(positions());
+        this.checkPrograms();
+        const { blur, blend, output } = this.programs;
         // This context belongs to the renderer. Keep unit zero active
         // except when binding a second input for blending.
-        gl.useProgram(this.blendProgram);
-        gl.uniform1i(gl.getUniformLocation(this.blendProgram, "u_texture2"), 1);
+        gl.useProgram(blend);
+        gl.uniform1i(gl.getUniformLocation(blend, "u_texture2"), 1);
         // Cache uniform locations
         this.uniforms = {
-            blurOffset: gl.getUniformLocation(this.blurProgram, "u_offset"),
-            blend: gl.getUniformLocation(this.blendProgram, "u_blend"),
-            motion: gl.getUniformLocation(this.outputProgram, "u_motion"),
+            blurOffset: gl.getUniformLocation(blur, "u_offset"),
+            blend: gl.getUniformLocation(blend, "u_blend"),
+            motion: gl.getUniformLocation(output, "u_motion"),
         };
-        this.positionBuffer = this.createBuffer(positions());
-        gl.enableVertexAttribArray(0);
-        gl.vertexAttribPointer(0, 2, gl.UNSIGNED_BYTE, false, 0, 0);
         // Use high precision where available to avoid banding.
         this.album = this.createAlbumTarget();
         this.applyFloatDrawingBuffer();
@@ -158,7 +157,7 @@ export default class Kawarp extends Surface {
     }
     blendInto(from, to, target, amount, step = 0) {
         const gl = this.gl;
-        gl.useProgram(this.blendProgram);
+        gl.useProgram(this.programs.blend);
         gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
         gl.viewport(0, 0, BLUR_SIZE, BLUR_SIZE);
         gl.activeTexture(gl.TEXTURE1);
@@ -213,13 +212,13 @@ export default class Kawarp extends Surface {
         else
             scratch = this.createAlbumTarget();
         let source = BLUR_PASSES % 2 ? scratch : targetFBO;
-        gl.useProgram(this.copyProgram);
+        gl.useProgram(this.programs.copy);
         gl.bindFramebuffer(gl.FRAMEBUFFER, source.framebuffer);
         gl.viewport(0, 0, BLUR_SIZE, BLUR_SIZE);
         gl.bindTexture(gl.TEXTURE_2D, texture);
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 
-        gl.useProgram(this.blurProgram);
+        gl.useProgram(this.programs.blur);
         for (let i = 0; i < BLUR_PASSES; i++) {
             const target = source === targetFBO ? scratch : targetFBO;
             gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
@@ -259,15 +258,9 @@ export default class Kawarp extends Surface {
         this.cancelImage();
         this.isPlaying = false;
         this.unloadVideo();
-        const gl = this.gl;
-        gl.deleteShader(this.vertexShader);
-        gl.deleteProgram(this.blurProgram);
-        gl.deleteProgram(this.blendProgram);
-        gl.deleteProgram(this.copyProgram);
-        gl.deleteProgram(this.outputProgram);
-        gl.deleteBuffer(this.positionBuffer);
         this.endTransition();
-        this.deleteFramebuffer(this.album);
+        if (this.album) this.deleteFramebuffer(this.album);
+        this.releaseResources();
     }
     render(time, timestamp = performance.now()) {
         if (this.disposed || !this.hasImage)
@@ -291,7 +284,7 @@ export default class Kawarp extends Surface {
         }
         // Warp, color and dither in one pass. The output uses the same
         // pixel grid, so no full-resolution intermediate texture is needed.
-        gl.useProgram(this.outputProgram);
+        gl.useProgram(this.programs.output);
         gl.bindFramebuffer(gl.FRAMEBUFFER, null);
         gl.viewport(0, 0, width, height);
         gl.bindTexture(gl.TEXTURE_2D, currentTexture);
