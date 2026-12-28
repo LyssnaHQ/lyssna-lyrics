@@ -668,6 +668,11 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 378cdaf4 | Skip silent FFTs and defer Voice analysis | 1,367,554 | 692.68 |
 | de3d19c8 | Load row timing and playback clocks with Creator | 1,365,227 | 692.37 |
 | 3ad052bc | Load singer color suggestions with Creator | 1,364,462 | 692.29 |
+| 7d9c8242 | Expand packed assets four bytes at a time | 1,364,733 | 692.41 |
+| 3b544552 | Warp and color the background in one pass | 1,362,772 | 692.00 |
+| fd48e5d2 | Use the shared artwork settings directly | 1,361,825 | 691.76 |
+| 7f708e86 | Reuse an album texture during blur | 1,361,553 | 691.71 |
+| 9d3aa9cc | Share one shader for downsampling and blur | 1,360,593 | 691.55 |
 
 ## Clean builds at 6761838c
 
@@ -2064,6 +2069,21 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - Embedded recording workers with simulated IndexedDB matched 3,385,440 levels and coverage flags in 96 tiles across 16-bit and packed 24-bit inputs. Median of 21 pairs for 5 seconds at 48 kHz, 1,000 columns and 512 rows. Silence fell from 67.380 to 5.006 ms, mixed noise and silence from 71.652 to 35.828 ms. Voice fell from 56.149 to 4.334 and 68.186 to 35.645 ms. Continuous noise was similar at 79.936 and 80.109 ms, Voice 77.120 and 78.593 ms. Skipping each zero level separately saved less than skipping a full column. Discarded extra mono and rotation paths with inconsistent timings.
 - de3d19c8. Shared the completed-timing predicate so Review can skip the editor timeline and playback clock. Matched 440 draft states and 11,880 rows with a synchronous memo callback. Included split readings, line timing, open words and edits.
 - 3ad052bc. Only load singer color editing and suggestion blending with Creator. Matched 248,000 generated rows including 149,753 replacements and 2,180 suggestions. Matched 5,156 edits, 604 unchanged drafts, 9,609 undo and redo restores and 711 unavailable or locked attempts.
+
+## Expanding compressed assets
+
+- 7d9c8242. Reuse the existing format, pack each offset and length together and copy four bytes per word step or ASCII run. Three bytes of padding keep the returned byte view exact. Compared 11,133 expansions totaling 10,767,750 bytes, including ten production streams, views with nonzero offsets, tiny payloads, all word lengths, escapes, binary tails and 669 codes. All four regular panel bodies and imports and all three hosted panel files were unchanged. Larger prefix tables slowed startup.
+- Median of 149 alternating pairs in fresh Node VMs. Private startup expansion 2.740 to 2.279 ms, all five streams 4.948 to 4.204. Regular 2.836 to 2.464 and 4.579 to 3.946. Including module evaluation over 139 pairs, private startup 30.473 to 30.257 ms and startup plus four panels 54.507 to 53.852. Regular 32.363 to 31.989 and 55.246 to 54.062. The module grew by 271 bytes, private gzip by 128. These small total changes include VM noise, without Spotify or network costs.
+- Rejected moving the TTML file loader into an extra local module. It saved 4,593 private bytes but added 1,449 with Brotli quality 5. Grouping it with Settings and What's New saved 9,820 raw bytes but added 124 at that quality. Opening Settings took 3.348 to 3.843 ms and the full sequence 55.803 to 56.332 across 87 alternating pairs.
+
+## Artwork passes, textures and video sampling
+
+- From d31748eb to 9d3aa9cc. Private bytes 1,083,531 to 1,079,654, local gzip 491,628 to 490,826 and Brotli quality 4 from 485,607 to 484,811. Same three optional panel files. Regular Node gzip with notices 702,875 to 702,175. The previous hosted build transferred 485,950 bytes with Brotli. A clean install reproduced the regular bundle. Beat Saber and the seasonal module compiled and all five hosted reading assets matched.
+- 3b544552. Derive texture coordinates from the same quad, warp and color on one pixel grid and use fragment coordinates for dithering. Removes one full-resolution draw and a texture per renderer. fd48e5d2. All five views use the same warp, saturation, speed and shade. Removed unused internal options and two uniform updates per frame. Brightness, playback, motion preferences and video following remain independent.
+- 7f708e86. Reuse one scratch texture with the destination for the eight blur passes and leave texture unit zero active between draws. 9d3aa9cc. Use the same four samples with different offsets for downsampling. Set the minimum history step when preparing the video targets. The shared shader matched 1,904 frame comparisons over two sequences, four configurations and two output formats.
+- Captured Vite-built commands with simulated WebGL. For 129 screen draws with covers, crossfades, 15 Hz samples, smoothing, two video shapes, seeks, resizes and disposal, the WebGL2 half-float configuration fell from 6,102 to 4,361 calls and 916 to 787 draws. The 31 uploads matched. At 640 x 360 the removed textures sum to 1,974,272 requested bytes in half-float, half that in RGBA8. Excludes driver overhead.
+- Replayed generated inputs on a Radeon RX 9070 XT using desktop OpenGL 3.3 shader syntax. With RGBA8 output the largest change was 3 channel levels with 8-bit intermediates, 1 with half-float. Mean absolute changes 0.198 and 0.039. Compared with the old renderer using a full float warp texture, all 258 RGBA8 frames matched. For half-float output at most 17 of 29,835,392 channels differed per configuration by at most 0.000489. Avoiding the intermediate rounding changes the result slightly.
+- Median elapsed GPU query time per frame for the final passes only, 47 alternating pairs of 100 frames with a half-float warp texture in the original. At 512 x 288, 7.43 to 4.42 microseconds. At 640 x 360, 10.35 to 7.33. At 640 x 640, 17.28 to 13.14. Excludes uploads and browser compositing. Spotify, WebGL drivers and lower-end GPU timings still need on-device measurement.
 
 ## Follow-up measurements
 
