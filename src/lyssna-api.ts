@@ -1,6 +1,6 @@
 import { tryReadLocal, tryWriteLocal } from "./local-storage";
 import { retryAfterMs } from "./retry-after";
-import { observeReviewLinkPolicy } from "./review-link-policy";
+import { observeReviewLinkPolicy } from "./review-link-version";
 import { observeCapitals } from "./lyssna/capital-guide";
 import { observeSyllables } from "./creator/syllable-guide";
 import { diagnosticLoggingEnabled, logDiagnostic } from "./diagnostics";

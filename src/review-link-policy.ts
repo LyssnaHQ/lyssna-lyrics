@@ -1,6 +1,8 @@
 import { isString, isStringArray } from "./value-types";
 import { ignoreFailure } from "./ignore-failure";
 import { readLocalJson, writeLocalJson } from "./local-storage";
+import { bindReviewLinkPolicy } from "./review-link-version";
+
 type LinkHost = { domain: string; blocked_paths: string[]; blocked_params: string[] };
 type LinkPolicy = { version: string; hosts: LinkHost[] };
 
@@ -20,7 +22,7 @@ function storedPolicy() {
 }
 
 let policy: LinkPolicy | null | undefined;
-let version: string | undefined;
+let version = bindReviewLinkPolicy(updateVersion);
 let pending: Promise<void> | undefined;
 let retryAt = 0;
 
@@ -46,16 +48,16 @@ function refresh() {
     listeners.forEach(listener => listener());
   }).catch(ignoreFailure).finally(() => {
     pending = undefined;
-    if (!currentReviewLinkPolicy()) retryAt = Date.now() + 15_000;
-    if (version !== requestedVersion && !currentReviewLinkPolicy()) {
+    if (currentReviewLinkPolicy()) return;
+    if (version === requestedVersion) retryAt = Date.now() + 15_000;
+    else {
       retryAt = 0;
       refresh();
     }
   });
 }
 
-export function observeReviewLinkPolicy(nextVersion: string | null) {
-  if (!nextVersion) return;
+function updateVersion(nextVersion: string) {
   if (nextVersion !== version) {
     version = nextVersion;
     retryAt = 0;
@@ -71,8 +73,9 @@ export function watchReviewLinkPolicy(listener: () => void) {
 }
 
 export function reviewLink(value: string, policy?: LinkPolicy) {
+  if (!policy) return;
   const url = URL.parse(value);
-  if (!policy || !url || !["http:", "https:"].includes(url.protocol) || url.username || url.password) return;
+  if (!url || !["http:", "https:"].includes(url.protocol) || url.username || url.password) return;
   const domain = url.hostname.toLowerCase().replace(/\.$/, "");
   let path = url.pathname;
   try { path = decodeURIComponent(path); } catch { /* Match the URL's original path. */ }
