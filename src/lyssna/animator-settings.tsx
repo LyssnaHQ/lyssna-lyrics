@@ -8,28 +8,30 @@ import { OverlayScrollbar } from "../overlay-scrollbar";
 import { FeedbackNotice, type Feedback } from "../feedback-notice";
 import {
   ANIMATOR_DEFAULTS,
-  ANIMATOR_DETAILS,
   ANIMATOR_PRESETS,
   ANIMATOR_PRESET_LABELS,
-  DEFAULT_PRESET_ID,
   animatorValues,
   choosePreset,
   cleanSavedPresets,
+  presetOf,
+  type AnimatorDetail,
+  type AnimatorPreset,
+  type AnimatorSettings,
+} from "./animator-tuning";
+import {
+  ANIMATOR_DETAILS,
+  DEFAULT_PRESET_ID,
   deletePreset,
   importCode,
   loadPreset,
-  presetOf,
   randomize,
   resetValues,
   savePreset,
   setValue,
   shareCode,
   visibleParameters,
-  type AnimatorDetail,
   type AnimatorParameter,
-  type AnimatorPreset,
-  type AnimatorSettings,
-} from "./animator-tuning";
+} from "./animator-presets";
 
 const presetOptions = ANIMATOR_PRESETS.map(name => [name, ANIMATOR_PRESET_LABELS[name]] as const);
 const detailOptions = ANIMATOR_DETAILS.map(level => [level, level] as const);
@@ -80,6 +82,9 @@ function ValueSlider({
   value: number;
   onChange: (value: number) => void;
 }) {
+  const defaultValue = ANIMATOR_DEFAULTS[parameter.id];
+  const clamped = Math.min(parameter.max, Math.max(parameter.min, value));
+  const fill = (clamped - parameter.min) / (parameter.max - parameter.min) * 100;
   const [typed, setTyped] = useState(String(value));
   useEffect(() => setTyped(String(value)), [value]);
   const commit = () => {
@@ -89,23 +94,16 @@ function ValueSlider({
   };
   return (
     <span className="animator-slider">
-      <SliderReset label={parameter.label} disabled={value === parameter.defaultValue}
-        onClick={() => onChange(parameter.defaultValue)} />
+      <SliderReset label={parameter.label} disabled={value === defaultValue}
+        onClick={() => onChange(defaultValue)} />
       <input
         type="range"
         aria-label={parameter.label}
         min={parameter.min}
         max={parameter.max}
         step={parameter.step}
-        value={Math.min(parameter.max, Math.max(parameter.min, value))}
-        style={{
-          ["--fill" as string]: `${
-            ((Math.min(parameter.max, Math.max(parameter.min, value)) -
-              parameter.min) /
-              (parameter.max - parameter.min)) *
-            100
-          }%`,
-        }}
+        value={clamped}
+        style={{ ["--fill" as string]: `${fill}%` }}
         onChange={(event) => onChange(Number(event.target.value))}
       />
       <input
@@ -169,14 +167,7 @@ export function AnimatorBehavior({
         </button>
         <button
           className="pill outline"
-          onClick={() =>
-            onChange(
-              randomize(
-                animator,
-                visible.map((parameter) => parameter.id),
-              ),
-            )
-          }
+          onClick={() => onChange(randomize(animator, visible))}
         >
           Randomize
         </button>

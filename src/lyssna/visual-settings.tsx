@@ -9,7 +9,7 @@ import { FontControl } from "../font-settings";
 import { pictureInPicture } from "../popout";
 import { Dropdown } from "../dropdown";
 import { AnimatorPresetControl } from "./animator-settings";
-import { ANIMATOR_PARAMETERS } from "./animator-tuning";
+import { ANIMATOR_PARAMETERS } from "./animator-presets";
 import { WORD_FILTER_OPTIONS } from "./word-filter";
 import { DEFAULT_MARKER, MARKER_COLOURS } from "./highlighter";
 import { SettingRow, Toggle } from "./setting-row";
@@ -21,6 +21,7 @@ type KeysOf<T> = { [K in keyof Settings]: Settings[K] extends T ? K : never }[ke
 type Flag = KeysOf<boolean>;
 type Amount = KeysOf<number>;
 
+const animatorKeywords = `animator preset default custom tuning spring ${ANIMATOR_PARAMETERS.map(({ label }) => label).join(" ")}`;
 const markerOptions = [...MARKER_COLOURS, ["cover", "Cover colour"], ["custom", "Custom"]] as const;
 
 export function visualSections(settings: Settings, onSettings: (patch: Partial<Settings>) => void, onManageAnimator: () => void, includeDependentRows: boolean) {
@@ -372,7 +373,7 @@ export function visualSections(settings: Settings, onSettings: (patch: Partial<S
           key="animator"
           label="Animator Presets"
           help="Apple Music Style sweeps a soft highlight through each word and adds a glow to held notes. Custom stores live tuning."
-          keywords={`animator preset default custom tuning spring ${ANIMATOR_PARAMETERS.map(({ label }) => label).join(" ")}`}
+          keywords={animatorKeywords}
         >
           <AnimatorPresetControl
             animator={settings.lyrics_animator}

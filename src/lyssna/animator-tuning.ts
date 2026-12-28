@@ -1,9 +1,8 @@
 import { isNumber, isString } from "../value-types";
-import { decodeBase64 } from "../inline-assets";
 
 /** Animator presets and Custom tuning (reimplemented from
  * `src/utils/Lyrics/Animator/Tuning.ts`, AGPL-3.0): parameters, ranges,
- * defaults, value cleaning, saved presets, Randomize and SLP1 share codes.
+ * defaults, value cleaning and saved presets for playback.
  * Lyssna is the fork's Lyssna preset: these defaults on the tuned curves.
  * Legacy is Lyssna's earlier animation. Custom applies edited values. */
 
@@ -23,82 +22,21 @@ export const ANIMATOR_PRESET_LABELS: Record<AnimatorPreset, string> = {
   Legacy: "Lyssna (Legacy)",
   Custom: "Custom",
 };
-export const ANIMATOR_DETAILS: AnimatorDetail[] = [
-  "Basic",
-  "Advanced",
-  "Full",
-  "Full + Extras",
-];
-type Spring = "scale" | "vertical" | "glow";
-type Strength = "verticalStrength" | "glowStrength" | "blurStrength";
-export type AnimatorParameterId = "wordPeakScale" | "letterPeakScale" | Strength | `${Spring}${"Frequency" | "Damping"}`;
-export interface AnimatorParameter {
-  id: AnimatorParameterId;
-  group: string;
-  level: AnimatorDetail;
-  label: string;
-  description: string;
-  min: number;
-  max: number;
-  step: number;
-  /** Typed values may go past the slider, within these bounds. */
-  typedMin: number;
-  typedMax: number;
-  unit?: string;
-  defaultValue: number;
-}
-
-function strength(id: Strength, group: string, label: string, output: string): AnimatorParameter {
-  return {
-    id, group, level: "Basic", label,
-    description: `Multiplies existing ${output} output. 1 is current behavior.`,
-    min: 0, max: 3, step: 0.01, typedMin: -100, typedMax: 100, defaultValue: 1,
-  };
-}
-
-function spring(
-  id: Spring, group: string, label: string, description: string, frequency: number, damping: number,
-): AnimatorParameter[] {
-  return [
-    {
-      id: `${id}Frequency`, group, level: "Advanced",
-      label: label + " spring frequency",
-      description: description + " spring frequency.",
-      min: 0.1, max: 10, step: 0.05, typedMin: 0.001, typedMax: 1000, unit: "Hz",
-      defaultValue: frequency,
-    },
-    {
-      id: `${id}Damping`, group, level: "Advanced",
-      label: label + " spring damping",
-      description: description + " spring damping ratio.",
-      min: 0.05, max: 2, step: 0.01, typedMin: 0, typedMax: 100,
-      defaultValue: damping,
-    },
-  ];
-}
-
-// SLP1 codes store only numbers. Keep this order stable across versions.
-export const ANIMATOR_PARAMETERS: readonly AnimatorParameter[] = [
-  {
-    id: "wordPeakScale", group: "Words", level: "Basic",
-    label: "Word peak scale",
-    description: "Peak word scale during timing animation.",
-    min: 0, max: 2, step: 0.005, typedMin: -100, typedMax: 100, defaultValue: 1.0505,
-  },
-  {
-    id: "letterPeakScale", group: "Letters", level: "Basic",
-    label: "Emphasis peak scale",
-    description: "Peak emphasis-letter scale during timing animation.",
-    min: 0, max: 2, step: 0.005, typedMin: -100, typedMax: 100, defaultValue: 1.175,
-  },
-  strength("verticalStrength", "Motion", "Vertical-motion strength", "vertical curve"),
-  strength("glowStrength", "Glow", "Glow strength", "glow curve"),
-  strength("blurStrength", "Blur", "Blur strength", "blur"),
-  ...spring("scale", "Words", "Scale", "Word and letter scale", 0.88, 0.64),
-  ...spring("vertical", "Motion", "Vertical", "Vertical-motion", 1.45, 0.4),
-  ...spring("glow", "Glow", "Glow", "Glow", 1.18, 0.56),
-];
-
+// SLP1 codes store only numbers. Keep these keys in their original order.
+export const ANIMATOR_DEFAULTS = Object.freeze({
+  wordPeakScale: 1.0505,
+  letterPeakScale: 1.175,
+  verticalStrength: 1,
+  glowStrength: 1,
+  blurStrength: 1,
+  scaleFrequency: 0.88,
+  scaleDamping: 0.64,
+  verticalFrequency: 1.45,
+  verticalDamping: 0.4,
+  glowFrequency: 1.18,
+  glowDamping: 0.56,
+});
+export type AnimatorParameterId = keyof typeof ANIMATOR_DEFAULTS;
 export type AnimatorValues = Record<AnimatorParameterId, number>;
 export interface SavedAnimatorPreset {
   id: string;
@@ -113,26 +51,11 @@ export interface AnimatorSettings {
   saved?: SavedAnimatorPreset[];
   selected?: string | null;
 }
-export const ANIMATOR_DEFAULTS = Object.freeze(
-  Object.fromEntries(
-    ANIMATOR_PARAMETERS.map((item) => [item.id, item.defaultValue]),
-  ) as AnimatorValues,
-);
 /** Lyssna (Legacy): upstream's values (main 2a14863f) with words resting at
- * full size rather than 0.95, so they peak at 1.075 instead of 1.0505 to keep
- * more of the pop. */
+ * full size. The 1.075 peak keeps more of the pop. */
 export const LEGACY_ANIMATOR_VALUES: Readonly<AnimatorValues> = Object.freeze({
+  ...ANIMATOR_DEFAULTS,
   wordPeakScale: 1.075,
-  letterPeakScale: 1.175,
-  verticalStrength: 1,
-  glowStrength: 1,
-  blurStrength: 1,
-  scaleFrequency: 0.88,
-  scaleDamping: 0.64,
-  verticalFrequency: 1.45,
-  verticalDamping: 0.4,
-  glowFrequency: 1.18,
-  glowDamping: 0.56,
 });
 const BOUNCY_ANIMATOR_VALUES: Readonly<AnimatorValues> = Object.freeze({
   ...ANIMATOR_DEFAULTS,
@@ -144,25 +67,27 @@ const BOUNCY_ANIMATOR_VALUES: Readonly<AnimatorValues> = Object.freeze({
   verticalFrequency: 4,
   verticalDamping: 0.28,
 });
-const parameter = (id: AnimatorParameterId) =>
-  ANIMATOR_PARAMETERS.find((entry) => entry.id === id)!;
-/** Clamps a typed value to its bounds at four decimals. */
-function clampValue(item: AnimatorParameter, value: number) {
-  return Math.round(Math.min(item.typedMax, Math.max(item.typedMin, value)) * 10_000) / 10_000;
-}
+// Typed values may exceed the sliders. Resolve each range once, including
+// when loading a settings file with many saved presets.
+const animatorIds = Object.keys(ANIMATOR_DEFAULTS) as AnimatorParameterId[];
+export const animatorFields = animatorIds.map(id => {
+  if (id.endsWith("Frequency")) return { id, min: 0.001, max: 1000 };
+  return { id, min: id.endsWith("Damping") ? 0 : -100, max: 100 };
+});
 
-export function animatorValue(id: AnimatorParameterId, value: unknown) {
-  const item = parameter(id);
-  return isNumber(value) && Number.isFinite(value) ? clampValue(item, value) : item.defaultValue;
+export function clampValue(field: (typeof animatorFields)[number], value: number) {
+  return Math.round(Math.min(field.max, Math.max(field.min, value)) * 10_000) / 10_000;
 }
 
 // Apply only known, finite values in parameter order. Imports need to
 // distinguish an empty preset from one containing the default values.
 function applyValues(input: unknown, target: Partial<AnimatorValues>) {
   if (!input || typeof input !== "object" || Array.isArray(input)) return;
-  for (const item of ANIMATOR_PARAMETERS) {
-    const value = (input as Record<string, unknown>)[item.id];
-    if (isNumber(value) && Number.isFinite(value)) target[item.id] = clampValue(item, value);
+  const source = input as Record<string, unknown>;
+  for (const field of animatorFields) {
+    const { id } = field;
+    const value = source[id];
+    if (isNumber(value) && Number.isFinite(value)) target[id] = clampValue(field, value);
   }
 }
 
@@ -172,13 +97,13 @@ export function cleanAnimatorValues(input: unknown): Partial<AnimatorValues> {
   return values;
 }
 
-function completeValues(input: unknown) {
+export function completeValues(input: unknown): AnimatorValues {
   const values = { ...ANIMATOR_DEFAULTS };
   applyValues(input, values);
   return values;
 }
 
-function hasPresetName(input: unknown): input is { id: string; name: string; values?: unknown } {
+export function hasPresetName(input: unknown): input is { id: string; name: string; values?: unknown } {
   const preset = input as Partial<SavedAnimatorPreset> | null;
   return !!preset && typeof preset === "object" && isString(preset.id) && isString(preset.name);
 }
@@ -222,179 +147,3 @@ export function choosePreset(
       : settings.custom;
   return { ...settings, preset, custom };
 }
-/** Editing a value switches to Custom. */
-export function setValue(
-  settings: AnimatorSettings,
-  id: AnimatorParameterId,
-  value: number,
-): AnimatorSettings {
-  const base =
-    presetOf(settings) === "Custom"
-      ? settings
-      : choosePreset(settings, "Custom");
-  return {
-    ...base,
-    preset: "Custom",
-    custom: { ...base.custom, [id]: animatorValue(id, value) },
-  };
-}
-export const resetValues = (settings: AnimatorSettings): AnimatorSettings => ({
-  ...settings,
-  custom: { ...ANIMATOR_DEFAULTS },
-});
-/** The saved-preset list's built-in entry: Lyssna (Default)'s values. */
-export const DEFAULT_PRESET_ID = "default";
-export function loadPreset(
-  settings: AnimatorSettings,
-  id: string,
-): AnimatorSettings {
-  if (id === DEFAULT_PRESET_ID) {
-    return { ...settings, preset: "Custom", custom: { ...ANIMATOR_DEFAULTS }, selected: id };
-  }
-  const preset = Array.isArray(settings.saved) && settings.saved.find(item => hasPresetName(item) && item.id === id);
-  if (!preset) return settings;
-  return { ...settings, preset: "Custom", custom: completeValues(preset.values), selected: id };
-}
-const newId = () =>
-  `animator-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-/** Saves Custom tuning under a name; a matching name is overwritten. */
-export function savePreset(
-  settings: AnimatorSettings,
-  name: string,
-): AnimatorSettings {
-  const trimmed = name.trim();
-  if (!trimmed) return settings;
-  const presets = cleanSavedPresets(settings.saved);
-  const key = trimmed.toLocaleLowerCase();
-  const existing = presets.find((item) => item.name.toLocaleLowerCase() === key);
-  const values = completeValues(settings.custom);
-  const id = existing?.id ?? newId();
-  return {
-    ...settings,
-    saved: existing
-      ? presets.map((item) =>
-          item.id === id ? { id, name: trimmed, values } : item,
-        )
-      : [...presets, { id, name: trimmed, values }],
-    selected: id,
-  };
-}
-export function deletePreset(
-  settings: AnimatorSettings,
-  id: string,
-): AnimatorSettings {
-  return {
-    ...settings,
-    saved: cleanSavedPresets(settings.saved).filter((item) => item.id !== id),
-    selected: settings.selected === id ? null : settings.selected,
-  };
-}
-const SHARE_PREFIX = "SLP1:";
-const LEGACY_SHARE_PREFIX = "SLAP1:";
-const INVALID_CODE = "Preset code is invalid or damaged.";
-
-/** The fork's share code: `SLP1:<name>|v1,v2,…` in parameter order. */
-export function shareCode(name: string, source: unknown): string {
-  const values = completeValues(source);
-  return `${SHARE_PREFIX}${encodeURIComponent(name.trim() || "Shared Preset")}|${ANIMATOR_PARAMETERS.map(({ id }) => values[id]).join(",")}`;
-}
-
-function parseShareCode(code: string): { name: unknown; values: AnimatorValues } {
-  if (code.length > 65_536) throw new Error("Preset code is too large.");
-  if (code.startsWith(SHARE_PREFIX)) {
-    const separator = code.indexOf("|", SHARE_PREFIX.length);
-    if (separator < 0) throw new Error(INVALID_CODE);
-    let name: string;
-    try {
-      name = decodeURIComponent(code.slice(SHARE_PREFIX.length, separator));
-    } catch {
-      throw new Error(INVALID_CODE);
-    }
-    const raw = code.slice(separator + 1).split(",");
-    if (raw.length !== ANIMATOR_PARAMETERS.length)
-      throw new Error("Preset code has missing animator values.");
-    const values = {} as AnimatorValues;
-    let index = 0;
-    for (const item of ANIMATOR_PARAMETERS) {
-      const token = raw[index++];
-      const value = Number(token);
-      if (!token.trim() || !Number.isFinite(value))
-        throw new Error("Preset code has invalid animator values.");
-      values[item.id] = clampValue(item, value);
-    }
-    return { name, values };
-  }
-  if (code.startsWith(LEGACY_SHARE_PREFIX)) {
-    let parsed: unknown;
-    try {
-      const data = code.slice(LEGACY_SHARE_PREFIX.length);
-      const base64 = data.replaceAll("-", "+").replaceAll("_", "/") + "=".repeat((4 - data.length % 4) % 4);
-      parsed = JSON.parse(new TextDecoder().decode(decodeBase64(base64)));
-    } catch {
-      throw new Error(INVALID_CODE);
-    }
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed))
-      throw new Error("Preset code has no preset data.");
-    const input = parsed as { name?: unknown; values?: unknown };
-    const values = cleanAnimatorValues(input.values);
-    if (!Object.keys(values).length)
-      throw new Error("Preset has no recognized animator values.");
-    return { name: input.name, values: { ...ANIMATOR_DEFAULTS, ...values } };
-  }
-  throw new Error("Not an animator preset.");
-}
-
-/** Imports a share code as a new saved preset and loads it. */
-export function importCode(
-  settings: AnimatorSettings,
-  code: string,
-): { settings: AnimatorSettings; name: string } {
-  const input = parseShareCode(code);
-  const baseName = (isString(input.name) && input.name.trim().slice(0, 80)) || "Imported Preset";
-  const saved = cleanSavedPresets(settings.saved);
-  const taken = new Set(saved.map((preset) => preset.name.toLocaleLowerCase()));
-  let name = baseName,
-    suffix = 2;
-  while (taken.has(name.toLocaleLowerCase()))
-    name = `${baseName} (${suffix++})`;
-  const preset = {
-    id: newId(),
-    name,
-    values: input.values,
-  };
-  saved.push(preset);
-  return {
-    name,
-    settings: {
-      ...settings,
-      preset: "Custom",
-      custom: preset.values,
-      saved,
-      selected: preset.id,
-    },
-  };
-}
-/** Random slider steps for the shown parameters, as the fork's Randomize. */
-export function randomize(
-  settings: AnimatorSettings,
-  ids: AnimatorParameterId[],
-  random = Math.random,
-): AnimatorSettings {
-  const next = completeValues(settings.custom);
-  for (const id of ids) {
-    const item = parameter(id);
-    const steps = Math.round((item.max - item.min) / item.step);
-    next[id] =
-      Math.round(
-        (item.min + Math.floor(random() * (steps + 1)) * item.step) * 100,
-      ) / 100;
-  }
-  return { ...settings, preset: "Custom", custom: next, selected: null };
-}
-/** Parameters shown at a detail level. */
-export const visibleParameters = (detail: AnimatorDetail = "Basic") =>
-  ANIMATOR_PARAMETERS.filter(
-    (item) =>
-      ANIMATOR_DETAILS.indexOf(item.level) <=
-      Math.max(0, ANIMATOR_DETAILS.indexOf(detail)),
-  );
