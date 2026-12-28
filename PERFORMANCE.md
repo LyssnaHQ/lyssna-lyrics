@@ -638,6 +638,8 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | b169cb6c | Start letter springs on demand and reuse shadow values | 1,408,021 | 702.92 |
 | 982bdb63 | Skip repeated searches inside lyrics during DOM updates | 1,408,059 | 702.95 |
 | 635cd1ef | Cache credit and support images across plugin updates | 1,398,187 | 694.08 |
+| 9625b881 | Render changed releases and create fallback menus on demand | 1,398,256 | 694.17 |
+| ee6cea68 | Share Spotify React property lookup | 1,398,120 | 694.03 |
 
 ## Clean builds at 6761838c
 
@@ -1953,6 +1955,13 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - With both playbar observers mounted, 114 batches dropped from 504 to 180 querySelector calls and from 9.862 to 3.803 ms across 35 samples. With Auto Record alone, 137 mixed batches took 5.933 vs 3.177 ms across 42 samples. For 83 batches of text, unrelated and mixed updates, 2.957 vs 3.054 ms across 49 samples. These figures exclude native observer scheduling and browser layout.
 - At 635cd1ef, both public hosts matched the local Apple Music credit avatar and Ko-fi cup by SHA-256. Together they cost 7,587 bytes when both are requested cold. The pinned jsDelivr copies advertise a year of immutable caching. On failure try the GitHub mirror, then keep the local note or cup outline. Checked 64 production React renders excluding the new image attributes and fallback icon, plus simulated load, retry and double failure. Private bytes fell by 9,878 to 1,145,208 and Node gzip by 8,393 to 513,952. The three private panel hashes stayed unchanged.
 - Discarded further compression changes on the b169cb6c assets. Taking the best of seven passes saved just six compressed bytes across the embedded private streams. Uniform smaller blocks increased size, joining the styles and markup saved 36 bytes privately but added 18 in the regular build, and byte-pair coding added 5,699 bytes to the private asset stream with the existing code limit. Estimates for pooling string literals lowered raw size but increased Brotli size.
+
+## Spotify release list and host lookups
+
+- At 9625b881, the feed keeps the latest metadata for each release in first appearance order. Rows receive a stable save callback. Dates are formatted once when reading each page. The fallback popover and its actions now mount on first use. In production React with LinkeDOM, compared eight workflows against 635cd1ef, including native and fallback menus, missing library support, failed saves, failed requests, retries, filters and overlapping entries. Visible markup excluding closed menus, opened menu controls and host calls matched.
+- For 120 entries, a save changed 121 vs 2 row renders. Medians across 31 alternating pairs fell from 2.402 to 0.233 ms with fallback menus, and from 1.924 to 0.192 ms with simulated native menus. Closing a native menu with unchanged saved state took 1.776 vs 0.020 ms. Element counts before opening a fallback menu fell from 2,760 to 2,074 in the all-fallback case. For the fifth page of 24 entries, 27 fresh paired runs gave 4.409 vs 1.372 ms with fallback menus and 4.356 vs 1.770 ms with native wrappers. This excludes Spotify rendering, network latency and layout.
+- The private module grew 69 bytes in 9625b881. Sharing the field lookup in ee6cea68 then saved 124. Compared 2,400 row snapshots with alternating React trees, 300 Marketplace states and 126 bell updates, and repeated the eight workflows. Kept the existing fast path on scrolling rows. Against the 7d67736a private build, 1,145,208 vs 1,145,153 bytes, 513,952 vs 513,970 in Node gzip. All three private panel digests stayed unchanged. The earlier HTTPS response used 507,906 Brotli bytes.
+- Tried a separate embedded module for What's New. It saved another 2,240 private file bytes but increased local Brotli size across all five measured qualities, including 1,212 extra bytes at quality 4. Dropped that split.
 
 ## Follow-up measurements
 
