@@ -1,19 +1,18 @@
 const lowFrequency = 40;
 const frequencyRatio = 20_000 / lowFrequency;
-export const spectrumFrequency = (position) => lowFrequency * frequencyRatio ** position;
-export const spectrumFrequencyPosition = (hz) => Math.log(hz / lowFrequency) / Math.log(frequencyRatio);
+export const spectrumFrequency = (position: number) => lowFrequency * frequencyRatio ** position;
+export const spectrumFrequencyPosition = (hz: number) => Math.log(hz / lowFrequency) / Math.log(frequencyRatio);
 
 export const SPECTRUM_WINDOW_SIZE = 4096;
-export const VOICE_SPECTRUM_CONTEXT_SECONDS = 0.5;
 
 const melBase = 700;
 const voiceLow = 80;
 const voiceHigh = 8_000;
 const voiceRatio = (voiceHigh + melBase) / (voiceLow + melBase);
-export const voiceSpectrumFrequency = (position) => (voiceLow + melBase) * voiceRatio ** position - melBase;
-export const voiceSpectrumFrequencyPosition = (hz) => Math.log((hz + melBase) / (voiceLow + melBase)) / Math.log(voiceRatio);
+export const voiceSpectrumFrequency = (position: number) => (voiceLow + melBase) * voiceRatio ** position - melBase;
+export const voiceSpectrumFrequencyPosition = (hz: number) => Math.log((hz + melBase) / (voiceLow + melBase)) / Math.log(voiceRatio);
 
-function spectrumWindow(size) {
+function spectrumWindow(size: number) {
   const taper = new Float32Array(size);
   const reversed = new Uint16Array(size / 2);
   const cosine = new Float32Array(size / 2);
@@ -26,16 +25,17 @@ function spectrumWindow(size) {
     cosine[i] = Math.cos(-2 * Math.PI * i / size);
     sine[i] = Math.sin(-2 * Math.PI * i / size);
   }
-  return { size, taper, reversed, cosine, sine };
+  return { taper, reversed, cosine, sine };
 }
 
-let bassWindow;
-let transientWindow;
-let voiceWindow;
+// Reuse the taper and rotations across analysers, including Voice view.
+// Each band still owns the scratch buffers that change per column.
+type WindowSize = 1024 | 2048 | typeof SPECTRUM_WINDOW_SIZE;
+const windows: Partial<Record<WindowSize, ReturnType<typeof spectrumWindow>>> = {};
 
 // Keep boundary reads out of the FFT loops, even on recordings shorter
 // than one window. Only analysers that reach an edge need scratch space.
-function paddedChannel(input, start, output) {
+function paddedChannel(input: Float32Array, start: number, output: Float32Array) {
   const from = Math.max(0, start);
   const to = Math.min(input.length, start + output.length);
   output.fill(0);
@@ -43,16 +43,19 @@ function paddedChannel(input, start, output) {
   return output;
 }
 
-function spectrumBand(window, sampleRate, rows, firstRow, endRow, frequency = spectrumFrequency, sideLevel = 0) {
-  const { size, taper, reversed, cosine, sine } = window;
+export function spectrumBand(size: WindowSize, sampleRate: number, rows: number, firstRow: number, endRow: number,
+  frequency = spectrumFrequency, sideLevel = 0) {
+  const { taper, reversed, cosine, sine } = windows[size] ??= spectrumWindow(size);
   const real = new Float32Array(size);
   const imaginary = new Float32Array(size);
-  const edges = Float32Array.from({ length: endRow - firstRow + 1 }, (_, edge) =>
-    Math.min(size / 2 - 1, frequency(1 - (firstRow + edge) / rows) * size / sampleRate));
+  const edges = new Float32Array(endRow - firstRow + 1);
+  for (let edge = 0; edge < edges.length; edge++) {
+    edges[edge] = Math.min(size / 2 - 1, frequency(1 - (firstRow + edge) / rows) * size / sampleRate);
+  }
   // Include the next bin for sub-bin interpolation at the top edge.
   const binCount = Math.floor(edges[0]) + 2;
-  const monoPower = (bin) => real[bin] ** 2 + imaginary[bin] ** 2;
-  function voicePower(bin) {
+  const monoPower = (bin: number) => real[bin] ** 2 + imaginary[bin] ** 2;
+  function voicePower(bin: number) {
     // Recover the mid and side spectra from one complex transform.
     const mirror = (size - bin) & (size - 1);
     const midPower = ((real[bin] + real[mirror]) ** 2 + (imaginary[bin] - imaginary[mirror]) ** 2) / 4;
@@ -60,14 +63,23 @@ function spectrumBand(window, sampleRate, rows, firstRow, endRow, frequency = sp
     const centred = Math.max(0, (midPower - sidePower) / (midPower + sidePower) || 0);
     return midPower * (sideLevel + (1 - sideLevel) * centred ** 3);
   }
-  let leftEdge, rightEdge;
-  return (left, right, center, output, offset, mask) => {
+  let leftEdge: Float32Array | undefined, rightEdge: Float32Array | undefined;
+  return (left: Float32Array, right: Float32Array, center: number, output: Float32Array, offset: number, mask: number) => {
     let start = center - size / 2;
     if (mask === -1 && (start | 0) === start && (start < 0 || start + size > Math.min(left.length, right.length))) {
       const mono = left === right;
       left = paddedChannel(left, start, leftEdge ??= new Float32Array(size));
       right = mono ? left : paddedChannel(right, start, rightEdge ??= new Float32Array(size));
       start = 0;
+    }
+    // Empty recording gaps and leading padding have an exact zero spectrum.
+    if (mask === -1 && (start | 0) === start && left[start] === 0 && right[start] === 0) {
+      let i = start + 1;
+      while (i < start + size && left[i] === 0 && right[i] === 0) i++;
+      if (i === start + size) {
+        output.fill(0, offset + firstRow, offset + endRow);
+        return false;
+      }
     }
     const stereo = sideLevel !== 0 && left !== right;
     const powerAt = stereo ? voicePower : monoPower;
@@ -152,102 +164,25 @@ function spectrumBand(window, sampleRate, rows, firstRow, endRow, frequency = sp
       }
       output[offset + row] = Math.sqrt(power) / size;
     }
+    return true;
   };
 }
 
-export function createSpectrumAnalyser(sampleRate, rows) {
-  bassWindow ??= spectrumWindow(SPECTRUM_WINDOW_SIZE);
-  transientWindow ??= spectrumWindow(1024);
+export function createSpectrumAnalyser(sampleRate: number, rows: number) {
   const split = Math.ceil((1 - spectrumFrequencyPosition(600)) * rows);
-  const bass = spectrumBand(bassWindow, sampleRate, rows, split, rows);
-  const transients = spectrumBand(transientWindow, sampleRate, rows, 0, split);
-  return (left, right, center, output, offset = 0, mask = -1) => {
-    bass(left, right, center, output, offset, mask);
+  const bass = spectrumBand(SPECTRUM_WINDOW_SIZE, sampleRate, rows, split, rows);
+  const transients = spectrumBand(1024, sampleRate, rows, 0, split);
+  return (left: Float32Array, right: Float32Array, center: number, output: Float32Array, offset = 0, mask = -1) => {
+    // The longer window covers the short one. An empty window also
+    // lets callers skip packing a column in a freshly allocated tile.
+    if (!bass(left, right, center, output, offset, mask)) {
+      output.fill(0, offset, offset + split);
+      return false;
+    }
     transients(left, right, center, output, offset, mask);
+    return true;
   };
 }
 
-export function createVoiceSpectrumAnalyser(sampleRate, rows) {
-  voiceWindow ??= spectrumWindow(2048);
-  transientWindow ??= spectrumWindow(1024);
-  const longStart = Math.floor((1 - voiceSpectrumFrequencyPosition(1800)) * rows);
-  const shortEnd = Math.ceil((1 - voiceSpectrumFrequencyPosition(900)) * rows);
-  const long = spectrumBand(voiceWindow, sampleRate, rows, longStart, rows, voiceSpectrumFrequency, 0.12);
-  const short = spectrumBand(transientWindow, sampleRate, rows, 0, shortEnd, voiceSpectrumFrequency, 0.12);
-  const frequencies = Float32Array.from({ length: rows }, (_, row) => voiceSpectrumFrequency(1 - (row + 0.5) / rows));
-  const blend = Float32Array.from(frequencies, hz => Math.min(1, Math.max(0, (hz - 900) / 900)));
-  const tilt = Float32Array.from(frequencies, hz => hz <= sampleRate / 2 ? Math.sqrt(Math.max(1, hz / 500)) : 0);
-  const shortAmplitudes = new Float32Array(shortEnd);
-
-  function measure(left, right, center, output) {
-    long(left, right, center, output, 0, -1);
-    short(left, right, center, shortAmplitudes, 0, -1);
-    for (let row = 0; row < longStart; row++) output[row] = shortAmplitudes[row] * Math.sqrt(0.6);
-    for (let row = longStart; row < shortEnd; row++) {
-      output[row] = Math.sqrt((1 - blend[row]) * output[row] ** 2 + blend[row] * 0.6 * shortAmplitudes[row] ** 2);
-    }
-  }
-
-  // Estimate each band's steady background from the lower part of a short history.
-  // Sparse samples keep the cost independent of the zoom level.
-  const historySize = 12;
-  const step = Math.max(1, Math.round(sampleRate * VOICE_SPECTRUM_CONTEXT_SECONDS / historySize));
-  const history = new Float32Array(rows * historySize);
-  const background = new Float32Array(rows);
-  const sample = new Float32Array(rows);
-  let slot = 0;
-  let next = -Infinity;
-  let previous = -Infinity;
-
-  function remember(amplitudes) {
-    for (let row = 0; row < rows; row++) history[slot * rows + row] = amplitudes[row] ** 2;
-    slot = (slot + 1) % historySize;
-  }
-
-  return (left, right, center, output) => {
-    const oldest = center - step * historySize;
-    if (next < oldest || center < previous) {
-      history.fill(0);
-      next = oldest;
-      slot = 0;
-    }
-    let changed = false;
-    for (; next <= center - step; next += step) {
-      measure(left, right, next, sample);
-      remember(sample);
-      changed = true;
-    }
-    measure(left, right, center, output);
-    if (next <= center) {
-      remember(output);
-      next += step;
-      changed = true;
-    }
-    previous = center;
-
-    for (let row = 0; row < rows; row++) {
-      if (changed) {
-        let lowest = Infinity;
-        let second = Infinity;
-        let third = Infinity;
-        for (let at = row; at < history.length; at += rows) {
-          const energy = history[at];
-          if (energy <= lowest) {
-            third = second;
-            second = lowest;
-            lowest = energy;
-          } else if (energy <= second) {
-            third = second;
-            second = energy;
-          } else if (energy < third) third = energy;
-        }
-        background[row] = third * 0.8;
-      }
-      const energy = output[row] ** 2;
-      output[row] = Math.sqrt(Math.max(energy * 0.12, energy - background[row])) * tilt[row];
-    }
-  };
-}
-
-export const spectrumLevel = (amplitude) => Math.min(65535, Math.round(Math.log10(1 + amplitude * 2048) / 4 * 65535));
-export const spectrumAmplitude = (level) => (10 ** (level * 4 / 65535) - 1) / 2048;
+export const spectrumLevel = (amplitude: number) => Math.min(65535, Math.round(Math.log10(1 + amplitude * 2048) / 4 * 65535));
+export const spectrumAmplitude = (level: number) => (10 ** (level * 4 / 65535) - 1) / 2048;

@@ -1,4 +1,4 @@
-import { spectrumFrequencyPosition, voiceSpectrumFrequencyPosition } from "./spectrum-analysis.js";
+import { spectrumFrequencyPosition, voiceSpectrumFrequencyPosition } from "./spectrum-analysis";
 import type { TimingAssistance } from "./timing-assistance";
 
 export type TimingSpectrumTile = {

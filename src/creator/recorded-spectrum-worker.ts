@@ -2,8 +2,8 @@ import { ignoreFailure } from "../ignore-failure";
 import { copyRecordedStereo, mixRecordedMono, recordedFrames, recordedPeak } from "./recording-pcm";
 import { readRecordedTilesByKey, recordedTileBoundsByKey, type RecordingTile } from "./recording-store";
 import { decodeRecordingOpus } from "./recording-opus";
-import { createSpectrumAnalyser, createVoiceSpectrumAnalyser, spectrumLevel, SPECTRUM_WINDOW_SIZE,
-  VOICE_SPECTRUM_CONTEXT_SECONDS } from "./spectrum-analysis.js";
+import { createSpectrumAnalyser, spectrumLevel, SPECTRUM_WINDOW_SIZE } from "./spectrum-analysis";
+import { createVoiceSpectrumAnalyser, VOICE_SPECTRUM_CONTEXT_SECONDS } from "./voice-spectrum";
 import { createBeatAnalyser, emptyTempoAnalysis, maximumTempoSeconds, type TempoAnalysis } from "./beat-analysis";
 import type { TapFit } from "./beat-tempo";
 import { AMPLITUDE_COLUMN, LIVE_TILE_MS, MEASURED_COLUMN, type LiveTile } from "./spectrum-storage";
@@ -60,8 +60,9 @@ async function generateTile({ uri, index, columns, rows, voice }: SpectrumReques
   for (let column = 0; column < columns; column++) {
     if (!filled[column]) continue;
     const center = padding + Math.floor((column + 0.5) * frames / columns);
-    analyse(left, right, center, amplitudes);
-    for (let row = 0; row < rows; row++) levels[row * columns + column] = spectrumLevel(amplitudes[row]);
+    if (analyse(left, right, center, amplitudes)) {
+      for (let row = 0; row < rows; row++) levels[row * columns + column] = spectrumLevel(amplitudes[row]);
+    }
   }
   return { uri, index, levels, filled };
 }

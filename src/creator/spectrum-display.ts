@@ -1,4 +1,4 @@
-import { spectrumAmplitude, spectrumLevel, spectrumFrequencyPosition, voiceSpectrumFrequencyPosition } from "./spectrum-analysis.js";
+import { spectrumAmplitude, spectrumLevel, spectrumFrequencyPosition, voiceSpectrumFrequencyPosition } from "./spectrum-analysis";
 import { colourIndex, LEVEL_SPAN } from "./spectrum-palette";
 
 export const pitchScaleKey = "lyssna.ttml-spectrum-pitch-scale";

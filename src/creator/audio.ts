@@ -2,7 +2,8 @@ import { clamp01 } from "../unit-interval";
 import { workSlice, yieldForInput } from "./work-slice";
 import type { Host } from "../host";
 import { spotifySongKey } from "../spotify-song";
-import { createSpectrumAnalyser, createVoiceSpectrumAnalyser, spectrumLevel } from "./spectrum-analysis.js";
+import { createSpectrumAnalyser, spectrumLevel } from "./spectrum-analysis";
+import { createVoiceSpectrumAnalyser } from "./voice-spectrum";
 import { displayWaveformPeaks, encodeWaveformPeak } from "./waveform-peaks";
 
 const analysisLevel = (db = -60) => clamp01((db + 55) / 55);
@@ -98,8 +99,9 @@ export async function creatorSpectrum(buffer: AudioBuffer, fromMs: number, toMs:
     signal.throwIfAborted();
     const time = fromMs + (toMs - fromMs) * (column + 0.5) / columns;
     const sample = Math.round(time * buffer.sampleRate / 1000);
-    analyse(left, right, sample, amplitudes);
-    for (let row = 0; row < rows; row++) output[row * columns + column] = spectrumLevel(amplitudes[row]);
+    if (analyse(left, right, sample, amplitudes)) {
+      for (let row = 0; row < rows; row++) output[row * columns + column] = spectrumLevel(amplitudes[row]);
+    }
     const pause = yieldIfBusy();
     if (pause) await pause;
   }

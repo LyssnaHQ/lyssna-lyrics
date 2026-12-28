@@ -1,5 +1,5 @@
 import { spectrumBars } from "../lyssna/visualiser-frame";
-import { createSpectrumAnalyser, SPECTRUM_WINDOW_SIZE } from "./spectrum-analysis.js";
+import { createSpectrumAnalyser, SPECTRUM_WINDOW_SIZE } from "./spectrum-analysis";
 import { LIVE_ROWS } from "./spectrum-storage";
 
 export const signalFloor = 10 ** (-120 / 20);

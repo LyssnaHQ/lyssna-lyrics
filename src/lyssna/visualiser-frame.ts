@@ -1,5 +1,5 @@
 import { clamp01 } from "../unit-interval";
-import { spectrumAmplitude, spectrumLevel } from "../creator/spectrum-analysis.js";
+import { spectrumAmplitude, spectrumLevel } from "../creator/spectrum-analysis";
 
 export const VISUALISER_BARS = 48;
 export const VISUALISER_BAR_FILL = 0.62;

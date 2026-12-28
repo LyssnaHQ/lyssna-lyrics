@@ -9,7 +9,7 @@ import { readSettingFlag, readSettings, saveSettings } from "../settings";
 import { spotifySongUri } from "../spotify-song";
 import { VISUALISER_BARS } from "../lyssna/visualiser-frame";
 import { createLiveSampler, signalFloor } from "./live-visualiser";
-import { SPECTRUM_WINDOW_SIZE } from "./spectrum-analysis.js";
+import { SPECTRUM_WINDOW_SIZE } from "./spectrum-analysis";
 import { cacheRecordingCodes } from "./recording-store";
 import { createCapturedReplay, listRecordedTracks, recordedCoverage, savedAudioCleared, type RecordingGap, type RecordingPass, type ReplayPacket } from "./captured-replay";
 import { configureRecordingMatches, recordingAliases, recordingKey } from "./recording-identity";
