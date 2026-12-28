@@ -633,6 +633,8 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | f96e4aec | Share export worker packing and stabilize panel assets | 1,412,853 | 702.99 |
 | f861adea | Cache Creator and Wrapped styles with private panels | 1,412,782 | 702.94 |
 | 3410f5f7 | Cache emoji data with Review and compact prefix indexes | 1,412,581 | 702.68 |
+| 3a6eb80d | Generate Unicode ranges and pack repeated Han readings | 1,412,068 | 702.48 |
+| 65ff47d6 | Load playlist controls and the build picker with Settings | 1,407,454 | 702.67 |
 
 ## Clean builds at 6761838c
 
@@ -1921,6 +1923,18 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - Matched all 2,001 spellings and 1,988 emoji entries including per-prefix suggestion order. Lookup times varied. Over 23 alternating rounds, 50 cold passes of a mixed 300-key workload went from 13.940 to 13.275 ms for spelling and 26.333 to 25.965 ms for emoji. Decoding the entire emoji dictionary 16 times took 9.697 vs 11.561 ms. Packed lines with substring searches slowed mixed warm lookups, so only the short second-character index is searched.
 - In 121 alternating Node VM pairs with local responses, private startup went from 31.219 to 30.594 ms and opening Review from 2.740 to 3.216 ms. Startup plus all four panels went from 50.111 to 50.063 ms. Regular startup went from 31.797 to 32.000 ms, and startup plus panels from 50.288 to 50.133 ms. No host, layout or network costs included.
 - Kept a single JSON table. Decoding individual UTF-8 strings cut the private parsing microbenchmark from 0.441 to 0.281 ms, but added 101 bytes and private startup went from 31.193 to 31.644 ms in 69 pairs. Escaping all Unicode cost 772 private bytes in the encoded payload.
+
+## Offline reading table
+
+- Compared 3a6eb80d with 3410f5f7. Generate 192 Braille and 94 fullwidth ASCII readings on first access to each page. The build checks every generated value against the pinned dictionary before it removes them. The first 64 Braille patterns keep their original mappings. A one-byte code repeats the previous Han reading. Trying two, four or eight previous readings on the previous table grew the packed data from 30,520 bytes with one to 30,530, 30,566 and 30,678.
+- The expanded table went from 43,883 to 42,666 bytes and its gzip stream from 30,587 to 30,052. The regular bundle fell 513 bytes. The private bundle went from 1,159,608 to 1,159,101 bytes, local gzip from 522,874 to 522,426 and Brotli quality 5 from 488,328 to 487,894. All three panel digests stayed the same.
+- Both built readers returned the same results in 1,331,720 comparisons covering all code points, three runs through the BMP with neighbors and 21,000 generated strings. In 17 alternating Node rounds, constructing 100 readers and reading one ASCII character took 6.172 vs 5.296 ms at the median, and one Braille character took 7.149 vs 6.230 ms. Warm results were mixed. Across 27 pairs of 3,000 24-character strings, Han took 0.962 vs 1.005 ms, kana 1.059 vs 1.044 and mixed BMP 1.867 vs 1.889. Kept for size.
+
+## Playlist and channel controls
+
+- Compared 65ff47d6 with 3a6eb80d. Keep playlist scheduling and the channel labels in the main module. Move playlist controls and the channel picker into the existing embedded Settings module. The regular file shrank by 4,614 bytes. The private file went from 1,159,101 to 1,154,489 bytes. Local gzip fell from 522,426 to 522,092, Brotli quality 5 rose from 487,894 to 488,261. All three hosted panel files stayed identical.
+- In 109 alternating Node VM pairs with local responses, median private module startup took 28.107 vs 27.931 ms, opening Settings took 2.212 vs 2.404 ms and startup plus opening all panels took 45.838 vs 46.360 ms. Regular startup took 29.342 vs 29.023 ms and all modules together 45.968 vs 46.029. The benefit is file size and deferring work until Settings opens. This excludes Spotify, network and layout time.
+- Reusing dropdown choices cost 60 bytes. Production React in LinkeDOM produced matching playlist markup with and without reviewer access and across library lookup updates. Median time for 300 alternating updates was 6.694 vs 6.499 ms in 35 pairs. A separate preference validator let Settings own the file transfer wrappers, saving another 335 private bytes but adding 83 gzip bytes. Left the validator in place.
 
 ## Follow-up measurements
 
