@@ -635,6 +635,7 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 3410f5f7 | Cache emoji data with Review and compact prefix indexes | 1,412,581 | 702.68 |
 | 3a6eb80d | Generate Unicode ranges and pack repeated Han readings | 1,412,068 | 702.48 |
 | 65ff47d6 | Load playlist controls and the build picker with Settings | 1,407,454 | 702.67 |
+| b169cb6c | Start letter springs on demand and reuse shadow values | 1,408,021 | 702.92 |
 
 ## Clean builds at 6761838c
 
@@ -1935,6 +1936,13 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - Compared 65ff47d6 with 3a6eb80d. Keep playlist scheduling and the channel labels in the main module. Move playlist controls and the channel picker into the existing embedded Settings module. The regular file shrank by 4,614 bytes. The private file went from 1,159,101 to 1,154,489 bytes. Local gzip fell from 522,426 to 522,092, Brotli quality 5 rose from 487,894 to 488,261. All three hosted panel files stayed identical.
 - In 109 alternating Node VM pairs with local responses, median private module startup took 28.107 vs 27.931 ms, opening Settings took 2.212 vs 2.404 ms and startup plus opening all panels took 45.838 vs 46.360 ms. Regular startup took 29.342 vs 29.023 ms and all modules together 45.968 vs 46.029. The benefit is file size and deferring work until Settings opens. This excludes Spotify, network and layout time.
 - Reusing dropdown choices cost 60 bytes. Production React in LinkeDOM produced matching playlist markup with and without reviewer access and across library lookup updates. Median time for 300 alternating updates was 6.694 vs 6.499 ms in 35 pairs. A separate preference validator let Settings own the file transfer wrappers, saving another 335 private bytes but adding 83 gzip bytes. Left the validator in place.
+
+## Letter springs and shadow painting
+
+- Compared b169cb6c with 65ff47d6. The f03f89ae private build transferred 515,248 Brotli bytes, or 710,208 including three uncached panels. Keep each line's spring tuning when a preset changes, paint every letter once and allocate springs as the wave reaches it. Remember the furthest letter so a rewind still settles the previously active letters. Compare short keys before constructing CSS filters. The private file grew by 567 bytes to 1,155,056, local gzip by 235 to 522,327. All three panel hashes stayed unchanged.
+- Compared minified Vite animators in Node on simulated elements. Matched 1,865,289 operations and scheduling on 87,308 frames across 98 scenarios. Included split words, fractional and reversed timing, pauses, seeks, frame caps, Apple, Simple, reduced motion, and preset changes during playback. Excludes layout, paint and GPU work.
+- Median time across 25 alternating pairs of 1,450 frames each, in ms. Mixed 12.312 vs 11.175, held 21.124 vs 18.994, split 42.217 vs 32.720, large 37.881 vs 33.720, indirect glow 25.666 vs 20.507, Simple 1.148 vs 1.158 and estimated 2.885 vs 2.916. For 125 setup, first frame and disposal cycles over 23 pairs, mixed took 3.761 vs 2.818, held 9.761 vs 6.240, split 26.850 vs 16.976, ordinary 1.100 vs 1.185 and Apple 3.992 vs 4.258.
+- Median retained Node heap after forced collection across 13 pairs of 16 animators sharing two rows, measured after 12 frames. Mixed used 1,201,360 vs 736,472 bytes, 22 held syllables with 18 letters each used 7,886,552 vs 3,024,016 and split words 4,698,040 vs 2,782,608. Checking for idle state on each letter slowed several cases. Tracking only the active prefix without lazy allocation was a little faster on some holds but kept most of the previous memory cost.
 
 ## Follow-up measurements
 
