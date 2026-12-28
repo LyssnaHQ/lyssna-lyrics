@@ -55,6 +55,11 @@ export function romanPieces(unit: CreatorUnit, parsed?: string[]) {
 export const timed = (unit: CreatorUnit) =>
   unit.start !== undefined && unit.end !== undefined;
 
+// Review only needs to know whether a saved draft has any finished timing.
+export function hasCompletedTiming(lines: CreatorLine[]) {
+  return lines.some(line => line.units.length && (line.lineTiming?.end !== undefined || line.units.some(timed)));
+}
+
 export function lineTimingOnly(line: CreatorLine) {
   const timing = line.lineTiming;
   if (timing?.end !== undefined && line.units.length && !line.units.every(timed))

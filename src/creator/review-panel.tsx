@@ -2,7 +2,7 @@ import { ignoreFailure } from "../ignore-failure";
 import { useLatest } from "../component-refs";
 import { focusWithoutScroll } from "../focus";
 import { cancelEvent, preventDefault } from "../listen";
-import { hasCompletedTiming } from "./timing-progress";
+import { hasCompletedTiming } from "./line-timing";
 import { toTtml } from "./ttml-export";
 import { ReviewSkeleton } from "../review-skeleton";
 import { ClipboardSection, JumpMenu } from "../clipboard-section";

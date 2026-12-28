@@ -111,11 +111,6 @@ export function useRowTiming(lines: CreatorLine[]) {
   }, [lines]);
 }
 
-// Review only needs to know whether a saved draft has any finished timing.
-export function hasCompletedTiming(lines: CreatorLine[]) {
-  return lines.some(line => line.units.length && (line.lineTiming?.end !== undefined || line.units.some(timed)));
-}
-
 export function problems(summary: ReturnType<typeof useRowTiming>["progress"], byLine = false) {
   if (summary.empty) return ["Add some lyrics first."];
   const found: string[] = [];
