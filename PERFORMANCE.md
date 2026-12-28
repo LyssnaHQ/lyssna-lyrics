@@ -688,6 +688,7 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 5dfa9fbb | Skip reflected FFT work and speed up spectrum level packing | 1,355,441 | 692.04 |
 | ace8adf3 | Reserve short asset codes for frequent tokens | 1,355,213 | 691.85 |
 | 4a9020e4 | Share recording groups and reuse preferred audio | 1,356,535 | 692.43 |
+| 25cd7d7e | Stream playlist rows and share history and schedule work | 1,356,572 | 692.60 |
 
 ## Clean builds at 6761838c
 
@@ -2166,6 +2167,13 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - Compared minified production module exports in Node 26.12.1 with simulated metadata, storage and timers. Eight traces with 28,000 mixed operations matched 157,025 lookup snapshots, 25,301 events, 2,280 forgets, 2,284 playback queries, 400 aborted calls, requests and persistence. Saved pairs matched for 11 playlist lengths from 96 to 63,500, including both sides of the 512 boundary.
 - Median of 19 alternating warmed runs with 16,000 shuffled ranked tracks, one third recorded and one ninth sealed. Four change scans took 5.780 to 2.553 ms for unique codes, 12.068 to 4.765 ms for pairs, 26.024 to 6.846 ms for groups of 20, and 66.424 to 7.005 ms for groups of 96. Re-matching 16,000 rows with pairs took 1.698 to 0.297 ms. In 13 initial indexing runs with 12,000 tracks and one unrelated recording, groups of 800 took 21.979 to 3.137 ms. Reassigning all codes in groups of 128 moved from 4.016 to 4.136 ms.
 - Median retained Node heap delta over five fresh module loads after forced collection, with 30,000 existing rows and no recordings. Unique codes fell from 6,422,112 to 3,302,848 bytes, pairs from 3,691,880 to 3,087,120 and groups of 20 from 2,074,296 to 1,503,392. Eager sets made pairs larger, and promoting on the ninth URI also increased retained bytes in groups of 20. On a 32,000-row paired playlist, 17 alternating flushes took 2.504 to 1.696 ms with median temporary heap growth of 2,249,888 to 715,032 bytes before collection. Temporary deltas depend on GC timing. These measurements isolate the recording index, excluding Spotify rendering and real network latency.
+
+## Playlist discovery and scheduled refreshes
+
+- 25cd7d7e. Keep only matching names during Spotify library traversal. Read and validate playlist pages in order, checking replacements before deleting any previous row IDs. Reuse ordered track IDs and a single JSON snapshot on unchanged refreshes. Share the history indexes across concurrent reads and copy songs only when overrides require a change. One scheduler handles the four playlists with independent timers. Leave an overdue playlist idle if saving the start fails, until the next account, visibility, network or other refresh event.
+- Compared minified production modules on Node 26.12.1 with generated service responses, storage, clocks and Spotify events. 1,900 library searches, 8,200 history selections (1,025 concurrent batches), 3,900 refreshes and 1,231 scheduling sessions agreed. These covered 14,496 writes, 15,520 Spotify page requests, 687 refresh errors, 22,035 timer starts and no residual timers or listeners. With storage full and a six-hour playlist overdue, the prior version hit a cap of 500 failed writes. The new version tried once. After restoring storage, visibility change triggered a successful track and cover update.
+- Median of 23 alternating rounds. Three four-name searches over 10,000 items without matches took 4.56 to 2.66 ms. A single search grew the heap by 1,709,672 to 267,584 bytes. At 200 notifications, 150 schedule updates took 6.82 to 3.67 ms with a moving clock. A 10,000-track refresh with 83 missing at the start took 7.31 to 4.40 ms (21 rounds), with median heap growth of 11,418,416 to 6,408,168 bytes. Heap deltas used 13 to 15 rounds with garbage collection before each sample. These figures exclude network time and Spotify rendering.
+- The private file grew 41 bytes, 220 bytes with gzip and 928 with local Brotli 4, with all three external panels unchanged. A map for one to four requested names was slower than scanning that short list. A separate attempt to change field order in saved JSON was discarded.
 
 ## Follow-up measurements
 
