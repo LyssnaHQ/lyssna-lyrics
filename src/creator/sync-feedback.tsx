@@ -27,7 +27,7 @@ import { canReviseSubmission, isReviewerNotification, syncFeedbackChanged } from
 import {
   listSyncFeedback,
   syncHistory,
-  notificationFeedbackSection,
+  isApprovalNotification,
   notificationLabel,
   readFeedbackReviewer,
   readSyncFeedback,
@@ -38,7 +38,6 @@ import {
 } from "./feedback-history";
 
 const feedbackSections = [
-  ["to_review", "To review"],
   ["changes_requested", "Changes requested"],
   ["other", "Other feedback"],
   ["approved", "Approved"],
@@ -348,8 +347,7 @@ export function SyncFeedback({ publicRows, pendingRows, onDetail, unreadCount, c
   const detailUnread = detailId ? unread.filter(entry => entry.payload?.submission_id === detailId).map(entry => entry.id) : [];
   const { items, otherSubmissions } = useMemo(() => list ? syncHistory(list, entries) : { items: [], otherSubmissions: [] },
     [list, entries]);
-  const isApproval = (entry: LyssnaNotification) => entry.kind === "submission.approved" &&
-    notificationFeedbackSection(entry, list) === "approved";
+  const isApproval = (entry: LyssnaNotification) => isApprovalNotification(entry, list);
   const canMarkApprovals = hasOlder || unread.some(isApproval);
 
   async function markRead(action: () => Promise<void>) {
