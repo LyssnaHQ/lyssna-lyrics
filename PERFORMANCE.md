@@ -705,6 +705,7 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 61db258d | Expand literal prefixes alongside dictionary words | 1,358,952 | 688.57 |
 | 05044d21 | Share RGB prefixes across style colors | 1,358,840 | 688.50 |
 | be8b1497 | Reuse lyric transforms and compare shadow fields | 1,359,433 | 688.80 |
+| 8755c2a2 | Poll the editor transport only during clip previews | 1,359,697 | 688.97 |
 
 ## Clean builds at 6761838c
 
@@ -2294,6 +2295,12 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - In 35 paired Node runs of built animators, medians fell across 25 scenarios. Per 1,450 frames, mixed lyrics took 9.093 vs 6.052 ms, held words 17.939 vs 11.968, large lines 29.096 vs 17.601, Simple 1.138 vs 1.049 and reduced motion 1.375 vs 1.365. When measuring emitted string byte lengths as well, the large scene took 40.834 vs 28.616 over 21 pairs. For 125 first frames and disposals of two large lines, 18.434 vs 13.548 over 27 pairs. In LinkeDOM, held words took 17.124 vs 15.183 ms over 386 frames, Gravity 19.861 vs 19.806. First-frame setup without letters initially slowed from 1.063 to 1.183 ms for nine setups. Across 53 pairs of 19 setups it was close at 3.075 vs 3.066 ms. These comparisons exclude Spotify, layout and GPU painting.
 - Matched 4,842,830 operations over 205,086 simulated frames including seeks, tuning changes, joined syllables, out-of-order words and multiple frame rates. Also matched 8,664 frame snapshots and disposal in React with LinkeDOM including 144 colored rows and 120 rows with timed translations.
 - Added 593 bytes to the regular and private modules. Private file 1,070,083 bytes, gzip 481,434 and Brotli quality 5 at 454,535. The three private panels stayed identical. Clean install reproduced the bundle. The companion and event builds completed and all five hosted reading assets matched.
+
+## Creator transport previews
+
+- At 8755c2a2, the editor polls the player only while previewing a clip without a decoded buffer. Across a simulated idle hour, that timer fired 180,000 times before and zero after. With one preview a minute, 180,000 vs 1,904 callbacks produced the same 1,904 position reads, 60 pauses and 60 seeks. In 460 mixed sessions (19,862 starts of clips over 20 ms), callbacks dropped from 465,396 to 110,821. The 109,068 position reads, 19,928 audition transitions, 1,664 pauses and 1,619 seeks matched. Timer registrations increased from 7,329 to 42,928 to resume at the original tick phase.
+- A fresh 20 ms interval missed 2,080 end seeks vs 782 before over 12,600 simulated local and Spotify previews with the built playback clock and integer delays. Aligning the first tick restored 782. Also sampling after the seek for clips up to 20 ms or in a hidden window brought that to zero. All previously completed pauses and seeks kept their times. With a simulated 100 ms background timer floor, missed seeks went from 5,450 to zero. Pauses could still be up to 198 ms late. Across 1,800 separate replacement, remount and cancellation cases, no stale calls or timers remained. Real Spotify playback and timer scheduling still need measurement.
+- The regular module grew 264 bytes and the private Creator panel grew 200 to 126,908. The private plugin stayed at 1,070,083 bytes, local gzip fell 1 byte to 481,433 and Brotli quality 5 rose 65 to 454,600. Clean install reproduced the regular output. Companion and event builds completed. All five reading assets matched.
 
 ## Follow-up measurements
 
