@@ -636,6 +636,8 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 3a6eb80d | Generate Unicode ranges and pack repeated Han readings | 1,412,068 | 702.48 |
 | 65ff47d6 | Load playlist controls and the build picker with Settings | 1,407,454 | 702.67 |
 | b169cb6c | Start letter springs on demand and reuse shadow values | 1,408,021 | 702.92 |
+| 982bdb63 | Skip repeated searches inside lyrics during DOM updates | 1,408,059 | 702.95 |
+| 635cd1ef | Cache credit and support images across plugin updates | 1,398,187 | 694.08 |
 
 ## Clean builds at 6761838c
 
@@ -1943,6 +1945,14 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - Compared minified Vite animators in Node on simulated elements. Matched 1,865,289 operations and scheduling on 87,308 frames across 98 scenarios. Included split words, fractional and reversed timing, pauses, seeks, frame caps, Apple, Simple, reduced motion, and preset changes during playback. Excludes layout, paint and GPU work.
 - Median time across 25 alternating pairs of 1,450 frames each, in ms. Mixed 12.312 vs 11.175, held 21.124 vs 18.994, split 42.217 vs 32.720, large 37.881 vs 33.720, indirect glow 25.666 vs 20.507, Simple 1.148 vs 1.158 and estimated 2.885 vs 2.916. For 125 setup, first frame and disposal cycles over 23 pairs, mixed took 3.761 vs 2.818, held 9.761 vs 6.240, split 26.850 vs 16.976, ordinary 1.100 vs 1.185 and Apple 3.992 vs 4.258.
 - Median retained Node heap after forced collection across 13 pairs of 16 animators sharing two rows, measured after 12 frames. Mixed used 1,201,360 vs 736,472 bytes, 22 held syllables with 18 letters each used 7,886,552 vs 3,024,016 and split words 4,698,040 vs 2,782,608. Checking for idle state on each letter slowed several cases. Tracking only the active prefix without lazy allocation was a little faster on some holds but kept most of the previous memory cost.
+
+## DOM observers and optional images
+
+- Compared 982bdb63 to b169cb6c. Retain the ignored subtree only for the current observer delivery. Use the same layout filter for the Creator and Auto Record playbar slots. Private bytes increased by 30 to 1,155,086. Node gzip including notices rose by 18 to 522,345. The d8fbc815 private baseline used 515,967 bytes with HTTPS Brotli.
+- Checked the minified Vite observers in LinkeDOM with 2,400 generated batches and seven additional workloads. Menu, layout and Peek decisions matched, including changed targets, nested menus and attribute updates. Also matched 2,400 device picker outcomes and 540 Creator and Auto Record slot snapshots with production React, including fullscreen, missing controls and replacements. Over 12 batches of 24 changes within lyrics, calls to closest fell from 1,584 to 72 with 1,236 additional containment checks. Median across 26 pairs fell from 4.050 to 0.233 ms. For 120 isolated changes outside lyrics, medians were 3.485 and 3.572 ms.
+- With both playbar observers mounted, 114 batches dropped from 504 to 180 querySelector calls and from 9.862 to 3.803 ms across 35 samples. With Auto Record alone, 137 mixed batches took 5.933 vs 3.177 ms across 42 samples. For 83 batches of text, unrelated and mixed updates, 2.957 vs 3.054 ms across 49 samples. These figures exclude native observer scheduling and browser layout.
+- At 635cd1ef, both public hosts matched the local Apple Music credit avatar and Ko-fi cup by SHA-256. Together they cost 7,587 bytes when both are requested cold. The pinned jsDelivr copies advertise a year of immutable caching. On failure try the GitHub mirror, then keep the local note or cup outline. Checked 64 production React renders excluding the new image attributes and fallback icon, plus simulated load, retry and double failure. Private bytes fell by 9,878 to 1,145,208 and Node gzip by 8,393 to 513,952. The three private panel hashes stayed unchanged.
+- Discarded further compression changes on the b169cb6c assets. Taking the best of seven passes saved just six compressed bytes across the embedded private streams. Uniform smaller blocks increased size, joining the styles and markup saved 36 bytes privately but added 18 in the regular build, and byte-pair coding added 5,699 bytes to the private asset stream with the existing code limit. Estimates for pooling string literals lowered raw size but increased Brotli size.
 
 ## Follow-up measurements
 
