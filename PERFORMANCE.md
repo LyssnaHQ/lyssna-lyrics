@@ -693,6 +693,7 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 3c9afb99 | Keep embedded gzip payloads together for HTTP transfer | 1,356,831 | 687.69 |
 | ed7a43dc | Release expired playlist rows and isolate the Spotify page cache | 1,357,553 | 687.99 |
 | 4a51b884 | Cache the Spotify export logo with Wrapped | 1,357,553 | 687.99 |
+| 13ebe8b4 | Cache the clipboard stylesheet and limit What's New to shared controls | 1,357,686 | 688.07 |
 
 ## Clean builds at 6761838c
 
@@ -2200,6 +2201,13 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - 4a51b884. Keep the existing Spotify data URL with the private Wrapped panel. The regular build is byte-identical to ed7a43dc. Compared the 4,616-byte image URL and all other 41 expanded entries byte for byte. The export code did not change. Creator and Review retained both digests.
 - Private plugin 1,074,574 to 1,072,093 bytes. Local gzip 485,604 to 483,868 bytes, Brotli quality 4 from 483,895 to 481,832 and quality 5 from 459,042 to 456,960. The first update replaces the 47,337-byte Wrapped panel with 49,435 bytes. Future updates can reuse it while its digest stays the same and the cache retains it. A fresh download of all three panels plus the plugin grew 35 bytes at quality 4 and 362 bytes at gzip. Including the image directly inside the compressed script cost over 200 extra bytes. Grouping it at the end uses the same loader as the Review dictionary.
 - In 97 alternating Node VM measurements with file-backed responses, private startup took 27.06 vs 27.01 ms and Wrapped import took 3.49 vs 3.54 ms. No speed claim. Reproduced the regular build from a clean install and exercised the generated private loader with cold, missing, delayed and corrupt responses. These checks do not measure rendering or cache eviction in Spotify.
+
+## Sidebar CSS and private updates
+
+- 13ebe8b4. Keep the resize handle, menu and shared list rules in the main build. Include the queue, submission details, clipboard and feedback styles with the Review panel. The compiled style text for What's New fell from 35,994 to 9,466 characters, 392 to 88 selectors including nested rules and keyframes. Both build formats retained all 392 Review selectors with their declarations. Some independent groups changed order. The full Review styles grew by three newlines.
+- Verified the style strings from the built modules against both expanded asset tables and panel bodies. In React with LinkeDOM, matched 12 renders of What's New with 14, zero and failed simulated releases while the private panel host was unavailable. The same calls marked releases seen. Review matched after removing style elements across four active and inactive renders in each format. In 41 alternating pairs, 400 What's New style element creations took 1.26 vs 0.51 ms. This excludes real browser CSS parsing, layout, themes and Spotify.
+- Moving all of What's New into Review saved 6,038 local Brotli quality 4 bytes per cached update but would make its first open depend on the private panel download. Kept the independent entry. Over 129 alternating Node VM pairs with file-backed responses, private startup took 24.21 vs 24.12 ms, first Review import 2.99 vs 3.21 ms and startup with all panels 43.38 vs 43.43 ms. Standard startup took 26.49 vs 26.22 ms and with panels 45.25 vs 45.02 ms.
+- Private file 1,072,093 to 1,068,292 bytes. Local gzip 483,868 to 480,683, Brotli quality 4 from 481,832 to 479,209 and quality 5 from 456,960 to 453,835. Creator and Wrapped are unchanged. Review grows from 42,762 to 46,891 bytes, so a cold download including all three panels grows 1,506 bytes at quality 4. The previous build ca05e800 transferred 480,673 bytes for the hosted plugin, 699,578 with panels. The savings depend on retaining the cached panel.
 
 ## Follow-up measurements
 
