@@ -66,6 +66,7 @@ import { ago, HolderFace, reviewTime, ReviewUsername, submitterRole } from "./re
 import { ReviewList } from "./review-list";
 import { ReviewThread } from "./review-thread";
 import { SongSheetScope } from "../song-sheet";
+import type { ReviewTrack } from "./review-track";
 import { useReviewTrack } from "./use-review-track";
 import { useReviewField } from "./review-field";
 import {
@@ -87,7 +88,6 @@ import {
   timelineComments,
   type ReviewAction,
   type ReviewComment,
-  type ReviewTrack,
   type ReviewSubmission,
   type ReviewTimelineEvent,
 } from "./review-api";

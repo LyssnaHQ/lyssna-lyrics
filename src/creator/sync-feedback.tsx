@@ -17,7 +17,8 @@ import { lyssnaProfileUrl, SongSheetContext, SongSheetScope } from "../song-shee
 import { TrackArtwork } from "../spotify-artwork";
 import { readSidebarDetail, saveSidebarDetail } from "../sidebar-location";
 import type { LyssnaNotification, LyssnaNotifications } from "../lyssna-notifications";
-import { reviewDecisionLabel, reviewTrackInfo, revisionTtml, type ReviewComment, type ReviewSubmission, type ReviewTrack, type ReviewTrackSource } from "./review-api";
+import { reviewDecisionLabel, revisionTtml, type ReviewComment, type ReviewSubmission } from "./review-api";
+import { reviewTrackInfo, type ReviewTrack, type ReviewTrackSource } from "./review-track";
 import type { ReviewOpen } from "./review-editor";
 import { TimestampText } from "./review-timestamps";
 import { useReviewTrack } from "./use-review-track";

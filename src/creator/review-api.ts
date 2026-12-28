@@ -1,11 +1,6 @@
-import { ignoreFailure } from "../ignore-failure";
-import { deleteIfCurrent, setBounded } from "../bounded-cache";
 import { assistRequest } from "../assist-request";
-import type { Host, TtmlTrack } from "../host";
 import { hasLyssnaSession } from "../lyssna-account";
 import { consumeProblem, lyssnaResponseError } from "../lyssna-api";
-import { normalizeIsrc } from "../spotify-track-metadata";
-import { artistLabel, catalogueId, spotifySongKey } from "../spotify-song";
 
 export type ReviewAction = "approve" | "reject" | "request-changes";
 export type RejectReason =
@@ -111,15 +106,6 @@ export const isReviewDecision = (event: ReviewTimelineEvent) =>
 export const isReviewerActivity = (event: ReviewTimelineEvent) =>
   event.kind === "comment" || event.kind === "edited" || isReviewDecision(event);
 
-interface ReviewSong {
-  id: string;
-  title: string;
-  artists?: string[];
-  cover_url?: string;
-  links?: ReviewLink[];
-  current_revision_id?: string;
-}
-
 async function request(path: string, body?: object, accountId?: string, method?: "DELETE" | "PUT") {
   const response = await assistRequest(path, body, method, accountId, true);
   if (response?.ok) return response;
@@ -141,12 +127,12 @@ async function request(path: string, body?: object, accountId?: string, method?:
   throw new Error(problem?.message || "Lyssna is temporarily unavailable. Try again later.");
 }
 
-const get = async <T>(path: string, accountId?: string): Promise<T> => (await request(path, undefined, accountId)).json();
+export const getReview = async <T>(path: string, accountId?: string): Promise<T> => (await request(path, undefined, accountId)).json();
 const post = async <T>(path: string, body: object): Promise<T> => (await request(path, body)).json();
 const segment = (value: string) => encodeURIComponent(value);
 
 export const openReviews = (accountId: string, offset: number, limit: number) =>
-  get<ReviewSubmission[]>(`/v1/submissions?status=open&limit=${limit}&offset=${offset}`, accountId);
+  getReview<ReviewSubmission[]>(`/v1/submissions?status=open&limit=${limit}&offset=${offset}`, accountId);
 
 const decisionLabels = new Map([
   ["approved", "Approved"],
@@ -162,7 +148,7 @@ export const isSelfApprovedSubmission = (submission: ReviewSubmission) =>
 
 export async function reviewHistory(offset: number, limit: number) {
   const maxOffset = 100_000; // The submissions API caps the offset here.
-  const submissions = await get<ReviewSubmission[]>(`/v1/submissions?status=all&limit=${limit}&offset=${offset}`);
+  const submissions = await getReview<ReviewSubmission[]>(`/v1/submissions?status=all&limit=${limit}&offset=${offset}`);
   return {
     items: submissions.filter(submission => reviewDecisionLabel(submission.status)),
     nextOffset: submissions.length === limit && offset < maxOffset ? Math.min(offset + limit, maxOffset) : undefined,
@@ -170,7 +156,7 @@ export async function reviewHistory(offset: number, limit: number) {
 }
 
 export const reviewSubmission = (id: string, accountId?: string) =>
-  get<ReviewSubmission>(`/v1/submissions/${segment(id)}`, accountId);
+  getReview<ReviewSubmission>(`/v1/submissions/${segment(id)}`, accountId);
 
 /** Takes a submission's review lock, or with takeover moves it from the reviewer holding it. */
 export const takeReviewLock = (id: string, takeover = false) =>
@@ -179,9 +165,9 @@ export async function releaseReviewLock(id: string) {
   await request(`/v1/submissions/${segment(id)}/review-lock`, undefined, undefined, "DELETE");
 }
 export const reviewComments = (id: string) =>
-  get<ReviewComment[]>(`/v1/submissions/${segment(id)}/comments`);
+  getReview<ReviewComment[]>(`/v1/submissions/${segment(id)}/comments`);
 export const reviewTimeline = async (id: string, accountId?: string) =>
-  (await get<{ events: ReviewTimelineEvent[] }>(`/v1/submissions/${segment(id)}/timeline`, accountId)).events;
+  (await getReview<{ events: ReviewTimelineEvent[] }>(`/v1/submissions/${segment(id)}/timeline`, accountId)).events;
 export const reviewVersions = (events: ReviewTimelineEvent[]) =>
   events.filter((event): event is ReviewTimelineEvent & { version: number; revision_id: string } =>
     !!event.revision_id && !!event.version).sort((a, b) => b.version - a.version);
@@ -216,92 +202,6 @@ export async function restoreReviewLine(submission: ReviewSubmission, from: stri
   return (await request(`/v1/submissions/${segment(submission.id)}/restore-lines`, {
     head_revision_id: submission.head_revision_id, from_revision_id: from, ops: [op],
   }, accountId)).json();
-}
-
-// Desktop submissions can identify the recording solely by ISRC. Spotify
-// search is ranked, so verify the recording code before using any result.
-async function findRecording(host: Host, isrc: string) {
-  const query = "isrc:" + isrc;
-  const checked = new Set<string>();
-  for (const search of [host.searchTrackSuggestions, host.searchTracks]) {
-    const results = await search(query).catch(() => []);
-    const matches = await Promise.all(results.map(async track => {
-      const id = spotifySongKey(track.uri);
-      if (!id || !track.uri.startsWith("spotify:track:") || checked.has(id)) return;
-      const code = await host.lookupIsrc(id, track.external_ids?.isrc).catch(ignoreFailure);
-      if (code) checked.add(id);
-      return code === isrc ? id : undefined;
-    }));
-    const ids = matches.filter((id): id is string => !!id);
-    if (ids.length === 1) return ids[0];
-    if (ids.length > 1) {
-      const status = await Promise.all(ids.map(id => host.trackPlayability("spotify:track:" + id).catch(ignoreFailure)));
-      return ids.find((_, i) => status[i]?.playable) ?? ids[0];
-    }
-  }
-}
-
-async function reviewTrack(submission: ReviewTrackSource, host: Host) {
-  const spotify = (links?: ReviewLink[]) =>
-    links?.find(
-      (link) =>
-        link.platform === "spotify" &&
-        catalogueId.test(link.external_id),
-    )?.external_id;
-  const source = submission.id && !submission.proposed_links
-    ? await reviewSubmission(submission.id).catch(() => submission) : submission;
-  const songId = source.song_id ?? submission.song_id;
-  const song = () => songId ? get<ReviewSong>(`/v1/songs/${segment(songId)}`).catch(ignoreFailure) : undefined;
-  const proposed = spotify(source.proposed_links);
-  if (proposed) return { id: proposed, song };
-  const linked = await song();
-  const direct = spotify(linked?.links);
-  if (direct) return { id: direct, linked };
-  const codes = new Set([...(source.proposed_links ?? []), ...(linked?.links ?? [])]
-    .filter(link => link.platform === "isrc").map(link => normalizeIsrc(link.external_id)));
-  for (const isrc of codes) {
-    if (!isrc) continue;
-    const id = await findRecording(host, isrc);
-    if (id) return { id, linked, isrc };
-  }
-  return { linked, isrc: [...codes].find(Boolean) };
-}
-
-export type ReviewTrackSource = Partial<Pick<ReviewSubmission, "id" | "song_id" | "proposed_links">>;
-export type ReviewTrack = { uri?: string; isrc?: string; cover?: string; artists?: string; artistLinks?: TtmlTrack["artists"] };
-const reviewTracks = new Map<string, Promise<ReviewTrack>>();
-
-export function reviewTrackInfo(submission: ReviewTrackSource, host: Host) {
-  const proposed = submission.proposed_links?.filter(link => link.platform === "spotify" || link.platform === "isrc")
-    .map(link => link.external_id).join(",");
-  const key = `${submission.id ?? ""}:${submission.song_id ?? ""}:${proposed ?? ""}`;
-  const cached = reviewTracks.get(key);
-  if (cached) return cached;
-  const info = reviewTrack(submission, host).then(async ({ id, linked, song, isrc }): Promise<ReviewTrack> => {
-    const artists = linked?.artists?.join(", ");
-    const cover = linked?.cover_url?.startsWith("https://") ? linked.cover_url : undefined;
-    if (!id) return { artists, cover, isrc };
-    const uri = `spotify:track:${id}`;
-    const playing = host.track();
-    if (playing?.id === id && playing.cover) return {
-      uri, isrc, cover: playing.cover, artists: playing.artists,
-      artistLinks: playing.artistLinks?.length ? playing.artistLinks : [{ name: playing.artists, uri: playing.artistUri }],
-    };
-    if (cover && artists) return { uri, isrc, cover, artists };
-    const track = await host.lookupTrack(id).catch(ignoreFailure);
-    const image = track?.album?.images?.findLast(image => image.url)?.url;
-    const fallback = image ? undefined : await song?.();
-    const fallbackCover = fallback?.cover_url?.startsWith("https://") ? fallback.cover_url : undefined;
-    return { uri, isrc, cover: image ?? cover ?? fallbackCover, artistLinks: track?.artists,
-      artists: artistLabel(track?.artists) || artists || fallback?.artists?.join(", ") };
-  });
-  setBounded(reviewTracks, key, info, 128);
-  void info.then(track => {
-    if (!track.cover || !track.uri) deleteIfCurrent(reviewTracks, key, info);
-  }, () => {
-    deleteIfCurrent(reviewTracks, key, info);
-  });
-  return info;
 }
 
 export const REVIEWER_ROLES = ["reviewer", "moderator", "admin"];

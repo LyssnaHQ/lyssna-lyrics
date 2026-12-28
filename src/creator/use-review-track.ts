@@ -1,6 +1,6 @@
 import { useEffect, useState, type RefObject } from "react";
 import type { Host } from "../host";
-import { reviewTrackInfo, type ReviewTrack, type ReviewTrackSource } from "./review-api";
+import { reviewTrackInfo, type ReviewTrack, type ReviewTrackSource } from "./review-track";
 import { watchVisibility } from "./watch-visibility";
 
 export function useReviewTrack(host: Host, submission: ReviewTrackSource | undefined, whenVisible?: RefObject<HTMLElement | null>) {

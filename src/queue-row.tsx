@@ -4,7 +4,7 @@ import { ignoreFailure } from "./ignore-failure";
 import { dateAndTime } from "./local-date";
 import { preventDefault } from "./listen";
 import { cataloguePath, type Host, type TtmlTrack } from "./host";
-import { reviewTrackInfo } from "./creator/review-api";
+import { reviewTrackInfo } from "./creator/review-track";
 import { catalogueId } from "./spotify-song";
 import { TrackArtwork } from "./spotify-artwork";
 import { CatalogueLink } from "./track-metadata";
