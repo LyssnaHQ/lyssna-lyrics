@@ -1,6 +1,6 @@
 import { isBoolean, isString, isStringArray } from "../value-types";
 import { ignoreFailure } from "../ignore-failure";
-import { readLocal } from "../local-storage";
+import { cachedParser, readLocal } from "../local-storage";
 import { listen } from "../listen";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { marketplaceIndex } from "../marketplace-index";
@@ -182,16 +182,6 @@ export function useEnhancedPerformance() {
   return useSyncExternalStore(subscribeSettings, lyssnaPerformanceEnabled);
 }
 
-type FolderSnapshot = {
-  value: string | null;
-  folders: PlaylistFolderEntry[];
-  byId: Map<string, PlaylistFolderEntry>;
-};
-
-// A menu can trigger many mutations. Share its parsed library until the
-// storage value changes and let GC reclaim it between menu openings.
-let cachedFolders: WeakRef<FolderSnapshot> | undefined;
-
 function readFolderPlaylists(items: unknown) {
   const playlists: PlaylistFolderPlaylistEntry[] = [];
   if (!Array.isArray(items)) return playlists;
@@ -204,11 +194,7 @@ function readFolderPlaylists(items: unknown) {
   return playlists;
 }
 
-function folderSnapshot(): FolderSnapshot {
-  const value = storage.get(folderKey);
-  const cached = cachedFolders?.deref();
-  if (cached && cached.value === value) return cached;
-
+const parseFolders = cachedParser((value: string | null) => {
   const folders: PlaylistFolderEntry[] = [];
   const byId = new Map<string, PlaylistFolderEntry>();
   const saved = parse(value);
@@ -223,10 +209,10 @@ function folderSnapshot(): FolderSnapshot {
       byId.set(entry.id, entry);
     }
   }
-  const snapshot = { value, folders, byId };
-  cachedFolders = new WeakRef(snapshot);
-  return snapshot;
-}
+  return { folders, byId };
+});
+
+const folderSnapshot = () => parseFolders(storage.get(folderKey));
 
 export function getCachedPlaylistFolders() {
   return folderSnapshot().folders;

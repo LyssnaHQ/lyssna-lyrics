@@ -1,13 +1,13 @@
 import { listen } from "./listen";
 import { ignoreFailure } from "./ignore-failure";
-import { readLocal, writeLocal, writeLocalJson } from "./local-storage";
+import { cachedParser, readLocal, writeLocal, writeLocalJson } from "./local-storage";
 import { orders } from "./contribution-order";
 import { normalizeName, owned, ownedPlaylists, playlistPlatform, syncPlaylistRows } from "./submission-library";
 import type { Feedback } from "./feedback-notice";
 import type { Host } from "./host";
 import { cachedLyssnaProfile, lyssnaSessionIdentity, subscribeLyssnaAccount } from "./lyssna-account";
 import { readActAs, subscribeActAs } from "./lyssna-act-as";
-import type { LyssnaNotifications } from "./lyssna-notifications";
+import type { LyssnaNotification, LyssnaNotifications } from "./lyssna-notifications";
 import { syncFeedbackChanged } from "./creator/submission-feedback";
 import { cataloguePlaylist, playlistId as parsePlaylistId } from "./spotify-song";
 import { playlistTitles as kinds, submissionCover } from "./submission-cover";
@@ -35,9 +35,10 @@ export const playlistChanges = new EventTarget();
 const reschedule = () => playlistChanges.dispatchEvent(new Event("schedule"));
 export const playlistKey = (account: string, spotify: string, kind: Kind) =>
   `lyssna.${kind === "submissions" ? "submission" : kind}-playlist.${account}.${encodeURIComponent(spotify)}`;
-export function readPlaylist(key: string): Preferences {
+export const readPlaylist = (key: string) => parsePlaylist(readLocal(key));
+
+function parsePlaylist(raw: string | null): Preferences {
   const defaults: Preferences = { order: "newest", includeMinor: false, schedule: "upload" };
-  const raw = readLocal(key);
   if (!raw) return defaults;
   const data = JSON.parse(raw) as Preferences;
   if ((data.uri && !cataloguePlaylist.test(data.uri)) || !Object.hasOwn(orders, data.order) ||
@@ -252,24 +253,35 @@ export function startSubmissionPlaylist(host: Host, notifications: LyssnaNotific
   };
 }
 
-// Linked playlists share one snapshot. Only Submissions also responds to closures.
+// Only Submissions also responds to closures. A published page is immutable.
+// Reuse its dates until a future entry becomes eligible or the clock rolls back.
+type Times = { approval: number; submission: number; next: number; count: number };
+const pageTimes = new WeakMap<readonly LyssnaNotification[], Times>();
 function submissionTimes(notifications: LyssnaNotifications, now: number) {
-  let approval = -Infinity, submission = -Infinity;
-  for (const entry of notifications.snapshot().entries) {
+  const { entries } = notifications.snapshot();
+  const previous = pageTimes.get(entries);
+  if (previous?.count === entries.length && previous.submission <= now && now < previous.next) return previous;
+  let approval = -Infinity, submission = -Infinity, next = Infinity;
+  for (const entry of entries) {
     const approved = entry.kind === "submission.approved";
     if (!approved && !["submission.rejected", "submission.replaced", "submission.withdrawn"].includes(entry.kind)) continue;
     const time = Date.parse(entry.created_at);
     if (time <= now) {
       submission = Math.max(submission, time);
       if (approved) approval = Math.max(approval, time);
-    }
+    } else if (time < next) next = time;
   }
-  return { approval, submission };
+  const result = { approval, submission, next, count: entries.length };
+  pageTimes.set(entries, result);
+  return result;
 }
 
 function startSchedule(host: Host, notifications: LyssnaNotifications, discover: () => void) {
   const timers: Partial<Record<Kind, number>> = {};
   const startedAt = Date.now();
+  // A saved playlist can contain thousands of tracks. Only the scheduler
+  // shares parsed preferences. Editors always get a fresh object.
+  const parsers: Partial<Record<Kind, typeof parsePlaylist>> = {};
   function schedule(kinds: Kind[], upload = false) {
     // Cancel first. An account change must also stop timers for lost access.
     for (const kind of kinds) window.clearTimeout(timers[kind]);
@@ -277,20 +289,23 @@ function startSchedule(host: Host, notifications: LyssnaNotifications, discover:
     const spotify = host.spotifyUsername();
     if (!profile?.id || !spotify || readActAs()) return;
     const now = Date.now();
-    let updates: ReturnType<typeof submissionTimes> | undefined;
+    let updates: Times | undefined;
     for (const kind of kinds) {
       if (withReviews(kind) && !canReview(profile.role)) continue;
       const key = playlistKey(profile.id, spotify, kind);
       try {
-        const prefs = readPlaylist(key);
+        const raw = readLocal(key);
+        if (!raw) continue;
+        const parse = parsers[kind] ??= cachedParser(parsePlaylist);
+        const prefs = parse(raw);
         if (!prefs.uri || prefs.schedule === "manual") continue;
         // A newly discovered Submissions playlist hasn't synced on this client yet.
         const onUpload = kind === "submissions" && prefs.schedule === "upload";
-        if (!prefs.lastRun && !onUpload) {
-          prefs.lastRun = now - 1;
-          writeLocalJson(key, prefs);
+        let lastRun = prefs.lastRun ?? 0;
+        if (!lastRun && !onUpload) {
+          lastRun = now - 1;
+          writeLocalJson(key, { ...prefs, lastRun });
         }
-        const lastRun = prefs.lastRun ?? 0;
         let due: number;
         if (prefs.schedule === "upload") {
           const stamp = key + ".upload";

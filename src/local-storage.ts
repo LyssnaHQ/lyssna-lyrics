@@ -14,6 +14,19 @@ export function writeLocalJson(key: string, value: unknown) {
   localStorage.setItem(key, JSON.stringify(value));
 }
 
+// Keep only the latest parse while it is useful. Callers must read storage
+// every time, treat the result as immutable and tolerate a cache miss after GC.
+export function cachedParser<Raw extends string | null, T>(parse: (raw: Raw) => T) {
+  let last: WeakRef<{ raw: Raw; value: T }> | undefined;
+  return (raw: Raw) => {
+    const cached = last?.deref();
+    if (cached && raw === cached.raw) return cached.value;
+    const value = parse(raw);
+    last = new WeakRef({ raw, value });
+    return value;
+  };
+}
+
 // Optional preferences and drafts can stay in memory when storage fails.
 export function tryReadLocal(key: string) {
   try { return readLocal(key); }
