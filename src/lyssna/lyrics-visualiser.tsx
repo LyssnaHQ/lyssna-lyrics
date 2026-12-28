@@ -55,13 +55,15 @@ export function LyricsVisualiser({
     const targets = new Float32Array(VISUALISER_BARS);
     const shown = new Float32Array(VISUALISER_BARS);
     const peaks = new Float32Array(VISUALISER_BARS).fill(0.5);
-    const surface = { canvas: element, heights: new Float32Array(VISUALISER_BARS), rise: new Float32Array(VISUALISER_BARS) };
+    const surface = {
+      canvas: element, heights: new Float32Array(VISUALISER_BARS), rise: new Float32Array(VISUALISER_BARS),
+      left: new Float32Array(VISUALISER_BARS), barWidth: 0, peak: 0,
+    };
     motion.current = surface;
     let sampled = -Infinity;
     let hasTargets = false;
     let colour = "";
     let checked = 0;
-    let lit = false;
     let drawnAt = 0;
     let cssWidth = 0;
     let cssHeight = 0;
@@ -71,7 +73,8 @@ export function LyricsVisualiser({
       view.cancelAnimationFrame(frame);
       frame = drawnAt = 0;
       sampled = -Infinity;
-      lit = hasTargets = false;
+      surface.peak = 0;
+      hasTargets = false;
       shown.fill(0);
       targets.fill(0);
       surface.heights.fill(0);
@@ -92,19 +95,18 @@ export function LyricsVisualiser({
     });
     observer.observe(element);
     const radii = [0, 0, 0, 0];
-    const left = new Float32Array(VISUALISER_BARS);
+    const { left } = surface;
     const pixels = new Int32Array(VISUALISER_BARS);
     let previousRadius = 0;
-    let barWidth = 0;
     let previousWidth = 0;
     const draw = (time: number) => {
-      if (!live.current && !lit) return release();
+      if (!live.current && !surface.peak) return release();
       frame = view.requestAnimationFrame(draw);
       if (time - sampled >= 32) {
         sampled = time;
         hasTargets = sampleBars(live.current ? source.current() : undefined, targets, peaks);
       }
-      if (!lit && !hasTargets) return;
+      if (!surface.peak && !hasTargets) return;
       // Only 48 rounded bars. Bound the backing store to about 2 MiB
       // per RGBA buffer even on large or high-DPI windows.
       const ratio = Math.min(2, view.devicePixelRatio || 1, Math.sqrt(524288 / (cssWidth * cssHeight)));
@@ -116,8 +118,8 @@ export function LyricsVisualiser({
         element.width = width;
         element.height = height;
       }
-      const checkColour = !colour || time - checked > 500;
-      if (checkColour) {
+      const lastColour = colour;
+      if (!colour || time - checked > 500) {
         colour = view.getComputedStyle(element).color;
         checked = time;
       }
@@ -125,15 +127,16 @@ export function LyricsVisualiser({
         previousWidth = width;
         const slot = width / shown.length;
         const bar = Math.max(1, slot * VISUALISER_BAR_FILL);
-        barWidth = Math.round(bar);
+        surface.barWidth = Math.round(bar);
         for (let i = 0; i < left.length; i++) left[i] = Math.round(i * slot + (slot - bar) / 2);
       }
+      const { barWidth } = surface;
       const radius = Math.min(barWidth * 0.3, 4 * ratio);
       const seconds = drawnAt && !resized ? Math.max(0.004, (time - drawnAt) / 1000) : 0;
       drawnAt = time;
-      let changed = resized || checkColour || radius !== previousRadius;
+      let changed = resized || colour !== lastColour || radius !== previousRadius;
       previousRadius = radius;
-      lit = false;
+      let tallest = 0;
       // Express the attack and decay in seconds so a 165 Hz display
       // doesn't drain each beat between two samples.
       const dt = Math.min(0.1, seconds || 1 / 60);
@@ -147,10 +150,11 @@ export function LyricsVisualiser({
         const fraction = tall / height;
         surface.rise[index] = seconds ? (fraction - surface.heights[index]) / seconds : 0;
         surface.heights[index] = fraction;
-        lit ||= tall > 0;
+        tallest = Math.max(tallest, tall);
         changed ||= pixels[index] !== tall;
         pixels[index] = tall;
       }
+      surface.peak = Math.fround(tallest / height);
       // Keep physics current even when pixel rounding hides the change.
       if (!changed) return;
       context.clearRect(0, 0, width, height);

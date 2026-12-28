@@ -22,7 +22,8 @@ import {
 import { windowPosition } from "./window-activity";
 import { frameDue } from "./frame-cap";
 import { trackGravityStage, type GravityBody } from "../gravity-frame";
-import { collideWithVisualiser, type VisualiserFrame } from "./visualiser-frame";
+import { collideWithVisualiser } from "./gravity-visualiser";
+import type { VisualiserFrame } from "./visualiser-frame";
 import { drawLinks } from "./gravity-links";
 
 function relative(element: Element | null | undefined, stage: DOMRect) {
@@ -349,11 +350,7 @@ export function runGravityScene({
       step(active, dt, field, motion, exiting);
       if (adjust) for (const body of active)
         adjustRotation(body, body.previousAngle!, maxRotation, rotationSpeed);
-      if (visualiser && field.bars) {
-        for (const body of active) {
-          if (body.entryFrame !== renderFrame) collideWithVisualiser(body, visualiser, field.bars);
-        }
-      }
+      if (visualiser && field.bars) collideWithVisualiser(active, renderFrame, visualiser, field.bars);
       if (bounceWords) bounceWordsApart(active, field);
     }
     if (!reduceMotion || layout) view.paint();
