@@ -627,6 +627,9 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 00778a49 | Compact the third-party notice header | 1,442,818 | 710.85 |
 | b0cf1d0e | Load Creator editing tools on demand | 1,417,399 | 708.56 |
 | a42117d3 | Stabilize minified panel imports | 1,417,095 | 708.34 |
+| 50fb9bf6 | Split Creator tools and reuse voice matches | 1,417,235 | 708.46 |
+| cc2ea4a3 | Price text matches with actual Huffman widths | 1,416,771 | 708.05 |
+| b3087113 | Pack the Wrapped decoder only once | 1,414,971 | 706.68 |
 
 ## Clean builds at 6761838c
 
@@ -1883,6 +1886,21 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - Direct imports changed the plugin export list. Rolldown renumbered panel imports, invalidating even unchanged downloads. With stable internal export names in both builds, Settings, Wrapped and review had identical bodies across the same edit. Their tables still changed. Wrapped and review can reuse 56,989 cached bytes. Switching to that naming once changes all three private URLs.
 - The private file fell from 1,246,589 to 1,203,748 bytes. Including all three compressed panels, 1,395,442 to 1,365,419 bytes before HTTP compression. The new Creator panel accounts for 104,682 bytes. These figures exclude fonts and reading engines. The previous plugin transferred 565,181 bytes over Brotli.
 - The clean build reproduced the standard plugin and both companions built. Checked all four module imports, shared live bindings, failed download recovery, mismatched panel bytes, missing keys and 590 reading requests using generated data.
+
+## Creator modules and singer matching
+
+- At 50fb9bf6 the model keeps 94 lines of types and exports. Source matching, Genius merges, timing edits, section edits and voices moved to dedicated modules. The existing artist aliases and excluded fragments live in data. The 119 exported names including types matched. Runtime exports and output matched for 560 preview and export drafts and 720 edit sequences including heading moves, timing changes, translations and backing vocals.
+- Cache credited singers and repeated section headings for one draft. Build fragment lists only if a match needs them. Across 15,000 generated drafts and 186,295 lines, serialized output and the patterns of row and unit reuse matched. The comparison included mixed scripts, duplicate credits, accents, combined voices, blank names and ties.
+- In 31 alternating pairs on minified Vite model builds, 420 passes on a 96-line duet went from 8.46 to 4.40 ms. With partial names, 310 passes on 96 lines took 8.79 and 6.27 ms. For 192 lines with shared vocals, 135 passes took 7.95 and 5.04 ms. A second pass rewrite varied with the data. A shared cache helper cost another nine bytes and was slower on partial names. Kept the existing side selection.
+- The regular module added 140 bytes, the private Creator file added 107 and the private plugin stayed at 1,203,748. Settings, review and Wrapped matched byte for byte. Live bf53e944 transferred 549,731 Brotli bytes, or 711,402 bytes including the three optional panels on a cold cache.
+
+## Text packing and the Wrapped video worker
+
+- At cc2ea4a3 the multi-section compressor looks for matches from three bytes with a 256-candidate limit. The fourth and last pass uses the actual Huffman widths. Standalone packing stays unchanged, preserving the cached WASM. Seven top-level gzip streams expanded identically via DecompressionStream and other contents matched. The measurements included 820 generated payloads totaling 2,601,779 bytes around window boundaries, 814 nonempty forced paths with a large buffer and 205 individual gzip comparisons. The raw fragments also matched.
+- In 19 alternating pairs the median build cost for eight streams rose from 136.325 to 147.602 ms in Node. Fixed 8 KiB blocks cost 2,667 bytes. One additional pass in a separate comparison saved just 13 bytes. Kept four passes. Regular size fell 464 bytes, Node gzip went from 718,967 to 718,694 bytes. Private size fell 192 bytes to 1,203,556. Node gzip on that pair went from 557,838 to 557,689.
+- At b3087113 the Wrapped panel carries the video decoder as source inside its existing compressed payload. The decoded production worker matched all 6,420 bytes, SHA-256 `f038dc8c4b421533a28ea76a9aadae2addb54a91c185fe50a33267fa59336afb`. The panel went from 30,848 to 29,498 bytes. The regular plugin shed 1,800 bytes. The private plugin size held steady.
+- All 52 simulated cases matched including blocked workers, fallback URLs, abort, timeout, playback, pause, replay, synthetic frames, draw failure and termination. Across 23 alternating pairs, 60 starts and cancellations took 5.967 and 0.843 ms with mocked Blob workers, 7.743 and 1.702 ms with data URL fallback. This excludes actual worker startup, decoding and Spotify.
+- The compression change refreshes all three private panel hashes once. Their combined cold size is 160,229 bytes, including 26,074 for review, 104,657 for Creator and 29,498 for Wrapped.
 
 ## Follow-up measurements
 
