@@ -698,6 +698,7 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 177cea7b | Decode missing local tags on demand and prepare each playlist match once | 1,358,171 | 688.38 |
 | 1de9831e | Release stale local scans with a shared cache timer | 1,358,372 | 688.42 |
 | fe0dd734 | Share lookup lifetimes and release idle request caches | 1,358,574 | 688.51 |
+| 59cc3e8b | Delay the packed Han index and share spacing rules | 1,358,377 | 688.27 |
 
 ## Clean builds at 6761838c
 
@@ -2241,6 +2242,14 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - With 128 synthetic tracks, 96 songwriter and Apple queries each and 32 translations of 140 lines, the median net heap after idle expiry and forced collection was 1,576,752 vs 1,176 bytes in 11 alternating Node pairs. All 24 sampled references survived before and none after. The retained design fired 9 times vs 97 with individual expiry on the same workload.
 - Median of 43 alternating pairs with simulated responses, excluding real Spotify and network time. For 28,000 hits, validating track IDs only on misses and returning cached promises directly took Spotify reads from 3.050 to 0.933 ms and songwriter reads from 2.681 to 0.996 ms. For 6,300 misses, Spotify took 5.906 vs 5.375 ms and songwriter reads 4.578 vs 3.333 ms. The first shared implementation slowed credit reads. Collecting names in one pass fixed that. Translation timings were mixed at 1.650 vs 1.647 ms for 5,500 hits and 7.498 vs 7.648 ms for 900 misses.
 - Private file 1,068,978 to 1,069,172 bytes, gzip 481,056 to 481,230 and local Brotli 5 from 454,094 to 454,176. Three panel hashes stayed the same. The clean regular build repeated byte for byte. Beat Saber grew from 60,529 to 60,641 bytes.
+
+## Deferred offline reading index
+
+- Compared with eaf4fe9c. Sort Han terms within each code width and encode them with the existing prefix format. Load the index on first use from the same buffer as other pages. The build caps the dictionary at 1,024 terms for 10-bit indices. Cache separator rules with Unicode classifications. Keep fallback data in the plugin for offline use.
+- The expanded table went from 42,666 to 41,624 bytes, gzip from 30,052 to 29,657. Including reader code, the private plugin fell from 1,069,172 to 1,068,971 bytes. Node gzip fell from 481,230 to 480,888, local Brotli 4 from 479,439 to 479,271 and Brotli 5 from 454,176 to 454,131. The three panel hashes did not change.
+- Two minified readers matched 1,406,720 comparisons over all Unicode code points, BMP neighbors and 96,000 generated strings. Also matched 2,354,418 reads varying punctuation, page order and numeric, alphabetic and Han neighbors, and four strings of 20,992 to 106,148 code units. This uses the built table after decompression in Node.
+- Across 31 alternating pairs, the median for 100 initializations and a first kana lookup went from 5.169 to 0.165 ms, first Han from 5.054 to 4.651 ms. With forced collection over seven pairs of 120 readers, median heap plus ArrayBuffer bytes per reader went from 86,411 to 50,466 after kana and 80,307 to 67,058 after Han. Only one fallback reader is shared in the plugin.
+- Across 49 alternating pairs of 6,000 generated strings of 24 characters, warm kana went from 2.108 to 1.908 ms, kana mixed with Han 3.026 to 2.763, Han with numbers and punctuation 4.618 to 3.004, and several scripts together 4.170 to 3.473. Pure Han (1.890 to 1.875) and Korean (3.203 to 3.211) were close. Keeping a second set of terms with leading spaces sped up pure Han but increased retained memory above the old reader. Rejected it.
 
 ## Follow-up measurements
 
