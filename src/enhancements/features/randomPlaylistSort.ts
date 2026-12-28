@@ -1,27 +1,22 @@
 import { watchPlaylistPlayback } from "../watchPlaylistPlayback";
-import { isNumber, isString } from "../../value-types";
+import { isString } from "../../value-types";
 import { focusWithoutScroll } from "../../focus";
 import { sortedQueue, type PlaylistTrack, type SkipTarget } from "./playlist-queue";
-import { setBounded } from "../../bounded-cache";
 import { stopPropagation } from "../../listen";
 import { readSettingFlag, settingsEvent } from "../../settings";
-import { matchRecordingRows, recordingKey, watchRecordingMatches } from "../../creator/recording-identity";
+import { watchRecordingMatches } from "../../creator/recording-identity";
 import { cataloguePlaylist, playlistContentsChanged, playlistPath } from "../../spotify-song";
-import { recordedTracksByKey, recordingPercent, savedAudioCleared, savedAudioUpdated, type RecordingCoverage, type RecordingUpdate } from "../../creator/captured-replay";
+import { recordedTracksByKey, savedAudioCleared, savedAudioUpdated, type RecordingUpdate } from "../../creator/captured-replay";
 import { playbackIsLocal, requireLocalPlayback } from "../../spotify-connect";
 import { sortedPlaylistContext, spicetify, spotikit, type Host } from "../../host";
 import { getSetting, subscribeSettings } from "../config";
 import { changedTreeMatches, findElement, useVisibleEncoreMenuOrder } from "../dom";
 import { rowProps, rowSelector } from "../trackRows";
-import { rankedOrder } from "../../ranked-order";
-import { orderKey } from "./playlist-order";
+import {
+  createPlaylistPages, recordingOrder,
+  type PlaylistEntry, type Query, type RecordingScores, type Rows, type Sort, type SortedQuery,
+} from "./playlist-pages";
 
-type Sort = { field: string; order: string; lyssnaRandomSeed?: number; lyssnaRecorded?: "asc" | "desc"; lyssnaRecordingRevision?: number };
-type Query = { sort?: Sort; offset?: number; limit?: number; [key: string]: unknown };
-type SortedQuery = Query & { sort: Sort };
-type Track = PlaylistTrack & { duration?: number | { milliseconds?: number }; duration_ms?: number };
-type Rows = Record<string, unknown> & { totalLength: number };
-type PlaylistEntry = Track | null | undefined;
 type LegacyRows = Rows & { items: PlaylistEntry[]; mayHaveMore?: boolean };
 type ListRows = Rows & { data: PlaylistEntry[] };
 type PlaylistAPI = {
@@ -46,13 +41,9 @@ const playbackRow = "data-lyssna-random-playback-row";
 const playbackButton = "data-lyssna-random-playback-button";
 const randomNumber = () => crypto.getRandomValues(new Uint32Array(1))[0];
 
-function trackDuration(track: Track) {
-  return isNumber(track.duration) ? track.duration : track.duration?.milliseconds ?? track.duration_ms;
-}
-
 function matchesPlaylistItem(row: HTMLElement, playlist: string, uid: string) {
   for (const props of rowProps(row, 32)) {
-    const item = props.item as Track | undefined;
+    const item = props.item as PlaylistTrack | undefined;
     if (props.contextUri === playlist && (props.uid ?? item?.uid) === uid) return true;
   }
   return false;
@@ -136,7 +127,6 @@ export function startRandomPlaylistSort(host: Host) {
   const readPlaylist = playlists.getPlaylist.bind(playlists);
   const play = player.play.bind(player);
   const launchSeed = randomNumber();
-  const snapshots = new Map<string, { uri: string; expires: number; pending: Promise<Rows>; moved?: () => boolean }>();
   let frame = 0;
   let trigger: HTMLButtonElement | undefined;
   let triggerLabel: string | null = null;
@@ -150,21 +140,13 @@ export function startRandomPlaylistSort(host: Host) {
   let recordingEnabled = readSettingFlag("playlist_recording_progress");
   const custom = (uri: string, query?: Query): query is SortedQuery => cataloguePlaylist.test(uri) &&
     ((recordingEnabled && !!query?.sort?.lyssnaRecorded) || (Number.isSafeInteger(query?.sort?.lyssnaRandomSeed) && enabled()));
-  type Entry = { coverage: RecordingCoverage; duration?: number };
-  let scores: Promise<Map<string, Entry>> | undefined;
+  let scores: Promise<RecordingScores> | undefined;
   function recordingScores() {
     return scores ??= recordedTracksByKey()
       .catch(error => { scores = undefined; throw error; });
   }
-  function recordingOrder(records: Map<string, Entry>, track: PlaylistEntry) {
-    if (!track?.uri) return 0;
-    const item = records.get(recordingKey(track.uri));
-    if (!item) return 0;
-    const duration = trackDuration(track);
-    const percent = item.coverage.sealed ? 100 : recordingPercent(item.coverage, duration || item.duration || 0, false) ?? 0;
-    // Reserve zero for unrecorded tracks. Each version has its own 0-100 range.
-    return (item.coverage.version ?? 1) * 101 + percent;
-  }
+  const { snapshots, sortedPage, withSortedPage } = createPlaylistPages(launchSeed, custom, recordingScores);
+
   let refreshTimer: number | undefined;
   // The progress rings listen directly to saves. Keep the sort snapshot
   // unchanged during capture, even if Spotify requests another page.
@@ -236,70 +218,6 @@ export function startRandomPlaylistSort(host: Host) {
     for (const [key, entry] of snapshots) if (entry.uri === uri) snapshots.delete(key);
     refreshProgressSort(uri);
   });
-  const nativeQuery = (query: Query, limit: number) => ({ ...query, sort: undefined, offset: 0, limit });
-
-  async function sortedPage<K extends "items" | "data", P extends Rows & Record<K, PlaylistEntry[]>>(
-    uri: string, query: Query | undefined, key: K, reader: (uri: string, query?: Query) => Promise<P>,
-    playback = false,
-  ): Promise<P> {
-    if (!custom(uri, query)) return reader(uri, query);
-    const direction = query.sort.lyssnaRecorded;
-    const seed = launchSeed ^ (query.sort.lyssnaRandomSeed ?? 0);
-    const options = nativeQuery(query, -1);
-    const cacheKey = JSON.stringify([key, uri, direction, seed, options]);
-    let entry = snapshots.get(cacheKey);
-    if (!entry || entry.expires <= Date.now()) {
-      const pending = Promise.all([reader(uri, options), direction ? recordingScores() : undefined]).then(async ([result, progress]) => {
-        if (result[key].length !== result.totalLength) throw new Error("Spotify returned an incomplete playlist.");
-        if (progress) {
-          // Keep Spotify responsive while missing release codes arrive in batches.
-          const songs = [];
-          for (const item of result[key]) {
-            if (item?.uri) songs.push({ uri: item.uri, isrc: item.metadata?.isrc, duration: trackDuration(item) });
-          }
-          const matching = matchRecordingRows(songs);
-          await Promise.race([matching, new Promise<void>(done => window.setTimeout(done, 600))]);
-        }
-        const sign = direction === "desc" ? -1 : 1;
-        const { sorted, moved } = rankedOrder(result[key], progress
-          ? item => sign * recordingOrder(progress, item)
-          : (item, index) => orderKey(seed, item, index), !!progress);
-        const cached = snapshots.get(cacheKey);
-        if (cached?.pending === pending) {
-          cached.expires = Date.now() + 5000;
-          if (progress) cached.moved = moved;
-        }
-        return { ...result, [key]: sorted };
-      }).catch(error => {
-        if (snapshots.get(cacheKey)?.pending === pending) snapshots.delete(cacheKey);
-        throw error;
-      });
-      entry = { uri, expires: Infinity, pending };
-      setBounded(snapshots, cacheKey, entry, 6);
-    }
-    const result = await entry.pending as P;
-    // Playback reads the full snapshot. Give Spotify its own page array.
-    if (playback) return result;
-    const offset = query.offset ?? 0;
-    const limit = query.limit ?? result.totalLength;
-    const end = limit < 0 ? result.totalLength : offset + limit;
-    return { ...result, [key]: result[key].slice(offset, end), offset, limit,
-      ...(Object.hasOwn(result, "mayHaveMore") && { mayHaveMore: end < result.totalLength }) };
-  }
-
-  // Both Spotify APIs request metadata and a page together. Keep their
-  // different response fields and use the original methods for native sorts.
-  function withSortedPage<T, K extends keyof T>(
-    read: (uri: string, metadata?: unknown, query?: Query) => Promise<T>,
-    page: (uri: string, query?: Query) => Promise<T[K]>, key: K,
-  ) {
-    return async (uri: string, metadata?: unknown, query?: Query) => {
-      if (!custom(uri, query)) return read(uri, metadata, query);
-      const [result, rows] = await Promise.all([read(uri, metadata, nativeQuery(query, 0)), page(uri, query)]);
-      return { ...result, [key]: rows };
-    };
-  }
-
   const getContents: PlaylistAPI["getContents"] = (uri, query) => sortedPage(uri, query, "items", readContents);
   playlists.getContents = getContents;
   playlists.getPlaylist = withSortedPage(readPlaylist, getContents, "contents");
