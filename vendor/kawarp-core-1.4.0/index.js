@@ -5,7 +5,6 @@ import KAWASE_BLUR_SHADER from "./shaders/kawase-blur.glsl?raw";
 import BLEND_SHADER from "./shaders/blend.glsl?raw";
 import COPY_SHADER from "./shaders/copy.glsl?raw";
 import OUTPUT_SHADER from "./shaders/output.glsl?raw";
-import DOWNSAMPLE_SHADER from "./shaders/downsample.glsl?raw";
 import SMOOTHING_SHADER from "./shaders/smoothing.glsl?raw";
 
 const BLUR_SIZE = 128;
@@ -70,8 +69,6 @@ export default class Kawarp extends Surface {
     videoSmoothingTarget = null;
     videoSmoothingTargetAt = 0;
     videoSmoothedAt = 0;
-    // Smallest change the history format can store; 0 for float32
-    videoHistoryStep = 0;
     // Ideal time of the last sample on the frameRate cadence
     videoSampleSlot = Number.NEGATIVE_INFINITY;
     videoTargetsStale = true;
@@ -81,7 +78,7 @@ export default class Kawarp extends Surface {
     videoMediaTime = 0;
     videoFrameShown = false;
     videoFramePending = false;
-    samplingPrograms = null;
+    smoothingProgram = null;
     // Cached uniform locations
     uniforms;
     constructor(canvas) {
@@ -124,8 +121,6 @@ export default class Kawarp extends Surface {
             blend: gl.getUniformLocation(this.blendProgram, "u_blend"),
             time: gl.getUniformLocation(this.outputProgram, "u_time"),
         };
-        gl.useProgram(this.blurProgram);
-        gl.uniform2f(gl.getUniformLocation(this.blurProgram, "u_resolution"), BLUR_SIZE, BLUR_SIZE);
         // Create buffers
         this.positionBuffer = this.createBuffer(new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]));
         // All programs use attribute zero. The vertex shader derives the
@@ -321,11 +316,7 @@ export default class Kawarp extends Surface {
         finally {
             gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
         }
-        let frameTexture = this.videoUploadTexture;
-        for (const stage of this.videoStages) {
-            this.drawDownsample(frameTexture, stage);
-            frameTexture = stage.texture;
-        }
+        let frameTexture = this.downsampleVideo();
         const { smoothing } = this.videoOptions;
         let easedByRenderLoop = false;
         if (smoothing > 0) {
@@ -427,7 +418,7 @@ export default class Kawarp extends Surface {
             const halfFloatHistory = this.gl2
                 ? this.halfFloatRenderTargets
                 : !!(this.halfFloatExt && this.halfFloatLinearExt);
-            this.videoHistoryStep = halfFloatHistory ? 1 / 1024 : 1 / 255;
+            this.setupSmoothing(halfFloatHistory ? 1 / 1024 : 1 / 255);
         }
         this.hasVideoHistory = false;
         this.videoSourceWidth = videoWidth;
@@ -442,54 +433,53 @@ export default class Kawarp extends Surface {
         this.videoSmoothingTarget = null;
         this.videoTargetsStale = true;
     }
-    getSamplingPrograms() {
-        if (this.samplingPrograms)
-            return this.samplingPrograms;
+    // Load the history shader only for videos. The smallest representable
+    // step stays fixed until the next set of history textures.
+    setupSmoothing(step) {
         const gl = this.gl;
-        const downsample = this.createProgram(DOWNSAMPLE_SHADER);
-        const smoothing = this.createProgram(SMOOTHING_SHADER);
-        gl.useProgram(smoothing);
-        gl.uniform1i(gl.getUniformLocation(smoothing, "u_history"), 1);
-        this.samplingPrograms = {
-            downsample,
-            smoothing,
-            downsampleUniforms: {
-                texelSize: gl.getUniformLocation(downsample, "u_texelSize"),
-            },
-            smoothingUniforms: {
-                response: gl.getUniformLocation(smoothing, "u_response"),
-                minStep: gl.getUniformLocation(smoothing, "u_minStep"),
-            },
-        };
-        return this.samplingPrograms;
+        if (!this.smoothingProgram) {
+            const program = this.createProgram(SMOOTHING_SHADER);
+            gl.useProgram(program);
+            gl.uniform1i(gl.getUniformLocation(program, "u_history"), 1);
+            this.smoothingProgram = {
+                program,
+                response: gl.getUniformLocation(program, "u_response"),
+                minStep: gl.getUniformLocation(program, "u_minStep"),
+            };
+        } else {
+            gl.useProgram(this.smoothingProgram.program);
+        }
+        gl.uniform1f(this.smoothingProgram.minStep, step);
     }
-    drawDownsample(source, target) {
+    downsampleVideo() {
         const gl = this.gl;
-        const programs = this.getSamplingPrograms();
-        gl.useProgram(programs.downsample);
-        gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
-        gl.viewport(0, 0, target.width, target.height);
-        gl.bindTexture(gl.TEXTURE_2D, source);
-        gl.uniform2f(programs.downsampleUniforms.texelSize, 1 / target.width, 1 / target.height);
-        gl.drawArrays(gl.TRIANGLES, 0, 6);
+        let source = this.videoUploadTexture;
+        gl.useProgram(this.blurProgram);
+        for (const target of this.videoStages) {
+            gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
+            gl.viewport(0, 0, target.width, target.height);
+            gl.bindTexture(gl.TEXTURE_2D, source);
+            gl.uniform2f(this.uniforms.blurOffset, 0.25 / target.width, 0.25 / target.height);
+            gl.drawArrays(gl.TRIANGLES, 0, 6);
+            source = target.texture;
+        }
+        return source;
     }
     drawSmoothing(source, response) {
         const gl = this.gl;
-        const programs = this.getSamplingPrograms();
         const history = this.videoHistory[this.videoHistoryIndex];
         this.videoHistoryIndex = 1 - this.videoHistoryIndex;
         const target = this.videoHistory[this.videoHistoryIndex];
         if (!history || !target)
             return source;
-        gl.useProgram(programs.smoothing);
+        gl.useProgram(this.smoothingProgram.program);
         gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
         gl.viewport(0, 0, target.width, target.height);
         gl.activeTexture(gl.TEXTURE1);
         gl.bindTexture(gl.TEXTURE_2D, history.texture);
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, source);
-        gl.uniform1f(programs.smoothingUniforms.response, response);
-        gl.uniform1f(programs.smoothingUniforms.minStep, this.videoHistoryStep);
+        gl.uniform1f(this.smoothingProgram.response, response);
         gl.drawArrays(gl.TRIANGLES, 0, 6);
         return target.texture;
     }
@@ -529,7 +519,8 @@ export default class Kawarp extends Surface {
             const target = source === targetFBO ? this.blurFBO : targetFBO;
             gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
             gl.bindTexture(gl.TEXTURE_2D, source.texture);
-            gl.uniform1f(this.uniforms.blurOffset, i + 0.5);
+            const offset = (i + 0.5) / BLUR_SIZE;
+            gl.uniform2f(this.uniforms.blurOffset, offset, offset);
             gl.drawArrays(gl.TRIANGLES, 0, 6);
             source = target;
         }
@@ -570,10 +561,7 @@ export default class Kawarp extends Surface {
         this.isPlaying = false;
         this.unloadVideo();
         const gl = this.gl;
-        if (this.samplingPrograms) {
-            gl.deleteProgram(this.samplingPrograms.downsample);
-            gl.deleteProgram(this.samplingPrograms.smoothing);
-        }
+        if (this.smoothingProgram) gl.deleteProgram(this.smoothingProgram.program);
         gl.deleteShader(this.vertexShader);
         gl.deleteProgram(this.blurProgram);
         gl.deleteProgram(this.blendProgram);

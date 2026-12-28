@@ -1,17 +1,15 @@
+// Four bilinear taps serve both video downsampling and Kawase blur.
+// Pass separate UV distances for rectangular video targets.
 precision highp float;
 uniform sampler2D u_texture;
-uniform vec2 u_resolution;
-uniform float u_offset;
+uniform vec2 u_offset;
 varying vec2 v_texCoord;
 
 void main() {
-  highp vec2 texelSize = 1.0 / u_resolution;
-  highp vec4 color = vec4(0.0);
-
-  color += texture2D(u_texture, v_texCoord + vec2(-u_offset, -u_offset) * texelSize);
-  color += texture2D(u_texture, v_texCoord + vec2(u_offset, -u_offset) * texelSize);
-  color += texture2D(u_texture, v_texCoord + vec2(-u_offset, u_offset) * texelSize);
-  color += texture2D(u_texture, v_texCoord + vec2(u_offset, u_offset) * texelSize);
-
-  gl_FragColor = color * 0.25;
+  gl_FragColor = 0.25 * (
+    texture2D(u_texture, v_texCoord - u_offset) +
+    texture2D(u_texture, v_texCoord + vec2(u_offset.x, -u_offset.y)) +
+    texture2D(u_texture, v_texCoord + vec2(-u_offset.x, u_offset.y)) +
+    texture2D(u_texture, v_texCoord + u_offset)
+  );
 }
