@@ -650,6 +650,14 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | f173ab64 | Defer tempo search and editor hooks | 1,383,688 | 693.82 |
 | bdafb174 | Defer draft repairs and preview comparisons | 1,380,705 | 693.58 |
 | 2624957e | Share live draft snapshots and defer writing | 1,379,071 | 693.18 |
+| 394ec590 | Defer review track lookup and streamline cache hits | 1,377,878 | 693.05 |
+| b07b80f5 | Load review actions with the queue | 1,376,955 | 692.93 |
+| 3f68f713 | Defer feedback history and the review timeline | 1,374,089 | 692.87 |
+| 1c85e000 | Reuse feedback dates and skip hidden pending rows | 1,374,129 | 692.89 |
+| 6e2c1f60 | Reuse ordered reviews and sort indices on demand | 1,374,129 | 692.89 |
+| 0a6f7c1b | Load review comparisons with the queue | 1,373,092 | 692.74 |
+| 032fd00c | Defer link policy and remember incoming versions | 1,372,461 | 692.70 |
+| 17750f9b | Skip policy requests for plain review threads | 1,372,571 | 692.83 |
 
 ## Clean builds at 6761838c
 
@@ -2017,6 +2025,15 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - Private file 1,127,185 to 1,108,084 bytes. Local gzip 506,547 to 498,753 and Brotli quality 4 from 501,326 to 493,191. The private Creator download grew from 115,508 to 121,449. Review and Wrapped kept their digests. With all three cold, local quality 4 fell from 703,307 to 701,113 bytes. Regular gzip including notices went from 704,622 to 702,616. The separate Beat Saber module grew from 60,956 to 61,019 bytes.
 - Grouping Creator style imports first kept the large stylesheet in a separate compression block, saving 1,400 bytes over the initial tempo split. A more general block detector saved a further 32 bytes in Creator and changed the Wrapped digest for a three-byte increase. Kept the simpler packer. Splitting the save encoder from the decoder saved another 449 private bytes at a cost of 220 cached Creator bytes. The storage codec recombines to the previous source after normalizing constant names and exports. The parser, unsaved write handling and version history code were unchanged.
 - Across 153 alternating Node VM import pairs, median private startup went from 27.348 to 26.554 ms and first Creator use from 9.415 to 10.096 ms. Regular startup went from 29.102 to 28.116 ms and Creator from 9.084 to 9.985 ms. Importing everything took 45.189 vs 45.135 ms private and 46.213 vs 46.323 ms regular. These timings exclude Spotify and network transfers.
+
+## Review startup and feedback history
+
+- From 1a4156e5 to 17750f9b. Move queue actions, track lookup, feedback lists, comparisons and link policy into Review. Share only the line alignment with Creator. The private plugin fell from 1,108,084 to 1,096,756 bytes. Local gzip 498,753 to 495,403 and Brotli quality 4 from 493,191 to 489,767. Review grew from 39,136 to 42,762 bytes. Creator and Wrapped retained their digests. With all three cold, local quality 4 increased from 701,113 to 701,315 bytes. Regular gzip including notices grew from 702,616 to 703,532.
+- Vite output with simulated services. Matched 4,500 generated track results and request counts. Over 27 alternating pairs, 40,000 cached lookups took 7.313 vs 4.991 ms for a single proposed link, 9.424 vs 7.031 ms for several and 1.945 vs 1.789 ms for none. Resolving 4,500 fresh direct links took 3.851 vs 3.544 ms.
+- Matched displayed feedback, ownership IDs, approval eligibility and requests for 3,000 histories with duplicate IDs, invalid dates and older servers. For 60 batches of 200 submissions and 100 notifications, 31-pair medians went from 1.769 to 1.690 ms loading ordered lists and 3.404 to 1.818 ms merging. Converting every pending row up front slowed Act as. Keeping the source rows until needed improved list loading from 1.578 to 1.121 ms and merging from 3.317 to 2.673 ms.
+- All 937,636 review positions matched across 3,000 queues with and without activity. Across 35 pairs, 130 ordered sorts of 1,200 cached reviews took 2.448 vs 1.514 ms, 25 mixed sorts took 3.362 vs 3.246 ms. Only sort indices on disorder. A typed array and separate loops to build the index did not justify their cost.
+- Preserve the latest version header until Review loads, including retries after a failed request. Simulated refresh, backoff and storage traces matched. A React thread without links needed zero policy reads or requests, down from one each. Adding a link brought both counts to one. Matched rendered markup, 23,000 generated strings and 34,500 links and seek actions. The first parser kept punctuation before trailing brackets. Recheck punctuation after each removed closer. Across 27 pairs the timestamp component took 10.644 vs 0.509 ms for 30,000 plain messages, 7.138 vs 5.209 ms for 8,000 timestamps, and 6.277 vs 5.322 ms for 4,400 links.
+- Across 157 alternating Node VM imports, median startup went from 28.335 to 28.601 ms private and 25.650 to 25.442 ms regular. First Review use went from 2.966 to 3.301 ms private and 2.294 to 2.635 ms regular. A further 139 pairs with reversed private build order gave startup 24.070 to 24.051 ms and Review 2.577 to 2.835 ms. No consistent startup time improvement. Review paid about 0.3 ms on first use in this environment. Excludes Spotify and download time.
 
 ## Follow-up measurements
 
