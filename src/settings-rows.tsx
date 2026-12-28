@@ -14,24 +14,23 @@ type RowOptions = {
   submenu?: Submenu;
   query: string;
   searching: boolean;
-  tuning: boolean;
   settings: Settings;
   change: (patch: Partial<Settings>) => void;
   hidden: ReadonlySet<string>;
-  badges: ReadonlySet<string>;
+  badges?: ReadonlySet<string>;
   addCategoryBadges: (category: Tab, ids: readonly string[]) => void;
 };
 
 /** Keep the original sections intact, including those supplied by the creator. */
 export function prepareSettingsRows(sections: Section[], {
-  tab, submenu, query, searching, tuning, settings, change, hidden, badges, addCategoryBadges,
+  tab, submenu, query, searching, settings, change, hidden, badges, addCategoryBadges,
 }: RowOptions) {
   const visibleSections: Section[] = [];
   const hiddenRows = submenu === "hidden" ? new Map<string, RowElement>() : undefined;
   for (const section of sections) {
     const [category, , , rows, , menu] = section;
-    const visible = !tuning && (submenu ? menu === submenu : searching || (!menu && category === tab));
-    if (!rows.length || (!visible && !hiddenRows && !badges.size)) continue;
+    const visible = submenu ? menu === submenu : searching || (!menu && category === tab);
+    if (!rows.length || (!visible && !hiddenRows && !badges)) continue;
     const canHide = category !== "Tools" && category !== "Advanced" && category !== "Shortcuts";
     const location = visible && searching ? `${category} ${section[1]}` : undefined;
     const prepared: ReactNode[] = [];
@@ -42,7 +41,10 @@ export function prepareSettingsRows(sections: Section[], {
       }
       let setting = row as RowElement;
       const id = String(row.key);
-      if (badges.size) addCategoryBadges(category, [id, ...submenuBadgeIds(id)]);
+      if (badges) {
+        const children = submenuBadgeIds(id);
+        if (children.length || badges.has(id)) addCategoryBadges(category, [id, ...children]);
+      }
       // Inactive tabs contribute badge counts, but need no controls or callbacks.
       if (!visible && !(hiddenRows && hidden.has(id))) continue;
       if (location) {

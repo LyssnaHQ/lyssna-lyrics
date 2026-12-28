@@ -101,6 +101,15 @@ export function matchesRow(query: string, label: ReactNode, help: ReactNode, key
     isString(help) ? help : undefined, keywords, location);
 }
 
+// The host can predate React's boolean inert prop. Reattach the ref only
+// when availability changes, including when an existing row becomes usable.
+function blockControl(node: HTMLDivElement | null) {
+  if (node) node.inert = true;
+}
+function enableControl(node: HTMLDivElement | null) {
+  if (node) node.inert = false;
+}
+
 export function SettingRow({
   label,
   help,
@@ -168,7 +177,7 @@ export function SettingRow({
         {unavailable && <p className="setting-unavailable">{unavailable}</p>}
       </div>
       {children !== undefined && (
-        <div className="setting-control" ref={(element) => { if (element) element.inert = !!unavailable; }}>
+        <div className="setting-control" ref={unavailable ? blockControl : enableControl}>
           {children}
         </div>
       )}

@@ -110,6 +110,7 @@ const revisions: Record<string, BadgeRevision> = {
 };
 
 const registered = Object.keys(revisions);
+const noChildren: readonly string[] = [];
 let submenus: Map<string, string[]> | undefined;
 
 export function submenuBadgeIds(entryId: string): readonly string[] {
@@ -125,7 +126,7 @@ export function submenuBadgeIds(entryId: string): readonly string[] {
       }
     }
   }
-  return submenus.get(entryId) ?? [];
+  return submenus.get(entryId) ?? noChildren;
 }
 
 type BadgeState = { version: string; revisions: Record<string, number>; pending: string[]; expires?: Record<string, number> };

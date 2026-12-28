@@ -188,6 +188,9 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
   const [failedAvatar, setFailedAvatar] = useState<string>();
   const avatar = profile?.avatarUrl;
   const includeDependentRows = searching || submenu === "hidden";
+  // Submenus display row badges but have no category tabs or timers.
+  const showTabs = !tuning && !submenu;
+  const collectBadges = showTabs && badges.size > 0;
   const visuals = visualSections(settings, change, () => setTuning(true), includeDependentRows);
   const fonts = appFontStyles(settings);
   const { flag, range } = visuals;
@@ -347,7 +350,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
   function creatorRows(): Section[] {
     if (!creatorSections) return [];
     const category = submenu === "automation" ? "Settings" : tab;
-    const rows = badges.size || includeDependentRows ? creatorSections.all() :
+    const rows = collectBadges || includeDependentRows ? creatorSections.all() :
       category === "Settings" || category === "Shortcuts" || category === "Controls" ? creatorSections[category]() : [];
     if (searching || submenu === "automation") return rows;
     return rows.map((section): Section => {
@@ -360,10 +363,10 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
       ]];
     });
   }
-  const sections = creatorRows();
+  const sections = tuning ? [] : creatorRows();
   // Search, hidden controls and unread badges can span multiple tabs.
-  const wants = (category: Tab) => !creatorSections && (
-    badges.size || submenu === "hidden" || (!tuning && !submenu && (searching || category === tab))
+  const wants = (category: Tab) => !creatorSections && !tuning && (
+    submenu === "hidden" || (!submenu && (collectBadges || searching || category === tab))
   );
   if (wants("Appearance")) sections.push(...visuals.appearance(view,
     <CanvasFrameSlider key={`canvas-frame:${trackId ?? "none"}`} control={canvasFrame} />));
@@ -573,18 +576,19 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
     if (current) current.push(...unread);
     else unreadByCategory.set(category, unread);
   }
-  if (badges.size && profile?.id) addCategoryBadges("Account", ["cloud-settings", "submission-playlist", "submission-playlist-order", "submission-playlist-minor", "submission-playlist-schedule"]);
-  if (badges.size && !creatorSections) {
+  if (collectBadges && profile?.id) addCategoryBadges("Account", ["cloud-settings", "submission-playlist", "submission-playlist-order", "submission-playlist-minor", "submission-playlist-schedule"]);
+  if (collectBadges && !creatorSections) {
     if (starryNight) addCategoryBadges("Spotify Tweaks", ["starryNightBottomBar"]);
     addCategoryBadges("Seasonal effects", ["seasonal"]);
     addCategoryBadges("Sources", sourceIds.map(id => `source:${id}`));
     addCategoryBadges("Spotify Tweaks", ["hideAccountMenuItem", "restoreOldShareMenu", performanceSettingsEntry, ...submenuBadgeIds(performanceSettingsEntry)]);
   }
   const { visibleSections, hiddenSettings } = prepareSettingsRows(sections, {
-    tab, submenu, query, searching, tuning, settings, change, hidden, badges, addCategoryBadges,
+    tab, submenu: tuning ? undefined : submenu, query, searching, settings, change, hidden,
+    badges: collectBadges ? badges : undefined, addCategoryBadges,
   });
-  const menuBadges = badgeMenu && !submenu && !tuning ? unreadByCategory.get(badgeMenu.category) : undefined;
-  const openedCategoryBadges = !searching && !submenu && !tuning ? unreadByCategory.get(tab) : undefined;
+  const menuBadges = badgeMenu && showTabs ? unreadByCategory.get(badgeMenu.category) : undefined;
+  const openedCategoryBadges = !searching && showTabs ? unreadByCategory.get(tab) : undefined;
   useEffect(() => {
     if (openedCategoryBadges) startSettingsBadgeCountdown(openedCategoryBadges);
   }, [openedCategoryBadges]);
