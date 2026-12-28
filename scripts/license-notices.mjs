@@ -43,6 +43,9 @@ export function licenseHeader() {
     read("vendor/lucide-react-1.76.0/LICENSE"),
     ...groupTerms([...licenses, ...crates]),
   ];
-  // A third-party notice can contain a literal block-comment terminator.
-  return sections.join("\n\n").split("\n").map(line => `// ${line}`).join("\n");
+  const text = sections.join("\n\n");
+  // Keep the notices together and readable. Fall back to line comments
+  // if a future license contains a literal block-comment terminator.
+  if (text.includes("*/")) return text.split(/\r\n?|[\n\u2028\u2029]/).map(line => "// " + line).join("\n");
+  return "/*!\n" + text + "\n*/";
 }

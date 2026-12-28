@@ -34,7 +34,7 @@ SOFTWARE.
 
 ## Fraktality/spr
 
-The analytic spring in `src/lyssna/lyric-motion.ts` is a port of [Fraktality/spr](https://github.com/Fraktality/spr).
+The analytic spring in `src/lyssna/motion-springs.ts` is a port of [Fraktality/spr](https://github.com/Fraktality/spr).
 
 MIT License
 
@@ -66,7 +66,7 @@ Lyssna's gibberish dictionary and filter, and the full screen transport glyphs, 
 
 The desktop Lyssna fonts are [Inter](https://github.com/rsms/inter) by the Inter Project Authors under the SIL Open Font License and [Metropolis](https://github.com/chrismsimpson/Metropolis) by Chris Simpson under the Unlicense. Their license texts accompany the built plugin.
 
-Lyssna also bundles [Vazirmatn Non-Latin v33.003](https://github.com/rastikerdar/vazirmatn/tree/v33.003/misc/Non-Latin) for Arabic and Persian text. Copyright 2015 The Vazirmatn Project Authors. The built plugin includes the SIL Open Font License 1.1 and copyright notice. The plugin's Inter and Vazirmatn web fonts omit PostScript glyph names.
+Lyssna also loads [Vazirmatn Non-Latin v33.003](https://github.com/rastikerdar/vazirmatn/tree/v33.003/misc/Non-Latin) for Arabic and Persian text. Copyright 2015 The Vazirmatn Project Authors. The built plugin includes the SIL Open Font License 1.1 and copyright notice. Local copies of Inter and Vazirmatn omit PostScript glyph names.
 
 ## Lyric romanization
 
