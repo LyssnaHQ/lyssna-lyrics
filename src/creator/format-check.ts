@@ -1,50 +1,21 @@
 import { isString } from "../value-types";
 import { ttmlParagraphs } from "./ttml-export";
 import { hasLyssnaSession, lyssnaAccountRequest } from "../lyssna-account";
-import { lyssnaRequest } from "../lyssna-api";
+import { consumeProblem, lyssnaRequest } from "../lyssna-api";
 import { readActAs, withActAs } from "../lyssna-act-as";
+import { catalogueId } from "../spotify-song";
 import { normalizeIsrc } from "../spotify-track-metadata";
 import { lineTimingOnly, timed } from "./line-timing";
 import type { CreatorLine } from "./ttml-creator-model";
-
-export type FormatOptions = {
-  content_version?: "clean" | "explicit";
-  disputes?: { issue_id: string; note?: string }[];
-};
-export type FormatIssue = {
-  begin_ms?: number; end_ms?: number;
-  rule: string; spans?: [number, number] | null;
-  id: string; severity: "warning" | "error"; message: string; category: string;
-  line: number | null; start: number; end: number; text: string; background: boolean;
-  suggestion: string | null; alternatives?: string[]; disputable: boolean; disputed: boolean;
-  split?: { action: "recut" | "merge"; current: string[]; suggested: string[]; source: string } | null;
-};
-export type FormatReport = {
-  passed: boolean; enforced: boolean; needs_version: boolean;
-  capitalisation?: { style: "normal" | "lowercase" | "uppercase"; source: "default" | "title" | "song"; title?: string | null };
-  spelling?: { region: SpellingRegion; artist?: string | null };
-  content_version: { used?: string; detected?: string; source?: string; override?: boolean };
-  skipped: { rule: string; reason: string }[];
-  lines: { index: number; text: string; spans?: { start: number; end: number }[]; background: { start: number; end: number }[] }[];
-  issues: FormatIssue[];
-};
-export type CapitalisationStyle = NonNullable<FormatReport["capitalisation"]>["style"];
-
-export type SpellingRegion = "american" | "british" | "canadian";
-export type StyleOverride = { song_id: string; style: CapitalisationStyle } | { artist: string; region: SpellingRegion };
+import type { FormatIssue, FormatOptions, FormatReport, StyleOverride } from "./format-report";
 
 export async function saveFormatStyle(change: StyleOverride, account: string) {
   if (readActAs()) throw new Error("Stop acting as another user before changing formatting.");
   const path = "style" in change ? "styles" : "spelling-regions";
   const response = await lyssnaAccountRequest("/v1/admin/format-check/" + path, change, "PUT", account, true);
   if (!response?.ok) {
-    const problem = await response?.json().catch(() => null);
+    const problem = await consumeProblem(response);
     throw new Error(problem?.message || "Couldn't update the formatting preference.");
-  }
-}
-export class FormatFailure extends Error {
-  constructor(readonly check: FormatReport) {
-    super("Lyssna found formatting errors. Open Check formatting in TTML Creator to review them.");
   }
 }
 
@@ -53,7 +24,7 @@ export async function checkFormatting(ttml: string, context: { title?: string; a
   const links = [];
   const isrc = normalizeIsrc(context.isrc);
   if (isrc) links.push({ platform: "isrc", external_id: isrc });
-  if (context.spotify && /^[a-zA-Z0-9]{22}$/.test(context.spotify)) links.push({ platform: "spotify", external_id: context.spotify });
+  if (context.spotify && catalogueId.test(context.spotify)) links.push({ platform: "spotify", external_id: context.spotify });
   const body = { ttml, title: context.title, artists: context.artists, ...options,
     ...(context.submission ? { submission_id: context.submission } : { links }) };
   const path = "/v1/format-check";
@@ -61,7 +32,7 @@ export async function checkFormatting(ttml: string, context: { title?: string; a
     ? await lyssnaAccountRequest(readActAs() ? withActAs(path) : path, body, undefined, undefined, true)
     : await lyssnaRequest(path, { body, waitForInstall: true, reportUnavailable: true });
   if (!response?.ok) {
-    const problem = await response?.json().catch(() => null);
+    const problem = await consumeProblem(response);
     throw new Error(response?.status === 429 ? "Too many checks. Wait a moment and try again."
       : problem?.message || "Formatting review is unavailable. Your draft is unchanged.");
   }

@@ -4,7 +4,7 @@ import { onAbort } from "./listen";
 import { removeLocal, readLocalJson, writeLocalJson, tryWriteLocal, subscribeLocal } from "./local-storage";
 import { clearActAs } from "./lyssna-act-as";
 import { logDiagnostic } from "./diagnostics";
-import { lyssnaRequest, lyssnaResponseError, lyssnaRetryAt, lyssnaStream, prepareLyssnaInstall, responseProblem } from "./lyssna-api";
+import { consumeProblem, lyssnaRequest, lyssnaResponseError, lyssnaRetryAt, lyssnaStream, prepareLyssnaInstall, responseProblem } from "./lyssna-api";
 
 const clientId = "01a1f5b3-37b0-7d27-9434-efb756ccd7dd";
 const website = "https://lyssna.org";
@@ -264,7 +264,7 @@ export async function finishLyssnaHandoff(pending: SignInHandoff, signal: AbortS
       await acceptSignIn(response, signal, reconnect);
       return;
     }
-    const problem = await response.json().catch(() => null);
+    const problem = await consumeProblem(response);
     if (problem?.error === "authorization_pending") { report(""); continue; }
     if (problem?.error === "slow_down") {
       interval += 5000;
@@ -403,7 +403,7 @@ export async function lyssnaAccess(rejected?: string, reportUnavailable = false)
       return;
     }
     // Only Lyssna refusing the refresh token ends the sign-in.
-    const problem = await responseProblem(response);
+    const problem = await consumeProblem(response);
     logDiagnostic?.("api", "account-refresh-failed", { status: response.status, code: problem?.error ?? "unknown" });
     if (problem?.error === "invalid_grant") {
       logDiagnostic?.("api", "account-cleared", { reason: "invalid_grant" });

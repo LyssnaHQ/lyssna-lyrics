@@ -60,6 +60,11 @@ export function responseProblem(response: Response) {
   return result;
 }
 
+// Final consumers can use the original body directly if no earlier layer read it.
+export function consumeProblem(response?: Response): Promise<ResponseProblem | null> | undefined {
+  return response && (problems.get(response) ?? response.json().catch(() => null));
+}
+
 export async function lyssnaResponseError(response: Response, action: string, serverCode?: unknown) {
   const code = serverCode ?? (response.bodyUsed ? undefined : (await responseProblem(response))?.error);
   const reference = `HTTP ${response.status}${typeof code === "string" && /^[a-z][a-z0-9_]{0,59}$/.test(code) ? ` · ${code}` : ""}`;

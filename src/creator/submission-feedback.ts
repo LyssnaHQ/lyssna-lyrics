@@ -7,11 +7,12 @@ import { refreshSubmittedLyrics } from "../lyric-sources";
 import { cachedLyssnaProfile, hasLyssnaSession, readLyssnaProfile } from "../lyssna-account";
 import { readActAs, withActAs, type ActAs } from "../lyssna-act-as";
 import { lyssnaRequest } from "../lyssna-api";
+import { catalogueId } from "../spotify-song";
 import type { LyssnaNotification } from "../lyssna-notifications";
 import { isReviewDecision, isSelfApprovedSubmission, reviewDecisionLabel, timelineComments,
   type ReviewComment, type ReviewSubmission, type ReviewTimelineEvent } from "./review-api";
 import type { ReviewRevision } from "./review-editor";
-import { FormatFailure, type FormatOptions, type FormatReport } from "./format-check";
+import { submissionProblem, type FormatOptions } from "./format-report";
 
 export const syncFeedbackChanged = "lyssna-lyrics:sync-feedback-changed";
 
@@ -25,7 +26,7 @@ export function rememberSubmittedTrack(account: string, id: string, track: strin
 export function submittedTrack(account: string, row: ReviewSubmission) {
   const id = readLocal(uploadTrackKey(account, row.id)) ??
     (row.head_revision_id && readLocal(uploadTrackKey(account, row.head_revision_id)));
-  return id && /^[a-zA-Z0-9]{22}$/.test(id) ? id : undefined;
+  return id && catalogueId.test(id) ? id : undefined;
 }
 
 type FeedbackSection = "to_review" | "changes_requested" | "approved" | "other";
@@ -42,8 +43,7 @@ async function feedbackRequest(path: string, { accountId, ttml, reply, format }:
   if (!hasLyssnaSession() || response?.status === 401) throw new Error("Sign in to Lyssna in Settings to see feedback.");
   if (response?.status === 403) throw new Error("Sign in to Lyssna again from Settings to access feedback.");
   if (response?.status === 404) throw new Error("This submission is no longer available.");
-  const problem = await response?.json().catch(ignoreFailure) as { error?: string; message?: string; check?: FormatReport } | undefined;
-  if (problem?.error === "format_check_failed" && problem.check) throw new FormatFailure(problem.check);
+  const problem = await submissionProblem(response);
   if (problem?.error === "no_changes") throw new Error("Make a change to the submitted lyrics before resending them.");
   if (ttml !== undefined && response?.status === 409) throw new Error("This submission closed. Your draft is still saved.");
   throw new Error(problem?.message || (ttml !== undefined ? "Couldn’t resend the lyrics. Your draft is still saved."

@@ -5,7 +5,7 @@ import { assistRequest } from "./assist-request";
 import type { AssistHints } from "./creator/assist";
 import type { Host, Track } from "./host";
 import { rememberSubmittedTrack, syncFeedbackChanged } from "./creator/submission-feedback";
-import { FormatFailure, type FormatOptions, type FormatReport } from "./creator/format-check";
+import { submissionProblem, type FormatOptions } from "./creator/format-report";
 import { readActAs, withActAs } from "./lyssna-act-as";
 import { cachedLyssnaProfile, hasLyssnaSession, lyssnaAccountRequest, lyssnaSessionIdentity, readLyssnaProfile } from "./lyssna-account";
 import { lyssnaCooldownDiagnostic, lyssnaRetryAt } from "./lyssna-api";
@@ -122,16 +122,13 @@ export async function submitLyssnaTtml(file: File, track: Track, host: Host, con
     });
   };
   let response = await send(payload);
-  const rejection = async (response?: Response) => await response?.json().catch(() => null) as
-    { error?: string; message?: string; check?: FormatReport } | null | undefined;
-  let problem = response?.ok ? undefined : await rejection(response);
+  let problem = response?.ok ? undefined : await submissionProblem(response);
   // Lyssna rejects line-synced Apple attribution before saving the submission.
   if (original && problem?.error === "apple_not_word_synced") {
     response = await send(body);
-    problem = response?.ok ? undefined : await rejection(response);
+    problem = response?.ok ? undefined : await submissionProblem(response);
   }
   if (!response?.ok) {
-    if (problem?.error === "format_check_failed" && problem.check) throw new FormatFailure(problem.check);
     const known = problem?.error && Object.hasOwn(submissionErrors, problem.error) && submissionErrors[problem.error];
     if (known) throw new Error(known);
     if (uploadLimited("submission", response)) throw new Error("Lyssna is rate limiting uploads. Try again later.");

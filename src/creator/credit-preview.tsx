@@ -9,7 +9,7 @@ import { readActAs, withActAs } from "../lyssna-act-as";
 import { retryAfterMs } from "../retry-after";
 import { submissionBody } from "../lyssna-submission";
 import { assistHints, type DraftAssist } from "./assist";
-import type { FormatOptions } from "./format-check";
+import type { FormatOptions } from "./format-report";
 import { creatorSpotifyTrack } from "./track-metadata";
 import type { CreatorLine } from "./ttml-creator-model";
 import type { Track, Lyrics } from "./types";

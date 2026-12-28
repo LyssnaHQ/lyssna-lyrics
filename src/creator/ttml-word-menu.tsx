@@ -1,5 +1,4 @@
 import { isBoolean } from "../value-types";
-import { ignoreFailure } from "../ignore-failure";
 import { codePointCount } from "../code-points";
 import { focusFirstButton, focusWithoutScroll } from "../focus";
 import { readLocalJson, writeLocalJson } from "../local-storage";
@@ -11,7 +10,7 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } fr
 import { BookOpen, Check, ChevronRight, Info, type LucideIcon } from "lucide-react";
 import { cachedLyssnaProfile, lyssnaAccountRequest, lyssnaNeedsStaffAccess, subscribeLyssnaAccount } from "../lyssna-account";
 import { readActAs, subscribeActAs } from "../lyssna-act-as";
-import { lyssnaResponseError } from "../lyssna-api";
+import { consumeProblem, lyssnaResponseError } from "../lyssna-api";
 import { syllableGuide } from "./syllable-guide";
 import { type LearnedSplits, cutAt, fitSplitToTiming, learnedKey, learnFrom, normalizeApostrophes, suggestSplit } from "./ttml-syllables";
 import { type CreatorUnit, romajiSyllables, splitDetails, wordDirection } from "./ttml-creator-model";
@@ -306,7 +305,7 @@ function SharedSplit({ account, word, initial, onBack, onSaved }: {
         { parts, note: note.trim() || undefined }, "PUT", account, true);
       if (!response) throw new Error("Couldn't save the shared split. Check your staff access.");
       if (!response.ok) {
-        const problem = await response.json().catch(ignoreFailure);
+        const problem = await consumeProblem(response);
         if (problem?.message) throw new Error(problem.message);
         throw await lyssnaResponseError(response, "save the shared split", problem?.error);
       }

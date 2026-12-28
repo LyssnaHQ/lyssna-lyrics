@@ -31,7 +31,7 @@ export function matchesReview(revision: ReviewRevision | undefined, submission: 
 
 export type ReviewDraft = {
   assist?: import("./assist").DraftAssist;
-  format?: import("./format-check").FormatOptions;
+  format?: import("./format-report").FormatOptions;
   uri: string;
   songwriters?: string[];
   lines: CreatorLine[];

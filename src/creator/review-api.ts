@@ -3,7 +3,7 @@ import { deleteIfCurrent, setBounded } from "../bounded-cache";
 import { assistRequest } from "../assist-request";
 import type { Host, TtmlTrack } from "../host";
 import { hasLyssnaSession } from "../lyssna-account";
-import { lyssnaResponseError } from "../lyssna-api";
+import { consumeProblem, lyssnaResponseError } from "../lyssna-api";
 import { normalizeIsrc } from "../spotify-track-metadata";
 import { artistLabel, catalogueId, spotifySongKey } from "../spotify-song";
 
@@ -123,7 +123,7 @@ interface ReviewSong {
 async function request(path: string, body?: object, accountId?: string, method?: "DELETE" | "PUT") {
   const response = await assistRequest(path, body, method, accountId, true);
   if (response?.ok) return response;
-  const problem = await response?.json().catch(ignoreFailure) as { error?: string; message?: string } | undefined;
+  const problem = await consumeProblem(response);
   if (!hasLyssnaSession() || response?.status === 401) {
     throw new Error("Open Account beside the Lyssna Settings search and sign in to review lyrics.");
   }
@@ -203,7 +203,7 @@ export const decideReview = (
     return result;
   });
 
-export async function submitReviewEdit(id: string, ttml: string, accountId: string, format?: import("./format-check").FormatOptions, assist?: import("./assist").AssistHints): Promise<ReviewSubmission> {
+export async function submitReviewEdit(id: string, ttml: string, accountId: string, format?: import("./format-report").FormatOptions, assist?: import("./assist").AssistHints): Promise<ReviewSubmission> {
   return (await request(`/v1/submissions/${segment(id)}/ttml`, { ttml, assist, ...format }, accountId, "PUT")).json();
 }
 
