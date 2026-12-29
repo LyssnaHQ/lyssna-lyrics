@@ -21,14 +21,16 @@ function tokenMask(chunk: number) {
   return (chunk | ~((chunk << 1) | (chunk << 2))) & 0x80808080;
 }
 
-export function expandWords(bytes: Uint8Array) {
+// Entry modules share the dictionary and omit the binary tail. A
+// section starts at a token boundary, or zero for the first module.
+export function expandWords(bytes: Uint8Array, section?: { from: number; end: number; size: number }) {
   const { clz32 } = Math;
   let input = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
-  const size = input.getUint32(0, true);
+  const size = section?.size ?? input.getUint32(0, true);
   // A word can write up to 7 extra bytes. Later tokens and the untouched
   // tail overwrite them, and the returned view stops at the original size.
   const output = new Uint8Array(new ArrayBuffer(size + 7), 0, size);
-  const payloadEnd = input.getUint32(4, true);
+  const payloadEnd = section?.end ?? input.getUint32(4, true);
   const count = input.getUint16(8, true);
   // Store the offset and length together. At most 1,689 words of up to
   // 255 bytes each means offsets fit comfortably in 24 bits.
@@ -39,6 +41,8 @@ export function expandWords(bytes: Uint8Array) {
     words[wordCode(i, prefixes)] = ((pos + 1) << 8) | bytes[pos];
     pos += 1 + bytes[pos];
   }
+
+  if (section?.from) pos = section.from;
 
   // Both literal and dictionary reads can cross the end of the stream.
   // Use the raw tail as padding when it is long enough.
@@ -81,8 +85,10 @@ export function expandWords(bytes: Uint8Array) {
     }
   }
   // The last read can extend into the raw tail. Restore it at its exact offset.
-  const tail = bytes.subarray(payloadEnd);
-  output.set(tail, size - tail.length);
+  if (!section) {
+    const tail = bytes.subarray(payloadEnd);
+    output.set(tail, size - tail.length);
+  }
   return output;
 }
 

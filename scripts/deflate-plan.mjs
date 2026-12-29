@@ -1,4 +1,5 @@
-import { codeWidths, lengths, distances, writeBlock } from "./deflate-block.mjs";
+import { prices } from "./prefix-codes.mjs";
+import { lengths, distances, writeBlock } from "./deflate-block.mjs";
 
 // For the text sections, search a three-byte chain to retain short
 // matches through hash collisions. For large standalone files, use the
@@ -79,20 +80,6 @@ function matchTable(input, from, end, table) {
   }
   table.count = count;
   table.matches = matches;
-}
-
-// The first pass uses fixed costs. Later passes estimate the bit cost
-// from symbol frequencies and round to 1/256 bit for stable comparisons.
-function prices(counts, fallback, exact) {
-  const cost = new Float32Array(counts.length);
-  const sum = counts.reduce((a, b) => a + b, 0);
-  if (!sum) return cost.fill(fallback);
-  // On the last text pass, use the actual Huffman widths. Symbols the
-  // previous plan didn't use still need an estimate so they can return.
-  const widths = exact ? codeWidths(counts) : undefined;
-  for (let i = 0; i < cost.length; i++)
-    cost[i] = widths?.[i] || Math.max(256, Math.round(256 * Math.log2(sum / (counts[i] || 0.5)))) / 256;
-  return cost;
 }
 
 function planBlock(input, table, start, end, text) {

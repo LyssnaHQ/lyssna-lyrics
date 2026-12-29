@@ -1,0 +1,107 @@
+// Keep these values in sync with crates/expand-words/entry.rs. Each
+// literal table has byte values 0..255 and match lengths 2..33. The
+// distance table gives the number of bits below the leading one.
+export const contextCount = 12;
+export const tableBits = 10;
+const slots = 1 << tableBits;
+
+// Reconstruct the canonical lookup tables. Codes come in low bit first.
+// Each slot holds the symbol above the four bits consumed by the lookup.
+function readTables(source: Uint8Array) {
+  const tables = new Uint16Array((contextCount + 1) * slots);
+  let pos = 264;
+  for (let table = 0; table <= contextCount; table++) {
+    const count = table ? 288 : 32;
+    const lengths = new Uint8Array(count);
+    const next = new Uint16Array(tableBits + 1);
+    for (let j = 0; j < count; j++) {
+      const width = (source[pos + (j >>> 1)] >>> ((j & 1) * 4)) & 15;
+      lengths[j] = width;
+      next[width]++;
+    }
+    pos += count / 2;
+    let code = 0;
+    for (let width = 1; width <= tableBits; width++) {
+      const uses = next[width];
+      next[width] = code;
+      code = (code + uses) << 1;
+    }
+    for (let j = 0; j < count; j++) {
+      const width = lengths[j];
+      if (!width) continue;
+      const value = next[width]++;
+      let index = 0;
+      for (let bit = 0; bit < width; bit++) index = (index << 1) | ((value >>> bit) & 1);
+      for (; index < slots; index += 1 << width)
+        tables[table * slots + index] = (j << 4) | width;
+    }
+  }
+  return { tables, pos };
+}
+
+// Retain history across imports. A match can span a module boundary,
+// so the next read may already have a few bytes of its output ready.
+export function scriptBytes(source: Uint8Array) {
+  const data = new DataView(source.buffer, source.byteOffset, source.length);
+  const { tables, pos } = readTables(source);
+  const size = data.getUint32(0, true);
+  const bytes = new Uint8Array(size + 16);
+  const view = new DataView(bytes.buffer);
+  let bits = pos * 8, offset = data.getUint32(4, true) * 8;
+  let written = 0, last = 0;
+  return (end: number) => {
+    while (written < end) {
+      const table = 1 + source[8 + last];
+      const look = data.getUint32(bits >>> 3, true) >>> (bits & 7);
+      const token = tables[(table << tableBits) | (look & (slots - 1))];
+      bits += token & 15;
+      const symbol = token >>> 4;
+      if (symbol < 256) {
+        bytes[written++] = last = symbol;
+      } else {
+        const prefix = data.getUint32(offset >>> 3, true) >>> (offset & 7);
+        const code = tables[prefix & (slots - 1)];
+        offset += code & 15;
+        const extra = code >>> 4;
+        const low = data.getUint32(offset >>> 3, true) >>> (offset & 7);
+        const distance = (1 << extra) | (low & ((1 << extra) - 1));
+        offset += extra;
+        // Matches never overlap. Any extra bytes from the final word
+        // are overwritten by the next token or fall in the padding.
+        const stop = written + symbol - 254;
+        view.setUint32(written, view.getUint32(written - distance, true), true);
+        for (let at = written + 4; at < stop; at += 4)
+          view.setUint32(at, view.getUint32(at - distance, true), true);
+        written = stop;
+        last = bytes[written - distance - 1];
+      }
+    }
+    return bytes;
+  };
+}
+
+interface ScriptDecoder extends WebAssembly.Exports {
+  memory: WebAssembly.Memory;
+  prefix(): number;
+  read(start: number, length: number, size: number, from: number, end: number, output: number): void;
+}
+
+// One instance owns the tables, compressed input, word stream and a
+// reusable output buffer. Blob construction copies each part before reuse.
+export function nativeScript(module: WebAssembly.Module, source: Uint8Array, capacity: number) {
+  const { memory, prefix, read } = new WebAssembly.Instance(module).exports as ScriptDecoder;
+  const size = new DataView(source.buffer, source.byteOffset, source.length).getUint32(0, true);
+  const header = prefix();
+  const total = header + source.length + size + capacity + 48;
+  if (total >= 0x80000000) throw new RangeError("Script too large");
+  const page = 65536;
+  const start = memory.grow(Math.ceil(total / page)) * page;
+  const input = start + header;
+  const output = input + source.length + size + 32;
+  new Uint8Array(memory.buffer, input, source.length).set(source);
+  return (from: number, end: number, length: number) => {
+    if (length > capacity) throw new RangeError("Module too large");
+    read(start, source.length, size, from, end, length);
+    return new Uint8Array(memory.buffer, output, length);
+  };
+}

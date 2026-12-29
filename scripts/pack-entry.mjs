@@ -1,8 +1,31 @@
-import { entryLimit } from "../src/expand-words.ts";
+import { readFileSync } from "node:fs";
+import { entryLimit, expandWords } from "../src/expand-words.ts";
+import { nativeScript, scriptBytes } from "../src/script-stream.ts";
 import { bundleScript } from "./inline-assets.mjs";
 import { splitEntry } from "./split-entry.mjs";
-import { packAsset } from "./pack-asset.mjs";
+import { packScript } from "./pack-script.mjs";
 import { packWords } from "./pack-words.mjs";
+
+const decoder = new WebAssembly.Module(readFileSync(new URL("../crates/expand-words/entry.wasm", import.meta.url)));
+
+// Compare each import before the next call reuses the native output.
+// Also check a single combined import, as used on a one-core host.
+function verify(source, modules, parts) {
+  const original = Buffer.concat(modules);
+  const native = nativeScript(decoder, source, original.length);
+  const fallback = scriptBytes(source);
+  let start = 0, from = 0;
+  for (const [stop, end] of parts) {
+    const expected = original.subarray(start, stop);
+    const size = stop - start;
+    if (!expected.equals(native(from, end, size)) || !expected.equals(expandWords(fallback(end), { from, end, size })))
+      throw new Error("Packed entry changed at byte " + start);
+    start = stop;
+    from = end;
+  }
+  const read = nativeScript(decoder, source, original.length);
+  if (!original.equals(read(0, from, original.length))) throw new Error("Combined entry changed");
+}
 
 // Keep the getter valid even if the source fast path is unavailable.
 // Only emit unescaped literals for the two ASCII payloads.
@@ -13,18 +36,28 @@ function literal(value) {
 
 export async function packEntry(context, { data, source }, bindings) {
   const names = data.map(([name]) => name);
-  const header = "const " + data.map(([name, value]) => name + "=" + JSON.stringify(value)).join(",") + ";";
+  const prefix = "const [" + names.join(",") + "]=";
+  const assets = JSON.stringify(data.map(([, value]) => value));
+  const header = prefix + assets + ";";
   const [loader, parts] = await Promise.all([
     bundleScript("src/packed-entry.ts"),
     splitEntry(context, source, names, header, bindings),
   ]);
   const scripts = parts.map(part => Buffer.from(part.script));
-  const stream = await packAsset(packWords([Buffer.concat(scripts)], { script: true, limit: entryLimit }));
-  let end = 0;
+  const words = packWords(scripts, { script: true, limit: entryLimit });
+  const stream = packScript(Buffer.concat(words));
+  let end = 0, packedEnd = words[0].length;
+  const layout = parts.map(({ imports }, i) => {
+    end += scripts[i].length;
+    packedEnd += words[i + 1].length;
+    return [end, packedEnd, ...imports];
+  });
+  verify(stream, scripts, layout);
   const fields = {
-    __LYSSNA_SCRIPT__: literal(stream),
-    __LYSSNA_ASSETS__: literal(header),
-    __LYSSNA_PARTS__: JSON.stringify(parts.map(({ imports }, i) => [end += scripts[i].length, ...imports])),
+    __LYSSNA_SCRIPT__: literal(stream.toString("base64")),
+    __LYSSNA_BINDINGS__: JSON.stringify(prefix),
+    __LYSSNA_ASSETS__: literal(assets),
+    __LYSSNA_PARTS__: JSON.stringify(layout),
     __LYSSNA_START__: JSON.stringify(bindings.start),
   };
 
