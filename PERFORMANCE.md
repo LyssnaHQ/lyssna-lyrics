@@ -718,6 +718,7 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | b6ad21bd | Mix video samples in the output shader | 1,352,568 | 688.42 |
 | 2e898b3c | Reuse the unwarped UV for grain | 1,352,582 | 688.43 |
 | 0fd37947 | Reuse Highlighter positions and order nearby ink stops | 1,352,896 | 688.56 |
+| ed340924 | Fuse video resizing with the first Kawase pass | 1,353,506 | 688.81 |
 
 ## Clean builds at 6761838c
 
@@ -2400,6 +2401,15 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - Built Vite modules matched 161,401,459 CSS characters across 91,383 generated frames and another 106,353,620 over 9,231 long-row frames. Covered pauses, overlapping marks, changing origins, seeks and reversed positions. In 51 rotating pairs of 3,200 updates, median ms for 1, 6, 12 and 24 pieces went from 0.694 to 0.556, 2.479 to 1.416, 4.274 to 2.438 and 8.177 to 4.778. Twelve pieces with long rests took 10.870 vs 5.895. Repeated timestamps held at 0.059. In 29 pairs of 618 updates, 193 randomly placed pieces took 45.059 vs 45.155 and 384 reversed pieces 46.896 vs 45.921.
 - Across seven forced-GC rounds of 48 module instances, median heap per copy went from 6,470 to 6,774 bytes unused, 72,800 to 90,618 on 36 rows, and 89,274 to 110,510 in the dense sweep. In 39 paired React and LinkeDOM runs with simulated layout and clocks, one marker over 2,400 frames took 14.530 vs 13.758 ms, 12 over 220 frames took 18.404 vs 17.912, 30 resizing over 65 frames took 16.269 vs 15.871. Five markers with progress every 16 frames over 1,080 ticks took 5.794 vs 6.091. Matched 1,791 snapshots with floating words, two font swaps, right-to-left text and seeks. Excludes browser layout, painting and Spotify.
 - Private file 1,062,724 to 1,063,038 bytes. Local gzip 481,467 to 481,601. All three private panel bodies stayed the same.
+
+## Resizing Kawarp video
+
+- At ed340924, combine the resize and first half-pixel blur in the copy shader. Pair neighboring texels to represent the separable 1, 2, 1 filter with four bilinear reads. Keep the original copy and all eight blur draws for stills and oversized inputs. The last video stage supplies its dimensions once per resize. The numerical model covered 16,384 axis positions from input sizes 1 through 128. The largest half-sum of absolute weight differences was below 7e-15 before GPU rounding. Folding this shader into every blur pass saved a few more calls but was slower.
+- In the simulated half-float WebGL capture, 423 frames went from 8,798 calls and 1,824 draws to 8,343 and 1,709. A 541-frame sequence with paused seeks, interrupted fades, stalls and resizes went from 19,235 and 3,375 to 18,433 and 3,162. Steady covers still used two calls per frame.
+- RX 9070 XT desktop GLSL ES 1.00 replay. Median GPU query microseconds per frame across 139 alternating pairs, 39 groups of eight frames with two video samples each. At 640 x 640, 640 x 360, 384 x 216 and 150 x 100, half-float went from 15.907 to 15.246, 14.294 to 13.617, 13.191 to 12.524 and 12.503 to 11.860. RGBA8 went from 15.518 to 14.927, 13.919 to 13.314, 12.917 to 12.305 and 12.162 to 11.536. Excludes media uploads, Spotify and compositing. Compare within a pair since GPU clocks vary between runs.
+- Four sequences with nine synthetic inputs per format. Over 11,637 frames and 258,444,738 pixels per format, maximum channel difference against the previous version was 1 level in 255 with half-float intermediates and 5 with RGBA8. Compared to replaying the original passes with float32 intermediates and no minimum history step, overall mean absolute RGB error fell from 0.14812 to 0.14236 and 0.30858 to 0.30353. Five cases per format regressed, by at most 0.00565 for half-float cuts and 0.04842 for RGBA8 drift.
+- Private file 1,063,038 to 1,063,648 bytes, local gzip 481,601 to 481,849 and Brotli quality 4 from 479,784 to 479,814. The empty-renderer build removed 13,463 bytes, 5,266 gzip. All three private panel files stayed identical.
+- Dropped three other splits. Sharing What's New with Settings saved 3,664 private bytes but added 579 with Brotli quality 4. Moving 13 shared helpers out of startup saved 9,720 private bytes but added 880 at that quality. In 147 rotating Node VM pairs, startup fell from 29.795 to 29.475 ms but first panel opening rose by 0.946 to 1.505 ms and the full sequence went from 54.279 to 55.759 ms. Moving manual recording matches into Load TTML saved 832 bytes and added 531 at quality 4.
 
 ## Follow-up measurements
 
