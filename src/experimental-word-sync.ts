@@ -1,6 +1,5 @@
-import { clamp01 } from "./unit-interval";
-
 // Timing engine from Lyssna Lyrics Legacy, revision c3e02aa. Authored by iPixelGalaxy.
+import { getBestAudioBoundary, getBestBoundaryAroundTarget, type AudioAnalysisData } from "./audio-boundaries";
 import { collapseWhitespace } from "./whitespace";
 import type { Line, Lyrics } from "./lyssna/types";
 import { createWordSplitter, type WordUnit } from "./word-segmentation";
@@ -9,12 +8,7 @@ import { assignTransliteration, buildWords, capitalizeFirstGeneratedWord, distri
   type TimedSyllable, type TimedVocal, type TimedGroup } from "./vocal-timing";
 export { getCjkSegmentationLocale } from "./word-segmentation";
 
-export type TimeInterval = { start: number; duration: number };
-export type AudioAnalysisData = {
-  track?: { duration?: number };
-  beats: TimeInterval[];
-  segments: (TimeInterval & { loudness_max: number; loudness_end?: number; loudness_start?: number })[];
-};
+export type { AudioAnalysisData, TimeInterval } from "./audio-boundaries";
 
 // Timing estimates use fractional seconds. Keep the original line for
 // metadata and convert to milliseconds only after all word boundaries are set.
@@ -247,48 +241,6 @@ function isVocableLikeLine(text: string, split: SplitWords): boolean {
   });
 }
 
-function getQuietnessScore(loudness: number | undefined): number {
-  if (loudness === undefined || Number.isNaN(loudness)) {
-    return 0;
-  }
-
-  return clamp01((-loudness - 10) / 25);
-}
-
-/** Spotify's interval arrays are chronological; find the first inclusive end boundary. */
-function firstIntervalEndingAtOrAfter(intervals: TimeInterval[], time: number): number {
-  let low = 0;
-  let high = intervals.length;
-  while (low < high) {
-    const middle = low + Math.floor((high - low) / 2);
-    const interval = intervals[middle];
-    if (interval.start + interval.duration < time) low = middle + 1;
-    else high = middle;
-  }
-  return low;
-}
-
-function getSegmentBoundaryPauseStrength(
-  analysis: AudioAnalysisData,
-  boundaryTime: number,
-  currentSegmentIndex = firstIntervalEndingAtOrAfter(analysis.segments, boundaryTime)
-): number {
-  const currentSegment = analysis.segments[currentSegmentIndex];
-  if (!currentSegment || boundaryTime < currentSegment.start) {
-    return 0;
-  }
-
-  const nextSegment = analysis.segments[currentSegmentIndex + 1];
-  const currentQuietness = getQuietnessScore(
-    currentSegment.loudness_end ?? currentSegment.loudness_max
-  );
-  const nextQuietness = getQuietnessScore(
-    nextSegment?.loudness_start ?? nextSegment?.loudness_max
-  );
-
-  return Math.max(currentQuietness, nextQuietness);
-}
-
 // A single internal comma qualifies. For two, require two words between them.
 function commaPrefixes(text: string): string[] | null {
   if (!text.includes(",")) return null;
@@ -408,103 +360,6 @@ function estimateCommaPauseDuration(
   });
 
   return Math.min(pauseDuration, feelsTooLong ? 0.34 : 0.24);
-}
-
-function getBestBoundaryAroundTarget(
-  analysis: AudioAnalysisData | null | undefined,
-  targetTime: number,
-  minBoundary: number,
-  maxBoundary: number,
-  preferPauseBoundaries: boolean = false
-): number | null {
-  if (!analysis || maxBoundary <= minBoundary) {
-    return null;
-  }
-
-  const paddedStart = Math.max(0, minBoundary - 0.12);
-  const paddedEnd = Math.max(paddedStart + 0.2, maxBoundary + 0.08);
-
-  return getBestAudioBoundary(
-    analysis,
-    paddedStart,
-    paddedEnd,
-    targetTime,
-    preferPauseBoundaries
-  );
-}
-
-function getBestAudioBoundary(
-  analysis: AudioAnalysisData | null | undefined,
-  lineStart: number,
-  rawLineEnd: number,
-  targetLineEnd: number,
-  preferPauseBoundaries: boolean = false
-): number | null {
-  if (!analysis) return null;
-
-  // An accepted boundary scores at most 0.42 + 0.30. Even the largest
-  // pause bonus (0.16) cannot make a point over a second away beat it.
-  if (rawLineEnd - 0.08 <= lineStart + 0.12) return null;
-  const minBoundary = Math.max(lineStart + 0.12, targetLineEnd - 1);
-  const maxBoundary = Math.min(rawLineEnd - 0.08, targetLineEnd + 1);
-  if (maxBoundary < minBoundary) return null;
-
-  let bestBoundary: number | null = null;
-  let bestScore = Number.POSITIVE_INFINITY;
-
-  const considerBoundary = (
-    boundaryTime: number,
-    penalty: number,
-    pauseStrength: number = 0
-  ) => {
-    if (boundaryTime < minBoundary || boundaryTime > maxBoundary) {
-      return;
-    }
-
-    const pauseBias = preferPauseBoundaries ? pauseStrength * 0.16 : pauseStrength * 0.08;
-    const score = Math.abs(boundaryTime - targetLineEnd) + (penalty - pauseBias);
-    if (score < bestScore) {
-      bestScore = score;
-      bestBoundary = boundaryTime;
-    }
-  };
-
-  let previousEnd = -Infinity;
-  for (let index = firstIntervalEndingAtOrAfter(analysis.segments, minBoundary); index < analysis.segments.length; index++) {
-    const segment = analysis.segments[index];
-    const segmentEnd = segment.start + segment.duration;
-    if (segmentEnd > maxBoundary) break;
-    // Equal end times always use the first matching segment.
-    if (segmentEnd === previousEnd) continue;
-    previousEnd = segmentEnd;
-    const pauseStrength = getSegmentBoundaryPauseStrength(analysis, segmentEnd, index);
-    const penalty = pauseStrength >= 0.2 ? 0 : preferPauseBoundaries ? 0.22 : 0.08;
-    considerBoundary(segmentEnd, penalty, pauseStrength);
-  }
-
-  for (let index = firstIntervalEndingAtOrAfter(analysis.beats, minBoundary); index < analysis.beats.length; index++) {
-    const beat = analysis.beats[index];
-    const beatEnd = beat.start + beat.duration;
-    if (beatEnd > maxBoundary) break;
-    const pauseStrength = getSegmentBoundaryPauseStrength(analysis, beatEnd);
-    const penalty = preferPauseBoundaries
-      ? 0.3
-      : pauseStrength >= 0.2
-        ? 0.1
-        : 0.18;
-
-    considerBoundary(beatEnd, penalty, pauseStrength);
-  }
-
-  if (bestBoundary === null) {
-    return null;
-  }
-
-  if (Math.abs(bestBoundary - targetLineEnd) > 0.42) {
-    return null;
-  }
-
-  return bestBoundary;
 }
 
 function getEffectiveLineEnd(
