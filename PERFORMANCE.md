@@ -713,6 +713,7 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 616fb309 | Separate the lyric playback clock and queue | 1,360,629 | 689.55 |
 | f78f74ec | Reuse geometry and word state in Space Gravity | 1,361,104 | 689.70 |
 | 523bd0b3 | Sample window movement in the active scene | 1,360,982 | 689.69 |
+| c7058984 | Load local lyric imports with Settings | 1,353,014 | 688.43 |
 
 ## Clean builds at 6761838c
 
@@ -2358,6 +2359,13 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - 523bd0b3. Let each animated scene sample its own window. Removed the main lyrics view's unconditional position read and, when gravity was enabled, its 100 ms timer. While a scene is running, keep the main window's 10 Hz sampling schedule, read external windows on every animation step and smooth velocity between samples. Ignore invalid coordinates. During a continuous drag the main window now samples on the first eligible frame, which can change the instant of a throw.
 - With matching 100 ms position samples, 43,200 frames matched at 15, 60 and 144 Hz and irregular frame intervals with ten frame cap configurations. The irregular 15 fps run used 234 position reads instead of 247. Another 7,490 frames with stationary windows and 2,760 moving external frames matched through resizing, motion settings and remounts. Over 603 simulated frames, a reduced-motion view used zero reads instead of one and the active 32-word case used 101 in both versions. No live Spotify timing or power measurements.
 - The private module fell from 1,071,246 to 1,071,112 bytes. Local gzip went from 481,925 to 481,877, Brotli quality 4 from 480,082 to 479,862. All 223,435 bytes in the three cached panels stayed identical.
+
+## Local lyric imports and Settings
+
+- c7058984. Load TTML and Settings share one embedded module. Opening either decompresses it once. The lyrics view keeps the current track, match and notice state. The dialog now owns file loading, reset, the saved list and submission. Both dialogs still work when the private panel host is offline. Moving Load TTML into a separate compressed module saved 6,101 private bytes but added 1,116 at local Brotli quality 4. Moving just the handlers saved 119 raw bytes.
+- Using the larger word dictionary for the shared script cut its regular compressed stream from 39,499 to 39,392 bytes. Compared with 523bd0b3 the private file went from 1,071,112 to 1,063,148 bytes. Local gzip fell from 481,877 to 481,421 and Brotli quality 4 from 479,862 to 479,445. Quality 5 grew from 454,845 to 455,078. All three private panel downloads stayed byte identical.
+- Across 113 alternating Node VM pairs, median private startup took 31.599 vs 31.250 ms. Opening Settings first in the shared module cost 3.255 vs 3.667 ms. Load TTML used to be included at startup and now has that same one-time load if opened first. Startup plus all panels took 55.724 vs 56.046 ms. Regular startup took 31.927 vs 30.936 ms and with all panels 54.713 vs 54.141 ms. Treat total time as similar. These timings use local responses and exclude rendering, Spotify and network delays.
+- Matched 19 React renders and 31 simulated actions with LinkeDOM, covering track changes while choosing a file, all three persistence modes, local recording matches, declined confirmation, saved playback, deletion, download, reset and failed reads. Back and unmount aborted pending bulk imports. The built private module opened Load TTML with remote downloads offline, recovered from a failed Blob import and reused the same module when opening Settings.
 
 ## Follow-up measurements
 
