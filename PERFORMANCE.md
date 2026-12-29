@@ -737,6 +737,7 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 9931d75b | Skip superseded Kawarp video reductions | 1,349,993 | 689.66 |
 | e668eb24 | Share the motion decoder and scope sidebar video selection | 1,349,976 | 689.61 |
 | ed754f96 | Share one motion frame clock across mirrored covers | 1,350,562 | 689.82 |
+| 7239b809 | Retain backdrop drawing state and share video scheduling | 1,350,628 | 689.86 |
 
 ## Clean builds at 6761838c
 
@@ -2532,6 +2533,13 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - In 480 React renders the 3,530 draws and markup matched. With regular playback events, 360 generated sequences at 44,280 ticks matched all 29,592 draws. Requests fell from 38,067 to 21,871 and cancels from 4,891 to 1,117, with zero idle callbacks. Separately, when withholding the playing event on resume, 69 of 135 sequences gained 204 mirror draws. Previously when the main cover alone resized, it restarted but the mirror waited for another event. The main output and media events held.
 - Medians across 83 rotating rounds of 10,000 simulated callbacks in local React and LinkeDOM, including scheduling and geometry, excluding video decoding, painting and Spotify. At 60 Hz and 60 fps, two covers took 3.702 to 2.233 ms with 20,000 to 10,000 requests and no per-frame canvas size reads. One took 2.252 to 2.062 ms. At 144 Hz capped to 60, two took 2.236 to 1.464 ms, one 1.387 to 1.395 ms. Sharing only callbacks and recomputing geometry per frame gave smaller gains. Retained separate resize observers to isolate canvas changes.
 - Private bytes 1,059,848 to 1,060,434, local gzip 480,788 to 481,002 and Brotli 4 480,395 to 480,540. This pays 586 raw bytes for the shared clock and sizing cache. All panels held, the clean build reproduced standard bytes, both companions built and all five hosted reading files matched.
+
+## Spotify Canvas backdrop
+
+- At 7239b809 separated the backdrop from the foreground artwork. Retain the backing size and painted state locally. After the first full frame, leave the filter and fixed blend on the drawing context. Mac still uses a CSS filter, adaptive rate and elapsed-time blending. The shared watcher keeps at most one callback pending and supports animation frames if the video callback API is absent.
+- Compared 187 React and LinkeDOM sequences per platform branch, including resizes, playback, delayed data, varying draw costs, source changes, hidden pages and cleanup. All 20,425 Windows and 11,655 Mac draw records and state snapshots matched. Windows filter assignments fell from 20,425 to 989 and alpha writes to 1,978. Repeating with the video callback API absent matched at the same input ticks. Separate simulated context restorations repainted immediately at full opacity 374 times out of 374, previously zero. Motion artwork kept all 30,745 regular and 15,080 interrupted draw records.
+- In 117 alternating rounds of 13,000 simulated callbacks at 30 Hz, median backdrop bookkeeping took 3.119 vs 1.479 ms in the Windows path and 3.847 vs 3.432 in the Mac path. At 60 Hz with a 15 fps cap, 2.044 vs 1.392 and 2.703 vs 2.489. Mirrored covers at 60 Hz took 2.703 vs 2.684 at 60 fps and 1.697 vs 1.717 at 15 fps. No consistent gain for caching crop coordinates, storing outputs in an array or adding a separate scheduler wrapper. Measurements exclude actual platform APIs, drawing, layout, decoding and Spotify.
+- Private bytes 1,060,434 to 1,060,504, local gzip 481,002 to 481,046 and Brotli 4 480,540 to 480,612. The three panel files held. A clean install reproduced the standard bundle, all five hosted reading files matched and both companion builds completed.
 
 ## Follow-up measurements
 
