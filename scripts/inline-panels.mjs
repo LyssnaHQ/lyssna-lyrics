@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { Visitor } from "vite";
 import { packAsset, packBytes } from "./pack-asset.mjs";
-import { alphabet, bindingName, panelFilename, panelSource } from "../src/panel-source.ts";
+import { alphabet, bindingName, panelFilename, panelImports } from "../src/panel-source.ts";
 import { packWords } from "./pack-words.mjs";
 
 // Keep static imports and modules shared by several lazy panels in the
@@ -63,31 +63,24 @@ function bindingCode(name) {
   return code;
 }
 
-// Sort by the panel's local names. The low 12 bits name the plugin export.
-// The high four bits count skipped locals. 15 resets the local position.
+// Sort imports by their local name. Only gaps need an explicit local index.
 function importTable(specifiers, bindings) {
   const pairs = specifiers.map(item => {
     const name = bindings.names.get(item.imported?.name);
     if (!name || name === "then") throw new Error("Invalid panel binding");
-    bindings.shared.add(name);
     return { name, local: item.local.name, code: bindingCode(item.local.name) };
   }).sort((a, b) => a.code - b.code);
-  const table = Buffer.alloc(pairs.length * 4 + 2);
-  let used = 0, next = 0;
+  let table = "", next = 0;
   for (const { name, code } of pairs) {
-    if (code - next >= 15) {
-      used = table.writeUInt16LE(0xf000 | code, used);
-      next = code;
-    }
-    used = table.writeUInt16LE((code - next) << 12 | bindingCode(name), used);
+    bindings.shared.add(name);
+    if (code !== next) table += "!" + alphabet[code >> 6] + alphabet[code & 63];
+    table += name.padEnd(2);
     next = code + 1;
   }
-  table.writeUInt16LE(used, used);
-  const bytes = table.subarray(0, used + 2);
   const expected = pairs.map(({ name, local }) => name + " as " + local + ",").join("");
-  if (panelSource(bytes).imports !== "\nimport{" + expected + "}from")
+  if (panelImports(table) !== "\nimport{" + expected + "}from")
     throw new Error("Compressed panel bindings changed");
-  return bytes;
+  return table;
 }
 
 const digest = bytes => createHash("sha256").update(bytes).digest("hex");
@@ -147,9 +140,9 @@ async function packPanel(chunk, [imports, first], bindings, emit, data) {
     const bytes = await packBytes(packWords(sections, options));
     const sha256 = digest(bytes);
     emit({ type: "asset", fileName: panelFilename(sha256), source: bytes });
-    return "~" + sha256 + table.toString("base64");
+    return "~" + sha256 + table;
   }
-  return packAsset(packWords([...sections, table], options));
+  return packAsset(packWords([...sections, "\0" + table], options));
 }
 
 function staticText(node) {
@@ -157,9 +150,7 @@ function staticText(node) {
   if (node.type === "TemplateLiteral" && !node.expressions.length) return node.quasis[0].value.cooked;
 }
 
-// A compressed string can evict the preceding JavaScript from the HTTP
-// compressor's window. Put the gzip payloads together before the script.
-// The short references to private downloads stay at their call sites.
+// Group the embedded payloads and keep panel imports near their exports.
 function inlinePayloads(code, ast, end, panels) {
   const data = [];
   const script = [];
@@ -175,7 +166,9 @@ function inlinePayloads(code, ast, end, panels) {
     // Both the declaration and each reference must be free of shadowing.
     let name = "_$" + data.length;
     while (code.includes(name)) name += "$";
-    data.push(name + "=" + JSON.stringify(value));
+    const binding = name + "=" + JSON.stringify(value);
+    if (value.startsWith("~")) data.unshift(binding);
+    else data.push(binding);
     replace(node, name);
   }
 
@@ -198,8 +191,7 @@ function inlinePayloads(code, ast, end, panels) {
       const packed = panels.get(path);
       if (!packed) throw new Error("Unexpected panel import for " + path);
       panels.delete(path);
-      if (packed.startsWith("~")) replace(node, JSON.stringify(packed));
-      else embed(node, packed);
+      embed(node, packed);
     },
   }).visit(ast);
   if (panels.size) throw new Error("Missing panel import for " + panels.keys().next().value);
@@ -242,7 +234,7 @@ export function inlinePanels() {
       const body = inlinePayloads(main.code, ast, exports.start, imports);
       for (const panel of panels) delete bundle[panel.fileName];
       const shared = [...bindings.shared, bindings.start + " as default"];
-      entry.code = body + "export{" + shared.join(",") + "};";
+      entry.code = "export{" + shared.join(",") + "};" + body;
       entry.imports = [];
       entry.dynamicImports = [];
       delete bundle[main.fileName];

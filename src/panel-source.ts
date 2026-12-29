@@ -10,23 +10,24 @@ export function panelFilename(sha256: string) {
   return "lyric-panel-" + sha256.slice(0, 16) + ".bin";
 }
 
-// The final two bytes give the length of the import table. Keep the panel
-// code as a byte view so only its small import declaration needs decoding.
-export function panelSource(bytes: Uint8Array<ArrayBuffer>) {
-  const view = new DataView(bytes.buffer, bytes.byteOffset);
-  const end = bytes.length - 2;
-  const start = end - view.getUint16(end, true);
-  let local = -1;
+// Local names normally follow one another. "!" resets the index with
+// two base-64 digits. Every export name takes exactly two ASCII bytes.
+export function panelImports(table: string) {
+  let local = 0;
   let imports = "\nimport{";
-  for (let i = start; i < end; i += 2) {
-    const entry = view.getUint16(i, true);
-    const name = entry & 0xfff;
-    if (entry >= 0xf000) {
-      local = name - 1;
-      continue;
+  for (let i = 0; i < table.length; i += 2) {
+    if (table[i] === "!") {
+      local = alphabet.indexOf(table[i + 1]) * 64 + alphabet.indexOf(table[i + 2]);
+      i += 3;
     }
-    local += 1 + (entry >> 12);
-    imports += bindingName(name) + " as " + bindingName(local) + ",";
+    imports += table.slice(i, i + 2).trimEnd() + " as " + bindingName(local++) + ",";
   }
-  return { body: bytes.subarray(0, start), imports: imports + "}from" };
+  return imports + "}from";
+}
+
+// Only the ASCII import table after the last NUL needs decoding.
+export function panelSource(bytes: Uint8Array<ArrayBuffer>) {
+  const start = bytes.lastIndexOf(0);
+  const table = new TextDecoder().decode(bytes.subarray(start + 1));
+  return { body: bytes.subarray(0, start), imports: panelImports(table) };
 }
