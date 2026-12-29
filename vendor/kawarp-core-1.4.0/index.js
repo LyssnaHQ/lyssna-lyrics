@@ -14,6 +14,7 @@ export default class Kawarp extends Surface {
     #filterUniform;
     #blendUniform;
     #motionUniform;
+    #gridUniform;
     // Animation state
     #lastFrameTime = 0;
     #accumulatedTime = 0;
@@ -23,23 +24,45 @@ export default class Kawarp extends Surface {
     sampler = null;
     // A pending cover serves as the poster until the first video frame.
     #cancelCover = null;
-    constructor(canvas) {
+    #onStartError;
+
+    // Direct callers get initialization errors synchronously. Ambience can
+    // retry later, so let the driver link while artwork is being decoded.
+    constructor(canvas, onStartError) {
         super(canvas);
         try {
-            this.#initialize();
+            this.createPrograms();
+            if (onStartError) {
+                this.#onStartError = onStartError;
+                this.gl.flush();
+            } else {
+                this.#initialize();
+            }
         } catch (error) {
             this.dispose();
             throw error;
         }
     }
+    #prepare() {
+        if (!this.#onStartError) return;
+        const fail = this.#onStartError;
+        this.#onStartError = null;
+        try {
+            this.#initialize();
+        } catch (error) {
+            this.dispose();
+            fail();
+            throw error;
+        }
+    }
     #initialize() {
         const gl = this.gl;
-        this.createPrograms();
-        const { blend, copy, filter, output } = this.programs;
+        this.checkPrograms();
+        const { blend, copy, filter, output, grid } = this.programs;
         const uniform = (program, name) => gl.getUniformLocation(program, name);
         // Easing swaps its starting texture on each sample. Keep the
         // destination on unit one and use unit zero for changing inputs.
-        for (const program of [blend, output]) {
+        for (const program of [blend, output, grid]) {
             gl.useProgram(program);
             gl.uniform1i(uniform(program, "u_texture"), 1);
         }
@@ -52,6 +75,7 @@ export default class Kawarp extends Surface {
         }
         this.#blendUniform = uniform(blend, "u_blend");
         this.#motionUniform = uniform(output, "u_motion");
+        this.#gridUniform = uniform(grid, "u_motion");
         // Use high precision where available to avoid banding.
         this.album = this.createAlbumTarget();
         this.applyFloatDrawingBuffer();
@@ -83,6 +107,8 @@ export default class Kawarp extends Surface {
         });
     }
     loadImageElement(source, poster = false) {
+        if (this.#disposed) return;
+        this.#prepare();
         // The two album textures hold the complete crossfade. No later
         // draw needs the full-size source once its fixed blur is submitted.
         const texture = this.createTexture();
@@ -96,6 +122,7 @@ export default class Kawarp extends Surface {
     }
     loadVideo(video, options) {
         if (this.#disposed) return;
+        this.#prepare();
         if (this.sampler?.video !== video) {
             const sampler = new VideoSampler(this, video);
             this.unloadVideo();
@@ -234,6 +261,7 @@ export default class Kawarp extends Surface {
         if (this.#disposed)
             return;
         this.#disposed = true;
+        this.#onStartError = null;
         this.cancelImage();
         this.isPlaying = false;
         this.unloadVideo();
@@ -264,10 +292,8 @@ export default class Kawarp extends Surface {
         const from = (easing ?? this.#fade)?.from;
         const to = easing?.to ?? this.album;
         const grid = this.bindOutput(to.texture, width, height, from?.texture);
-        // Width is always positive. Its sign carries the grid flag, so
-        // time, size and fade weight fit in one uniform update.
-        const signedWidth = grid ? width : -width;
-        gl.uniform4f(this.#motionUniform, this.#accumulatedTime, signedWidth, height, previous);
+        const motion = grid ? this.#gridUniform : this.#motionUniform;
+        gl.uniform4f(motion, this.#accumulatedTime, width, height, previous);
         gl.drawArrays(GL.TRIANGLE_STRIP, grid ? 4 : 0, grid ? GRID_VERTICES : 4);
     }
 }

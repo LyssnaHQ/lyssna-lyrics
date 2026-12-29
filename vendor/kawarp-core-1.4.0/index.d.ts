@@ -1,6 +1,6 @@
 // Lyssna's subset of @kawarp/core 1.4.0.
 export default class Kawarp {
-  constructor(canvas: HTMLCanvasElement);
+  constructor(canvas: HTMLCanvasElement, onStartError?: () => void);
   readonly hasImage: boolean;
   readonly fading: boolean;
   cancelImage(): void;

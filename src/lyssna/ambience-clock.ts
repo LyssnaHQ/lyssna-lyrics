@@ -10,6 +10,7 @@ export function watchAmbience(
   canvas: HTMLCanvasElement,
   motion: RefObject<boolean>,
   following: RefObject<HTMLVideoElement | null>,
+  onStartError: () => void,
 ) {
   const page = canvas.ownerDocument;
   const view = page.defaultView ?? window;
@@ -105,7 +106,7 @@ export function watchAmbience(
   });
   // CSS sets the display size. Allocate WebGL at that size on the first draw.
   measure();
-  const engine = new Kawarp(canvas);
+  const engine = new Kawarp(canvas, onStartError);
   sizes.observe(canvas);
   observer.observe(canvas);
   restart();

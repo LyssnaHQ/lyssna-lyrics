@@ -1,6 +1,6 @@
 // Shared by the vertex and output stages. Keep displacement unclamped
 // until the final sample so interpolation works at the image edges.
-// Seconds, signed width (positive for grid), height, previous frame weight.
+// Seconds, width, height, previous frame weight.
 uniform vec4 u_motion;
 varying vec2 v_warp;
 
@@ -13,14 +13,16 @@ float snoise(vec2 v) {
                       -0.577350269189626, 0.024390243902439);
   vec2 i  = floor(v + dot(v, C.yy));
   vec2 x0 = v - i + dot(i, C.xx);
-  vec2 i1 = (x0.x > x0.y) ? vec2(1.0, 0.0) : vec2(0.0, 1.0);
+  float right = float(x0.x > x0.y);
+  vec2 i1 = vec2(right, 1.0 - right);
   vec4 x12 = x0.xyxy + C.xxzz;
   x12.xy -= i1;
   i = center289(i);
   // The double permutation reduces to one polynomial modulo 289.
   // All terms containing 34 squared vanish since 34 * 34 = 4 * 289.
   vec3 y = i.y + vec3(0.0, i1.y, 1.0);
-  vec3 sum = y + i.x + vec3(0.0, i1.x, 1.0);
+  // The three triangle corners add zero, one and two to x + y.
+  vec3 sum = i.x + i.y + vec3(0.0, 1.0, 2.0);
   vec3 p = mod289(sum + 34.0 * (sum * sum + y * y));
   vec3 m = max(0.5 - vec3(dot(x0,x0), dot(x12.xy,x12.xy), dot(x12.zw,x12.zw)), 0.0);
   m = m*m; m = m*m;
@@ -33,9 +35,10 @@ float snoise(vec2 v) {
 }
 
 vec2 warpUV(vec2 uv) {
-  float t = u_motion.x * 0.05;
-
   float weight = 1.0 - smoothstep(0.0, 0.7, length(uv - 0.5));
+  // Leave the corners fixed without evaluating either noise octave.
+  if (weight == 0.0) return uv;
+  float t = u_motion.x * 0.05;
 
   // Large-scale movement (slow, big blobs)
   float n1 = snoise(uv * 0.35 + vec2(t, t * 0.7));

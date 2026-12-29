@@ -16,11 +16,14 @@ export function creationFailed(type) {
 // Schedule all links before checking status. The caller can finish buffer
 // setup while the driver compiles and release partially built programs on error.
 export function linkPrograms(gl, programs, gl2) {
-    // Only the output stage reads the interpolated warp coordinates.
+    // Choose the warp stage at link time. On large surfaces this keeps
+    // the four noise evaluations out of the fragment shader entirely.
+    const output = WARP_SHADER + OUTPUT_SHADER;
     const fragments = {
         blend: BLEND_SHADER,
         copy: KAWASE_BLUR_SHADER + RESIZE_SHADER + COPY_SHADER,
-        output: WARP_SHADER + OUTPUT_SHADER,
+        output: output + "void main(){drawCover(warpUV(v_uv));}",
+        grid: output + "void main(){drawCover(v_warp);}",
     };
     // Keep reductions and copies independent of the longer video filter.
     // WebGL1 uses the resize and conventional blur in the copy program.

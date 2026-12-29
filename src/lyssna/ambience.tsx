@@ -46,21 +46,27 @@ export const Ambience = memo(function Ambience({
   useEffect(() => {
     const canvas = surface.current;
     if (!canvas) return;
+    // The GPU may still be recovering when we create the context or
+    // when the first image needs the linked shaders.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const replaceCanvas = () => setGeneration((value) => value + 1);
+    const retry = () => { timer = setTimeout(replaceCanvas, 2000); };
+    const cancelRetry = () => clearTimeout(timer);
     let watching: ReturnType<typeof watchAmbience>;
     try {
-      watching = watchAmbience(canvas, motion, following);
+      watching = watchAmbience(canvas, motion, following, retry);
     } catch {
-      // The GPU may still be coming back; try again shortly.
-      const retry = setTimeout(() => setGeneration((value) => value + 1), 2000);
-      return () => clearTimeout(retry);
+      retry();
+      return cancelRetry;
     }
     clock.current = watching;
     const lost = (event: Event) => {
       preventDefault(event);
-      setGeneration((value) => value + 1);
+      replaceCanvas();
     };
     canvas.addEventListener("webglcontextlost", lost);
     return () => {
+      cancelRetry();
       canvas.removeEventListener("webglcontextlost", lost);
       watching.stop();
       clock.current = null;

@@ -49,8 +49,12 @@ export class Surface {
         gl.bindBuffer(GL.ARRAY_BUFFER, this.#positionBuffer);
         this.#uploadPositions(needsGrid(this.canvas.width, this.canvas.height));
         gl.enableVertexAttribArray(0);
-        gl.vertexAttribPointer(0, 2, GL.UNSIGNED_BYTE, false, 0, 0);
-
+        // Normalized bytes use the float input layout compiled at link time
+        // on ANGLE. The vertex shader recovers exact grid coordinates.
+        gl.vertexAttribPointer(0, 2, GL.UNSIGNED_BYTE, true, 0, 0);
+    }
+    checkPrograms() {
+        const gl = this.gl;
         for (const program of Object.values(this.programs)) {
             if (gl.getProgramParameter(program, GL.LINK_STATUS)) continue;
             // A failed compile also fails the link. Fetch logs only here.
@@ -96,7 +100,7 @@ export class Surface {
             this.#screenWidth === width && this.#screenHeight === height) return grid;
         if (grid && !this.#hasGrid) this.#uploadPositions(true);
         const gl = this.gl;
-        gl.useProgram(this.programs.output);
+        gl.useProgram(grid ? this.programs.grid : this.programs.output);
         gl.bindFramebuffer(GL.FRAMEBUFFER, null);
         gl.viewport(0, 0, width, height);
         this.#bindPrimary(previous);
