@@ -98,13 +98,16 @@ export function hiddenPanels(output, bundle) {
   });
 }
 
-// A large leading stylesheet has different byte frequencies from the
-// script. Give it a separate block in the same gzip stream.
+// Group a large leading stylesheet with its smaller companion sheets.
+// Keep their byte frequencies separate from the rest of the script.
 function panelSections(code, start, first) {
-  const value = first?.declarations?.[0]?.init;
-  if ((value?.type === "TemplateLiteral" || value?.type === "Literal") && value.end - value.start > 16_384)
-    return [code.slice(start, value.end), code.slice(value.end)];
-  return [code.slice(start)];
+  let end = start;
+  for (const { init } of first?.declarations ?? []) {
+    const minimum = end === start ? 16_384 : 4_096;
+    if (!init || init.end - init.start <= minimum || typeof staticText(init) !== "string") break;
+    end = init.end;
+  }
+  return end === start ? [code.slice(start)] : [code.slice(start, end), code.slice(end)];
 }
 
 // Keep multilingual data and SVGs in the same gzip stream as the

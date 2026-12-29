@@ -1,5 +1,6 @@
 // Keep the panel styles together for the bundle compressor.
 import css from "./ttml-creator.css?inline&panel";
+import barCss from "./ttml-bar.css?inline&panel";
 import submitCss from "./submit-check.css?inline&panel";
 import { isNumber } from "../value-types";
 import { ignoreFailure } from "../ignore-failure";
@@ -61,6 +62,8 @@ import { dismissDraft } from "./ttml-working";
 import type { CreatorState, PlayerRequest, Track } from "./types";
 import { meterStyles } from "../plugin-styles";
 import { useRecordingKey } from "./recording-meter";
+
+const surfaceStyles = `${css}\n${barCss}\n${submitCss}\n${meterStyles}`;
 
 function CreatorPreviewLyrics({ lyrics, ...props }: ComponentProps<typeof LyricsDisplay>) {
   const displayed = useLyricLanguageDisplay(lyrics, props.settings);
@@ -1135,7 +1138,7 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
   };
 
   return <div className={`lyssna-creator-surface${settings.reduce_motion ? " reduce-motion" : ""}`} ref={setRoot}>
-    <style>{`${css}\n${submitCss}\n${meterStyles}`}</style>
+    <style>{surfaceStyles}</style>
     <input type="file" ref={picker} hidden accept="audio/*,.wav,.flac,.mp3,.m4a,.ogg,.opus" onChange={(event) => {
       const file = event.currentTarget.files?.[0];
       event.currentTarget.value = "";

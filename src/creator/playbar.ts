@@ -3,7 +3,7 @@ import { cancelImmediateEvent } from "../listen";
 import { watchPlaybar } from "../host-layout";
 import { useLayoutEffect, useState } from "react";
 import { playbarSelectors } from "../playbar-controls";
-import creatorCss from "./ttml-creator.css?inline&panel";
+import barCss from "./ttml-bar.css?inline&panel";
 import { meterStyles } from "../plugin-styles";
 import dropdownCss from "../dropdown.css?inline";
 
@@ -13,6 +13,8 @@ export type CreatorPlaybarSlots = {
   spectrogram?: HTMLElement;
   transport?: HTMLElement;
 };
+
+const playbarStyles = `${barCss}\n${meterStyles}\n${dropdownCss}`;
 
 const previousSelector = '[data-testid="control-button-skip-back"]';
 const nextSelector = '[data-testid="control-button-skip-forward"]';
@@ -35,7 +37,7 @@ export function useCreatorPlaybar(view: Window & typeof globalThis, open: boolea
     dock.className = "lyssna-editor-dock";
     const shadow = dock.attachShadow({ mode: "open" });
     const style = document.createElement("style");
-    style.textContent = `${creatorCss}\n${meterStyles}\n${dropdownCss}`;
+    style.textContent = playbarStyles;
     const wave = document.createElement("div");
     wave.className = "lyssna-editor-wave-slot";
     shadow.append(style, wave);
