@@ -38,7 +38,7 @@ function positions() {
 export default class Kawarp extends Surface {
     #fade = null;
     #blurOffset;
-    #copySize;
+    #resizeUniform;
     #resizeSource;
     #blendUniform;
     #motionUniform;
@@ -77,8 +77,8 @@ export default class Kawarp extends Surface {
             gl.useProgram(program);
             gl.uniform1i(uniform(program, "u_previous"), 1);
         }
-        // Video downsizing uses the same blur shader and offset.
-        this.#copySize = uniform(this.programs.copy, "u_size");
+        // Offscreen passes share the quad, with a separate sampling footprint.
+        this.#resizeUniform = uniform(this.programs.copy, "u_resize");
         this.#blurOffset = uniform(blur, "u_offset");
         this.#blendUniform = uniform(blend, "u_blend");
         this.#motionUniform = uniform(output, "u_motion");
@@ -194,7 +194,16 @@ export default class Kawarp extends Surface {
         this.deleteFramebuffer(this.#fade.from);
         this.#fade = null;
     }
-    // Set the viewport and select the blur program once for a chain of passes.
+    // Reconstruct an omitted half-resolution stage in the resize shader.
+    downsamplePair(texture, target) {
+        const gl = this.gl;
+        gl.useProgram(this.programs.copy);
+        gl.uniform4f(this.#resizeUniform, target.halfWidth, target.halfHeight,
+            0.25 / target.width, 0.25 / target.height);
+        this.#resizeSource = undefined;
+        this.drawInto(texture, target);
+    }
+    // Select the blur program and viewport once for a chain of passes.
     blurPass(texture, target, x, y) {
         this.gl.uniform2f(this.#blurOffset, x, y);
         this.drawInto(texture, target);
@@ -219,9 +228,9 @@ export default class Kawarp extends Surface {
         const start = frame ? 1 : 0;
         let source = (BLUR_PASSES - start) % 2 ? scratch : targetFBO;
         gl.useProgram(this.programs.copy);
-        // The last downsampling stage is reused until the video resizes.
+        // Reuse these dimensions until a paired draw or a resize changes them.
         if (this.#resizeSource !== frame) {
-            gl.uniform2f(this.#copySize, frame?.width ?? 0, frame?.height ?? 0);
+            gl.uniform4f(this.#resizeUniform, frame?.width ?? 0, frame?.height ?? 0, 0, 0);
             this.#resizeSource = frame;
         }
         gl.viewport(0, 0, BLUR_SIZE, BLUR_SIZE);

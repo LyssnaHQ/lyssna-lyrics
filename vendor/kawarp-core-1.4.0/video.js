@@ -212,14 +212,25 @@ export class VideoSampler {
         let width = videoWidth;
         let height = videoHeight;
         do {
-            // At an exact 4:1 reduction, each of the shader's four taps
-            // averages a 2 x 2 block. Skip the intermediate half-size texture.
-            const quarter = width % 4 === 0 && height % 4 === 0 &&
-                width >= sampleWidth * 4 && height >= sampleHeight * 4;
-            const scale = quarter ? 4 : 2;
-            width = Math.max(sampleWidth, Math.ceil(width / scale));
-            height = Math.max(sampleHeight, Math.ceil(height / scale));
-            this.#stages.push(engine.createFramebuffer(width, height));
+            // Merge two reductions when the first exactly halves both
+            // axes and the result would still need a second reduction.
+            const pair = width % 2 === 0 && height % 2 === 0 &&
+                width >= sampleWidth * 2 && height >= sampleHeight * 2 &&
+                (width > sampleWidth * 2 || height > sampleHeight * 2);
+            const scale = pair ? 4 : 2;
+            const target = engine.createFramebuffer(
+                Math.max(sampleWidth, Math.ceil(width / scale)),
+                Math.max(sampleHeight, Math.ceil(height / scale)));
+            // At exactly 4:1 the four ordinary taps already average a
+            // 4 x 4 block. Otherwise reconstruct the omitted half-size
+            // grid in the resize shader, including its clamped edges.
+            if (pair && (width !== target.width * 4 || height !== target.height * 4)) {
+                target.halfWidth = width / 2;
+                target.halfHeight = height / 2;
+            }
+            this.#stages.push(target);
+            width = target.width;
+            height = target.height;
         } while (width > sampleWidth || height > sampleHeight);
         this.#sourceWidth = videoWidth;
         this.#sourceHeight = videoHeight;
@@ -251,10 +262,17 @@ export class VideoSampler {
         const gl = engine.gl;
         // upload() left the video bound for the first downsample.
         let source;
-        gl.useProgram(engine.programs.blur);
+        let blurring = false;
         for (const target of this.#stages) {
             gl.viewport(0, 0, target.width, target.height);
-            engine.blurPass(source, target, 0.25 / target.width, 0.25 / target.height);
+            if (target.halfWidth) {
+                engine.downsamplePair(source, target);
+                blurring = false;
+            } else {
+                if (!blurring) gl.useProgram(engine.programs.blur);
+                blurring = true;
+                engine.blurPass(source, target, 0.25 / target.width, 0.25 / target.height);
+            }
             source = target.texture;
         }
         return this.#stages.at(-1);
