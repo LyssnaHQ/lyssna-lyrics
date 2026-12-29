@@ -744,6 +744,7 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | b0c0b674 | Size ambience before creating WebGL | 1,349,903 | 689.89 |
 | 1a37bf07 | Defer the full warp grid on small surfaces | 1,349,881 | 689.91 |
 | 6090cf6d | Reuse video texture bindings and blur state | 1,349,852 | 689.91 |
+| 2a7dfdfd | Suspend hidden playback and status timers | 1,349,058 | 689.90 |
 
 ## Clean builds at 6761838c
 
@@ -2583,6 +2584,14 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - RX 9070 XT desktop GLSL ES 1.00 replay, median GPU microseconds over 61 alternating rounds of two 200-frame batches. Half-float at 24 fps and 60 Hz went from 36.678 to 36.644, at 30 fps from 51.576 to 51.756. RGBA8 went from 35.898 to 35.897 and 50.456 to 50.347. No consistent GPU speed change. Timed recordings were byte identical to the final 38.
 - Rejected blending before the upload. It changed the result when a cover arrived before presentation. Keeping only two programs by merging history with blur added 73 bytes and took 38.446 vs 36.793 microseconds at 24 fps. Sharing the actual texture reads in the output shader saved 41 bytes but raised both mixed video medians. Kept the three existing shaders and draw order.
 - Private bundle 1,059,745 to 1,059,716 bytes, gzip 481,101 to 481,099 and Brotli 4 480,474 to 480,522. Marginal cost over an empty renderer 12,908 bytes, 5,839 gzip. The clean archive matched, both companions built and all five hosted reading files matched.
+
+## Hidden window polling
+
+- At 2a7dfdfd stop the timer for static lyrics, notifications and review access while their document is hidden. Each window keeps its own clock. On restore, poll at the original interval boundary and keep the immediate status refresh. Share visibility registration and cleanup with the artwork, playback and window handlers. Leave the cached review panel and its polling unchanged.
+- With production modules and simulated clocks, all 555,619 visible updates kept their timing across 23,005 schedules including rapid toggles, initially hidden windows and teardown during a restart. Timer callbacks went from 952,638 to 445,689. No registrations survived disposal. An hour hidden at 250 ms skipped 14,400 scheduled callbacks before any browser throttling. This models scheduling, not actual CPU or battery use in Spotify.
+- Across 1,430 simulated React sessions, all 94,662 snapshots, 1,872 recorded seeks and 594 preload events matched. Timer callbacks fell from 23,435 to 21,038. The 192 ambience mounts matched all 19,032 draws. Another 330 motion artwork sequences matched 26,585 draws and 20,004 requests.
+- Private plugin 1,059,716 to 1,058,934 bytes. Node gzip rose 28 bytes to 481,127 and Brotli quality 4 rose 186 to 480,708. Kept the timer savings. All three panel files stayed identical. The clean archive matched, both companions built and all five hosted reading files matched.
+- Rejected build-time wrappers for 1,033 DOM calls. With 29 extra functions the raw plugin shrank to 1,050,878, but gzip grew by 665 bytes and Brotli quality 4 by 961.
 
 ## Follow-up measurements
 
