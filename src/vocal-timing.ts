@@ -1,6 +1,6 @@
 import type { Line, Word } from "./lyssna/types";
 import { collapseWhitespace } from "./whitespace";
-import { splitWords, type WordUnit } from "./word-segmentation";
+import { cumulativeWeights, splitWords, type WeightedWords, type WordUnit } from "./word-segmentation";
 
 // Timing stays in seconds until displayLyrics returns the playback lines.
 export type TimedSyllable = WordUnit & {
@@ -25,12 +25,6 @@ export type TimedGroup = {
   lead: TimedVocal;
   background?: TimedVocal[];
 };
-
-export function getTextWeight(text: string): number {
-  const compact = text.replace(/[\s.,!?;:'"()[\]{}\-—–…@#$%^&*~`]/g, "");
-
-  return Math.max(1, compact.length || text.trim().length);
-}
 
 function capitalizeLeadingLetter(text: string | undefined): string | undefined {
   if (!text) return text;
@@ -68,7 +62,8 @@ export function distributeRanges<T extends { text: string }>(
   parts: T[],
   startTime: number,
   endTime: number,
-  emit: (part: T, index: number, start: number, end: number) => void
+  emit: (part: T, index: number, start: number, end: number) => void,
+  weights?: number[]
 ) {
   if (!parts.length) return;
   const start = Number.isFinite(startTime) ? startTime : 0;
@@ -76,8 +71,8 @@ export function distributeRanges<T extends { text: string }>(
   if (parts.length === 1) return emit(parts[0], 0, start, end);
 
   // Keep cumulative weights only. The last part ends exactly at the supplied time.
-  let total = 0;
-  const weights = parts.map(part => total += getTextWeight(part.text));
+  weights ??= cumulativeWeights(parts);
+  const total = weights[weights.length - 1];
   const duration = end - start;
   let cursor = start;
   for (let i = 0; i < parts.length; i++) {
@@ -87,7 +82,7 @@ export function distributeRanges<T extends { text: string }>(
   }
 }
 
-export function assignTransliteration(words: TimedSyllable[], reading: string | undefined) {
+export function assignTransliteration(words: TimedSyllable[], reading: string | undefined, weights?: number[]) {
   if (!words.length || !reading) return;
   const text = collapseWhitespace(reading);
   // A single word keeps the whole reading, except that the splitter
@@ -114,8 +109,8 @@ export function assignTransliteration(words: TimedSyllable[], reading: string | 
 
   // For mismatched readings, reserve one character per word and
   // distribute the rest by cumulative weight.
-  let total = 0;
-  const weights = words.map(word => total += getTextWeight(word.text));
+  weights ??= cumulativeWeights(words);
+  const total = weights[weights.length - 1];
   let start = 0;
   for (let i = 0; i < words.length; i++) {
     const end = i + 1 === words.length ? text.length : i + 1 + Math.round(extra * weights[i] / total);
@@ -125,18 +120,15 @@ export function assignTransliteration(words: TimedSyllable[], reading: string | 
 }
 
 export function buildWords(
-  wordUnits: WordUnit[],
+  { units, weights }: WeightedWords,
   startTime: number,
-  endTime: number
+  endTime: number,
+  reading?: string
 ): TimedSyllable[] {
   const words: TimedSyllable[] = [];
-  distributeRanges(wordUnits, startTime, endTime, (unit, _, start, end) => {
-    words.push({
-      text: unit.text,
-      start,
-      end,
-      isPartOfWord: unit.isPartOfWord,
-    });
-  });
+  distributeRanges(units, startTime, endTime, (unit, _, start, end) => {
+    words.push({ text: unit.text, start, end, isPartOfWord: unit.isPartOfWord });
+  }, weights);
+  assignTransliteration(words, reading, weights);
   return words;
 }

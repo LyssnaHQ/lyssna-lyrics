@@ -1,9 +1,9 @@
 import type { Line } from "./lyssna/types";
 import { joinedWords, joinText } from "./lyssna/word-groups";
 import { bracketRanges, OPEN_BRACKET_TEST, stripBracketCharacters } from "./lyric-brackets";
-import { assignTransliteration, buildWords, capitalizeFirstGeneratedWord,
+import { buildWords, capitalizeFirstGeneratedWord,
   type TimedSyllable, type TimedVocal, type TimedGroup } from "./vocal-timing";
-import { splitWords } from "./word-segmentation";
+import { splitWords, weightWords } from "./word-segmentation";
 
 // splitWords(text, false) splits on internal whitespace and hyphens.
 // Leading and trailing separators alone cannot create a second unit.
@@ -50,12 +50,11 @@ function splitAppleSyllables(vocal: TimedVocal) {
       continue;
     }
 
-    const parts = splitWords(syllable.text, false);
-    const generatedWords = buildWords(parts, syllable.start, syllable.end);
+    const parts = weightWords(splitWords(syllable.text, false));
+    const generatedWords = buildWords(parts, syllable.start, syllable.end, syllable.romanization);
     // A span can end mid-word, such as "know to" followed by "gether".
     generatedWords[generatedWords.length - 1].isPartOfWord = syllable.isPartOfWord;
     for (const word of generatedWords) word.sung_by = syllable.sung_by;
-    assignTransliteration(generatedWords, syllable.romanization);
     splitSyllables ??= syllables.slice(0, index);
     splitSyllables.push(...generatedWords);
   }

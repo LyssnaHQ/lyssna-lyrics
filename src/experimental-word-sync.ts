@@ -2,9 +2,9 @@
 import { getBestAudioBoundary, getBestBoundaryAroundTarget, type AudioAnalysisData } from "./audio-boundaries";
 import { collapseWhitespace } from "./whitespace";
 import type { Line, Lyrics } from "./lyssna/types";
-import { createWordSplitter, type WordUnit } from "./word-segmentation";
+import { createWordSplitter, getTextWeight, type WeightedWords } from "./word-segmentation";
 import { bracketRanges, stripBracketCharacters } from "./lyric-brackets";
-import { assignTransliteration, buildWords, capitalizeFirstGeneratedWord, distributeRanges, getTextWeight,
+import { assignTransliteration, buildWords, capitalizeFirstGeneratedWord, distributeRanges,
   type TimedSyllable, type TimedVocal, type TimedGroup } from "./vocal-timing";
 export { getCjkSegmentationLocale } from "./word-segmentation";
 
@@ -228,7 +228,7 @@ function isVocableLikeLine(text: string, split: SplitWords): boolean {
   if (normalized.indexOf("-") === normalized.lastIndexOf("-") && /(?: [^ ]*){3}/.test(normalized)) return false;
   const lower = normalized.toLowerCase();
   if (!/[a-z]/.test(lower)) return false;
-  const words = split(lower);
+  const { units: words } = split(lower);
   if (words.length === 0 || words.length > 5) return false;
 
   return words.every(({ text: word }) => {
@@ -261,13 +261,10 @@ function getStaticCommaWeight(text: string): number {
   return prefixes ? (prefixes.length === 1 ? 0.18 : 0.1 + 0.18) : 0;
 }
 
-function getBaseSpokenLineDuration(text: string, wordUnits: WordUnit[]): number {
-  if (!wordUnits.length) return 0.4;
+function getBaseSpokenLineDuration(text: string, { units, weights }: WeightedWords): number {
+  if (!units.length) return 0.4;
 
-  const totalWeight = wordUnits.reduce(
-    (sum, wordUnit) => sum + getTextWeight(wordUnit.text),
-    0
-  );
+  const totalWeight = weights[weights.length - 1];
   const normalized = text.trimEnd();
   const terminalPause = /[.!?]$/.test(normalized)
     ? 0.12
@@ -277,7 +274,7 @@ function getBaseSpokenLineDuration(text: string, wordUnits: WordUnit[]): number 
 
   return Math.max(
     0.4,
-    0.18 + wordUnits.length * 0.16 + totalWeight * 0.045 + terminalPause
+    0.18 + units.length * 0.16 + totalWeight * 0.045 + terminalPause
   );
 }
 
@@ -544,7 +541,7 @@ function estimateLineTiming(
     const lineText = entry.line.text;
     const minimumLineDuration = Math.max(
       0.34,
-      split(lineText).length * 0.09
+      split(lineText).units.length * 0.09
     );
     const targetLineDuration = Math.max(minimumLineDuration, lineWeights[index] * scale);
     const isLastLine = index === preparedLines.length - 1;
@@ -623,12 +620,9 @@ function convertLines(sourceLines: LineTiming[], split: SplitWords, analysis?: A
 
     // Single leads need no backing track, subranges or merged word list.
     if (singleLead) {
-      const words = buildWords(split(baseSegments[0].text), lineStart, lineEnd);
-      if (line.original.romanization) {
-        const text = line.original.romanization;
-        const reading = SEGMENT_OPEN.test(text) ? getAlignedSegmentTexts(baseSegments, text)?.[0] ?? text : text;
-        assignTransliteration(words, reading);
-      }
+      const text = line.original.romanization;
+      const reading = text && SEGMENT_OPEN.test(text) ? getAlignedSegmentTexts(baseSegments, text)?.[0] ?? text : text;
+      const words = buildWords(split(baseSegments[0].text), lineStart, lineEnd, reading);
       if (words.length) convertedContent.push(vocalLine(line, lineStart, lineEnd, words));
       continue;
     }
@@ -642,12 +636,8 @@ function convertLines(sourceLines: LineTiming[], split: SplitWords, analysis?: A
     const background: TimedVocal[] = [];
 
     distributeRanges(baseSegments, lineStart, lineEnd, (segment, index, start, end) => {
-      const generatedWords = buildWords(split(segment.text), start, end);
+      const generatedWords = buildWords(split(segment.text), start, end, romanizedSegments?.[index]);
       if (!generatedWords.length) return;
-
-      if (romanizedSegments?.[index]) {
-        assignTransliteration(generatedWords, romanizedSegments[index]);
-      }
 
       if (segment.kind === "background") {
         if (segment.phrase) {
@@ -715,11 +705,9 @@ function convertLines(sourceLines: LineTiming[], split: SplitWords, analysis?: A
     // lead, becomes a lead with its own word timings.
     const text = background.map(entry => joinGeneratedWords(entry.syllables)).join(" ");
     const end = Number.isFinite(lineEnd) ? Math.max(lineStart, lineEnd) : lineStart;
-    const words = buildWords(split(text), lineStart, end);
-    if (words.length) {
-      assignTransliteration(words, romanizedSegments?.join(" ") ?? (standalone ? undefined : line.original.romanization));
-      convertedContent.push(vocalLine(line, lineStart, end, words));
-    }
+    const reading = romanizedSegments?.join(" ") ?? (standalone ? undefined : line.original.romanization);
+    const words = buildWords(split(text), lineStart, end, reading);
+    if (words.length) convertedContent.push(vocalLine(line, lineStart, end, words));
   }
 
   return convertedContent.length ? convertedContent : undefined;

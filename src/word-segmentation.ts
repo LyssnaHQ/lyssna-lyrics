@@ -88,14 +88,41 @@ export function splitWords(text: string, splitConnectedCjk = true, cjkWords?: Ma
   return units;
 }
 
-// Static timing and word generation share a cache for one conversion only.
+const WEIGHTLESS_CHARACTER = /[\s.,!?;:'"()[\]{}\-—–…@#$%^&*~`]/g;
+
+export function getTextWeight(text: string): number {
+  // Count the same UTF-16 units as the timing model without copying text.
+  let length = text.length;
+  while (WEIGHTLESS_CHARACTER.test(text)) length--;
+  return length || text.trim().length || 1;
+}
+
+// The final entry is the total weight of this entire phrase.
+export function cumulativeWeights(parts: { text: string }[]) {
+  const weights = new Array<number>(parts.length);
+  let total = 0;
+  for (let i = 0; i < parts.length; i++) {
+    total += getTextWeight(parts[i].text);
+    weights[i] = total;
+  }
+  return weights;
+}
+
+export type WeightedWords = { units: WordUnit[]; weights: number[] };
+
+export function weightWords(units: WordUnit[]): WeightedWords {
+  return { units, weights: cumulativeWeights(units) };
+}
+
+// The same phrase can appear at different times. Cache its segmentation
+// and cumulative weights for one conversion, never its timestamps.
 export function createWordSplitter() {
-  const cache = new Map<string, WordUnit[]>();
+  const cache = new Map<string, WeightedWords>();
   const cjkWords = new Map<string, WordUnit[]>();
   return (text: string) => {
     let words = cache.get(text);
     if (!words) {
-      words = splitWords(text, true, cjkWords);
+      words = weightWords(splitWords(text, true, cjkWords));
       cache.set(text, words);
     }
     return words;
