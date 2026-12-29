@@ -768,6 +768,7 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 73266de0 | Reuse recent distances in the startup stream | 877,356 | 627.30 |
 | d0f28cbf | Speed up startup compression | 874,796 | 625.39 |
 | 74bb667b | Share adjacent video filter weights | 874,840 | 625.42 |
+| b8c76d7b | Skip redundant match chains and price repeated distances | 872,948 | 624.00 |
 
 ## Clean builds at 6761838c
 
@@ -2785,6 +2786,14 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - In Chromium 161.0.8219.4 median table generation fell from 0.535 to 0.445 ms in 199 fresh functions and 73.5 to 60.0 microseconds warm. On an existing RX 9070 XT WebGL2 context with cached shaders, 113 rotating rounds per case, median first setup including upload fell from 0.635 to 0.580 ms for portrait video and 0.630 to 0.570 for square artwork. First sample through readback took 2.650 to 2.595 ms and 2.545 to 2.455 ms. No steady frame rate claim.
 - All 11,264 lookup values matched bit for bit. Unchanged raw readbacks across 2,336 frames (32,313,888 pixels), including all nine supported width and height combinations, arbitrary sizes, repeated switches, a simulated upload failure, WebGL1, half float, RGBA8 and SwiftShader. Building a 30 KiB portrait or 14 KiB square table saved memory on single-format surfaces but added 422 bytes to the private build and needed 22 uploads instead of 13 over 13 switching surfaces. Kept the single upload. Reusing partial kernels improved warm generation but slowed first use.
 - Standalone Kawarp fell from 22,835 to 22,717 bytes, gzip 8,104 to 8,052. Replacing it with a placeholder removed 7,676 bytes private, 5,789 gzip. Private build 584,065 to 584,053 bytes, gzip 418,898 to 418,818, Brotli quality 4 from 417,695 to 417,654 and quality 5 from 417,027 to 416,911. The regular file grew 44 bytes. The three private panels kept their hashes. Both builds opened all four panels with restricted globals. Startup medians varied with CPU affinity, with no consistent improvement.
+
+## Startup match search and lookahead
+
+- At b8c76d7b, jump between existing four-byte chains after finding a longer match. Each slice of any better match must also occur earlier. Using the earliest bound skips candidates without a new index. The last two pricing passes consider a second match at the same distance after one to seven literal bytes. Store both lengths and the gap during planning, then write the original format. No decoder change.
+- On the private and regular word streams, the capped search found all 1,395,873 and 1,610,388 candidates from an uncapped reference. Four-byte candidate visits fell from 10.8 to 3.0 million private and 16.8 to 3.9 million regular. A binary tree used another position per byte and took longer. A second hash table also lost. A cheaper first pricing model recovered the savings of a fifth pass. Reducing the literal premium saved a few hundred more bytes but increased decoder work.
+- Node 26.12.1, 13 alternating rounds after warmup. Median time to find matches fell from 183.7 to 88.4 ms private and 231.6 to 116.9 ms regular. Pricing rose from 173.9 to 222.8 and 193.6 to 257.4 ms. Overall word and script packing fell from 496.7 to 458.7 and 582.1 to 524.7 ms. Both builds reproduced the prior expanded output (1,210,257 and 1,385,760 bytes) and panel headers. The three private panel files kept their hashes. A clean archive reproduced the regular build. Both companion builds succeeded and all five hosted reading assets matched.
+- Chromium 161.0.8219.4. Across 187 rotating rounds, median Wasm setup and decode took 2.620 vs 2.630 ms private and 2.985 vs 2.975 ms regular. Fresh frame startup took 13.535 vs 13.505 ms private (95 rounds) and 13.915 vs 14.050 ms regular (51). Results varied with CPU affinity. No startup speed claim. All four panels opened in both configurations, including restricted globals and JS fallback.
+- Private file 584,053 to 582,605 bytes, gzip 418,818 to 417,816, Brotli quality 4 from 417,654 to 416,640 and quality 5 from 416,911 to 415,951. Regular file 874,840 to 872,948 bytes, gzip 637,747 to 636,304. Replacing Kawarp with a placeholder removed 7,752 bytes private, 5,890 gzip.
 
 ## Follow-up measurements
 
