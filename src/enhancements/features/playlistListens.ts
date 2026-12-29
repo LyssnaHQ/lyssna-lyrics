@@ -124,14 +124,14 @@ export function startPlaylistListens(host: Host) {
     reconcile();
   }
 
-  function sync() {
-    const id = playlistPath.exec(host.viewLocation() ?? "")?.[1];
+  function sync(location = host.viewLocation()) {
+    const id = playlistPath.exec(location ?? "")?.[1];
     if (id === activeId) return;
     cleanup?.();
     cleanup = undefined;
     activeId = id;
     if (id) void watch(id).catch(ignoreFailure);
   }
-  host.watchViewSwitch(source => { if (source === "route") sync(); });
+  host.watchRoute(sync);
   sync();
 }

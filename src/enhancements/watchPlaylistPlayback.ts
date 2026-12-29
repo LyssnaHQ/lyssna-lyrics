@@ -1,5 +1,18 @@
 import type { Host } from "../host";
 
+// Spotify can mount playlist controls and library tiles anywhere under body.
+// Subscribe only while needed. Callers without history events keep the DOM fallback.
+export function playlistObserver(callback: MutationCallback, attributeFilter: string[]) {
+  const observer = new MutationObserver(callback);
+  let active = false;
+  return (enabled: boolean) => {
+    if (active === enabled) return;
+    active = enabled;
+    if (enabled) observer.observe(document.body, { subtree: true, childList: true, attributeFilter });
+    else observer.disconnect();
+  };
+}
+
 // Position updates do not change the playlist row or its play/pause icon.
 // A local replacement uses the native player UID, which can differ from
 // the item the host reports for a sorted playlist.

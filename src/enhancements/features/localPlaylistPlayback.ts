@@ -1,4 +1,4 @@
-import { watchPlaylistPlayback } from "../watchPlaylistPlayback";
+import { playlistObserver, watchPlaylistPlayback } from "../watchPlaylistPlayback";
 import { isString } from "../../value-types";
 import { ignoreFailure } from "../../ignore-failure";
 import { playlistPath } from "../../spotify-song";
@@ -251,10 +251,11 @@ export function startLocalPlaylistPlayback(host: Host) {
   }
 
   function schedule(records?: MutationRecord[]) {
-    if (frame) return;
-    // Check whether there is anything to paint or clear before searching
-    // through a batch of unrelated changes outside a playlist.
-    if (!context && !header && !libraryTile && !playlistPath.test(host.viewLocation() ?? "") && !activePlaylist()) return;
+    if (frame || signal.aborted) return;
+    // Off the playlist page a Lyssna playback session still needs the library tile.
+    const relevant = !!(context || header || libraryTile || playlistPath.test(host.viewLocation() ?? "") || activePlaylist());
+    observe(relevant || !stopRoute);
+    if (!relevant) return;
     if (records && !affectsPlaylist(records)) return;
     frame = requestAnimationFrame(() => {
       frame = 0;
@@ -338,8 +339,7 @@ export function startLocalPlaylistPlayback(host: Host) {
     }
     return false;
   }
-  const observer = new MutationObserver(schedule);
-  observer.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["aria-rowindex", "aria-disabled", "aria-sort", "data-uri"] });
+  const observe = playlistObserver(schedule, ["aria-rowindex", "aria-disabled", "aria-sort", "data-uri"]);
   const signal = listeners.signal;
   for (const name of ["click", "dblclick", "keydown"] as const) document.addEventListener(name, activate, { signal, capture: true });
   document.addEventListener("input", event => {
@@ -349,15 +349,16 @@ export function startLocalPlaylistPlayback(host: Host) {
     clearCache();
     schedule();
   }, { signal });
-  const stopRoute = host.watchViewSwitch(source => { if (source === "route") schedule(); });
+  let stopRoute: ReturnType<Host["watchRoute"]>;
+  stopRoute = host.watchRoute(() => schedule());
   const stopPlayback = watchPlaylistPlayback(host, schedule, () => player._state?.item?.uid);
   schedule();
   return () => {
     listeners.abort();
     clearCache();
     session = undefined;
-    observer.disconnect();
-    stopRoute();
+    observe(false);
+    stopRoute?.();
     stopPlayback();
     cancelAnimationFrame(frame);
     paintLibrary();

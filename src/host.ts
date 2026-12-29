@@ -383,6 +383,18 @@ export function getHost() {
   };
   const { searchTracks, albumTracks, lookupTrack, lookupTracks, lookupIsrc, spotifyLyrics } = createCatalogue(spotifyWeb, graph);
   const history = () => (kit?.Platform.History ?? spice?.Platform?.History) as SpotifyHistory | undefined;
+  const viewLocation = () => viewPath(history()?.location);
+  function watchRoute(listener: (location: string | undefined, action?: string) => void) {
+    const routes = history();
+    let previous = viewPath(routes?.location);
+    return routes?.listen?.((_location, action) => {
+      const current = viewLocation();
+      // Spotify replaces the history entry when reselecting the current playlist.
+      if (current === previous && action !== "PUSH" && action !== "POP" && action !== "REPLACE") return;
+      previous = current;
+      listener(current, action);
+    });
+  }
   const layoutStorage = (kit?.Platform.LocalStorageAPI ?? spice?.Platform?.LocalStorageAPI) as SpotifyLayoutStorage | undefined;
   const customApps = new Set(["marketplace", "lyrics-plus", ...customAppRoutes(spice?.Config), ...customAppRoutes(kit?.Config)]);
   const nativeWindow = (kit?.Platform.NativeAPI ?? spice?.Platform?.NativeAPI) as NativeWindowAPI | undefined;
@@ -1000,7 +1012,7 @@ export function getHost() {
           layoutStorage.setItem("panel-width", width);
         },
       } : undefined,
-    viewLocation: () => viewPath(history()?.location),
+    viewLocation,
     restoreView(path: string) {
       history()?.replace(path);
     },
@@ -1032,16 +1044,9 @@ export function getHost() {
       // Some Spotify clients open lyrics as a Now Playing sidebar variant.
       document.querySelector<HTMLButtonElement>(`${nativeLyricsButton}[aria-pressed="true"]`)?.click();
     },
+    watchRoute,
     watchViewSwitch(listener: (source: "route" | "lyrics" | "home", action?: string) => void): Removal {
-      const routes = history();
-      let previous = viewPath(routes?.location);
-      const unlisten = routes?.listen?.((_location, action) => {
-        const current = viewPath(routes.location);
-        // Spotify replaces the history entry when reselecting the current playlist.
-        if (current === previous && action !== "PUSH" && action !== "POP" && action !== "REPLACE") return;
-        previous = current;
-        listener("route", action);
-      });
+      const unlisten = watchRoute((_, action) => listener("route", action));
       const selectView = (event: MouseEvent) => {
         if (!(event.target instanceof Element)) return;
         if (event.target.closest(otherLyricsButtons)) listener("lyrics");

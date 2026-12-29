@@ -324,14 +324,14 @@ export function startPlaylistRecordings(host: Host) {
     }, { signal });
     void reload();
   }
-  function sync() {
-    const id = playlistId(host.viewLocation() ?? "");
+  function sync(location = host.viewLocation()) {
+    const id = playlistId(location ?? "");
     if (route === id) return;
     cleanup?.();
     route = id;
     if (id) watch(id);
   }
-  const stop = host.watchViewSwitch(source => { if (source === "route") sync(); });
+  const stop = host.watchRoute(sync);
   sync();
-  return () => { stop(); cleanup?.(); };
+  return () => { stop?.(); cleanup?.(); };
 }

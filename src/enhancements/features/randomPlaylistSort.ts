@@ -1,4 +1,4 @@
-import { watchPlaylistPlayback } from "../watchPlaylistPlayback";
+import { playlistObserver, watchPlaylistPlayback } from "../watchPlaylistPlayback";
 import { isString } from "../../value-types";
 import { focusWithoutScroll } from "../../focus";
 import { sortedQueue, type PlaylistTrack, type SkipTarget } from "./playlist-queue";
@@ -258,6 +258,7 @@ export function startRandomPlaylistSort(host: Host) {
   }
 
   function syncPlaybackRow(view: HTMLElement | null | undefined, playlistId: string | undefined) {
+    if (!view && !activeRow) return;
     const context = host.playbackContextUri();
     const playlist = `spotify:playlist:${playlistId}`;
     const uid = host.playbackItemUid();
@@ -314,6 +315,7 @@ export function startRandomPlaylistSort(host: Host) {
 
   function sync() {
     const playlist = playlistPath.exec(host.viewLocation() ?? "");
+    observe(!!playlist || !stopRoute);
     const view = playlist ? host.mainView() : undefined;
     syncPlaybackRow(view, playlist?.[1]);
     const next = view?.querySelector<HTMLButtonElement>(triggerSelector);
@@ -422,7 +424,7 @@ export function startRandomPlaylistSort(host: Host) {
   const selector = triggerSelector + ', .main-trackList-trackListHeaderRow, [role="menu"][id^="sortboxlist-"]';
   const withRows = selector + ", " + rowSelector;
   const rowAttributes = withRows + ", [role='row']";
-  const observer = new MutationObserver(records => {
+  const observe = playlistObserver(records => {
     if (frame) return;
     const playlist = playlistPath.exec(host.viewLocation() ?? "")?.[1];
     if (!playlist && !trigger) return;
@@ -445,13 +447,10 @@ export function startRandomPlaylistSort(host: Host) {
       }
       if (changedTreeMatches(record, watched)) return schedule();
     }
-  });
-  observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["aria-expanded", "aria-sort", "aria-rowindex", "href"] });
+  }, ["aria-expanded", "aria-sort", "aria-rowindex", "href"]);
   watchPlaylistPlayback(host, schedule, () => host.playbackItemUid(),
     context => !!activeRow || sortedPlaylistContext.test(context ?? ""));
-  host.watchViewSwitch((source, action) => {
-    if (source !== "route") return;
-    const location = host.viewLocation();
+  const stopRoute = host.watchRoute((location, action) => {
     const previous = playlistPath.exec(lastLocation ?? "")?.[1];
     const playlist = playlistPath.exec(location ?? "")?.[1];
     if (action === "POP" || playlist !== previous) freshPlaylist = undefined;
@@ -464,7 +463,7 @@ export function startRandomPlaylistSort(host: Host) {
       snapshots.clear();
     }
     lastLocation = location;
-    schedule();
+    if (playlist || previous || trigger || activeRow) schedule();
   });
   window.addEventListener(settingsEvent, () => {
     const next = readSettingFlag("playlist_recording_progress");
