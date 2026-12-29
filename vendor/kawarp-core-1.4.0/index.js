@@ -4,7 +4,7 @@ import { BLUR_SIZE, BLUR_PASSES, FILTER_ROWS } from "./filter.js";
 import { requestCover } from "./cover.js";
 import { VideoSampler } from "./video.js";
 import { Surface } from "./surface.js";
-import { GRID_VERTICES } from "./mesh.js";
+import { GRID_START, GRID_VERTICES } from "./mesh.js";
 
 const CROSSFADE_MS = 500;
 
@@ -297,6 +297,6 @@ export default class Kawarp extends Surface {
         const grid = this.bindOutput(to.texture, width, height, from?.texture);
         const motion = grid ? this.#gridUniform : this.#motionUniform;
         gl.uniform4f(motion, this.#accumulatedTime, width, height, previous);
-        gl.drawArrays(GL.TRIANGLE_STRIP, grid ? 4 : 0, grid ? GRID_VERTICES : 4);
+        gl.drawArrays(GL.TRIANGLE_STRIP, grid ? GRID_START : 0, grid ? GRID_VERTICES : 3);
     }
 }

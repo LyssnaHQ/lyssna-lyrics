@@ -1,7 +1,7 @@
 // Adapted from @kawarp/core 1.4.0 by Better Lyrics. See LICENSE.
 import * as GL from "./constants.js";
 import { BLUR_SIZE, FILTER_HEIGHT, videoFilter } from "./filter.js";
-import { needsGrid, positions } from "./mesh.js";
+import { needsGrid, positions, QUAD_START } from "./mesh.js";
 import { creationFailed, linkPrograms, waitForPrograms } from "./programs.js";
 
 // Chromium usually caches these programs after their first link. Skip
@@ -92,7 +92,7 @@ export class Surface {
         if (this.#positionBuffer) gl.deleteBuffer(this.#positionBuffer);
     }
     // This is the only array buffer bound in the context. A small surface
-    // starts with just the quad, then grows the same buffer at most once.
+    // starts with the triangle and quad. Add the grid at most once.
     #uploadPositions(grid) {
         this.gl.bufferData(GL.ARRAY_BUFFER, positions(grid), GL.STATIC_DRAW);
         this.#hasGrid = grid;
@@ -138,7 +138,7 @@ export class Surface {
         const gl = this.gl;
         gl.bindFramebuffer(GL.FRAMEBUFFER, target.framebuffer);
         this.#bindPrimary(texture);
-        gl.drawArrays(GL.TRIANGLE_STRIP, 0, 4);
+        gl.drawArrays(GL.TRIANGLE_STRIP, QUAD_START, 4);
     }
     // createTexture already bound the new cover. Video frames reuse
     // a dedicated texture and upload with the opposite orientation.

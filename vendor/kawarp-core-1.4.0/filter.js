@@ -45,36 +45,53 @@ function weights(row, current, next) {
     return current;
 }
 
-export function videoFilter() {
+// Pair adjacent samples starting at the first input touched by the
+// blur. One bilinear read at b / (a + b) restores both contributions.
+function pairTaps(table, y, size, row) {
     const { floor, max } = Math;
+    let x = max(0, floor((y - RADIUS + 0.5) * size / BLUR_SIZE - 0.5));
+    const start = FILTER_ROWS[size] * HALF + y;
+    for (let pair = 0; x < size; pair++, x += 2) {
+        const sum = row[x] + row[x + 1];
+        if (!sum) break;
+        const slot = 4 * (start + (pair >> 1) * HALF) + (pair % 2) * 2;
+        table[slot] = (x + 0.5 + row[x + 1] / sum) / size;
+        table[slot + 1] = sum;
+    }
+}
+
+function resize(table, taps, y, size, row) {
+    row.fill(0);
+    for (let i = Math.max(0, y - RADIUS); i <= y + RADIUS; i++) {
+        // Shift the input coordinate by one to get a nonnegative
+        // right index. Clamp its left neighbor at the first texel.
+        const u = (i + 0.5) * size / BLUR_SIZE + 0.5;
+        const right = u | 0;
+        const fraction = u - right;
+        row[right ? right - 1 : 0] += taps[i] * (1 - fraction);
+        row[right] += taps[i] * fraction;
+    }
+    pairTaps(table, y, size, row);
+}
+
+export function videoFilter() {
     const table = new Float32Array(FILTER_HEIGHT * HALF * 4);
     const a = new Float32Array(BLUR_SIZE);
     const b = new Float32Array(BLUR_SIZE);
-    const row = new Float32Array(BLUR_SIZE + 1);
+    const row = new Float32Array(BLUR_SIZE);
+    let taps;
     for (let y = 0; y < HALF; y++) {
-        const taps = weights(y, a, b);
-        for (const size of [72, 96, 128]) {
-            row.fill(0);
-            for (let i = max(0, y - RADIUS); i <= y + RADIUS; i++) {
-                const u = (i + 0.5) * size / BLUR_SIZE - 0.5;
-                const x = floor(u);
-                const fraction = u - x;
-                row[max(0, x)] += taps[i] * (1 - fraction);
-                row[x + 1] += taps[i] * fraction;
-            }
-            // Pair adjacent texels. Interpolation at b / (a + b) with
-            // weight a + b gives the two contributions in one read.
-            const start = FILTER_ROWS[size] * HALF + y;
-            let x = 0;
-            while (x < size && !row[x]) x++;
-            for (let pair = 0; x < size; pair++, x += 2) {
-                const sum = row[x] + row[x + 1];
-                if (!sum) break;
-                const slot = 4 * (start + (pair >> 1) * HALF) + (pair % 2) * 2;
-                table[slot] = (x + 0.5 + row[x + 1] / sum) / size;
-                table[slot + 1] = sum;
-            }
+        if (y <= RADIUS) taps = weights(y, a, b);
+        else {
+            // Beyond the edge region no pass clips. The entire kernel
+            // moves one pixel to the right for each subsequent output.
+            taps.copyWithin(1, 0);
+            taps[0] = 0;
         }
+        resize(table, taps, y, 72, row);
+        resize(table, taps, y, 96, row);
+        // The 128-pixel source is already on the blur grid.
+        pairTaps(table, y, BLUR_SIZE, taps);
     }
     return table;
 }
