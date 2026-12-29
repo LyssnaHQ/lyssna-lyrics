@@ -242,6 +242,9 @@ html.ll-enhancements-profile-cleanup :is(
   object-fit: cover;
 }
 
+html.ll-enhancements-restoreOldDevicePicker aside[aria-label="Connect to a device"]:not(.lyssna-lyrics-view *, #LyssnaLyricsPage *, #SpicyLyricsPage *),
+html.ll-enhancements-restoreOldDevicePicker button[data-spotify-plus-device-picker-managed="true"] { display: none !important; }
+
 .SpotifyPlusDevicePickerPopover {
   position: fixed;
   z-index: 10000;
