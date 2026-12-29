@@ -715,6 +715,7 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 523bd0b3 | Sample window movement in the active scene | 1,360,982 | 689.69 |
 | c7058984 | Load local lyric imports with Settings | 1,353,014 | 688.43 |
 | 8cf9fd30 | Mix artwork fades in the warp shader | 1,352,879 | 688.42 |
+| b6ad21bd | Mix video samples in the output shader | 1,352,568 | 688.42 |
 
 ## Clean builds at 6761838c
 
@@ -2376,6 +2377,14 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - RX 9070 XT, desktop GLSL ES 1.00 replay of production shader commands with generated inputs. Median GPU query time per fading frame in microseconds for half-float intermediates and an RGBA8 screen target, 71 alternating pairs of 29 groups of eight frames. At 640 x 640, 11.112 to 4.066. At 640 x 360, 7.747 to 2.770. At 384 x 216, 6.608 to 1.388. At 150 x 100, 7.852 to 0.943. Steady output medians across five sizes and two configurations changed by at most 0.04 microseconds over 71 pairs of 155 frames. Timings vary with GPU load and exclude uploads, Spotify and compositing.
 - Compared 3,228 output frames across six 128-frame sequences and two 423-frame sequences with a simulated 12-hour clock offset on the longer ones, in two precisions. Maximum RGBA difference was one level out of 255 with half-float intermediates and three with RGBA8. No per-sequence mean exceeded 0.020. Halving the blur texture with five passes saved 96 KiB per half-float cover but changed some channels by 15 levels. Combining resampling and the first blur in nine taps reached six levels on RGBA8 with mixed timing gains. A one-tap path for exact 2:1 video reductions added program switches and showed inconsistent speedups. Dropped all three.
 - Private file 1,063,148 to 1,063,013 bytes. Local gzip 481,421 to 481,423 and Brotli quality 4 from 479,445 to 479,539. The three cached panel files kept their identifiers and bytes.
+
+## Video easing in the output shader
+
+- b6ad21bd. While a video plays, sample the two blurred frames directly in the output shader. Save the last mix once when replacing a sample, detaching a video or blending behind a cover transition. Reuse the same texture units for both programs. Share the GLSL declarations and use named WebGL constants from the local DOM type definitions. Keep the separate copy program. A zero-offset blur and a variant with a special case matched the output but had mixed GPU timings.
+- In a simulated WebGL2 half-float context, the 423-frame sequence went from 11,912 calls and 2,042 draws to 8,798 and 1,824. Both requested 116 uploads and a peak of 1,197,056 texture bytes. The 128-frame mixed capture went from 2,887 calls and 518 draws to 2,455 and 489. A 541-frame sequence with source switches, seeks, pauses, size changes and stalled clocks went from 21,524 and 3,528 to 19,235 and 3,375. A settled cover still took two calls per frame. The 31 draws after a cover change went from 73 to 75 calls.
+- RX 9070 XT desktop GLSL ES 1.00 replay, median GPU query microseconds per frame. 87 alternating pairs of 31 eight-frame groups with two video updates, excluding media uploads, compositing and Spotify. In order of 640 x 640, 640 x 360, 384 x 216 and 150 x 100, half-float times went from 17.419 to 12.085, 14.587 to 10.617, 12.237 to 9.597 and 13.717 to 9.180. RGBA8 went from 14.276 to 11.557, 12.761 to 10.288, 10.442 to 8.957 and 12.219 to 7.642. Each group went from 38 to 32 draws.
+- Across 13,908 output comparisons with the previous build, the largest RGBA difference was one level in 255 with half-float intermediates, five with RGBA8. Frozen inputs matched exactly. Against a 32-bit float replay without the minimum history step, mean absolute RGB error on the 423-frame sequence fell on all five changing inputs with RGBA8 and four with half floats. On half-float cuts it rose from 0.2144 to 0.2176. Mean absolute error of frame-to-frame changes rose by up to 0.0103 on three half-float sequences. Compare real motion in Spotify.
+- Private file 1,063,013 to 1,062,710 bytes, local gzip 481,423 to 481,461 and Brotli quality 5 from 455,239 to 455,092. All three panel files matched the prior private build byte for byte. Substituting an empty renderer now removes 12,843 bytes, or 5,026 with gzip.
 
 ## Follow-up measurements
 
