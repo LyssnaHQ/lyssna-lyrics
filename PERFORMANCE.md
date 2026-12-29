@@ -734,6 +734,7 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | e6f369df | Share word weights across lyric timing and readings | 1,350,544 | 689.76 |
 | 806a1422 | Streamline static timing and pause searches | 1,350,109 | 689.58 |
 | 1a7d5c47 | Skip extra vocal parsing on plain and adjacent rows | 1,349,900 | 689.62 |
+| 9931d75b | Skip superseded Kawarp video reductions | 1,349,993 | 689.66 |
 
 ## Clean builds at 6761838c
 
@@ -2507,6 +2508,14 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - Plain leads use the word splitter directly. Bracketed readings, nested vocals and cross-line phrases keep separate handling. Reuse the preceding backing row's status where safe. Keeping temporary fields on the final timestamps slowed timed conversions in the first comparison (1.326 to 1.481 ms). Kept one uniform timestamp shape for both input paths.
 - Local Vite profiles from e6f369df to 1a7d5c47 matched 15,510 inputs, 184,477 lines and 88,937,200 output bytes including adjacent rows around 50 ms, empty rows, short tracks, punctuation, full-width brackets, nested voices and mixed scripts. Twelve conversions per sample, 51 rotating rounds, Node median ms. Across 90 ten-word rows, timed 1.289 to 1.148, timed with readings 1.997 to 1.939, static 1.686 to 1.462, static with audio 1.966 to 1.791, repeated static with audio 1.144 to 0.992, too short 0.006 to 0.007. For adjacent timed rows, plain 1.590 to 1.223, commas with audio 2.247 to 1.280 and short phrases with audio 1.252 to 1.184.
 - With 110 five-word rows, intermittent backing vocals changed from 1.229 to 1.073 ms, all backing from 2.990 to 2.524, static all backing from 4.048 to 3.437 and multiline from 1.469 to 1.441. The private file fell from 1,060,416 to 1,059,772 bytes, Node gzip from 480,943 to 480,800 and Brotli 4 from 480,508 to 480,378. The three panel files stayed identical. A clean install recreated the standard build byte for byte. Beat Saber and events built, and all five hosted reading files matched.
+
+## Superseded video frames
+
+- At 9931d75b keep the latest smooth video upload until a draw needs it. A newer upload can replace it before the first downsample. Seeks, stills and new dimensions retain the immediate path. Rebind the video if a cover arrived meanwhile. Discard pending work on unload and route failed draws through the video error handler.
+- Across 36 generated sequences, the same 6,860 uploads and input dependencies for 13,090 displayed frames needed 81,926 draws instead of 83,010. All channels matched across 8,764 desktop GPU replay frames including 972 at the 15 fps cap. Four extra sequences with 34 simulated upload or draw failures apiece retained the same 1,620 displayed frames. These include pause, recovery, replacement and late covers.
+- RX 9070 XT desktop GLSL ES 1.00 replay. Median GPU microseconds per displayed frame over 49 alternating rounds of two 200-frame batches, including the final warp, excluding uploads and Spotify. At 720 x 1280 input, 157 x 92 output, 24 fps video and a 15 fps cap on 60 Hz, half-float went from 40.854 to 37.041 and RGBA8 from 39.900 to 36.237. On 144 Hz, 36.954 to 31.254 and 36.104 to 30.599. With 30 fps video on 60 Hz, 52.267 to 52.247 and 51.187 to 51.187. A mixed 384 x 216 sequence stayed near 15 microseconds.
+- Rejected encoding blur offsets in the quad vertices. It cut 813 WebGL calls per 423-frame sequence but added 143 private bytes and moved the median half-float time from 12.043 to 12.094 microseconds in shorter eight-frame groups. Interpolating the corners also changed pixels.
+- Private size 1,059,772 to 1,059,865 (+93), local gzip 480,800 to 480,840 and Brotli 4 480,378 to 480,214. Compared with an empty class the full renderer contributes 13,267 bytes or 5,867 with gzip. All three panel files held steady. A clean install matched the standard build, five hosted reading files matched, and Beat Saber and events built.
 
 ## Follow-up measurements
 
