@@ -708,6 +708,7 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 8755c2a2 | Poll the editor transport only during clip previews | 1,359,697 | 688.97 |
 | ee0fb79a | Share paused position polling in Creator | 1,359,905 | 689.14 |
 | a03dd6ec | Reuse the editor playback sample | 1,359,953 | 689.18 |
+| ce17839a | Reuse DEFLATE history and bound suffix prices | 1,359,953 | 689.18 |
 
 ## Clean builds at 6761838c
 
@@ -2316,6 +2317,13 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - Against ee0fb79a, 2,970,000 positions and clock flags matched across 3,000 generated sessions, including sources loading, local files, nonfinite player positions, native pause holds, seeks, taps and frame boundaries. Another 3,093,044 updates through the editor subscriptions matched. In 13 rotating Node heap comparisons of 8,000 reads, the median temporary heap increase per read went from 176 to 64 bytes while moving, 208 to 80 on local media and 176 to 48 while paused. Both returned to the same median baseline after collection.
 - Across 37 paired Node runs of 180,000 reads at distinct times, moving took 5.973 vs 5.128 ms median, media 7.069 vs 6.460, input times 6.535 vs 5.764, mixed pauses 8.903 vs 7.094 and seeks 9.096 vs 7.689. At eight reads per timestamp, moving took 6.145 vs 4.623 ms, media 7.300 vs 6.066 and input 6.711 vs 5.010. The measurements exclude host, layout and audio work.
 - Regular +48 bytes, private Creator +43 to 127,109, private plugin unchanged at 1,070,083. Clean install reproduced the regular bundle. Companion and event builds completed. All five reading assets matched. Simulated offline, missing or corrupt panels still recovered on retry.
+
+## DEFLATE history and planning
+
+- At ce17839a, asset packing carries the last 32 KiB of match history between sections. It stores 16-bit distances and per-position match counts, compares three- or four-byte prefixes together and skips a three-byte record when the longer match covers the same distance. A 512-slot ring holds costs for the next 258 bytes. The order of candidate lengths and distances is unchanged.
+- Across 31 alternating Node pairs on all 12 regular and private inputs, median time for the compression pass fell from 319.161 to 284.217 ms. Typed arrays allocated inside the planner fell from 79,434,484 to 19,913,626 bytes total. These are sums of backing stores allocated during compression, excluding the stream writer and output buffers. They do not measure peak process memory or Spotify runtime.
+- Keeping the matcher in a closure and starting every match buffer at 1.5 records per byte slowed the standalone base and Chinese inputs from 860.59 to 936.07 ms. A larger buffer alone still lost time. Passing the table directly and skipping duplicates improved the final comparison from 842.293 to 801.645 ms over nine pairs. Allocations fell from 125,040,472 to 28,243,524 bytes. Reusing all planning arrays slowed text packing.
+- All 12 streams, four standalone WebAssembly files and 296 additional inputs matched the previous bytes and decompressed to the originals. The extra 6,265,979 input bytes covered 5,786 blocks, short sections, overlaps, 32 KiB boundaries, 108 fragments and 47 native fallbacks. Regular, private and all three optional panel outputs stayed identical. The clean install reproduced the regular file, companion and event builds completed, and all five hosted reading files matched. Simulated missing, offline, swapped or corrupt private panels recovered on retry.
 
 ## Follow-up measurements
 
