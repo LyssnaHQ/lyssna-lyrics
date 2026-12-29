@@ -706,6 +706,8 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 05044d21 | Share RGB prefixes across style colors | 1,358,840 | 688.50 |
 | be8b1497 | Reuse lyric transforms and compare shadow fields | 1,359,433 | 688.80 |
 | 8755c2a2 | Poll the editor transport only during clip previews | 1,359,697 | 688.97 |
+| ee0fb79a | Share paused position polling in Creator | 1,359,905 | 689.14 |
+| a03dd6ec | Reuse the editor playback sample | 1,359,953 | 689.18 |
 
 ## Clean builds at 6761838c
 
@@ -2301,6 +2303,19 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - At 8755c2a2, the editor polls the player only while previewing a clip without a decoded buffer. Across a simulated idle hour, that timer fired 180,000 times before and zero after. With one preview a minute, 180,000 vs 1,904 callbacks produced the same 1,904 position reads, 60 pauses and 60 seeks. In 460 mixed sessions (19,862 starts of clips over 20 ms), callbacks dropped from 465,396 to 110,821. The 109,068 position reads, 19,928 audition transitions, 1,664 pauses and 1,619 seeks matched. Timer registrations increased from 7,329 to 42,928 to resume at the original tick phase.
 - A fresh 20 ms interval missed 2,080 end seeks vs 782 before over 12,600 simulated local and Spotify previews with the built playback clock and integer delays. Aligning the first tick restored 782. Also sampling after the seek for clips up to 20 ms or in a hidden window brought that to zero. All previously completed pauses and seeks kept their times. With a simulated 100 ms background timer floor, missed seeks went from 5,450 to zero. Pauses could still be up to 198 ms late. Across 1,800 separate replacement, remount and cancellation cases, no stale calls or timers remained. Real Spotify playback and timer scheduling still need measurement.
 - The regular module grew 264 bytes and the private Creator panel grew 200 to 126,908. The private plugin stayed at 1,070,083 bytes, local gzip fell 1 byte to 481,433 and Brotli quality 5 rose 65 to 454,600. Clean install reproduced the regular output. Companion and event builds completed. All five reading assets matched.
+
+## Sharing the paused editor clock
+
+- At ee0fb79a the editor keeps one 100 ms timer for its paused views, stops it with the last listener and still updates immediately on a position event. Sharing an unsettled sample changed 3,352 of 696,205 positions in the first 600 simulated sessions. A seek can settle between two reads even in the same tick. Reuse only a stable sample. Listeners mounted during delivery already have an initial read, so defer their next one until the next timer call.
+- Over 1,800 mixed sessions, all 3,093,044 callbacks matched on position, time, listener, seek revision, pause hold and resume state. Timer and animation callbacks went from 1,329,009 to 862,201. Reads went from 3,093,044 to 2,828,583. Covered separate windows, errors, remounts and listeners removing one another. In another 340 sessions with staggered mounts, readings fell from 142,290 to 96,657. The shared timer can give a new listener its next sample earlier. Total deliveries rose from 142,290 to 153,476, with no gap over 100 ms under the simulated timer.
+- For five paused subscribers over a simulated hour, 180,000 timer callbacks and position reads fell to 36,000 each, excluding the five initial reads. In 31 alternating Node pairs, median time handling that hour went from 7.294 to 2.483 ms. Three subscribers took 4.458 vs 2.165 ms and one 1.531 vs 1.810. This includes the simulation, excludes Spotify calls and OS scheduling. Regular +208 bytes, private Creator +158 to 127,066 and the main private plugin stayed at 1,070,083.
+
+## Reusing Creator playback samples
+
+- At a03dd6ec the clock overwrites its own previous sample when a read finishes. When no time passed it can skip ordinary smoothing. Resume smoothing retains its separate frame clock. An early return for identical reads helped repeated timestamps but slowed some distinct reads. Separate scalar fields reduced the raw module and slowed moving and media samples.
+- Against ee0fb79a, 2,970,000 positions and clock flags matched across 3,000 generated sessions, including sources loading, local files, nonfinite player positions, native pause holds, seeks, taps and frame boundaries. Another 3,093,044 updates through the editor subscriptions matched. In 13 rotating Node heap comparisons of 8,000 reads, the median temporary heap increase per read went from 176 to 64 bytes while moving, 208 to 80 on local media and 176 to 48 while paused. Both returned to the same median baseline after collection.
+- Across 37 paired Node runs of 180,000 reads at distinct times, moving took 5.973 vs 5.128 ms median, media 7.069 vs 6.460, input times 6.535 vs 5.764, mixed pauses 8.903 vs 7.094 and seeks 9.096 vs 7.689. At eight reads per timestamp, moving took 6.145 vs 4.623 ms, media 7.300 vs 6.066 and input 6.711 vs 5.010. The measurements exclude host, layout and audio work.
+- Regular +48 bytes, private Creator +43 to 127,109, private plugin unchanged at 1,070,083. Clean install reproduced the regular bundle. Companion and event builds completed. All five reading assets matched. Simulated offline, missing or corrupt panels still recovered on retry.
 
 ## Follow-up measurements
 
