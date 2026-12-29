@@ -1,17 +1,14 @@
 import { ignoreFailure } from "./ignore-failure";
-import { watchArtwork } from "./watch-artwork";
 import { listen } from "./listen";
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { Music2 } from "lucide-react";
 import type { CanvasInfo, Host } from "./host";
 import type { ReadyMotionCover } from "./motion-artwork";
 import { LyricsVisualiser } from "./lyssna/lyrics-visualiser";
 import { VISUALISER_BARS, type VisualiserFrame } from "./lyssna/visualiser-frame";
 import { playCanvasMedia } from "./canvas-media";
-import { IS_MAC } from "./platform";
 import type { SpotifyCapture } from "./creator/spotify-capture";
 import { useSavedSpectrum } from "./creator/use-saved-spectrum";
-import { cappedFps } from "./lyssna/frame-cap";
 import { estimateBars, lyricAccents } from "./visualiser-estimate";
 import type { Lyrics } from "./lyssna/types";
 import { preceding, upperBound } from "./timeline";
@@ -164,100 +161,7 @@ export function CanvasArtwork<T extends CanvasInfo | ReadyMotionCover>({ info, c
     aria-label={apple ? "Apple Music animated artwork" : "Spotify Canvas"} /></div>;
 }
 
-export function CanvasBackdrop({ video, cover, brightness, animate }: {
-  video: HTMLVideoElement | null; cover?: string; brightness: number; animate: boolean;
-}) {
-  const surface = useRef<HTMLCanvasElement>(null);
-  const light = Math.min(1, (166 / 255) * brightness / 100);
-  useEffect(() => {
-    const canvas = surface.current;
-    if (!video || !canvas) return;
-    // This surface only draws video. Let Chromium choose accelerated storage.
-    const context = canvas.getContext("2d", { alpha: false });
-    if (!context) return;
-    const page = video.ownerDocument;
-    const view = page.defaultView ?? window;
-    const frameWidth = 80;
-    let callback = 0;
-    let lastDraw = -Infinity;
-    let backdropFps = IS_MAC ? 15 : 30;
-    let drawCost = 0;
-    const filter = `blur(5px) saturate(2.5) brightness(${light})`;
-
-    // Sample the video already playing in the foreground at a small size.
-    const draw = (now: number) => {
-      if (page.hidden || video.readyState < video.HAVE_CURRENT_DATA) return;
-      const { videoWidth, videoHeight } = video;
-      if (!videoWidth || !videoHeight) return;
-      const { width, height } = canvas;
-      const scale = 1.3 * Math.max(width / videoWidth, height / videoHeight);
-      const drawnWidth = videoWidth * scale;
-      const drawnHeight = videoHeight * scale;
-      if (!IS_MAC) context.filter = filter;
-      const primed = canvas.hasAttribute("data-painted");
-      // Keep the original 30 fps blend time as the sampling rate changes.
-      const blendFrames = IS_MAC ? Math.max(1, (now - lastDraw) * 30 / 1000) : 1;
-      context.globalAlpha = primed ? 1 - 0.7 ** blendFrames : 1;
-      const start = IS_MAC ? view.performance.now() : 0;
-      context.drawImage(video, (width - drawnWidth) / 2, (height - drawnHeight) / 2, drawnWidth, drawnHeight);
-      if (IS_MAC && primed) {
-        // Smooth out isolated stalls and require headroom before speeding up.
-        drawCost += (view.performance.now() - start - drawCost) / 8;
-        if (drawCost > 8) backdropFps = 5;
-        else if (drawCost < 2) backdropFps = 15;
-        else if ((backdropFps === 15 && drawCost > 4) || (backdropFps === 5 && drawCost < 5)) backdropFps = 10;
-      }
-      if (!primed) canvas.dataset.painted = "";
-      lastDraw = now;
-    };
-    const stop = () => {
-      if (callback) video.cancelVideoFrameCallback(callback);
-      callback = 0;
-    };
-    const schedule = () => {
-      if (!animate || page.hidden || video.paused || video.ended) return;
-      callback = video.requestVideoFrameCallback(frame);
-    };
-    function frame(now: number) {
-      callback = 0;
-      if (now - lastDraw >= 1000 / cappedFps(backdropFps) - 1) draw(now);
-      schedule();
-    }
-    const refresh = () => {
-      stop();
-      draw(view.performance.now());
-      schedule();
-    };
-    const resize = ([{ contentRect }]: ResizeObserverEntry[]) => {
-      const height = Math.max(1, Math.round(frameWidth * contentRect.height / Math.max(1, contentRect.width)));
-      if (canvas.width !== frameWidth || canvas.height !== height) {
-        canvas.width = frameWidth;
-        canvas.height = height;
-        delete canvas.dataset.painted;
-        refresh();
-      }
-    };
-    const reset = () => {
-      stop();
-      delete canvas.dataset.painted;
-    };
-    const observer = new ResizeObserver(resize);
-    observer.observe(canvas);
-    const unwatch = watchArtwork(video, refresh, "emptied", reset);
-    return () => {
-      reset();
-      observer.disconnect();
-      unwatch();
-      canvas.width = canvas.height = 0;
-    };
-  }, [animate, light, video]);
-
-  return <div className="lyrics-canvas-backdrop" aria-hidden="true"
-    style={{ "--canvas-backdrop-brightness": light } as CSSProperties}>
-    {cover && <img src={cover} alt="" />}
-    <canvas ref={surface} data-css-blur={IS_MAC || undefined} />
-  </div>;
-}
+export { CanvasBackdrop } from "./canvas-backdrop";
 
 export function SpotifyVisualiser({ host, trackId, playing, opacity, capture, motion, lyrics, read }: {
   host: Host; trackId: string; playing: boolean; opacity: number; capture: SpotifyCapture;

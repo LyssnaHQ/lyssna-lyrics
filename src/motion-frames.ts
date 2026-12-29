@@ -48,25 +48,11 @@ function createClock(video: HTMLVideoElement) {
   const outputs = new Set<Output>();
   const page = video.ownerDocument;
   const view = page.defaultView ?? window;
-  let videoFrames = typeof video.requestVideoFrameCallback === "function";
-  let callback: number | undefined;
   let lastDraw = -Infinity;
   let surfaces = 0;
 
-  function stop() {
-    if (callback === undefined) return;
-    if (videoFrames) video.cancelVideoFrameCallback(callback);
-    else view.cancelAnimationFrame(callback);
-    callback = undefined;
-  }
-
-  function schedule() {
-    if (!outputs.size || page.hidden || video.paused || video.ended) return stop();
-    if (callback === undefined)
-      callback = videoFrames ? video.requestVideoFrameCallback(frame) : view.requestAnimationFrame(frame);
-  }
-
-  function draw(now: number, interval: number, resized?: Output) {
+  function draw(now: number, fps = 0, resized?: Output) {
+    const interval = fps ? 1000 / cappedFps(fps) - 1 : 0;
     let width = 0, height = 0, dpr = 0;
     for (const output of outputs) {
       if (resized && resized !== output) continue;
@@ -83,24 +69,17 @@ function createClock(video: HTMLVideoElement) {
     }
   }
 
-  function frame(now: number) {
-    callback = undefined;
-    draw(now, 1000 / cappedFps(videoFrames ? 60 : 30) - 1);
-    schedule();
-  }
-
-  function refresh() {
-    draw(view.performance.now(), 0);
-    schedule();
-  }
-
-  const unwatch = watchArtwork(video, refresh, "timeupdate", () => {
-    if (!videoFrames || !outputs.size || video.paused || page.hidden || view.performance.now() - lastDraw < 320) return;
-    // Some webviews stop frame callbacks when only a canvas shows the video.
-    stop();
-    videoFrames = false;
-    refresh();
-  });
+  const { stop, schedule, useAnimationFrames, unwatch } = watchArtwork(
+    video,
+    () => outputs.size > 0,
+    draw,
+    "timeupdate",
+    () => {
+      if (!outputs.size || video.paused || page.hidden || view.performance.now() - lastDraw < 320) return;
+      // Some webviews stop frame callbacks when only a canvas shows the video.
+      useAnimationFrames();
+    },
+  );
 
   return (context: CanvasRenderingContext2D, ready: () => void) => {
     const { canvas } = context;

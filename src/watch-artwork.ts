@@ -1,18 +1,59 @@
 const playbackEvents = ["loadeddata", "playing", "pause", "seeked"];
 
+/** Keep a single callback pending while the video and its output are active. */
 export function watchArtwork(
   video: HTMLVideoElement,
-  refresh: () => void,
+  active: () => boolean,
+  draw: (now: number, fps?: number) => void,
   event: "timeupdate" | "emptied",
   handle: () => void,
 ) {
   const page = video.ownerDocument;
-  for (const name of playbackEvents) video.addEventListener(name, refresh);
-  video.addEventListener(event, handle);
-  page.addEventListener("visibilitychange", refresh);
-  return () => {
+  const view = page.defaultView ?? window;
+  let videoFrames = typeof video.requestVideoFrameCallback === "function";
+  let callback: number | undefined;
+
+  function stop() {
+    if (callback === undefined) return;
+    if (videoFrames) video.cancelVideoFrameCallback(callback);
+    else view.cancelAnimationFrame(callback);
+    callback = undefined;
+  }
+
+  function schedule() {
+    if (!active() || page.hidden || video.paused || video.ended) return stop();
+    if (callback === undefined)
+      callback = videoFrames ? video.requestVideoFrameCallback(frame) : view.requestAnimationFrame(frame);
+  }
+
+  function frame(now: number) {
+    callback = undefined;
+    draw(now, videoFrames ? 60 : 30);
+    schedule();
+  }
+
+  // Playback events bypass the rate limit, even for a paused video.
+  function refresh() {
+    draw(view.performance.now());
+    schedule();
+  }
+
+  function useAnimationFrames() {
+    if (!videoFrames) return;
+    stop();
+    videoFrames = false;
+    refresh();
+  }
+
+  function unwatch() {
+    stop();
     for (const name of playbackEvents) video.removeEventListener(name, refresh);
     video.removeEventListener(event, handle);
     page.removeEventListener("visibilitychange", refresh);
-  };
+  }
+
+  for (const name of playbackEvents) video.addEventListener(name, refresh);
+  video.addEventListener(event, handle);
+  page.addEventListener("visibilitychange", refresh);
+  return { stop, schedule, refresh, useAnimationFrames, unwatch };
 }
