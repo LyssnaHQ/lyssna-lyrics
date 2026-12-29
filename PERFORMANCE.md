@@ -738,6 +738,7 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | e668eb24 | Share the motion decoder and scope sidebar video selection | 1,349,976 | 689.61 |
 | ed754f96 | Share one motion frame clock across mirrored covers | 1,350,562 | 689.82 |
 | 7239b809 | Retain backdrop drawing state and share video scheduling | 1,350,628 | 689.86 |
+| 3c5bf0c4 | Reuse lyric scrollbar observers and attach drag handlers on demand | 1,349,999 | 689.81 |
 
 ## Clean builds at 6761838c
 
@@ -2540,6 +2541,13 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - Compared 187 React and LinkeDOM sequences per platform branch, including resizes, playback, delayed data, varying draw costs, source changes, hidden pages and cleanup. All 20,425 Windows and 11,655 Mac draw records and state snapshots matched. Windows filter assignments fell from 20,425 to 989 and alpha writes to 1,978. Repeating with the video callback API absent matched at the same input ticks. Separate simulated context restorations repainted immediately at full opacity 374 times out of 374, previously zero. Motion artwork kept all 30,745 regular and 15,080 interrupted draw records.
 - In 117 alternating rounds of 13,000 simulated callbacks at 30 Hz, median backdrop bookkeeping took 3.119 vs 1.479 ms in the Windows path and 3.847 vs 3.432 in the Mac path. At 60 Hz with a 15 fps cap, 2.044 vs 1.392 and 2.703 vs 2.489. Mirrored covers at 60 Hz took 2.703 vs 2.684 at 60 fps and 1.697 vs 1.717 at 15 fps. No consistent gain for caching crop coordinates, storing outputs in an array or adding a separate scheduler wrapper. Measurements exclude actual platform APIs, drawing, layout, decoding and Spotify.
 - Private bytes 1,060,434 to 1,060,504, local gzip 481,002 to 481,046 and Brotli 4 480,540 to 480,612. The three panel files held. A clean install reproduced the standard bundle, all five hosted reading files matched and both companion builds completed.
+
+## Scrollbar lifetime
+
+- At 3c5bf0c4 retain the observer and CSS measurements on the same lyrics scroller across content changes. Still end a drag before measuring each replacement, measure immediately for paint and keep the trailing 180 ms measurement. Dropping that last step missed late layout changes. Only attach the four drag listeners while holding capture. Grouping every listener without changing its lifetime added overhead.
+- Matched 14,543 pointer, scroll, focus, font and teardown snapshots, 3,480 updates each for lyrics and Settings and 6,099 additional snapshots with simulated timers and resize notifications. No listeners, captures, observers or timers left after teardown. Across 24 lyrics rails with 72 content changes each, observer creations fell from 1,752 to 24, listener registrations from 19,344 to 772 and CSS writes from 4,608 to 1,584. Unchanged geometry read count. Idle listeners fell from 12-14 to 8-10.
+- Median of 111 alternating rounds using synthetic hook and DOM builds with Node EventTarget. For 1,371 content changes, lyrics took 3.495 vs 0.552 ms and Settings 0.484 vs 0.472 ms. Mount and teardown took 3.707 vs 3.185 ms. For 1,248 sets of 12 pointer moves, hover took 0.733 vs 0.569 ms and a drag every set took 1.140 vs 1.956 ms (about 0.65 microseconds more per drag). A drag every 25 sets of 32 moves took 1.885 vs 1.486 ms. Browser event dispatch, layout, React and Spotify costs excluded.
+- Private bytes 1,060,504 to 1,059,875, local gzip 481,046 to 480,986 and Brotli 4 480,612 to 480,745. Same three panel files. Clean installation reproduced the standard bundle, five hosted reading files matched and both companion builds completed.
 
 ## Follow-up measurements
 
