@@ -751,6 +751,7 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 53c6d5b1 | Filter Kawarp video in two WebGL2 passes | 1,351,320 | 690.89 |
 | c70ebe73 | Cancel obsolete recording reads and spectrum jobs | 1,351,791 | 691.11 |
 | cf9e81ea | Suspend playlist observers outside active views | 1,351,838 | 691.27 |
+| 3d68ac37 | Track CSS conditions across DOM changes | 1,352,809 | 691.62 |
 
 ## Clean builds at 6761838c
 
@@ -2640,6 +2641,13 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - Compiled controllers in Node with LinkeDOM, simulated history and instrumented observer delivery. In a configuration with all four view listeners, 2,000 clicks made 31,872 to 15,936 button lookups. Across 2,400 unrelated mutation batches on Home, location reads including setup fell from 4,813 to 13. All 588 view notifications and 148 library indicator snapshots matched across normal, missing, late and non-removable subscriptions. Included reselecting, replacing and revisiting playlists, search and hash changes, paused playback, rebuilt library rows and listener disposal.
 - In 23 rotating batches, 480 clicks took a median 29.768 to 15.106 ms. Across 900 route changes between non-playlist pages, location reads fell from 11,700 to 8,100 and scheduled playlist frames from 900 to zero. The first split alone still scheduled 900. Route timings varied across builds. The timings describe the synthetic workloads only.
 - Private file 1,061,538 to 1,061,593 bytes, Node gzip 482,342 to 482,444 and Brotli quality 4 from 481,811 to 481,891. All three cached panels unchanged. Across 107 alternating Node VM imports, median startup took 23.739 to 23.766 ms and all panels 42.601 to 42.414 ms. Clean archive matched, both companion builds completed and the five hosted reading digests matched.
+
+## CSS conditions across DOM changes
+
+- At 3d68ac37, keep one matching element per simple positive :has() condition. Check changed attributes locally and query the document again only when the last known match goes away. Keep the index live across stylesheet scans and repair preview markers after the host rewrites wrapper classes.
+- Compiled controller profiles used LinkeDOM, instrumented stylesheet rules and the 42 eligible rules (32 distinct conditions) from the repository CSS plus two preview rules. They are combined here for profiling. All 460 scripted snapshots and 7,224 rule comparisons over 172 observer snapshots agreed with direct lookups. Document queries fell from 5,931 to 159 and preview scans from 351 to 30. In nine seeded workloads all 2,079 snapshots matched, with 11,779 to 337 document queries. A separate 1,840 comparisons with compound selectors, duplicates and head changes found 36 misses before and zero after. Teardown restored the rules.
+- With 500 extra spans and nine of 32 conditions present, the median of 23 rotating batches went from 17.180 to 0.061 ms for 600 unrelated class notifications, 6.435 to 0.126 ms for 12 presence switches, 10.951 to 7.554 ms for eight large insertions and 4.463 to 0.339 ms for three stylesheet scans. A separate 19-batch profile with 31 of 34 conditions present took 25.417 to 0.082 ms for 950 text updates. These are synthetic DOM costs. Rejected collecting all matching descendants, which took 71.715 ms for three dense 2,000-node insertions. The final build took 7.421 ms against 7.922 ms before.
+- Private file 1,061,593 to 1,062,560 bytes, Node gzip 482,444 to 482,826 and Brotli quality 4 from 481,891 to 482,138. Panel files unchanged. Across 109 alternating Node VM imports the medians were 23.592 to 23.530 ms at startup and 42.147 to 42.021 ms including all panels. Clean archive matched, both companion builds completed and the five hosted reading assets matched.
 
 ## Follow-up measurements
 
