@@ -1,3 +1,4 @@
+import { onVisibilityChange } from "./listen";
 import { useEffect, useState } from "react";
 import { type Host, type Track } from "./host";
 import { logDiagnostic } from "./diagnostics";
@@ -149,7 +150,7 @@ export function useTrackLyrics(track: Track | null, duration: number, view: Wind
     window.addEventListener(lyricsChanged, restart);
     window.addEventListener("online", reconnect);
     window.addEventListener(lyssnaInstallReady, reconnect);
-    view.document.addEventListener("visibilitychange", resume);
+    const stopVisibility = onVisibilityChange(resume, view.document);
     restart();
     return () => {
       generation++;
@@ -159,7 +160,7 @@ export function useTrackLyrics(track: Track | null, duration: number, view: Wind
       window.removeEventListener(lyricsChanged, restart);
       window.removeEventListener("online", reconnect);
       window.removeEventListener(lyssnaInstallReady, reconnect);
-      view.document.removeEventListener("visibilitychange", resume);
+      stopVisibility();
     };
   }, [track, duration, view, host, sourceOrder, sourceKey, appleSyncPreference, displayUncurated, allowLrcRedAi, seasonal, captions, preloadedLyrics, paused]);
   const current = result && result.track === track && result.sourceKey === sourceKey ? result : undefined;

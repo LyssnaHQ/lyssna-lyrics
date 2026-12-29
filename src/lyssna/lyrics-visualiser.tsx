@@ -1,3 +1,4 @@
+import { onVisibilityChange } from "../listen";
 import { useLatest } from "../component-refs";
 import { useEffect, useRef, type RefObject } from "react";
 import { VISUALISER_BARS, VISUALISER_BAR_FILL, type VisualiserFrame } from "./visualiser-frame";
@@ -86,7 +87,7 @@ export function LyricsVisualiser({
       else if (!frame && live.current) frame = view.requestAnimationFrame(draw);
     };
     resume.current = wake;
-    page.addEventListener("visibilitychange", wake);
+    const stopVisibility = onVisibilityChange(wake, page);
     // Reading clientWidth during animation forces pending lyric styles to flush.
     const observer = new ResizeObserver(([entry]) => {
       cssWidth = entry.contentRect.width;
@@ -171,7 +172,7 @@ export function LyricsVisualiser({
     return () => {
       observer.disconnect();
       resume.current = undefined;
-      page.removeEventListener("visibilitychange", wake);
+      stopVisibility();
       release();
       if (motion.current === surface) motion.current = null;
     };

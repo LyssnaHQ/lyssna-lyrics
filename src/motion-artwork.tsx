@@ -1,6 +1,6 @@
 import { isString } from "./value-types";
 import { ignoreFailure } from "./ignore-failure";
-import { onAbort } from "./listen";
+import { onAbort, onVisibilityChange } from "./listen";
 import { useLatest } from "./component-refs";
 import { paintMotion } from "./motion-frames";
 import { spotifyHex } from "./spotify-id";
@@ -253,14 +253,14 @@ export function startMotionArtworkPrefetch(host: Host, enabled: () => boolean) {
     }, 2500);
   }
   const unwatch = host.watchControls(sync);
-  document.addEventListener("visibilitychange", sync);
+  const stopVisibility = onVisibilityChange(sync);
   sync();
   return {
     sync,
     dispose() {
       target = undefined;
       window.clearTimeout(timer);
-      document.removeEventListener("visibilitychange", sync);
+      stopVisibility();
       unwatch();
     },
   };
@@ -417,9 +417,9 @@ function MotionCanvas({ cover, playing, mirror, decoder: shared }: MotionTarget 
       });
       else video!.pause();
     }
-    page.addEventListener("visibilitychange", sync);
+    const stopVisibility = onVisibilityChange(sync, page);
     sync();
-    return () => page.removeEventListener("visibilitychange", sync);
+    return stopVisibility;
   }, [decoder, playing, url, failed, fail]);
   return failed ? null : <>
     <video ref={decoder} className="motion-cover-decoder" data-motion-cover="" crossOrigin="anonymous"

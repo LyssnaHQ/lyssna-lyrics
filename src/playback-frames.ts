@@ -1,3 +1,4 @@
+import { pollVisible } from "./poll-visible";
 import { frameDue } from "./lyssna/frame-cap";
 
 type Listener = (now: number) => void;
@@ -8,12 +9,7 @@ const clocks = new WeakMap<Window, { frame: number; listeners: Set<Listener> }>(
 
 export function watchPlaybackFrames(view: Window, interval: number, update: () => void) {
   // Static lyrics only need occasional queue and credit updates.
-  if (interval >= 100) {
-    const timer = view.setInterval(() => {
-      if (!view.document.hidden) update();
-    }, interval);
-    return () => view.clearInterval(timer);
-  }
+  if (interval >= 100) return pollVisible(update, interval, view, false);
 
   let clock = clocks.get(view);
   if (!clock) {

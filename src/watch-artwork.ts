@@ -1,3 +1,5 @@
+import { onVisibilityChange } from "./listen";
+
 const playbackEvents = ["loadeddata", "playing", "pause", "seeked"];
 
 /** Keep a single callback pending while the video and its output are active. */
@@ -49,11 +51,11 @@ export function watchArtwork(
     stop();
     for (const name of playbackEvents) video.removeEventListener(name, refresh);
     video.removeEventListener(event, handle);
-    page.removeEventListener("visibilitychange", refresh);
+    stopVisibility();
   }
 
   for (const name of playbackEvents) video.addEventListener(name, refresh);
   video.addEventListener(event, handle);
-  page.addEventListener("visibilitychange", refresh);
+  const stopVisibility = onVisibilityChange(refresh, page);
   return { stop, schedule, refresh, useAnimationFrames, unwatch };
 }

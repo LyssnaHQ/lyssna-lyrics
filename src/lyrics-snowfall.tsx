@@ -1,3 +1,4 @@
+import { onVisibilityChange } from "./listen";
 import { runtime } from "./seasonal-runtime";
 import { useEffect, useMemo, useRef } from "react";
 import type { SpotifyCapture } from "./creator/spotify-capture";
@@ -170,7 +171,7 @@ export function LyricsSnowfall({ host, trackId, capture, playing, settings, lyri
     });
     observer.observe(canvas);
     view.addEventListener("resize", update);
-    page.addEventListener("visibilitychange", update);
+    const stopVisibility = onVisibilityChange(update, page);
     reduced.addEventListener("change", update);
     return () => {
       active = false;
@@ -178,7 +179,7 @@ export function LyricsSnowfall({ host, trackId, capture, playing, settings, lyri
       view.cancelAnimationFrame(frame);
       observer.disconnect();
       view.removeEventListener("resize", update);
-      page.removeEventListener("visibilitychange", update);
+      stopVisibility();
       reduced.removeEventListener("change", update);
     };
   }, [host, trackId, capture]);

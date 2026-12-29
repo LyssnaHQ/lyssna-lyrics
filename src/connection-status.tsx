@@ -1,3 +1,4 @@
+import { onVisibilityChange } from "./listen";
 import { isString } from "./value-types";
 import { ignoreFailure } from "./ignore-failure";
 import { useEffect, useRef, useState } from "react";
@@ -152,14 +153,14 @@ function ConnectionStatus({ host, options }: { host: Host; options: BuildOptions
     const unsubscribe = subscribeLyssnaAccount(() => {
       lastFull = 0;
     });
-    document.addEventListener("visibilitychange", visibility);
+    const stopVisibility = onVisibilityChange(visibility);
     window.addEventListener("online", network);
     window.addEventListener("offline", network);
     return () => {
       live = false;
       unsubscribe();
       window.clearTimeout(timer);
-      document.removeEventListener("visibilitychange", visibility);
+      stopVisibility();
       window.removeEventListener("online", network);
       window.removeEventListener("offline", network);
     };

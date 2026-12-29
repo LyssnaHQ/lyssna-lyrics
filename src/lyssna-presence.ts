@@ -1,3 +1,4 @@
+import { onVisibilityChange } from "./listen";
 import { ignoreFailure } from "./ignore-failure";
 import { retryAfterMs } from "./retry-after";
 import { leaveLyssnaPresence, lyssnaRequest, presencePath, watchPresenceHeader } from "./lyssna-api";
@@ -93,7 +94,7 @@ export function startLyssnaPresence() {
   window.addEventListener("pageshow", restore);
   window.addEventListener("online", arm);
   window.addEventListener("focus", wake);
-  document.addEventListener("visibilitychange", wake);
+  const stopVisibility = onVisibilityChange(wake);
   void ping();
   return () => {
     suspend();
@@ -103,6 +104,6 @@ export function startLyssnaPresence() {
     window.removeEventListener("pageshow", restore);
     window.removeEventListener("online", arm);
     window.removeEventListener("focus", wake);
-    document.removeEventListener("visibilitychange", wake);
+    stopVisibility();
   };
 }

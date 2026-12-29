@@ -1,3 +1,4 @@
+import { pollVisible } from "./poll-visible";
 import { ignoreFailure } from "./ignore-failure";
 import { indexById } from "./index-by-id";
 import { createChangeListeners } from "./change-listeners";
@@ -162,8 +163,7 @@ export function startLyssnaNotifications() {
   });
   window.addEventListener(lyssnaInstallReady, refreshVisible);
   window.addEventListener("online", refreshVisible);
-  document.addEventListener("visibilitychange", refreshVisible);
-  const timer = window.setInterval(refreshVisible, refreshInterval);
+  const stopPolling = pollVisible(refreshVisible, refreshInterval);
   refreshVisible();
   return {
     snapshot: () => snapshot,
@@ -177,10 +177,9 @@ export function startLyssnaNotifications() {
       generation++;
       stopAccount();
       stopActAs();
-      window.clearInterval(timer);
+      stopPolling();
       window.removeEventListener(lyssnaInstallReady, refreshVisible);
       window.removeEventListener("online", refreshVisible);
-      document.removeEventListener("visibilitychange", refreshVisible);
       listeners.clear();
     },
   };

@@ -1,3 +1,4 @@
+import { pollVisible } from "../poll-visible";
 import { ignoreFailure } from "../ignore-failure";
 import { focusWithoutScroll } from "../focus";
 import { ClipboardCheck } from "lucide-react";
@@ -123,9 +124,9 @@ export function reviewTopbar(host: Host, notifications: LyssnaNotifications, tog
   };
   const stopAccount = subscribeLyssnaAccount(updateAccess);
   window.addEventListener(lyssnaInstallReady, updateAccess);
-  const checkVisible = () => { if (!document.hidden && Date.now() - checkedAt >= 60_000) updateAccess(); };
-  document.addEventListener("visibilitychange", checkVisible);
-  const timer = window.setInterval(checkVisible, 5 * 60_000);
+  const stopPolling = pollVisible(() => {
+    if (Date.now() - checkedAt >= 60_000) updateAccess();
+  }, 5 * 60_000);
   updateAccess();
 
   return {
@@ -137,8 +138,7 @@ export function reviewTopbar(host: Host, notifications: LyssnaNotifications, tog
       clearPendingReviews();
       stopNotifications();
       stopIgnoreUpdates();
-      window.clearInterval(timer);
-      document.removeEventListener("visibilitychange", checkVisible);
+      stopPolling();
       stopAccount();
       window.removeEventListener(lyssnaInstallReady, updateAccess);
       button.removeEventListener("click", toggle);

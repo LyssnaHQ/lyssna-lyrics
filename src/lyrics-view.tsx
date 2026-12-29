@@ -2,7 +2,7 @@ import { noSnapshot, noSubscription } from "./change-listeners";
 import { ignoreFailure } from "./ignore-failure";
 import { focusWithoutScroll } from "./focus";
 import { motionPreference } from "./motion-preference";
-import { cancelImmediateEvent, listen } from "./listen";
+import { cancelImmediateEvent, listen, onVisibilityChange } from "./listen";
 import { useTrackLyrics } from "./use-track-lyrics";
 import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent, type ReactNode } from "react";
 import { ListMusic, Music2, Settings as GearIcon, X } from "lucide-react";
@@ -538,12 +538,12 @@ export function LyricsView({ host, options, close, parent, view = window, fullsc
       wasFullscreen = active;
     };
     page.addEventListener("fullscreenchange", sync);
-    if (!externalCinema) page.addEventListener("visibilitychange", noteWindowHidden);
+    const stopVisibility = externalCinema ? undefined : onVisibilityChange(noteWindowHidden, page);
     sync();
     return () => {
       view.clearTimeout(pendingExit);
       page.removeEventListener("fullscreenchange", sync);
-      page.removeEventListener("visibilitychange", noteWindowHidden);
+      stopVisibility?.();
     };
   }, [parent, close, externalCinema, view]);
   useEffect(() => {
@@ -564,11 +564,11 @@ export function LyricsView({ host, options, close, parent, view = window, fullsc
         automaticFullscreen = true;
         resume();
       }).catch(ignoreFailure);
-    page.addEventListener("visibilitychange", resume);
+    const stopVisibility = onVisibilityChange(resume, page);
     view.addEventListener("focus", resume);
     return () => {
       active = false;
-      page.removeEventListener("visibilitychange", resume);
+      stopVisibility();
       view.removeEventListener("focus", resume);
     };
   }, [parent, resumeDisplay, view]);
@@ -604,13 +604,13 @@ export function LyricsView({ host, options, close, parent, view = window, fullsc
     view.addEventListener("focus", hide);
     view.addEventListener("pageshow", hide);
     view.addEventListener("pagehide", show);
-    page.addEventListener("visibilitychange", hide);
+    const stopVisibility = onVisibilityChange(hide, page);
     page.addEventListener("fullscreenchange", hide);
     return () => {
       view.removeEventListener("focus", hide);
       view.removeEventListener("pageshow", hide);
       view.removeEventListener("pagehide", show);
-      page.removeEventListener("visibilitychange", hide);
+      stopVisibility();
       page.removeEventListener("fullscreenchange", hide);
       show();
     };

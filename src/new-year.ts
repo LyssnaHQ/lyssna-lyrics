@@ -1,3 +1,4 @@
+import { onVisibilityChange } from "./listen";
 import { createChangeListeners } from "./change-listeners";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { knownCalendar, localGimmickTime, seasonSpan, type SongGimmicks } from "./lyssna-gimmicks";
@@ -94,11 +95,11 @@ function useSeasonalCalendar(view: Window, enabled: boolean) {
       timer = view.setTimeout(refresh, Math.max(1000, seasonalRefreshTime() - Date.now()));
     }
     void refresh();
-    view.document.addEventListener("visibilitychange", refresh);
+    const stopVisibility = onVisibilityChange(refresh, view.document);
     return () => {
       disposed = true;
       view.clearTimeout(timer);
-      view.document.removeEventListener("visibilitychange", refresh);
+      stopVisibility();
     };
   }, [view, enabled]);
   return enabled ? calendar : undefined;

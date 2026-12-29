@@ -1,3 +1,4 @@
+import { onVisibilityChange } from "./listen";
 import { useLayoutEffect, useState } from "react";
 
 export function pageZoom(view: Window) {
@@ -39,10 +40,10 @@ export function useDisplayScale(view: Window, measure: (view: Window) => number)
     view.addEventListener("resize", update);
     view.addEventListener("focus", restore);
     view.addEventListener("pageshow", restore);
-    view.document.addEventListener("visibilitychange", restore);
+    const stopVisibility = onVisibilityChange(restore, view.document);
     return () => {
       if (frame !== undefined) view.cancelAnimationFrame(frame);
-      view.document.removeEventListener("visibilitychange", restore);
+      stopVisibility();
       view.removeEventListener("pageshow", restore);
       view.removeEventListener("focus", restore);
       view.removeEventListener("resize", update);

@@ -1,4 +1,4 @@
-import { listen } from "./listen";
+import { listen, onVisibilityChange } from "./listen";
 import { ignoreFailure } from "./ignore-failure";
 import { cachedParser, readLocal, writeLocal, writeLocalJson } from "./local-storage";
 import { orders } from "./contribution-order";
@@ -342,7 +342,7 @@ function startSchedule(host: Host, notifications: LyssnaNotifications, discover:
     notifications.subscribe(update),
     listen(playlistChanges, "schedule", update),
     listen(window, "online", restart),
-    listen(document, "visibilitychange", update),
+    onVisibilityChange(update),
     listen(window, syncFeedbackChanged, () => schedule(types.filter(kind => kind !== "reviewed"), true)),
     listen(window, reviewApproved, event => {
       if ((event as CustomEvent).detail === cachedLyssnaProfile()?.id) schedule(types.filter(withReviews), true);

@@ -1,3 +1,4 @@
+import { onVisibilityChange } from "./listen";
 import { runtime } from "./seasonal-runtime";
 import { useEffect, useRef } from "react";
 import { fireworkAudio } from "./firework-audio";
@@ -293,13 +294,13 @@ export function NewYearFireworks({ finale, ends, volume, playerVolume }: {
       restart();
     });
     size.observe(canvas);
-    page.addEventListener("visibilitychange", restart);
+    const stopVisibility = onVisibilityChange(restart, page);
     reduced.addEventListener("change", restart);
     return () => {
       sound.current?.close();
       sound.current = undefined;
       size.disconnect();
-      page.removeEventListener("visibilitychange", restart);
+      stopVisibility();
       reduced.removeEventListener("change", restart);
       view.cancelAnimationFrame(frame);
     };

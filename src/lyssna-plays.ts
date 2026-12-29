@@ -1,3 +1,4 @@
+import { onVisibilityChange } from "./listen";
 import { ignoreFailure } from "./ignore-failure";
 import { useEffect, useRef } from "react";
 import type { Host } from "./host";
@@ -63,12 +64,12 @@ export function useLyssnaPlay(host: Host, trackId: string, songId: string | unde
       report();
     });
     observer.observe(area);
-    view.document.addEventListener("visibilitychange", report);
+    const stopVisibility = onVisibilityChange(report, view.document);
     const stop = host.watchControls(report);
     return () => {
       visible = false;
       observer.disconnect();
-      view.document.removeEventListener("visibilitychange", report);
+      stopVisibility();
       stop();
     };
   }, [host, trackId, songId, externalId, playing, view]);

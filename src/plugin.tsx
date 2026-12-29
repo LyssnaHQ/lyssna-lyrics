@@ -1,6 +1,6 @@
 import { isBoolean } from "./value-types";
 import { focusWithoutScroll } from "./focus";
-import { onAbort, cancelImmediateEvent } from "./listen";
+import { onAbort, cancelImmediateEvent, onVisibilityChange } from "./listen";
 import { readLocal, tryWriteLocal } from "./local-storage";
 import { getHost, type Host, type Root } from "./host";
 import { startBeatSaberLyrics } from "./beatsaber-lyrics";
@@ -823,7 +823,7 @@ function startPlugin(host: Host, options: BuildOptions) {
   window.addEventListener("pagehide", beginUnload);
   window.addEventListener("pageshow", resumePage);
   const updateActivity = () => setWindowActivity({ minimized: document.hidden, focused: document.hasFocus() });
-  document.addEventListener("visibilitychange", updateActivity);
+  const stopVisibility = onVisibilityChange(updateActivity);
   window.addEventListener("focus", updateActivity);
   window.addEventListener("blur", updateActivity);
   updateActivity();
@@ -1012,7 +1012,7 @@ function startPlugin(host: Host, options: BuildOptions) {
       window.removeEventListener("pagehide", beginUnload);
       window.removeEventListener("pageshow", resumePage);
       document.removeEventListener("keydown", openFullscreenShortcut);
-      document.removeEventListener("visibilitychange", updateActivity);
+      stopVisibility();
       window.removeEventListener("focus", updateActivity);
       window.removeEventListener("blur", updateActivity);
       styles.remove();

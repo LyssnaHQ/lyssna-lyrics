@@ -1,6 +1,6 @@
 import type { RefObject } from "react";
 import Kawarp from "../../vendor/kawarp-core-1.4.0";
-import { listen } from "../listen";
+import { listen, onVisibilityChange } from "../listen";
 import { motionPreference } from "../motion-preference";
 import { cappedFps } from "./frame-cap";
 import { onWindowActivity, windowActivity } from "./window-activity";
@@ -110,7 +110,7 @@ export function watchAmbience(
   observer.observe(canvas);
   restart();
   const detach = [
-    listen(page, "visibilitychange", resize),
+    onVisibilityChange(resize, page),
     listen(reduced, "change", restart),
   ];
   if (main) detach.push(onWindowActivity(resize));

@@ -1,3 +1,4 @@
+import { onVisibilityChange } from "../listen";
 import { isString } from "../value-types";
 import { ignoreFailure } from "../ignore-failure";
 import { tryReadLocal, tryWriteLocal } from "../local-storage";
@@ -109,7 +110,7 @@ export function watchOutputGuard(host: Host, view: Window, busy: () => boolean) 
   const unselect = events?.addListener("selectedDeviceChanged", schedule);
   const unwatch = watchLocalPlayback(schedule);
   view.addEventListener("focus", schedule);
-  document.addEventListener("visibilitychange", schedule);
+  const stopVisibility = onVisibilityChange(schedule);
   schedule();
   return {
     schedule,
@@ -119,7 +120,7 @@ export function watchOutputGuard(host: Host, view: Window, busy: () => boolean) 
       unselect?.();
       unwatch();
       view.removeEventListener("focus", schedule);
-      document.removeEventListener("visibilitychange", schedule);
+      stopVisibility();
     },
   };
 }

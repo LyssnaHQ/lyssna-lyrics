@@ -1,3 +1,4 @@
+import { onVisibilityChange } from "./listen";
 import { ignoreFailure } from "./ignore-failure";
 import { runtime } from "./seasonal-runtime";
 import {
@@ -189,10 +190,10 @@ export function SeasonalEffects({ snowfall, view, season, ...snow }: Parameters<
         timer = view.setTimeout(update, Math.min(delay, 60_000));
     }
     update();
-    view.document.addEventListener("visibilitychange", update);
+    const stopVisibility = onVisibilityChange(update, view.document);
     return () => {
       view.clearTimeout(timer);
-      view.document.removeEventListener("visibilitychange", update);
+      stopVisibility();
     };
   }, [view, midnight, schedule, last, countdown, everyMidnight]);
 

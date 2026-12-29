@@ -16,6 +16,10 @@ export function listen(target: EventTarget, type: string, listener: EventListene
   return () => target.removeEventListener(type, listener, options);
 }
 
+export function onVisibilityChange(update: () => void, page = document) {
+  return listen(page, "visibilitychange", update);
+}
+
 /** Listen for future cancellation. Callers handle already aborted signals. */
 export function onAbort(signal: AbortSignal | null | undefined, cancel: () => void) {
   return signal ? listen(signal, "abort", cancel, { once: true }) : () => {};
