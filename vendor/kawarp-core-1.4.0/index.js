@@ -282,7 +282,10 @@ export default class Kawarp extends Surface {
         this.bindOutput(to.texture, width, height, from?.texture);
         // Below this size, drawing the grid can cost more than the noise.
         const grid = width * height >= 256 * 192;
-        gl.uniform3f(this.#motionUniform, this.#accumulatedTime, grid ? 1 : 0, previous);
+        // Width is always positive. Its sign carries the grid flag, so
+        // time, size and fade weight fit in one uniform update.
+        const signedWidth = grid ? width : -width;
+        gl.uniform4f(this.#motionUniform, this.#accumulatedTime, signedWidth, height, previous);
         gl.drawArrays(GL.TRIANGLE_STRIP, grid ? 4 : 0, grid ? GRID_VERTICES : 4);
     }
 }

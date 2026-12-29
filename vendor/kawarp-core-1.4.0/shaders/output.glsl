@@ -11,8 +11,8 @@ void main() {
   vec2 uv = u_motion.y > 0.0 ? v_warp : warpUV(v_uv);
   vec4 color = texture2D(u_texture, uv);
   // Covers and video samples share the same warp during a transition.
-  if (u_motion.z > 0.0)
-    color = mix(color, texture2D(u_previous, uv), u_motion.z);
+  if (u_motion.w > 0.0)
+    color = mix(color, texture2D(u_previous, uv), u_motion.w);
 
   vec2 center = v_uv - 0.5;
   color.rgb *= 1.0 - dot(center, center) * 0.3;
@@ -21,7 +21,9 @@ void main() {
   // Lyssna uses Kawarp's maximum color boost on every surface.
   color.rgb = mix(vec3(gray), color.rgb, 3.0);
 
-  float noise = hash(floor(vec3(gl_FragCoord.xy, u_motion.x * 60.0)));
+  // The unwarped UV covers the full viewport. Recover the pixel index
+  // from that varying so the grain stays fixed to the screen.
+  float noise = hash(floor(vec3(v_uv * abs(u_motion.yz), u_motion.x * 60.0)));
   color.rgb += (noise - 0.5) * 0.008;
 
   gl_FragColor = color;
