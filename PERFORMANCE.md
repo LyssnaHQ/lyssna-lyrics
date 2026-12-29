@@ -725,6 +725,7 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 0365745c | Share pending cover decodes across Kawarp surfaces | 1,353,229 | 689.01 |
 | 38545b74 | Encode panel imports as fixed-width names | 1,352,846 | 689.06 |
 | b4dc12df | Decode compact reading pages and trim unused slots | 1,352,812 | 688.99 |
+| fed72bcf | Combine Kawarp's two noise permutations | 1,352,816 | 689.01 |
 
 ## Clean builds at 6761838c
 
@@ -2457,6 +2458,17 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - With the packed bytes already inflated, 111 alternating Node batches measured initialization plus first kana lookup at 2.528 to 1.684 microseconds, Cyrillic at 2.336 to 1.477, Han at 46.864 to 43.666 and a first lookup per script page at 137.58 to 91.01. Median heap plus ArrayBuffers after collection over nine pairs of 144 readers fell from 50,469 to 50,371 bytes for kana and from 287,437 to 274,731 for all pages including Han. The plugin shares one reader.
 - Reconstructing readings with Unicode normalization saved up to 495 plugin bytes but slowed the first Latin Extended Additional page from 1.77 to 32.77 microseconds. Lowercasing individual letters increased memory on two Latin pages by 2,070 bytes. Discarded both.
 - Expanded table 41,624 to 41,534 bytes. The private module fell 34 bytes to 1,062,616. Local gzip fell by 80, Brotli 4 fell by 100 and Brotli 5 rose by 125. All three private panel digests were stable. Clean regular output was byte-identical to the working build, the two companion builds completed and all five hosted reading assets matched.
+
+## Eager script and sidebar packaging trials
+
+- Kept the main module directly executable. In 89 rotating local runs the published layout took 23.429 ms to create, import and initialize in a Node VM with React and LinkeDOM. A compressed outer module reduced the private file from 1,062,616 to 650,403 bytes but took 30.086 ms. A token table with parallel asset expansion reached 620,186 bytes and reduced simulated Brotli quality 4 from 479,769 to 447,573 bytes, but still took 30.053 ms. Splitting the gzip stream four ways took 27.947 ms with 654,664 bytes. These measurements include the extra module import and exclude network and Spotify.
+- Kept What's New eager. Sharing the embedded Settings and Load TTML module saved 3,672 private bytes and 119 at Brotli quality 4. In 173 paired runs private startup shifted 23.603 to 23.382 ms and first Settings import 2.690 to 2.952 ms. In 73 paired renders the first 24 releases appeared after 3.394 vs 6.576 ms with local feed data, even though the second open stayed near 1.66 ms. The same eight menu, paging, save and retry profiles produced matching markup and host calls. Delayed imports supported closing and reopening the panel, but the extra first-open latency outweighed the marginal transfer saving.
+
+## Kawarp noise arithmetic
+
+- At fed72bcf, combine the two nested noise permutations in the shared vertex and fragment shader. Terms containing 34 squared are multiples of 289. Centering the cell coordinates before squaring keeps the polynomial under 2^22. Matched an integer reference for 3,507,882 lattice values across seven offsets and both triangle directions. All channels matched in 7,792 synthetic replay frames, plus 80,513,859 pixels at 800 viewport sizes in each of RGBA8 and half-float. This includes transitions and timestamps near 24 hours.
+- Desktop GLSL ES 1.00 on RX 9070 XT, median microseconds per output draw over 109 rotating rounds of 233 frames, excluding uploads, compositing and Spotify. With half-float textures steady draws went from 2.795 to 2.525 at 243 x 188, 1.521 to 1.365 at 150 x 100 and 0.996 to 0.893 at 96 x 96. At 150 x 100 blended RGBA8 went from 1.566 to 1.383. The larger grid path changed little, for example 6.195 to 6.172 for steady half-float at 640 x 640. The uncentered polynomial performed similarly but required larger intermediate values.
+- Private size held at 1,062,616 bytes and 480,044 with Node gzip. Relative to an empty Kawarp class the renderer costs 13,162 bytes in this build, 5,688 with gzip or 5,440 with Brotli quality 4. The six minified shader strings total 3,357 bytes before shared compression. The regular build grew four bytes. A fresh install matched its SHA-256, all three optional panel files stayed identical, the five hosted reading files matched and the companion and event builds completed.
 
 ## Follow-up measurements
 
