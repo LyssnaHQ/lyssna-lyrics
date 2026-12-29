@@ -3,6 +3,7 @@ import { Visitor } from "vite";
 import { packAsset, packBytes } from "./pack-asset.mjs";
 import { alphabet, bindingName, panelFilename, panelImports } from "../src/panel-source.ts";
 import { packWords } from "./pack-words.mjs";
+import { shareProperties } from "./share-properties.mjs";
 
 // Keep static imports and modules shared by several lazy panels in the
 // plugin. Each panel then imports from one stable module URL.
@@ -156,13 +157,10 @@ function staticText(node) {
 // Group the embedded payloads and keep panel imports near their exports.
 function inlinePayloads(code, ast, end, panels) {
   const data = [];
-  const script = [];
-  let start = 0;
+  const edits = [];
 
-  function replace(node, value) {
-    if (node.start < start || node.end > end) throw new Error("Overlapping embedded data");
-    script.push(code.slice(start, node.start), value);
-    start = node.end;
+  function replace({ start, end }, value) {
+    edits.push({ start, end, value });
   }
 
   function embed(node, value) {
@@ -198,6 +196,16 @@ function inlinePayloads(code, ast, end, panels) {
     },
   }).visit(ast);
   if (panels.size) throw new Error("Missing panel import for " + panels.keys().next().value);
+  data.push(...shareProperties(code, ast, replace));
+
+  // Nested members are visited outside-in. Apply all edits in source order.
+  const script = [];
+  let start = 0;
+  for (const edit of edits.sort((a, b) => a.start - b.start)) {
+    if (edit.start < start || edit.end > end) throw new Error("Overlapping plugin edits");
+    script.push(code.slice(start, edit.start), edit.value);
+    start = edit.end;
+  }
   script.push(code.slice(start, end));
   return (data.length ? "const " + data.join(",") + ";" : "") + script.join("");
 }
