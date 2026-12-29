@@ -716,6 +716,7 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | c7058984 | Load local lyric imports with Settings | 1,353,014 | 688.43 |
 | 8cf9fd30 | Mix artwork fades in the warp shader | 1,352,879 | 688.42 |
 | b6ad21bd | Mix video samples in the output shader | 1,352,568 | 688.42 |
+| 2e898b3c | Reuse the unwarped UV for grain | 1,352,582 | 688.43 |
 
 ## Clean builds at 6761838c
 
@@ -2385,6 +2386,12 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - RX 9070 XT desktop GLSL ES 1.00 replay, median GPU query microseconds per frame. 87 alternating pairs of 31 eight-frame groups with two video updates, excluding media uploads, compositing and Spotify. In order of 640 x 640, 640 x 360, 384 x 216 and 150 x 100, half-float times went from 17.419 to 12.085, 14.587 to 10.617, 12.237 to 9.597 and 13.717 to 9.180. RGBA8 went from 14.276 to 11.557, 12.761 to 10.288, 10.442 to 8.957 and 12.219 to 7.642. Each group went from 38 to 32 draws.
 - Across 13,908 output comparisons with the previous build, the largest RGBA difference was one level in 255 with half-float intermediates, five with RGBA8. Frozen inputs matched exactly. Against a 32-bit float replay without the minimum history step, mean absolute RGB error on the 423-frame sequence fell on all five changing inputs with RGBA8 and four with half floats. On half-float cuts it rose from 0.2144 to 0.2176. Mean absolute error of frame-to-frame changes rose by up to 0.0103 on three half-float sequences. Compare real motion in Spotify.
 - Private file 1,063,013 to 1,062,710 bytes, local gzip 481,423 to 481,461 and Brotli quality 5 from 455,239 to 455,092. All three panel files matched the prior private build byte for byte. Substituting an empty renderer now removes 12,843 bytes, or 5,026 with gzip.
+
+## Screen-space grain
+
+- 2e898b3c. Recover integer pixel positions from the unwarped UV and viewport size. Preserve the hash, 60 Hz clock, amplitude and pixel alignment. Use the sign of the nonzero width for the grid flag to fit time, dimensions and weight in one four-component uniform. A separate resolution uniform added a lookup and one write per resize. Six indexed mesh variants required more buffer storage and showed no consistent speedup. Dropped them.
+- RX 9070 XT desktop GLSL ES 1.00 replay. Median GPU query microseconds per draw over 103 alternating pairs of 201 frames with textures already bound. For RGBA8 textures and output, a steady 640 x 640 frame went from 3.660 to 2.553, a blended frame from 3.899 to 3.044. At 640 x 360, steady went from 2.330 to 1.610 and blended from 2.444 to 1.983. With half-float textures and output at 640 x 640, steady went from 3.989 to 4.013, blended from 4.181 to 3.891. At 384 x 216 and below, all medians changed by at most 0.011 microseconds. These figures exclude uploads, compositing and Spotify.
+- Matched every channel in 6,864 replayed frames over five sequences and two inputs at two intermediate precisions. Separately matched 80,513,859 output pixels in each of RGBA8 and half-float over 800 viewports per format, covering every width and height from 1 to 640, both sides of the grid cutoff and near 24 hours of elapsed time. Private file 1,062,710 to 1,062,724 bytes, local gzip 481,461 to 481,467.
 
 ## Follow-up measurements
 
