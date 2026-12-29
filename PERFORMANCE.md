@@ -769,6 +769,7 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | d0f28cbf | Speed up startup compression | 874,796 | 625.39 |
 | 74bb667b | Share adjacent video filter weights | 874,840 | 625.42 |
 | b8c76d7b | Skip redundant match chains and price repeated distances | 872,948 | 624.00 |
+| 1a4eb9a0 | Share a dictionary across startup and lazy panels | 832,890 | 593.06 |
 
 ## Clean builds at 6761838c
 
@@ -2794,6 +2795,14 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - Node 26.12.1, 13 alternating rounds after warmup. Median time to find matches fell from 183.7 to 88.4 ms private and 231.6 to 116.9 ms regular. Pricing rose from 173.9 to 222.8 and 193.6 to 257.4 ms. Overall word and script packing fell from 496.7 to 458.7 and 582.1 to 524.7 ms. Both builds reproduced the prior expanded output (1,210,257 and 1,385,760 bytes) and panel headers. The three private panel files kept their hashes. A clean archive reproduced the regular build. Both companion builds succeeded and all five hosted reading assets matched.
 - Chromium 161.0.8219.4. Across 187 rotating rounds, median Wasm setup and decode took 2.620 vs 2.630 ms private and 2.985 vs 2.975 ms regular. Fresh frame startup took 13.535 vs 13.505 ms private (95 rounds) and 13.915 vs 14.050 ms regular (51). Results varied with CPU affinity. No startup speed claim. All four panels opened in both configurations, including restricted globals and JS fallback.
 - Private file 584,053 to 582,605 bytes, gzip 418,818 to 417,816, Brotli quality 4 from 417,654 to 416,640 and quality 5 from 416,911 to 415,951. Regular file 874,840 to 872,948 bytes, gzip 637,747 to 636,304. Replacing Kawarp with a placeholder removed 7,752 bytes private, 5,890 gzip.
+
+## Lazy panel compression
+
+- At 1a4eb9a0 the startup and embedded panel streams share a word dictionary. Keep just its 12,706 private or 12,610 regular bytes after startup. Emit only the code tables needed for each stream. Decode Settings first in the stream, then the other panels by size. A weak reference lets consecutive opens reuse history until collection. Hosted panels still have independent gzip streams. Rebuild the checked-in decoder with npm run build:expand-words.
+- Private fell from 582,605 to 577,997 bytes. Gzip fell from 417,816 to 414,243, Brotli quality 4 from 416,640 to 412,909 and quality 5 from 415,951 to 412,380. All three cached panel files kept their hashes. Regular fell from 872,948 to 832,890, gzip 636,304 to 605,512. Substituting a placeholder for Kawarp removed 7,920 bytes private, 5,812 gzip.
+- Chromium 161.0.8219.4, median ms, local responses. Fresh startup over 85 alternating rounds took 13.215 vs 13.155 private and 14.015 vs 14.055 regular. Median used heap plus backing storage after GC fell by 42,607 and 330,097 bytes over 17 rounds. With browser and renderer pinned to one, two or four cores over 41 rounds each, private startup took 45.845 vs 45.040, 25.270 vs 24.870 and 16.705 vs 16.795. No consistent startup speed change.
+- Including the first imports of all four panels, twice through all 24 orders, took 35.770 vs 35.905 private and 35.240 vs 34.050 regular. The tradeoff is decoding preceding history for a single panel. Over 100 regular rounds rotating the first panel, Settings took 3.770 vs 3.920, Review 3.430 vs 3.845, Wrapped 3.795 vs 4.200 and Creator 9.995 vs 10.760. Private Settings took 3.635 vs 3.565 over 13 first opens. These are instrumented imports, excluding Spotify, network and rendering.
+- Eagerly unpacking the panels grew retained memory. Replaying the startup stream on first open slowed Settings. Four independent panel streams added 8,627 compressed bytes. Moving all panel assets out of the regular startup table added 4,466 file bytes. Kept the original asset grouping. All panel bodies and startup tables matched. Both builds loaded every panel with restricted globals, no Wasm, no weak cache, rewritten function source and no native Base64, and recovered from simulated Wasm failures on each read. Clean regular build matched, both companions built and all five hosted reading assets verified.
 
 ## Follow-up measurements
 
