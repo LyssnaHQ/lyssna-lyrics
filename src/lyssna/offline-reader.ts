@@ -17,28 +17,34 @@ const hanCount = 0xa000 - 0x4e00;
 const pageEnd = (bytes: Uint8Array, offset: number) =>
   offset + 2 + bytes[offset] + (bytes[offset + 1] << 8);
 
-function unpackPage(page: Uint8Array, offset: number, hanTerms = false) {
+function unpackPage(page: Uint8Array, offset: number, capacity = 256) {
   const end = pageEnd(page, offset);
-  const values = new Array<string>(256);
+  const values = new Array<string>(capacity);
   let index = 0;
   let previous = "";
   for (let i = offset + 2; i < end;) {
-    // A leading byte contains a shared prefix length or a marked first letter.
+    // Empty entries have no suffix. Marker 8 lowercases the last reading,
+    // 1 through 7 reuse a prefix and the high bit marks a first letter.
     const marker = page[i++];
+    if (!marker) {
+      values[index++] = previous = "";
+      continue;
+    }
     let text = marker >= 128 ? String.fromCharCode(marker - 128)
-      : marker ? previous.slice(0, marker) : "";
+      : marker === 8 ? previous.toLowerCase()
+      : previous.slice(0, marker);
     while (i < end && page[i] >= 10 && page[i] < 128)
       text += String.fromCharCode(page[i++]);
     values[index++] = previous = text;
   }
-  // Ordinary pages have 256 slots. The Han term count determines
-  // the indices of the single-use readings at the end.
-  return hanTerms ? values.slice(0, index) : values;
+  // Omit trailing slots. The number of Han terms determines the
+  // indices of the single-use readings at the end of the dictionary.
+  return index === capacity ? values : values.slice(0, index);
 }
 
 function unpackHan(bytes: Uint8Array, start: number) {
   const direct = bytes[0];
-  const terms = unpackPage(bytes, start, true);
+  const terms = unpackPage(bytes, start, 1024);
   const offset = pageEnd(bytes, start);
   // Each Han character has one code. Only uncommon readings have
   // additional bytes. Singletons count back from the end of the table.

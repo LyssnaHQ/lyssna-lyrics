@@ -1,12 +1,14 @@
 import { readFile } from "node:fs/promises";
 import { fillDerivedReadings } from "../src/lyssna/derived-readings.ts";
 
-// Each entry starts with a prefix length or the first letter with its
-// high bit set. A zero marks an empty entry. The suffix stays ASCII.
+// Mark the first letter or store a prefix length of up to seven.
+// Zero means empty and eight lowercases the previous reading.
 function packPage(values) {
   const packed = Array.from(values, (text, index) => {
     if (!text) return "\0";
     const previous = values[index - 1];
+    // Storing single letters directly lets the reader reuse single-character strings.
+    if (text.length > 1 && previous && previous !== text && previous.toLowerCase() === text) return "\x08";
     let length = 0;
     if (previous) {
       while (length < 7 && length < text.length && text[length] === previous[length]) length++;
