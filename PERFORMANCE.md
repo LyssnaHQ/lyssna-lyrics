@@ -723,6 +723,7 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | be84e3e6 | Reuse the bound video upload for the first downsample | 1,352,245 | 688.50 |
 | 9060f9d6 | Combine consecutive video reductions in the resize shader | 1,352,879 | 688.88 |
 | 0365745c | Share pending cover decodes across Kawarp surfaces | 1,353,229 | 689.01 |
+| 38545b74 | Encode panel imports as fixed-width names | 1,352,846 | 689.06 |
 
 ## Clean builds at 6761838c
 
@@ -2440,6 +2441,13 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - Across four simulated WebGL configurations at one, two, three and five views, all 13,300 request outcomes and 9,064 uploads matched. All 20 separate frame command recordings matched byte for byte. With fetch, decode and drawing simulated, 125 rotating paired runs of 1,280 changes each measured median coordination per change of 0.404 to 0.401 microseconds for one view, 1.024 to 0.797 for two, 1.299 to 0.872 for three and 1.923 to 1.128 for five. These measurements exclude Chromium, network and image decoding time.
 - A shared promise shifted two uploads across a cancellation boundary. The first dispatcher lost 48 fallback errors when cancellation ran between the error event and the next promise job. Kept synchronous delivery and captured errors at the event. A class variant cost more bytes.
 - Private bundle 1,063,347 bytes, up 354 raw and 60 with local gzip. Replacing Kawarp with an empty class in a comparison build removed 13,162 bytes raw and 5,307 with gzip. All three private panel payloads stayed unchanged. The clean install reproduced the regular bundle byte for byte. Beat Saber built to 60,641 bytes and seasonal effects to 32,244. All five reading assets matched the hosted files.
+
+## Fixed-width panel imports
+
+- At 38545b74, 959 of the 988 private imports use the next local index. Store two ASCII characters per export and mark only gaps. Embedded panels separate the table from the script with a NUL. Private panels use the string directly. Keep the short tables near the export list and keep live ES module bindings. The build compares every reconstructed import with the original. No private panel changed its digest.
+- Private tables fell from 2,680 to 2,063 characters. Total private size fell from 1,063,347 to 1,062,650 bytes. Node gzip went from 481,890 to 480,124 and Brotli qualities 4 and 5 from 480,361 to 479,869 and 456,079 to 455,257. Comma-separated names with decimal reset positions added 382 raw bytes versus the previous build. Kept the fixed-width version.
+- In 125 alternating batches of 160 decodes in Node, medians for the four embedded import lists went from 20.83, 14.95, 11.82 and 10.24 microseconds to 18.99, 13.64, 10.59 and 9.10. Private Creator, Review and Wrapped went from 21.38, 12.33 and 10.61 to 19.50, 10.79 and 9.03. Branching on padding saved less than a microsecond and added code.
+- Across 151 paired Node VM imports with React and LinkeDOM, median paired changes for startup plus opening all panels were +0.008 ms private and -0.147 ms regular. Private Settings took 0.034 ms longer despite the faster table decode. No overall startup gain claimed. A clean install reproduced the regular bundle, Beat Saber and seasonal builds succeeded and five reading asset digests matched.
 
 ## Follow-up measurements
 
