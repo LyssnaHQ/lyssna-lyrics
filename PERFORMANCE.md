@@ -766,6 +766,7 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | afa04cc0 | Speed up Kawarp video setup and small draws | 890,499 | 637.59 |
 | 58af0152 | Unpack styles and scripts together | 885,902 | 633.84 |
 | 73266de0 | Reuse recent distances in the startup stream | 877,356 | 627.30 |
+| d0f28cbf | Speed up startup compression | 874,796 | 625.39 |
 
 ## Clean builds at 6761838c
 
@@ -2769,6 +2770,13 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - Private 594,671 to 586,681 bytes. Gzip 426,924 to 420,775, Brotli quality 4 from 425,986 to 419,662 and quality 5 from 425,173 to 418,891. The regular build went from 885,902 to 877,356 bytes. All 1,210,334 private and 1,385,837 regular script and asset bytes matched. The three cached panel files kept their hashes. Replacing Kawarp with a placeholder removed 8,032 bytes, 6,042 gzip. The Wasm decoder grew from 2,132 to 2,210 bytes.
 - A repeated offset alone saved 1,855 bytes of compressed private data. Accounting for the last distance while choosing matches saved 3,881. Four offset tables selected by match length saved 6,239 but raised median expansion from 2.420 to 2.750 ms in 109 Chromium rounds. Packing those four lookups into one still left an extra dependency. Instead select by position and limit offset codes to seven bits. A shared initialization loop avoids emitting the table builder twice.
 - Chromium 161.0.8219.4, median ms. Across 129 rotating rounds, initializing an instance from compiled Wasm and expanding all sections took 2.600 vs 2.615 private and 2.880 vs 2.900 regular. Fresh frame startup took 13.410 vs 13.475 private (95 rounds) and 13.700 vs 13.655 regular (51). Without Wasm, function source or native Base64 the private build took 22.495 vs 22.450 in 55 rounds. No consistent speed change. After GC, median used JS heap plus backing storage fell by 7,738 bytes private and 8,294 regular over 17 rounds. Both builds loaded all four panels with restricted globals and during simulated Wasm failures on each read. A clean archive reproduced the regular file.
+
+## Startup dictionary and compression time
+
+- At d0f28cbf give one-byte codes to the most frequent tokens in the shared entry dictionary. Rank the remaining tokens by the bytes saved with two-byte codes. The small panel dictionaries keep their existing ordering. Removed the unused CSS-only text mode. The match finder now handles pairs and triples separately from longer chains, merges repeated candidates and accepts pairs up to 65,535 bytes away. Grouping the byte contexts only needs to examine symbols shared by both rows.
+- Private 586,681 to 584,065 bytes. Gzip 420,775 to 418,898, Brotli quality 4 from 419,662 to 417,695 and quality 5 from 418,891 to 417,027. Regular 877,356 to 874,796 bytes. The intermediate word streams shrank by 8,011 and 8,523 bytes. All 1,210,334 private and 1,385,837 regular script and asset bytes matched after expansion. The three cached panel hashes held. Replacing Kawarp with a placeholder saved 7,688 bytes, 5,869 gzip.
+- Median time to pack the startup words and compress them in Node over 13 alternating pairs after one warmup. Private 594.1 to 477.1 ms, regular 704.0 to 561.1 ms. Includes both word readers and excludes Vite, packaging and final module validation. Every compressed stream matched the corresponding build. The extra triple index uses about 3.3 MiB private during compilation. One to four recent positions per bucket and a chain of two-byte matches gave up compression or speed. Caching each context's closest partner saved about 5 to 6 ms but added invalidation and tie handling. Kept the ordered scan.
+- Chromium 161.0.8219.4, median ms. Expanding from a compiled Wasm module took 2.625 vs 2.605 private and 2.915 vs 2.905 regular over 129 rounds. Fresh frame startup was 13.030 vs 12.960 private in 95 rounds and 13.680 vs 13.835 regular in 51. The private fallback took 18.995 vs 18.820 in 61 rounds. No consistent startup change. Median JS heap plus backing storage after GC fell by the file size difference for each build over 17 rounds. All four panels opened with restricted globals and with a simulated failure on each Wasm read. A clean archive reproduced the regular build.
 
 ## Follow-up measurements
 
