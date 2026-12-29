@@ -720,6 +720,8 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 0fd37947 | Reuse Highlighter positions and order nearby ink stops | 1,352,896 | 688.56 |
 | ed340924 | Fuse video resizing with the first Kawase pass | 1,353,506 | 688.81 |
 | ce8f7f90 | Pack shader sources with worker scripts | 1,352,250 | 688.50 |
+| be84e3e6 | Reuse the bound video upload for the first downsample | 1,352,245 | 688.50 |
+| 9060f9d6 | Combine consecutive video reductions in the resize shader | 1,352,879 | 688.88 |
 
 ## Clean builds at 6761838c
 
@@ -2417,6 +2419,18 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - At ce8f7f90, store the six minified GLSL sources after the worker scripts in the existing asset stream. The decoded shaders match all 2,744 bytes from the Vite raw imports. All other table entries and decoded modules were unchanged in the regular and private output. Interleaving scripts and shaders or adding a separate block increased the private Brotli size at quality 4.
 - Regular output fell by 1,256 bytes. The private module fell from 1,063,648 to 1,062,380 bytes, from 481,849 to 481,553 with Node gzip and from 479,814 to 479,796 with Brotli quality 4. Comparing the same private build with an empty renderer class attributes 12,195 bytes to Kawarp, 4,970 gzip or 5,097 at Brotli quality 4. No new downloads or shader compilation changes.
 - Across 151 rotating pairs, median Node VM startup moved from 24.347 to 24.208 ms for private and 25.497 to 25.399 ms for regular. Treat these differences as noise. This measures parsing, decompression and module initialization outside Spotify.
+
+## First video texture binding
+
+- At be84e3e6, use the binding left by the video upload in the first downsampling draw. The 423-frame capture fell from 8,343 to 8,228 WebGL calls, and the 541-frame capture fell from 18,433 to 18,214. Draw events, texture identities, uniforms and shader sources matched byte for byte across 20 captures. Private output fell by 5 bytes. This removes API calls without changing GPU draws.
+- Tried a one-read path for exact 2:1 video reductions. The branch in the shared blur shader increased median GPU time across four input sizes. At 720 x 1280 input and 384 x 216 output, the RX 9070 XT half-float replay went from 13.785 to 13.986 microseconds per displayed frame over 87 alternating pairs. Dropped it.
+
+## Combining video reductions
+
+- At 9060f9d6, skip the intermediate texture when both axes halve exactly and another reduction follows. Keep the existing four taps at exactly 4:1. Otherwise use up to three centers per axis to reproduce the two filtered samples, clamping to the intermediate grid. The CPU model covered 2,274,560 input and target combinations. The maximum half-sum of absolute filter weight differences was below 5e-13 across 5,479,370 axis positions before GPU rounding.
+- At 640 x 640 output the RX 9070 XT desktop GLSL ES 1.00 replay with half-float textures took 16.469 to 15.889 microseconds per displayed frame at 720 x 1280, 16.859 to 16.734 at 1080 x 1920, and 16.278 to 15.957 at 480 x 854. At 255 x 297 the original path stayed close, 15.222 to 15.196. Medians over 149 alternating pairs, 39 groups of eight draws to screen with two video updates per group. Excludes web APIs, uploads and Spotify. The first three cases removed 115,200, 259,200 and 819,840 temporary texture bytes respectively. The 423-frame capture fell from 1,709 to 1,621 draws and 8,228 to 7,850 calls.
+- Across 11,637 frames per format on nine synthetic inputs, the maximum output change was 1/255 in half-float mode and 6/255 with RGBA8. Mean absolute RGB error against the full-precision reference fell from 0.14231 to 0.13886 and 0.30345 to 0.28466 levels. Some sequences got worse. Another 2,400 frames per format across 20 video shapes changed by at most 1 and 5 levels. Kept the paired reduction in the resize shader because adding it to the shared blur slowed ordinary sizes.
+- Private size rose 618 bytes to 1,062,993, or 481,830 with Node gzip. Relative to an empty renderer, Kawarp accounts for 12,808 bytes and 5,247 gzip. The three cached panel files remain identical.
 
 ## Follow-up measurements
 
