@@ -179,13 +179,15 @@ export function compressText() {
       const html = id.startsWith(sourceRoot) && /-(skeleton|dialog)\.html\?raw$/.test(id);
       const shortcodes = id.endsWith("?raw&shortcodes");
       const gibberish = id.endsWith("?raw&gibberish");
+      const shader = main && id.endsWith(".glsl?raw");
       const script = id.startsWith(sourceRoot) && isScript(id);
-      if (!svg && !stylesheet && !html && !shortcodes && !gibberish && !script) return;
+      if (!svg && !stylesheet && !html && !shortcodes && !gibberish && !script && !shader) return;
       if (stylesheet && (code.includes("data:font/") || code.includes("__VITE_ASSET__"))) return;
       const match = /^export default (".*");?$/s.exec(code.trim());
       if (!match && !stylesheet) throw new Error("Could not read asset " + id);
       if (!match) return;
       const text = JSON.parse(match[1]);
+      if (shader) return embed(id, text);
       if (panel && split) return panelData(id.slice(assetRoot.length, -"?inline".length), text);
       // These templates have only block, flex or grid siblings.
       if (html) return embed(id.slice(sourceRoot.length), text.trim().replace(/>\s+</g, "><"));
@@ -211,12 +213,15 @@ export function compressText() {
       const sheets = keys.filter(key => key.endsWith(".css?inline"));
       const scoped = key => assets.get(key).includes(".lyssna-lyrics-view");
       sheets.sort((a, b) => Number(scoped(b)) - Number(scoped(a)) || assets.get(a).length - assets.get(b).length);
+      // Keep GLSL sources together at the end of the worker scripts.
+      // They share the existing text stream and never need a separate fetch.
       const scripts = keys.filter(isScript);
+      const shaders = keys.filter(key => key.endsWith(".glsl?raw"));
       const images = keys.filter(key => /\.svg(?:\?.*)?$/.test(key));
       const paths = keys.filter(key => key.endsWith(".paths.json"));
       const dictionaries = keys.filter(key => key.endsWith(".packed.json"));
       const html = keys.filter(key => key.endsWith(".html?raw"));
-      const text = [scripts, sheets, html].filter(group => group.length);
+      const text = [[...scripts, ...shaders], sheets, html].filter(group => group.length);
       const groups = [...text, images, paths, dictionaries];
       if (assets.has("gibberish")) groups.push(["gibberish"]);
       if (assets.has("shortcodes")) groups.push(["shortcodes"]);
