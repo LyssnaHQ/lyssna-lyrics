@@ -1,4 +1,4 @@
-import { fixed } from "./motion-format";
+import { inkGradient } from "./highlighter-gradient";
 import { inkAt, type Piece } from "./highlighter-timing";
 
 /** Ink strength (its opacity) for a stretch drawn `widthEm` wide in
@@ -133,25 +133,6 @@ export function pathAt(layout: Layout, pieces: Piece[], time: number) {
   return layout.length;
 }
 
-// Masks and shading share a small set of CSS opacities. Cache only the
-// thousandths we draw. Let toFixed resolve ambiguous decimal midpoints.
-const inkColors: string[] = [];
-function inkColor(alpha: number) {
-  const scaled = alpha * 1000;
-  const index = Math.round(scaled);
-  if (index - scaled === 0.5) return ", rgb(0 0 0 / " + alpha.toFixed(3) + ") ";
-  return inkColors[index] ??= ", rgb(0 0 0 / " + fixed(alpha, 3) + ") ";
-}
-
-function gradient(stops: [number, number][]) {
-  stops.sort((a, b) => a[0] - b[0]);
-  if (stops.length === 1) stops.push([stops[0][0] + 1, stops[0][1]]);
-  let css = "linear-gradient(90deg";
-  for (const [x, alpha] of stops)
-    css += inkColor(alpha) + fixed(x, 1) + "px";
-  return css + ")";
-}
-
 /** The ink along one row, as a mask in that row's own pixels: each
  *  stretch's strength by its pen speed, stronger where the pen rested. */
 export function laneMask(
@@ -168,9 +149,9 @@ export function laneMask(
     return cached.css;
   let from = -Infinity;
   let until = Infinity;
-  const stops: [number, number][] = [];
+  const stops: number[] = [];
   for (const stretch of lane.stretches) {
-    stops.push([(stretch.left + stretch.right) / 2 - offset, stretch.alpha]);
+    stops.push((stretch.left + stretch.right) / 2 - offset, stretch.alpha);
     const next = pieces[stretch.index + 1];
     const piece = pieces[stretch.index];
     if (!next || next.start_ms - piece.end_ms < MIN_REST) continue;
@@ -183,20 +164,20 @@ export function laneMask(
       const at = stretch.right - offset,
         peak = Math.min(0.92, stretch.alpha + 0.2 * rest);
       stops.push(
-        [at - 0.3 * em, stretch.alpha],
-        [at - 0.1 * em, peak],
-        [at + 0.05 * em, peak],
+        at - 0.3 * em, stretch.alpha,
+        at - 0.1 * em, peak,
+        at + 0.05 * em, peak,
       );
     }
   }
   // A little extra ink where the pen first touches down.
   const first = lane.stretches[0];
   if (first)
-    stops.push([
+    stops.push(
       first.left - offset + 0.06 * em,
       Math.min(0.92, first.alpha + 0.08),
-    ]);
-  const css = gradient(stops) + ", " + WAVER;
+    );
+  const css = inkGradient(stops) + ", " + WAVER;
   lane.mask = { offset, from, until, css };
   return css;
 }
@@ -214,26 +195,24 @@ export function laneShade(
 ) {
   const cached = lane.shade;
   if (cached && cached.offset === offset && cached.time === time) return cached.css;
-  const stops: [number, number][] = [];
+  const stops: number[] = [];
   for (const stretch of lane.stretches) {
     const piece = pieces[stretch.index];
     if (time <= piece.start_ms) continue;
     // Ink soaks in over the time since the pen reached the stretch.
-    const soaked = 1 - Math.exp(-(time - piece.start_ms) / SOAK_TIME);
-    const depth = stretch.depth * soaked;
-    stops.push([(stretch.left + stretch.right) / 2 - offset, depth]);
+    const depth = stretch.depth
+      ? stretch.depth * (1 - Math.exp(-(time - piece.start_ms) / SOAK_TIME))
+      : 0;
+    stops.push((stretch.left + stretch.right) / 2 - offset, depth);
     const next = pieces[stretch.index + 1];
     const rest = next ? restMark(piece, next, time) : 0;
     if (rest) {
       const at = stretch.right - offset;
-      stops.push(
-        [at - 0.3 * em, depth],
-        [at - 0.08 * em, Math.min(0.55, depth + 0.25 * rest)],
-        [at + 0.04 * em, Math.min(0.55, depth + 0.25 * rest)],
-      );
+      const peak = Math.min(0.55, depth + 0.25 * rest);
+      stops.push(at - 0.3 * em, depth, at - 0.08 * em, peak, at + 0.04 * em, peak);
     }
   }
-  const css = stops.length ? gradient(stops) : "none";
+  const css = stops.length ? inkGradient(stops) : "none";
   lane.shade = { offset, time, css };
   return css;
 }

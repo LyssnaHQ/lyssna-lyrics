@@ -21,19 +21,21 @@ export function fixed(value: number, digits: 1 | 2 | 3 | 4 | 5) {
   return (value < 0 ? "-" : "") + whole + decimalPrefixes[digits - width] + fraction;
 }
 
-// Most letters repeat a small range of transforms and glow values. Build
-// those strings on demand. Start and count are in the last decimal place.
-function cssValues(digits: 1 | 2 | 4, start: number, count: number, prefix = "", suffix = "") {
+// Cache common CSS strings on first use. Start and count are in the
+// last decimal place, so unused effects need no table at startup.
+export function cssValues(digits: 1 | 2 | 3 | 4, start: number, count: number, prefix = "", suffix = "") {
   const base = powers[digits];
-  const values = new Array<string>(count);
+  let values: string[] | undefined;
   return (value: number) => {
     const scaled = Math.abs(value) * base;
     const rounded = Math.round(scaled);
     // Give negatives their own zero slot. As in fixed(), never reuse a
     // rounded midpoint without checking the original value.
     const index = (value < 0 ? -rounded - 1 : rounded) - start;
-    if (index >= 0 && index < count && rounded - scaled !== 0.5)
+    if (index >= 0 && index < count && rounded - scaled !== 0.5) {
+      values ??= new Array<string>(count);
       return values[index] ??= prefix + value.toFixed(digits) + suffix;
+    }
     return prefix + fixed(value, digits) + suffix;
   };
 }
