@@ -17,16 +17,19 @@ export type RecordedAudioRequest = SpectrumRequest | WaveformRequest | TempoRequ
 export type WaveformTile = { index: number; peaks: Uint16Array };
 export type RecordedAudioResponse = { id: number; tile?: LiveTile; waveform?: WaveformTile[]; tempo?: TempoAnalysis; error?: true };
 
-function tilePcm(tile: RecordingTile, sampleRate: number) {
-  return tile.opus
-    ? decodeRecordingOpus({ ...tile.opus, bytes: tile.samples as Uint8Array<ArrayBuffer> }, sampleRate).catch(ignoreFailure)
-    : tile.samples;
+async function tilePcm(tile: RecordingTile, sampleRate: number, signal: AbortSignal) {
+  if (!tile.opus) return tile.samples;
+  const samples = await decodeRecordingOpus({
+    ...tile.opus, bytes: tile.samples as Uint8Array<ArrayBuffer>,
+  }, sampleRate).catch(ignoreFailure);
+  signal.throwIfAborted();
+  return samples;
 }
 
-async function generateTile({ uri, index, columns, rows, voice }: SpectrumRequest): Promise<LiveTile | undefined> {
+async function generateTile({ uri, index, columns, rows, voice }: SpectrumRequest, signal: AbortSignal): Promise<LiveTile | undefined> {
   const startSecond = index * LIVE_TILE_MS / 1000;
   const endSecond = startSecond + LIVE_TILE_MS / 1000;
-  const { sampleRate, tiles } = await readRecordedTilesByKey(uri, Math.max(0, startSecond - 1), endSecond);
+  const { sampleRate, tiles } = await readRecordedTilesByKey(uri, Math.max(0, startSecond - 1), endSecond, signal);
   if (!tiles.length) return;
 
   const context = voice ? Math.ceil(sampleRate * VOICE_SPECTRUM_CONTEXT_SECONDS) : 0;
@@ -42,7 +45,7 @@ async function generateTile({ uri, index, columns, rows, voice }: SpectrumReques
   const columnAt = (frame: number) => Math.max(0, Math.ceil((frame - padding) * columns / frames - 0.5));
   for (const tile of tiles) {
     const offset = tile.index * sampleRate - origin;
-    const samples = await tilePcm(tile, sampleRate);
+    const samples = await tilePcm(tile, sampleRate, signal);
     if (!samples) continue;
     for (const range of tile.ranges) {
       const first = Math.max(0, range.start, -offset);
@@ -67,11 +70,11 @@ async function generateTile({ uri, index, columns, rows, voice }: SpectrumReques
   return { uri, index, levels, filled };
 }
 
-async function generateWaveform({ uri, first, last }: WaveformRequest) {
-  const { sampleRate, tiles } = await readRecordedTilesByKey(uri, first, last);
+async function generateWaveform({ uri, first, last }: WaveformRequest, signal: AbortSignal) {
+  const { sampleRate, tiles } = await readRecordedTilesByKey(uri, first, last, signal);
   const waveform: WaveformTile[] = [];
   for (const tile of tiles) {
-    const samples = await tilePcm(tile, sampleRate);
+    const samples = await tilePcm(tile, sampleRate, signal);
     if (!samples) continue;
     const peaks = new Uint16Array(64);
     const frames = Math.min(sampleRate, recordedFrames(samples));
@@ -111,7 +114,7 @@ async function findTempos({ uri, duration, hint, audio }: TempoRequest, signal: 
   const end = Math.min(bounds.last + 1, duration > 0 ? Math.ceil(duration / 1000) : Infinity, bounds.first + maximumTempoSeconds);
   for (let second = bounds.first; second < end; second += 12) {
     signal.throwIfAborted();
-    const { sampleRate, tiles } = await readRecordedTilesByKey(uri, second, Math.min(second + 11, end - 1));
+    const { sampleRate, tiles } = await readRecordedTilesByKey(uri, second, Math.min(second + 11, end - 1), signal);
     if (!tiles.length) continue;
     analyser ??= createBeatAnalyser(sampleRate);
     // The analyser consumes each range synchronously. Refill the same
@@ -119,7 +122,7 @@ async function findTempos({ uri, duration, hint, audio }: TempoRequest, signal: 
     if (mono?.length !== sampleRate) mono = new Float32Array(sampleRate);
     for (const tile of tiles.sort((a, b) => a.index - b.index)) {
       signal.throwIfAborted();
-      const pcm = await tilePcm(tile, sampleRate);
+      const pcm = await tilePcm(tile, sampleRate, signal);
       if (!pcm) { unreadableTiles++; continue; }
       const frames = Math.min(sampleRate, recordedFrames(pcm));
       for (const range of tile.ranges) {
@@ -135,30 +138,33 @@ async function findTempos({ uri, duration, hint, audio }: TempoRequest, signal: 
   return { ...(analyser?.find(hint) ?? emptyTempoAnalysis), unreadableTiles };
 }
 
-const tempoJobs = new Map<number, AbortController>();
+// A lane can serve several windows. Cancel only the job whose reader
+// went away, even when its database read or codec is still pending.
+const jobs = new Map<number, AbortController>();
 self.onmessage = async ({ data }: MessageEvent<(RecordedAudioRequest | { kind: "cancel" }) & { id: number }>) => {
   const { id } = data;
-  if (data.kind === "cancel") { tempoJobs.get(id)?.abort(); return; }
+  if (data.kind === "cancel") { jobs.get(id)?.abort(); return; }
+  const controller = new AbortController();
+  const { signal } = controller;
+  jobs.set(id, controller);
   try {
     if (data.kind === "tempo") {
-      const controller = new AbortController();
-      tempoJobs.set(id, controller);
-      try {
-        const tempo = await findTempos(data, controller.signal);
-        if (!controller.signal.aborted) self.postMessage({ id, tempo } satisfies RecordedAudioResponse);
-      } finally { tempoJobs.delete(id); }
-      return;
+      const tempo = await findTempos(data, signal);
+      if (!signal.aborted) self.postMessage({ id, tempo } satisfies RecordedAudioResponse);
+    } else if (data.kind === "waveform") {
+      const waveform = await generateWaveform(data, signal);
+      self.postMessage({ id, waveform } satisfies RecordedAudioResponse, {
+        transfer: waveform.map(({ peaks }) => peaks.buffer),
+      });
+    } else {
+      const tile = await generateTile(data, signal);
+      self.postMessage({ id, tile } satisfies RecordedAudioResponse, {
+        transfer: tile ? [tile.levels.buffer, tile.filled.buffer] as ArrayBuffer[] : [],
+      });
     }
-    if (data.kind === "waveform") {
-      const waveform = await generateWaveform(data);
-      self.postMessage({ id, waveform } satisfies RecordedAudioResponse, { transfer: waveform.map(({ peaks }) => peaks.buffer) });
-      return;
-    }
-    const tile = await generateTile(data);
-    self.postMessage({ id, tile } satisfies RecordedAudioResponse, {
-      transfer: tile ? [tile.levels.buffer, tile.filled.buffer] as ArrayBuffer[] : [],
-    });
   } catch {
-    self.postMessage({ id, error: true } satisfies RecordedAudioResponse);
+    if (!signal.aborted) self.postMessage({ id, error: true } satisfies RecordedAudioResponse);
+  } finally {
+    jobs.delete(id);
   }
 };

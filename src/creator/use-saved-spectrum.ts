@@ -11,6 +11,7 @@ import { spotifySongUri } from "../spotify-song";
 interface TileRequest {
   index: number;
   tile?: LiveTile;
+  controller?: AbortController;
 }
 
 interface Reader {
@@ -30,7 +31,7 @@ function openTrack(uri: string) {
     const track = (event as CustomEvent<string | undefined>).detail;
     if (track && track !== uri) return;
     recording = legacy = undefined;
-    for (const reader of readers) reader.request = undefined;
+    for (const reader of readers) detach(reader);
   }
 
   function savedAudio(event: Event) {
@@ -40,7 +41,7 @@ function openTrack(uri: string) {
     for (const reader of readers) {
       const index = reader.request?.index;
       if (!update.seconds || update.seconds.some(second => Math.floor(second * 1000 / LIVE_TILE_MS) === index))
-        reader.request = undefined;
+        detach(reader);
     }
   }
 
@@ -51,6 +52,7 @@ function openTrack(uri: string) {
   ];
 
   function release(reader: Reader) {
+    detach(reader);
     readers.delete(reader);
     if (readers.size) return;
     for (const remove of unsubscribe) remove();
@@ -61,7 +63,15 @@ function openTrack(uri: string) {
     for (const { request } of readers) if (request?.index === index) return request;
   }
 
+  // A seek or close in one window must not interrupt another reader.
+  function detach(reader: Reader) {
+    const previous = reader.request;
+    reader.request = undefined;
+    if (previous?.controller && current(previous.index) !== previous) previous.controller.abort();
+  }
+
   async function requestTile(reader: Reader, index: number) {
+    detach(reader);
     const existing = current(index);
     const request: TileRequest = existing ?? { index };
     reader.request = request;
@@ -70,7 +80,11 @@ function openTrack(uri: string) {
     // Avoid keeping a decoder worker alive with empty five-second tiles.
     const available = await (recording ??= recordedTileBounds(uri).then(Boolean, () => true));
     if (current(index) !== request) return;
-    if (available) request.tile = await readRecordedSpectrumTile(uri, index, undefined, 100, 128).catch(ignoreFailure);
+    if (available) {
+      const controller = request.controller = new AbortController();
+      request.tile = await readRecordedSpectrumTile(uri, index, controller.signal, 100, 128).catch(ignoreFailure);
+      request.controller = undefined;
+    }
     if (request.tile || current(index) !== request) return;
     const sources = await (legacy ??= liveFormats(uri));
     if (current(index) === request) request.tile = await readLiveTile(uri, index, sources);

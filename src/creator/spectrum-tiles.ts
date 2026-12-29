@@ -102,10 +102,10 @@ export function useSpectrumTiles({
 
   const loadLiveTiles = live?.load;
   useEffect(() => {
-    if (loadLiveTiles && width) return loadLiveTiles(firstTile, lastTile);
-  }, [loadLiveTiles, firstTile, lastTile, width]);
+    if (loadLiveTiles && ready) return loadLiveTiles(firstTile, lastTile);
+  }, [loadLiveTiles, firstTile, lastTile, ready]);
   useEffect(() => {
-    if (loadLiveTiles || !width || failed === failureKey) return;
+    if (loadLiveTiles || !ready || failed === failureKey) return;
     // The source effect clears all previous requests on track or mode
     // changes. While panning, only the range and resolution can change.
     for (const [index, { controller, columns }] of requests) {
@@ -129,7 +129,7 @@ export function useSpectrumTiles({
         .catch(() => { if (!request.signal.aborted) setFailed(failureKey); })
         .finally(() => { if (requests.get(index)?.controller === request) requests.delete(index); });
     }
-  }, [uri, firstTile, lastTile, detail, rows, width, failed, failureKey, spectrogram, loadLiveTiles, tileMs, voice, requests]);
+  }, [uri, firstTile, lastTile, detail, rows, ready, failed, failureKey, spectrogram, loadLiveTiles, tileMs, voice, requests]);
 
   return { visible, tileMs, tilePx, failed: failed === failureKey };
 }

@@ -176,7 +176,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
   const enhancePerformance = useEnhancedPerformance();
   const localAudio = spectrumAudioUri === uri;
   const [preferVoice, setVoice] = useStored("lyssna.ttml-spectrum-voice", true, isBoolean);
-  const liveSpectrum = useLiveSpectrum(uri, !localAudio && preferVoice);
+  const liveSpectrum = useLiveSpectrum(uri, preferVoice, localAudio);
   const liveCapture = !localAudio && (liveSpectrum.hasSaved || liveSpectrum.status === "live");
   const pitch = !localAudio && !liveCapture;
   const voice = localAudio ? preferVoice : liveSpectrum.voice;

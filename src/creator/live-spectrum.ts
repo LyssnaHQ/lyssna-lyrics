@@ -13,18 +13,22 @@ async function readCreatorSpectrumTile(uri: string, index: number, signal: Abort
   if (voice) return readRecordedSpectrumTile(uri, index, signal, 512, 256, true);
   const [recorded, legacy] = await Promise.all([
     readRecordedSpectrumTile(uri, index, signal).catch(ignoreFailure),
-    formats.then(sources => readLiveTile(uri, index, sources)).catch(ignoreFailure),
+    formats.then(sources => signal.aborted ? undefined : readLiveTile(uri, index, sources)).catch(ignoreFailure),
   ]);
-  signal.throwIfAborted();
+  if (signal.aborted) return;
   return recorded && legacy ? mergeLiveTile(recorded, legacy) : recorded ?? legacy;
 }
 
-export function useLiveSpectrum(uri: string, preferVoice = false) {
+export function useLiveSpectrum(track: string, preferVoice = false, localAudio = false) {
   const { capture, view } = useCreatorEnvironment();
   const status = useSyncExternalStore(capture.subscribe, () => capture.state().status);
+  // Open storage on first use. Keep watching an existing cache for
+  // edits while the same track temporarily uses local audio.
+  const [watchedUri, setWatchedUri] = useState<string>();
+  const uri = !localAudio || watchedUri === track ? track : undefined;
   const [hasSaved, setHasSaved] = useState(false);
   const [recordedUri, setRecordedUri] = useState<string>();
-  const hasRecorded = recordedUri === uri;
+  const hasRecorded = !!uri && recordedUri === uri;
   const voice = preferVoice && (hasRecorded || status === "live");
   const [loading, setLoading] = useState(false);
   const [, redraw] = useState(0);
@@ -34,12 +38,18 @@ export function useLiveSpectrum(uri: string, preferVoice = false) {
   const refresh = useRef<() => void>(undefined);
 
   useLayoutEffect(() => {
-    const controller = new AbortController();
     tiles.clear();
+    setWatchedUri(uri);
+    if (!uri) {
+      setHasSaved(false);
+      setRecordedUri(undefined);
+      setLoading(false);
+      return;
+    }
     const loaded = new Set<number>();
     redraw(++cache.revision);
     let generation = 0;
-    let working = false;
+    let pending: { index: number; controller: AbortController } | undefined;
     let version = 0;
     let audioSaved = false;
     let formats = liveFormats(uri);
@@ -49,7 +59,7 @@ export function useLiveSpectrum(uri: string, preferVoice = false) {
         formats,
         recordedCoverage(uri).catch(ignoreFailure),
       ]).then(([legacy, audio]) => {
-        if (controller.signal.aborted || attempt !== generation) return;
+        if (attempt !== generation) return;
         setRecordedUri(audio?.frames || audioSaved ? uri : undefined);
         setHasSaved(!!legacy?.length || !!audio?.frames || audioSaved);
       });
@@ -73,16 +83,29 @@ export function useLiveSpectrum(uri: string, preferVoice = false) {
       }
     };
     const drawVisible = async () => {
-      if (working || nextTile() === undefined) return;
-      working = true;
+      if (pending) {
+        const { index, controller } = pending;
+        const { first, last } = visible.current;
+        if (index >= first && index <= last && loaded.has(index)) return;
+        // Let a seek or edit start immediately. The old legacy read may
+        // still be waiting on storage, but must not publish stale data.
+        loaded.delete(index);
+        controller.abort();
+        pending = undefined;
+      }
+      let index = nextTile();
+      if (index === undefined) {
+        setLoading(false);
+        return;
+      }
+      const controller = new AbortController();
       setLoading(true);
       try {
-        let index: number | undefined;
-        while (!controller.signal.aborted && (index = nextTile()) !== undefined) {
+        do {
+          pending = { index, controller };
           loaded.add(index);
-          const attempt = generation;
-          const tile = await readCreatorSpectrumTile(uri, index, controller.signal, voice, formats);
-          if (controller.signal.aborted || attempt !== generation) continue;
+          const tile = await readCreatorSpectrumTile(uri, index, controller.signal, voice, formats).catch(ignoreFailure);
+          if (controller.signal.aborted) return;
           if (tile) {
             const { levels, filled } = tile;
             tiles.set(index, {
@@ -92,10 +115,12 @@ export function useLiveSpectrum(uri: string, preferVoice = false) {
             redraw(++cache.revision);
           }
           trimTiles();
-        }
+        } while ((index = nextTile()) !== undefined);
       } finally {
-        working = false;
-        if (!controller.signal.aborted) setLoading(false);
+        if (!controller.signal.aborted) {
+          pending = undefined;
+          setLoading(false);
+        }
       }
     };
     refresh.current = () => void drawVisible().catch(ignoreFailure);
@@ -132,7 +157,8 @@ export function useLiveSpectrum(uri: string, preferVoice = false) {
     checkSaved();
     refresh.current();
     return () => {
-      controller.abort();
+      generation++;
+      pending?.controller.abort();
       refresh.current = undefined;
       offLegacy();
       offAudio();
@@ -143,7 +169,12 @@ export function useLiveSpectrum(uri: string, preferVoice = false) {
   const load = useCallback((first: number, last: number) => {
     visible.current = { first, last };
     refresh.current?.();
-    return () => { visible.current = { first: 0, last: -1 }; };
+    return () => {
+      visible.current = { first: 0, last: -1 };
+      // React can replace this range in the same turn. Cancel a hidden
+      // plot only if the replacement has not requested another range.
+      queueMicrotask(() => { if (visible.current.last < 0) refresh.current?.(); });
+    };
   }, []);
 
   return {

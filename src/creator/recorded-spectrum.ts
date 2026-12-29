@@ -37,21 +37,22 @@ export function createWorkerLane() {
         removeAbort();
         jobs.delete(id);
         if (!jobs.size && worker === active) {
+          // Keep the worker warm across adjacent five-second spectrum tiles.
           idle = window.setTimeout(() => {
             active.terminate();
             if (worker === active) worker = undefined;
-          // Keep the worker warm across adjacent five-second spectrum tiles.
           }, 8_000);
         }
         if (error !== undefined) reject(error);
         else resolve(response);
       };
       const abort = () => {
-        if (request.kind === "tempo") {
-          if (jobs.size === 1) {
-            active.terminate();
-            if (worker === active) worker = undefined;
-          } else active.postMessage({ id, kind: "cancel" });
+        if (request.kind === "tempo" && jobs.size === 1) {
+          active.terminate();
+          if (worker === active) worker = undefined;
+        } else {
+          try { active.postMessage({ id, kind: "cancel" }); }
+          catch { /* The worker may already have stopped. */ }
         }
         finish(undefined, signal?.reason);
       };

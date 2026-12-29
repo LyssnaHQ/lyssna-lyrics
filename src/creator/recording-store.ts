@@ -1,3 +1,4 @@
+import { onAbort } from "../listen";
 import { databaseOpener, requestResult, transactionDone } from "../indexed-db";
 import { hasVerifiedSeal, legacySampleRate, type RecordedSongInfo, type RecordingCoverage, type RecordingVersion, type TrackRecording } from "./recording-inventory";
 import { opusSampleRate, type OpusRecording } from "./recording-opus";
@@ -92,13 +93,24 @@ export function readTileSets(tiles: IDBObjectStore, key: string, rate = opusSamp
 }
 
 // The main thread resolves aliases before sending a storage URI to a worker.
-export async function readRecordedTilesByKey(uri: string, first: number, last: number) {
-  const { tracks, tiles } = tileReader(await openRecording());
-  const { key, raw, compact } = await recordingLocation(tracks, uri);
-  const sampleRate = raw?.frames ? raw.sampleRate ?? legacySampleRate : compact?.sampleRate ?? legacySampleRate;
-  const version: RecordingVersion = raw?.version ?? compact?.version ?? 1;
-  const [pcm, encoded] = await readTileSets(tiles, key, sampleRate, first, last);
-  return { version, sampleRate, tiles: combineTiles(pcm, encoded, sampleRate) };
+export async function readRecordedTilesByKey(uri: string, first: number, last: number, signal?: AbortSignal) {
+  const db = await openRecording();
+  signal?.throwIfAborted();
+  const { tracks, tiles } = tileReader(db);
+  // Each read has its own transaction. A seek can discard a full batch
+  // of audio while metadata or tile data is still in flight.
+  const removeAbort = onAbort(signal, () => {
+    try { tracks.transaction.abort(); }
+    catch { /* A completed transaction can no longer be cancelled. */ }
+  });
+  try {
+    const { key, raw, compact } = await recordingLocation(tracks, uri);
+    const sampleRate = raw?.frames ? raw.sampleRate ?? legacySampleRate : compact?.sampleRate ?? legacySampleRate;
+    const version: RecordingVersion = raw?.version ?? compact?.version ?? 1;
+    const [pcm, encoded] = await readTileSets(tiles, key, sampleRate, first, last);
+    signal?.throwIfAborted();
+    return { version, sampleRate, tiles: combineTiles(pcm, encoded, sampleRate) };
+  } finally { removeAbort(); }
 }
 
 // Release each audio buffer as the cursor advances. A visitor can reject

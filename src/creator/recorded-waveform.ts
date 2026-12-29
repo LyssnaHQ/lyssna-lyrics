@@ -33,11 +33,11 @@ function useRecordedWaveform(uri: string | undefined, duration: number | undefin
   useEffect(() => {
     setWaveform(undefined);
     if (!uri || !duration || duration <= 0) return;
-    const controller = new AbortController();
+    const initial = new AbortController();
+    let controller = initial;
     const tiles = new Map<number, Uint16Array>();
     const pending = new Set<number>();
     const lastSecond = Math.ceil(duration / 1000) - 1;
-    let generation = 0;
     let reading = false;
 
     const bucketsPerSecond = buckets * 1000 / duration;
@@ -66,9 +66,9 @@ function useRecordedWaveform(uri: string | undefined, duration: number | undefin
           for (let second = first; second < first + 16 && pending.size; second++) {
             if (pending.delete(second)) last = second;
           }
-          const attempt = generation;
-          const result = await readRecordedWaveform(uri, first, last, controller.signal).catch(ignoreFailure);
-          if (!result || attempt !== generation) continue;
+          const { signal } = controller;
+          const result = await readRecordedWaveform(uri, first, last, signal).catch(ignoreFailure);
+          if (!result || signal.aborted) continue;
           for (let second = first; second <= last; second++) tiles.delete(second);
           for (const tile of result) tiles.set(tile.index, tile.peaks);
           changedFrom = Math.min(changedFrom, first);
@@ -88,7 +88,8 @@ function useRecordedWaveform(uri: string | undefined, duration: number | undefin
     const cleared = (event: Event) => {
       const removed = (event as CustomEvent<string | undefined>).detail;
       if (removed && removed !== uri) return;
-      generation++;
+      controller.abort();
+      controller = new AbortController();
       pending.clear();
       tiles.clear();
       peaks = undefined;
@@ -98,7 +99,7 @@ function useRecordedWaveform(uri: string | undefined, duration: number | undefin
     window.addEventListener(recordedAudioSaved, saved);
     window.addEventListener(savedAudioCleared, cleared);
     void recordedTileBounds(uri).then((bounds) => {
-      if (!bounds || generation || controller.signal.aborted) return;
+      if (!bounds || initial.signal.aborted) return;
       for (let second = bounds.first; second <= Math.min(bounds.last, lastSecond); second++) pending.add(second);
       void refresh();
     }).catch(ignoreFailure);
