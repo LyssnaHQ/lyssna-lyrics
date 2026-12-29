@@ -1,6 +1,6 @@
 import { ignoreFailure } from "./ignore-failure";
 import { cancelEvent } from "./listen";
-import { useEffect, useMemo, useRef, useState, type MouseEvent, type RefObject } from "react";
+import { useEffect, useRef, useState, type MouseEvent, type RefObject } from "react";
 import { FilePenLine, MessagesSquare, MicVocal } from "lucide-react";
 import type { Host, Track } from "./host";
 import { logDiagnostic, registerDiagnosticSampler } from "./diagnostics";
@@ -10,17 +10,13 @@ import { markerColour } from "./lyssna/highlighter";
 import { SpaceGravityLyrics } from "./lyssna/space-gravity-lyrics";
 import type { VisualiserFrame } from "./lyssna/visualiser-frame";
 import type { Lyrics } from "./lyssna/types";
-import type { Settings } from "./settings";
-import { preloadQueuedLyrics, readMissingSongwriters, setSongLyricSource, type SyncVersions } from "./lyric-sources";
+import { readMissingSongwriters, setSongLyricSource, type SyncVersions } from "./lyric-sources";
 import { LyricCredits } from "./credits";
-import { TrackArtwork } from "./spotify-artwork";
-import { usePosition } from "./playback";
+import { LyricPlayback, type LyricPlaybackOptions, type RenderLyrics } from "./lyric-playback";
 import { requestLyssnaLyrics } from "./lyssna-provider";
 import { InstrumentalAction } from "./instrumental-actions";
-import type { CreatorPlayback } from "./creator/surface";
 import { ReviewQuoteMenu, reviewQuoteTarget, type ReviewQuoteTarget } from "./creator/review-quote-menu";
 import type { ReviewQuote } from "./creator/review-quotes";
-import type { WrappedCue } from "./wrapped-cue";
 import { useLyssnaPlay } from "./lyssna-plays";
 import { discordInvite } from "./support-links";
 import { useRenderedLyrics } from "./use-rendered-lyrics";
@@ -103,15 +99,17 @@ function useLyricSizeDiagnostics(view: Window, size: number, surface: "page" | "
   return root;
 }
 
-export function TrackLyrics({ track, host, playing, settings, compact = false, view = window, fullView = !compact, duration, lyrics, waiting, localPlayback, visualiser, onReviewQuote, sourceSwitch, wrappedCue, submittedLyrics }: {
-  track: Track; host: Host; playing: boolean; settings: Settings; compact?: boolean; view?: Window; fullView?: boolean;
-  duration: number; lyrics?: Lyrics; waiting: boolean; localPlayback?: CreatorPlayback;
+type TrackLyricsProps = LyricPlaybackOptions & {
+  lyrics?: Lyrics; waiting: boolean;
   visualiser?: RefObject<VisualiserFrame | null>;
   onReviewQuote?(quote: ReviewQuote): void;
   submittedLyrics?: Lyrics;
   sourceSwitch?: keyof SyncVersions;
-  wrappedCue?: WrappedCue;
-}) {
+};
+
+export function TrackLyrics(options: TrackLyricsProps) {
+  const { track, host, playing, settings, compact = false, view = window, fullView = !compact, duration,
+    lyrics, waiting, localPlayback, visualiser, onReviewQuote, sourceSwitch, wrappedCue, submittedLyrics } = options;
   const sizeSurface = compact ? "now-playing" : !fullView ? "popout" : view === window ? "page" : "cinema";
   const lyricSizeSample = useLyricSizeDiagnostics(view, settings.lyric_size, sizeSurface);
   const playMarker = useLyssnaPlay(host, track.id, lyrics?.lyssna?.songId, lyrics?.external, playing, view);
@@ -119,19 +117,7 @@ export function TrackLyrics({ track, host, playing, settings, compact = false, v
     !lyrics.instrumental && (lyrics.synced || duration > 0);
   const estimateTiming = settings.experimental_word_sync || gravity || (!lyrics?.synced && settings.lyrics_highlighter);
   const rendered = useRenderedLyrics(lyrics, track.id, duration, settings, host, estimateTiming, settings.romanization_below, submittedLyrics);
-  const frameConsumer = useRef<((position: number) => boolean) | undefined>(undefined);
-  const timed = wrappedCue || (rendered?.synced && !rendered.instrumental && rendered.lines.length);
-  // Loading, missing and instrumental screens only need the preload window.
-  const queueOnly = !wrappedCue && (!rendered || rendered.instrumental);
-  const canPreload = playing && !localPlayback && !wrappedCue && duration > 0;
-  const nearFinish = (position: number) => canPreload && position >= duration - 10_000 && position < duration;
-  const position = usePosition(host, playing, view, localPlayback?.read, timed ? 0 : 250, frameConsumer,
-    queueOnly ? nearFinish : undefined);
   const offset = settings.lyric_offset_ms + (settings.lyric_song_offsets[track.id] ?? 0);
-  // Spotify's progress can still report the previous position while a preview seek settles.
-  const pendingCue = wrappedCue && performance.now() - wrappedCue.requestedAt < 750 &&
-    (position < wrappedCue.positionMs || position > wrappedCue.positionMs + 1000);
-  const time = (pendingCue ? wrappedCue.positionMs : position) + offset;
   function seek(ms: number) {
     const target = Math.max(0, Math.min(duration || Infinity, Math.round(ms - offset)));
     if (localPlayback) localPlayback.seek(target);
@@ -151,44 +137,8 @@ export function TrackLyrics({ track, host, playing, settings, compact = false, v
     }).catch(ignoreFailure);
     return () => { active = false; };
   }, [track, duration, host, lyrics, appleEnabled, waiting]);
-  const { lyrics_source_order, lyrics_sources_disabled, lyrics_display_uncurated } = settings;
-  const nearEnd = nearFinish(position);
-  useEffect(() => {
-    if (!nearEnd || view.document.hidden || !navigator.onLine || host.repeat() === "track") return;
-    let active = true;
-    const timer = view.setTimeout(() => {
-      const seen = new Set([track.id]);
-      const upcoming = [host.upcomingLyrics(0), host.upcomingLyrics(1)];
-      const preload = async () => {
-        for (const [index, next] of upcoming.entries()) {
-          if (!next || seen.has(next.id)) continue;
-          const current = () => active && !view.document.hidden && navigator.onLine &&
-            host.repeat() !== "track" && host.upcomingLyrics(index)?.id === next.id;
-          if (!current()) break;
-          seen.add(next.id);
-          await preloadQueuedLyrics(next, host, { lyrics_source_order, lyrics_sources_disabled, lyrics_display_uncurated },
-            current).catch(ignoreFailure);
-        }
-      };
-      void preload();
-    }, 350);
-    return () => { active = false; view.clearTimeout(timer); };
-  }, [nearEnd, host, lyrics_source_order, lyrics_sources_disabled, lyrics_display_uncurated, track.id, view]);
   const fallbackWriters = extraWriters?.trackId === track.id && extraWriters.lyrics === lyrics &&
     extraWriters.appleEnabled === appleEnabled ? extraWriters.names : undefined;
-  const queueSecond = !queueOnly && fullView && settings.lyrics_up_next && duration > 0 && position >= duration - 30_000
-    ? Math.floor(position / 1000) : undefined;
-  const upNext = useMemo(() => {
-    const upcoming = queueSecond === undefined ? undefined : host.upcoming();
-    return upcoming && <div className="lyrics-up-next">
-      <button type="button" className="lyrics-up-next-body first" onClick={host.next}>
-        <TrackArtwork key={upcoming.image || `${upcoming.title}:${upcoming.artist}`} src={upcoming.image} alternate={upcoming.alternate} />
-        <span className="lyrics-up-next-text"><small className="rainbow-text">Up next</small>
-          <strong className="lyrics-up-next-title rainbow-text">{upcoming.title}</strong>
-          <span className="lyrics-up-next-artist rainbow-text">{upcoming.artist}</span></span>
-      </button>
-    </div>;
-  }, [host, queueSecond, track.id]);
   const nextSync = sourceSwitch === "apple" ? "Apple Music" : "Community";
   const syncPrompt = sourceSwitch && <div className="lyrics-sync-prompt">
     <span className="rainbow-text">{nextSync} Sync is Available!</span>{" "}
@@ -198,19 +148,41 @@ export function TrackLyrics({ track, host, playing, settings, compact = false, v
     }}>Switch?</button>
   </div>;
 
-  if (rendered) {
-    const openQuoteMenu = onReviewQuote && ((event: MouseEvent<HTMLElement>) => {
-      const target = reviewQuoteTarget(event, rendered);
-      if (!target) return;
-      cancelEvent(event);
-      setQuoteTarget(target);
-    });
-    return <div ref={lyricSizeSample} style={{ display: "contents" }} onContextMenu={openQuoteMenu}>
-      <span ref={playMarker} hidden />
+  const showGravity = gravity && rendered?.synced && rendered.lines.some((line) => line.words.length);
+  const gravityCredits = showGravity && <div className="gravity-credit-details">
+    <WriterCredits names={rendered.songwriters?.length ? rendered.songwriters : fallbackWriters ?? []} />
+    <LyricCredits lyrics={rendered} expanded>
+      {settings.lyrics_pinned_footer !== "off" && syncPrompt}
+    </LyricCredits>
+  </div>;
+  const openQuoteMenu = rendered && onReviewQuote && ((event: MouseEvent<HTMLElement>) => {
+    const target = reviewQuoteTarget(event, rendered);
+    if (!target) return;
+    cancelEvent(event);
+    setQuoteTarget(target);
+  });
+
+  const wrapper = { display: "contents" };
+  const marker = <span ref={playMarker} hidden />;
+  const menu = onReviewQuote && quoteTarget && <ReviewQuoteMenu target={quoteTarget} view={view}
+    close={() => setQuoteTarget(undefined)} onQuote={onReviewQuote}
+    onCopy={text => void host.copyText(text, view).catch(() => host.notifyError("Couldn't copy the lyrics."))} />;
+
+  const render: RenderLyrics = (position, frameConsumer, upNext) => {
+    if (!rendered) {
+      if (waiting && settings.lyrics_skeleton) return <LyricsSkeleton />;
+      if (!waiting && !settings.lyrics_no_lyrics_notice) return null;
+      return <div className="lyrics-message" role="status" data-rainbow-lyrics={rainbowMode(settings.lyrics_rainbow, settings.reduce_motion)}><MicVocal />
+        <h2 className="rainbow-text">{waiting ? "Finding lyrics…" : "Lyrics unavailable"}</h2>
+      </div>;
+    }
+    const time = position + offset;
+    return <div ref={lyricSizeSample} style={wrapper} onContextMenu={openQuoteMenu}>
+      {marker}
       {rendered.instrumental ? <InstrumentalMessage lyrics={rendered} settings={settings} />
-        : gravity && rendered.synced && rendered.lines.some((line) => line.words.length)
+        : showGravity
         ? <SpaceGravityLyrics lyrics={rendered} time={time} offset={offset}
-          frameConsumer={wrappedCue ? undefined : frameConsumer} reduceMotion={settings.reduce_motion}
+          frameConsumer={frameConsumer} reduceMotion={settings.reduce_motion}
           rainbow={settings.lyrics_rainbow}
           tuning={settings.lyrics_animator} visualiser={visualiser} onSeek={(ms) => seek(ms - (playing && settings.lyrics_seek_compensation ? 300 : 0))}
           wordDensity={settings.gravity_word_density}
@@ -221,26 +193,16 @@ export function TrackLyrics({ track, host, playing, settings, compact = false, v
           highlighter={settings.lyrics_highlighter ? markerColour(settings.lyrics_highlighter_color) : undefined}
           linkWidth={settings.gravity_links ? settings.gravity_link_width / 100 : 0}
           credits={<div className={upNext ? "lyric-credits-row" : undefined}>
-            <div className="gravity-credit-details">
-              <WriterCredits names={rendered.songwriters?.length ? rendered.songwriters : fallbackWriters ?? []} />
-              <LyricCredits lyrics={rendered} expanded>
-                {settings.lyrics_pinned_footer !== "off" && syncPrompt}
-              </LyricCredits>
-            </div>
+            {gravityCredits}
             {upNext}
           </div>} />
         : <LyricsDisplay lyrics={rendered} positionMs={time} playing={playing} settings={settings}
-          frameConsumer={wrappedCue ? undefined : frameConsumer} offset={offset} provisional={waiting}
+          frameConsumer={frameConsumer} offset={offset} provisional={waiting}
           onSeek={seek} compact={compact} writers={fallbackWriters} upNext={upNext} syncPrompt={syncPrompt}
           reviewQuotes={!!onReviewQuote} followCue={wrappedCue} />}
-      {onReviewQuote && quoteTarget && <ReviewQuoteMenu target={quoteTarget} view={view}
-        close={() => setQuoteTarget(undefined)} onQuote={onReviewQuote}
-        onCopy={text => void host.copyText(text, view).catch(() => host.notifyError("Couldn't copy the lyrics."))} />}
+      {menu}
     </div>;
-  }
-  if (waiting && settings.lyrics_skeleton) return <LyricsSkeleton />;
-  if (!waiting && !settings.lyrics_no_lyrics_notice) return null;
-  return <div className="lyrics-message" role="status" data-rainbow-lyrics={rainbowMode(settings.lyrics_rainbow, settings.reduce_motion)}><MicVocal />
-    <h2 className="rainbow-text">{waiting ? "Finding lyrics…" : "Lyrics unavailable"}</h2>
-  </div>;
+  };
+
+  return <LyricPlayback options={options} rendered={rendered} render={render} />;
 }
