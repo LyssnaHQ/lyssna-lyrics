@@ -1,5 +1,6 @@
 // Adapted from @kawarp/core 1.4.0 by Better Lyrics. See LICENSE.
 import * as GL from "./constants.js";
+import { requestCover } from "./cover.js";
 import { VideoSampler } from "./video.js";
 import { Surface } from "./surface.js";
 import WARP_SHADER from "./shaders/warp.glsl?raw";
@@ -50,7 +51,7 @@ export default class Kawarp extends Surface {
     hasImage = false;
     sampler = null;
     // A pending cover serves as the poster until the first video frame.
-    #imageRequest = null;
+    #cancelCover = null;
     constructor(canvas) {
         super(canvas);
         try {
@@ -93,47 +94,24 @@ export default class Kawarp extends Surface {
         return this.createFramebuffer(BLUR_SIZE, BLUR_SIZE);
     }
     cancelImage() {
-        this.#imageRequest?.abort();
-        this.#imageRequest = null;
+        this.#cancelCover?.();
     }
-    async loadImage(src) {
+    loadImage(src) {
         this.cancelImage();
-        if (!src || this.#disposed) return false;
-        const request = this.#imageRequest = new AbortController();
-        const { signal } = request;
-        let bitmap;
-        try {
-            try {
-                const res = await fetch(src, { mode: "cors", signal });
-                if (res.ok) {
-                    const blob = await res.blob();
-                    if (signal.aborted) return false;
-                    bitmap = await createImageBitmap(blob);
+        if (!src || this.#disposed) return Promise.resolve(false);
+        return new Promise((resolve, reject) => {
+            this.#cancelCover = requestCover(src, (image, error) => {
+                this.#cancelCover = null;
+                if (error) return reject(error);
+                // A failed upload should affect only the current context.
+                try {
+                    if (image) this.loadImageElement(image, !!this.sampler);
+                    resolve(!!image);
+                } catch (cause) {
+                    reject(cause);
                 }
-            } catch {
-                // Try the image element when fetch or bitmap decoding fails.
-            }
-            if (!bitmap && !signal.aborted) {
-                bitmap = await new Promise((resolve, reject) => {
-                    const img = new Image();
-                    img.crossOrigin = "anonymous";
-                    img.onload = () => resolve(img);
-                    img.onerror = () => reject(new Error(`Failed to load image: ${src}`));
-                    signal.onabort = () => {
-                        img.removeAttribute("src");
-                        resolve(null);
-                    };
-                    img.src = src;
-                });
-            }
-            if (signal.aborted) return false;
-            this.loadImageElement(bitmap, !!this.sampler);
-            return true;
-        } finally {
-            signal.onabort = null;
-            if (this.#imageRequest === request) this.#imageRequest = null;
-            bitmap?.close?.();
-        }
+            });
+        });
     }
     loadImageElement(source, poster = false) {
         // The two album textures hold the complete crossfade. No later
