@@ -1,75 +1,127 @@
-import { ignoreFailure } from "../ignore-failure";
 import { useEffect, useMemo } from "react";
+import { ignoreFailure } from "../ignore-failure";
+import { listen } from "../listen";
 import { spectrumBars, VISUALISER_BARS } from "../lyssna/visualiser-frame";
 import { recordedAudioSaved } from "./spotify-capture";
 import { recordedTileBounds, savedAudioCleared, type RecordingUpdate } from "./captured-replay";
 import { readRecordedSpectrumTile } from "./recorded-spectrum";
-import { AMPLITUDE_COLUMN, LIVE_TILE_MS, liveSpectrumCleared, readLiveTiles, type LiveTile } from "./spectrum-storage";
+import { AMPLITUDE_COLUMN, LIVE_TILE_MS, liveFormats, liveSpectrumCleared, readLiveTile, type LiveTile } from "./spectrum-storage";
 import { spotifySongUri } from "../spotify-song";
 
 interface TileRequest {
   index: number;
   tile?: LiveTile;
-  column?: number;
 }
 
-// Own just the current five-second tile. A seek or recording edit can
-// replace it while IndexedDB or the decoder is still working.
-function savedSpectrum(uri: string) {
+interface Reader {
+  request?: TileRequest;
+}
+
+// Keep one tile per active visualiser. Windows playing the same part of
+// a track can use the same pending read and the same decoded spectrum.
+const tracks = new Map<string, ReturnType<typeof openTrack>>();
+
+function openTrack(uri: string) {
+  const readers = new Set<Reader>();
   let recording: Promise<boolean> | undefined;
-  let saved: TileRequest | undefined;
+  let legacy: ReturnType<typeof liveFormats> | undefined;
+
+  function clear(event: Event) {
+    const track = (event as CustomEvent<string | undefined>).detail;
+    if (track && track !== uri) return;
+    recording = legacy = undefined;
+    for (const reader of readers) reader.request = undefined;
+  }
+
+  function savedAudio(event: Event) {
+    const update = (event as CustomEvent<RecordingUpdate>).detail;
+    if (update.uri !== uri) return;
+    recording = Promise.resolve(true);
+    for (const reader of readers) {
+      const index = reader.request?.index;
+      if (!update.seconds || update.seconds.some(second => Math.floor(second * 1000 / LIVE_TILE_MS) === index))
+        reader.request = undefined;
+    }
+  }
+
+  const unsubscribe = [
+    listen(window, liveSpectrumCleared, clear),
+    listen(window, savedAudioCleared, clear),
+    listen(window, recordedAudioSaved, savedAudio),
+  ];
+
+  function release(reader: Reader) {
+    readers.delete(reader);
+    if (readers.size) return;
+    for (const remove of unsubscribe) remove();
+    tracks.delete(uri);
+  }
+
+  function current(index: number) {
+    for (const { request } of readers) if (request?.index === index) return request;
+  }
+
+  async function requestTile(reader: Reader, index: number) {
+    const existing = current(index);
+    const request: TileRequest = existing ?? { index };
+    reader.request = request;
+    if (existing) return;
+
+    // Avoid keeping a decoder worker alive with empty five-second tiles.
+    const available = await (recording ??= recordedTileBounds(uri).then(Boolean, () => true));
+    if (current(index) !== request) return;
+    if (available) request.tile = await readRecordedSpectrumTile(uri, index, undefined, 100, 128).catch(ignoreFailure);
+    if (request.tile || current(index) !== request) return;
+    const sources = await (legacy ??= liveFormats(uri));
+    if (current(index) === request) request.tile = await readLiveTile(uri, index, sources);
+  }
+
+  return { readers, release, requestTile };
+}
+
+function savedSpectrum(uri: string) {
+  let reader: Reader | undefined;
+  let track: ReturnType<typeof openTrack> | undefined;
+  let lastColumn: number | undefined;
   let bars: Uint8Array | undefined;
 
   function subscribe() {
-    const clear = (event: Event) => {
-      const track = (event as CustomEvent<string | undefined>).detail;
-      if (!track || track === uri) recording = saved = undefined;
-    };
-    const savedAudio = (event: Event) => {
-      const update = (event as CustomEvent<RecordingUpdate>).detail;
-      if (update.uri !== uri) return;
-      recording = Promise.resolve(true);
-      if (saved && (!update.seconds || update.seconds.some(second => Math.floor(second * 1000 / LIVE_TILE_MS) === saved?.index)))
-        saved = undefined;
-    };
-    window.addEventListener(liveSpectrumCleared, clear);
-    window.addEventListener(savedAudioCleared, clear);
-    window.addEventListener(recordedAudioSaved, savedAudio);
+    const active: Reader = {};
+    reader = active;
     return () => {
-      recording = saved = undefined;
-      window.removeEventListener(liveSpectrumCleared, clear);
-      window.removeEventListener(savedAudioCleared, clear);
-      window.removeEventListener(recordedAudioSaved, savedAudio);
+      track?.release(active);
+      track = reader = undefined;
     };
-  }
-
-  function requestTile(index: number) {
-    const request: TileRequest = { index };
-    saved = request;
-    // Avoid keeping a decoder worker alive with empty five-second tiles.
-    recording ??= recordedTileBounds(uri).then(Boolean, () => true);
-    void recording.then(async available => {
-      if (saved !== request) return;
-      if (available) request.tile = await readRecordedSpectrumTile(uri, index, undefined, 100, 128).catch(ignoreFailure);
-      if (!request.tile && saved === request) request.tile = (await readLiveTiles(uri, index, index))[0];
-    }).catch(ignoreFailure);
   }
 
   function sample(position: number) {
+    if (!reader) return;
+    // A live capture or Spotify analysis can supply every frame.
+    // Subscribe to storage only if a frame needs the saved recording.
+    if (!track) {
+      track = tracks.get(uri) ?? openTrack(uri);
+      tracks.set(uri, track);
+      track.readers.add(reader);
+    }
     const index = Math.floor(position / LIVE_TILE_MS);
-    if (saved?.index !== index) return requestTile(index);
+    const saved = reader.request;
+    if (saved?.index !== index) {
+      void track.requestTile(reader, index).catch(ignoreFailure);
+      lastColumn = undefined;
+      return;
+    }
     const { tile } = saved;
     if (!tile) return;
     const columns = tile.filled.length;
     const column = Math.floor((position % LIVE_TILE_MS) * columns / LIVE_TILE_MS);
-    if (column === saved.column) return bars;
+    if (column === lastColumn) return bars;
     const format = tile.filled[column];
     if (!format) return;
     // Recorded columns can span several display frames. Keep their bars
     // separate from the estimates drawn in gaps between recordings.
     bars ??= new Uint8Array(VISUALISER_BARS);
     spectrumBars(bars, tile.levels, columns, column, !!(format & AMPLITUDE_COLUMN));
-    saved.column = column;
+    lastColumn = column;
     return bars;
   }
 

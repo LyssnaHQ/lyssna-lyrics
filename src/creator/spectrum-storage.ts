@@ -21,31 +21,33 @@ const formats = [
   "lyssna-ttml-live-spectrum",
 ].map(name => databaseOpener(name, db => db.createObjectStore("tiles", { keyPath: ["uri", "index"] })));
 
-function range(uri: string, first = 0, last = Number.MAX_SAFE_INTEGER) {
-  return IDBKeyRange.bound([uri, first], [uri, last]);
-}
-
-export async function hasLiveSpectrum(uri: string) {
-  const keys = await Promise.all(formats.map(async open => {
-    const db = await open();
-    return requestResult(db.transaction("tiles").objectStore("tiles").getKey(range(uri)));
-  }));
-  return keys.some(Boolean);
-}
-
-export async function readLiveTiles(uri: string, first: number, last: number): Promise<LiveTile[]> {
-  const recordings = await Promise.all(formats.map(async open => {
-    const db = await open();
-    return requestResult<LiveTile[]>(db.transaction("tiles").objectStore("tiles").getAll(range(uri, first, last)));
-  }));
-  const tiles = new Map<number, LiveTile>();
-  for (const recording of recordings) {
-    for (const tile of recording) {
-      const existing = tiles.get(tile.index);
-      tiles.set(tile.index, existing ? mergeLiveTile(existing, tile) : tile);
-    }
+// These stores are read-only. Look up the formats that contain this
+// song once, preserving their priority when merging overlapping tiles.
+export async function liveFormats(uri: string) {
+  try {
+    const range = IDBKeyRange.bound([uri, 0], [uri, Number.MAX_SAFE_INTEGER]);
+    const keys = await Promise.all(formats.map(async open => {
+      const db = await open();
+      return requestResult(db.transaction("tiles").objectStore("tiles").getKey(range));
+    }));
+    return formats.filter((_, index) => keys[index]);
+  } catch {
+    // An unavailable index must not suppress direct tile reads.
+    return;
   }
-  return [...tiles.values()].sort((left, right) => left.index - right.index);
+}
+
+export async function readLiveTile(uri: string, index: number, sources = formats) {
+  if (!sources.length) return;
+  const tiles = await Promise.all(sources.map(async open => {
+    const db = await open();
+    return requestResult<LiveTile | undefined>(db.transaction("tiles").objectStore("tiles").get([uri, index]));
+  }));
+  let result: LiveTile | undefined;
+  for (const tile of tiles) {
+    if (tile) result = result ? mergeLiveTile(result, tile) : tile;
+  }
+  return result;
 }
 
 export const liveSpectrumCleared = "lyssna-lyrics:spectrograms-cleared";

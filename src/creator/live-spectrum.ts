@@ -1,17 +1,19 @@
-import { ignoreFailure } from "../ignore-failure";
 import { useCallback, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { ignoreFailure } from "../ignore-failure";
+import { listen } from "../listen";
 import { useCreatorEnvironment } from "./environment";
 import { recordedCoverage, savedAudioCleared, type RecordingUpdate } from "./captured-replay";
 import { readRecordedSpectrumTile } from "./recorded-spectrum";
 import { recordedAudioSaved } from "./spotify-capture";
-import { hasLiveSpectrum, LIVE_TILE_MS, liveSpectrumCleared, mergeLiveTile, readLiveTiles } from "./spectrum-storage";
+import { LIVE_TILE_MS, liveFormats, liveSpectrumCleared, mergeLiveTile, readLiveTile } from "./spectrum-storage";
 import type { TimingSpectrumTile } from "./spectrum-timing";
 
-async function readCreatorSpectrumTile(uri: string, index: number, signal: AbortSignal, voice = false) {
+async function readCreatorSpectrumTile(uri: string, index: number, signal: AbortSignal, voice: boolean,
+  formats: ReturnType<typeof liveFormats>) {
   if (voice) return readRecordedSpectrumTile(uri, index, signal, 512, 256, true);
-  const [recorded, [legacy]] = await Promise.all([
+  const [recorded, legacy] = await Promise.all([
     readRecordedSpectrumTile(uri, index, signal).catch(ignoreFailure),
-    readLiveTiles(uri, index, index).catch(() => []),
+    formats.then(sources => readLiveTile(uri, index, sources)).catch(ignoreFailure),
   ]);
   signal.throwIfAborted();
   return recorded && legacy ? mergeLiveTile(recorded, legacy) : recorded ?? legacy;
@@ -40,15 +42,16 @@ export function useLiveSpectrum(uri: string, preferVoice = false) {
     let working = false;
     let version = 0;
     let audioSaved = false;
+    let formats = liveFormats(uri);
     const checkSaved = () => {
       const attempt = ++generation;
       void Promise.all([
-        hasLiveSpectrum(uri).catch(() => false),
+        formats,
         recordedCoverage(uri).catch(ignoreFailure),
       ]).then(([legacy, audio]) => {
         if (controller.signal.aborted || attempt !== generation) return;
         setRecordedUri(audio?.frames || audioSaved ? uri : undefined);
-        setHasSaved(legacy || !!audio?.frames || audioSaved);
+        setHasSaved(!!legacy?.length || !!audio?.frames || audioSaved);
       });
     };
     const nextTile = () => {
@@ -78,7 +81,7 @@ export function useLiveSpectrum(uri: string, preferVoice = false) {
         while (!controller.signal.aborted && (index = nextTile()) !== undefined) {
           loaded.add(index);
           const attempt = generation;
-          const tile = await readCreatorSpectrumTile(uri, index, controller.signal, voice);
+          const tile = await readCreatorSpectrumTile(uri, index, controller.signal, voice, formats);
           if (controller.signal.aborted || attempt !== generation) continue;
           if (tile) {
             const { levels, filled } = tile;
@@ -100,6 +103,7 @@ export function useLiveSpectrum(uri: string, preferVoice = false) {
       const removed = (event as CustomEvent<string | undefined>).detail;
       if (removed && removed !== uri) return;
       if (event.type === savedAudioCleared) audioSaved = false;
+      else formats = liveFormats(uri);
       tiles.clear();
       loaded.clear();
       checkSaved();
@@ -122,17 +126,17 @@ export function useLiveSpectrum(uri: string, preferVoice = false) {
       } else loaded.clear();
       refresh.current?.();
     };
-    view.addEventListener(liveSpectrumCleared, cleared);
-    view.addEventListener(savedAudioCleared, cleared);
-    view.addEventListener(recordedAudioSaved, saved);
+    const offLegacy = listen(view, liveSpectrumCleared, cleared);
+    const offAudio = listen(view, savedAudioCleared, cleared);
+    const offSave = listen(view, recordedAudioSaved, saved);
     checkSaved();
     refresh.current();
     return () => {
       controller.abort();
       refresh.current = undefined;
-      view.removeEventListener(liveSpectrumCleared, cleared);
-      view.removeEventListener(savedAudioCleared, cleared);
-      view.removeEventListener(recordedAudioSaved, saved);
+      offLegacy();
+      offAudio();
+      offSave();
     };
   }, [uri, view, voice, cache, tiles]);
 
