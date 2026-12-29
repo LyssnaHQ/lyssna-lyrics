@@ -719,6 +719,7 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 2e898b3c | Reuse the unwarped UV for grain | 1,352,582 | 688.43 |
 | 0fd37947 | Reuse Highlighter positions and order nearby ink stops | 1,352,896 | 688.56 |
 | ed340924 | Fuse video resizing with the first Kawase pass | 1,353,506 | 688.81 |
+| ce8f7f90 | Pack shader sources with worker scripts | 1,352,250 | 688.50 |
 
 ## Clean builds at 6761838c
 
@@ -2410,6 +2411,12 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - Four sequences with nine synthetic inputs per format. Over 11,637 frames and 258,444,738 pixels per format, maximum channel difference against the previous version was 1 level in 255 with half-float intermediates and 5 with RGBA8. Compared to replaying the original passes with float32 intermediates and no minimum history step, overall mean absolute RGB error fell from 0.14812 to 0.14236 and 0.30858 to 0.30353. Five cases per format regressed, by at most 0.00565 for half-float cuts and 0.04842 for RGBA8 drift.
 - Private file 1,063,038 to 1,063,648 bytes, local gzip 481,601 to 481,849 and Brotli quality 4 from 479,784 to 479,814. The empty-renderer build removed 13,463 bytes, 5,266 gzip. All three private panel files stayed identical.
 - Dropped three other splits. Sharing What's New with Settings saved 3,664 private bytes but added 579 with Brotli quality 4. Moving 13 shared helpers out of startup saved 9,720 private bytes but added 880 at that quality. In 147 rotating Node VM pairs, startup fell from 29.795 to 29.475 ms but first panel opening rose by 0.946 to 1.505 ms and the full sequence went from 54.279 to 55.759 ms. Moving manual recording matches into Load TTML saved 832 bytes and added 531 at quality 4.
+
+## Packing Kawarp shaders
+
+- At ce8f7f90, store the six minified GLSL sources after the worker scripts in the existing asset stream. The decoded shaders match all 2,744 bytes from the Vite raw imports. All other table entries and decoded modules were unchanged in the regular and private output. Interleaving scripts and shaders or adding a separate block increased the private Brotli size at quality 4.
+- Regular output fell by 1,256 bytes. The private module fell from 1,063,648 to 1,062,380 bytes, from 481,849 to 481,553 with Node gzip and from 479,814 to 479,796 with Brotli quality 4. Comparing the same private build with an empty renderer class attributes 12,195 bytes to Kawarp, 4,970 gzip or 5,097 at Brotli quality 4. No new downloads or shader compilation changes.
+- Across 151 rotating pairs, median Node VM startup moved from 24.347 to 24.208 ms for private and 25.497 to 25.399 ms for regular. Treat these differences as noise. This measures parsing, decompression and module initialization outside Spotify.
 
 ## Follow-up measurements
 
