@@ -1,7 +1,7 @@
 import type { RowClock } from "./row-clock";
 import { useCommittedRef, useLatest } from "../component-refs";
 import { createContext, type RefObject, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { watchPlaybackFrames } from "../playback-frames";
+import type { createPositionTicks } from "./position-ticks";
 import type { RecordingFormat } from "./recording-export";
 import type { SpotifyCapture } from "./spotify-capture";
 import type { TapFit } from "./beat-tempo";
@@ -35,7 +35,7 @@ export type CreatorEnvironmentValue = {
   read: (at?: number, timing?: DiagnosticFields, purpose?: "tap") => number;
   isAuditioning: () => boolean;
   seekRevision: () => number;
-  watchPosition(listener: () => void): () => void;
+  watchTick: ReturnType<typeof createPositionTicks>;
   capture: SpotifyCapture;
   recording?: RecordingStatus;
   replayAvailable: boolean;
@@ -93,20 +93,11 @@ export function useCreatorMenuDismiss(open: boolean, close: () => void,
 }
 
 export function useCreatorTick(playing: boolean, enabled: boolean, onPosition: (position: number) => void, frameInterval = 15) {
-  const { view, read, watchPosition } = useCreatorEnvironment();
+  const { watchTick } = useCreatorEnvironment();
   const callback = useCommittedRef(onPosition);
   useEffect(() => {
-    if (!enabled) return;
-    const update = () => callback.current(read());
-    const unwatch = watchPosition(update);
-    update();
-    if (!playing) {
-      const timer = view.setInterval(update, 100);
-      return () => { view.clearInterval(timer); unwatch(); };
-    }
-    const stop = watchPlaybackFrames(view, frameInterval, update);
-    return () => { stop(); unwatch(); };
-  }, [playing, enabled, view, read, watchPosition, frameInterval]);
+    if (enabled) return watchTick(playing, frameInterval, position => callback.current(position));
+  }, [playing, enabled, watchTick, frameInterval]);
 }
 
 export function useCreatorDisplayOffset(playing: boolean, offset: number, tapOffset: number) {

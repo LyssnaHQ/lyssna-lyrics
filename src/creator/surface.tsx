@@ -45,6 +45,7 @@ import { useCreatorPlaybackTransitions } from "./playback-transitions";
 import { creatorPreferenceEvent } from "./preference-event";
 import { automationKey, readAutomationStart, saveAutomationStart } from "./automations";
 import { createCreatorPlaybackClock } from "./playback-clock";
+import { createPositionTicks } from "./position-ticks";
 import { createEditorAudioVolume, importedAudioBoostDb } from "./editor-audio-volume";
 import { scheduleEditorAudioClip, type EditorAudioClip } from "./editor-audio-clip";
 import { createTransportClip } from "./transport-clip";
@@ -590,6 +591,9 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
       seekRevision: playbackClock.seekRevision(), paused: element ? element.paused : paused, seeking: element ? element.seeking : false });
     return Math.max(replay?.startMs ?? 0, Math.min(position, replay?.endMs ?? (duration || Infinity)));
   }, [audioForSong, capture, current?.uri, duration, host, playbackClock, view]);
+
+  const watchTick = useMemo(() => createPositionTicks(view, read, watchPosition, playbackClock.canSharePausedSample),
+    [view, read, watchPosition, playbackClock]);
 
   // Spotify can consume Space before the editor receives keydown. Its action
   // arrives before the paused state, while getProgress() is still advancing.
@@ -1162,7 +1166,7 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
       }} />}
     <div className="lyssna-creator-body">
       {root && portal && <CreatorEnvironment.Provider value={{ root, portal, view, editorScale, read, isAuditioning, seekRevision: playbackClock.seekRevision,
-        watchPosition, capture, waveform, spectrogram, findTempos, playbackRate: audioForSong && !auditioning ? rate : 1,
+        watchTick, capture, waveform, spectrogram, findTempos, playbackRate: audioForSong && !auditioning ? rate : 1,
         transportPlaying, playbackVolume: volume,
         recording: current ? {
           percent: recordedPercent ?? 0, isLegacy: !!saved && saved.version !== 4, legacyPercent: previousPercent(saved, duration),

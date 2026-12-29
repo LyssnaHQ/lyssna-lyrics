@@ -16,6 +16,8 @@ export function createCreatorPlaybackClock() {
 
   const clock = {
     seekRevision: () => seekRevision,
+    canSharePausedSample: () => !seek && last?.rate === 0 &&
+      (pause ? pause.confirmed !== undefined : last.position === last.raw),
     smoothingResume: () => resuming && !seek && !pause,
     holdingLatePause: () => !!pause?.inferred,
     holdPause(source: string, position: number, nativeUntil?: number) {
