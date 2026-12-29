@@ -374,17 +374,25 @@ function CoverProgress({ value }: { value?: number }) {
   </div>;
 }
 
-export function MotionArtwork({ cover, playing, mirror }: { cover: MotionCover; playing: boolean; mirror?: HTMLElement }) {
+type MotionTarget = {
+  playing: boolean;
+  mirror?: HTMLElement;
+  decoder?: RefObject<HTMLVideoElement | null>;
+};
+
+export function MotionArtwork({ cover, playing, mirror, decoder }: MotionTarget & { cover: MotionCover }) {
   if (cover.state === "loading") return <>
     <CoverProgress value={cover.progress} />
     {mirror && createPortal(<CoverProgress value={cover.progress} />, mirror)}
   </>;
-  if (cover.state === "ready") return <MotionCanvas key={cover.url} url={cover.url} playing={playing} retry={cover.retry} mirror={mirror} />;
+  if (cover.state === "ready") return <MotionCanvas key={cover.url} cover={cover} playing={playing} mirror={mirror} decoder={decoder} />;
   return null;
 }
 
-function MotionCanvas({ url, playing, retry, mirror }: { url: string; playing: boolean; retry?: () => void; mirror?: HTMLElement }) {
-  const decoder = useRef<HTMLVideoElement>(null);
+function MotionCanvas({ cover, playing, mirror, decoder: shared }: MotionTarget & { cover: ReadyMotionCover }) {
+  const { url, retry } = cover;
+  const local = useRef<HTMLVideoElement>(null);
+  const decoder = shared ?? local;
   const [failed, setFailed] = useState(false);
   const fail = useCallback(() => {
     setFailed(true);
@@ -399,7 +407,7 @@ function MotionCanvas({ url, playing, retry, mirror }: { url: string; playing: b
       video.removeAttribute("src");
       video.load();
     };
-  }, [url, failed]);
+  }, [decoder, url, failed]);
   useEffect(() => {
     const video = decoder.current;
     if (!video) return;
@@ -413,7 +421,7 @@ function MotionCanvas({ url, playing, retry, mirror }: { url: string; playing: b
     page.addEventListener("visibilitychange", sync);
     sync();
     return () => page.removeEventListener("visibilitychange", sync);
-  }, [playing, url, failed, fail]);
+  }, [decoder, playing, url, failed, fail]);
   return failed ? null : <>
     <video ref={decoder} className="motion-cover-decoder" data-motion-cover="" crossOrigin="anonymous"
       preload="auto" muted loop playsInline disablePictureInPicture onError={fail} aria-hidden="true" />

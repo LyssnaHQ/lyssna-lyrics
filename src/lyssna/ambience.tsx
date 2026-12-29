@@ -10,8 +10,7 @@ export const Ambience = memo(function Ambience({
   reduceMotion = false,
   animate = false,
   brightness = 100,
-  followCanvas = false,
-  followMotion = false,
+  findVideo,
 }: {
   /** Artwork URL used instead of the track's album art. */
   image?: string;
@@ -19,9 +18,8 @@ export const Ambience = memo(function Ambience({
   animate?: boolean;
   /** Percentage of the default lighting. */
   brightness?: number;
-  /** Follow the panel's Canvas or a native video selected by the caller. */
-  followCanvas?: boolean | (() => HTMLVideoElement | undefined);
-  followMotion?: boolean;
+  /** Follow the caller's current video, including replacements between renders. */
+  findVideo?: () => HTMLVideoElement | null | undefined;
 }) {
   const source = image ?? "",
     surface = useRef<HTMLCanvasElement>(null),
@@ -81,7 +79,8 @@ export const Ambience = memo(function Ambience({
     };
   }, [generation]);
   useEffect(() => {
-    if (!followCanvas && !followMotion) return;
+    const canvas = surface.current;
+    if (!findVideo || !canvas) return;
     const engine = renderer.current;
     const watching = clock.current;
     if (!engine || !watching) return;
@@ -92,26 +91,17 @@ export const Ambience = memo(function Ambience({
       delete surface.current?.dataset.source;
       engine.unloadVideo();
       const cover = artwork.current;
-      if (cover && panel)
-        void loadCover(engine, cover, panel.ownerDocument, () =>
+      if (cover)
+        void loadCover(engine, cover, canvas.ownerDocument, () =>
           renderer.current === engine && artwork.current === cover && !following.current)
           .then(loaded => { if (loaded) clock.current?.restart(); })
           .catch(ignoreFailure);
     };
-    // Scope the search to this panel. The lyrics page's Canvas should
-    // never tint Now Playing.
-    const panel = surface.current?.parentElement?.parentElement;
-    const usable = (video?: HTMLVideoElement | null) =>
-      video && !failed.has(video) && (video === following.current ||
-        (!video.seeking && video.readyState >= video.HAVE_CURRENT_DATA)) ? video : undefined;
     const look = () => {
-      const canvasVideo = typeof followCanvas === "function"
-        ? followCanvas()
-        : followCanvas ? panel?.querySelector<HTMLVideoElement>("video[data-canvas-video]") : undefined;
-      const video = usable(canvasVideo) ??
-        (followMotion ? usable(panel?.querySelector<HTMLVideoElement>("video[data-motion-cover]")) : undefined);
-      if (!video) return stopFollowing();
+      const video = findVideo();
+      if (!video || failed.has(video)) return stopFollowing();
       if (video === following.current) return;
+      if (video.seeking || video.readyState < video.HAVE_CURRENT_DATA) return stopFollowing();
       following.current = video;
       const motion = video.hasAttribute("data-motion-cover");
       try {
@@ -138,7 +128,7 @@ export const Ambience = memo(function Ambience({
       watching.follow();
       stopFollowing();
     };
-  }, [followCanvas, followMotion, generation]);
+  }, [findVideo, generation]);
   useEffect(() => {
     if (!source || !surface.current || !renderer.current) return;
     let cancelled = false;

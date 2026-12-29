@@ -20,13 +20,13 @@ export function watchAmbience(
     nextFrame = 0,
     visible = true,
     active = false,
+    animating = false,
     disposed = false;
 
   const drawable = () => visible && !page.hidden && (!main || !windowActivity().minimized);
-  const animating = () => motion.current && !reduced.matches;
   // A still cover needs only the final output and any real crossfade.
   // A video can deliver its first frame before a poster is available.
-  const running = () => engine.fading || (animating() && (engine.hasImage || following.current));
+  const running = () => engine.fading || (animating && (engine.hasImage || following.current));
 
   function tick(time: number) {
     if (!active || disposed) return;
@@ -75,7 +75,9 @@ export function watchAmbience(
       return;
     }
     nextFrame = view.performance.now() + 1000 / cappedFps(60);
-    engine.restart(!!following.current && animating());
+    // Both the playback effect and the media query restart this clock.
+    animating = motion.current && !reduced.matches;
+    engine.restart(!!following.current && animating);
     if (running()) frame = view.requestAnimationFrame(tick);
   }
 

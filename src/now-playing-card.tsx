@@ -10,7 +10,7 @@ import type { Settings } from "./settings";
 import { appFontStyles, useLyricSizeStyles } from "./font-settings";
 import { useReviewerSettings } from "./ttml-reviewer";
 import { useWinter } from "./new-year";
-import { nowPlayingCanvas } from "./now-playing";
+import { nowPlayingVideo } from "./now-playing";
 import { usePlayback } from "./playback";
 import { currentWrappedCue, subscribeWrappedCue } from "./wrapped-cue";
 import { MotionArtwork, useAlbumMotionArtwork } from "./motion-artwork";
@@ -96,7 +96,8 @@ export function NowPlayingBackdrop({ host, panel }: { host: Host; panel: HTMLEle
   const { track, playing } = usePlayback(host);
   const { settings } = useReviewerSettings(useLiveSettings(), track?.id);
   const enabled = !!track?.cover && settings.npv_ambience;
-  const canvas = useMemo(() => () => nowPlayingCanvas(panel), [panel]);
+  const followMotion = settings.apple_animated_artwork !== "off" && !settings.reduce_motion;
+  const findVideo = useMemo(() => nowPlayingVideo(panel, followMotion), [panel, followMotion]);
 
   useLayoutEffect(() => {
     if (!enabled) return;
@@ -105,7 +106,7 @@ export function NowPlayingBackdrop({ host, panel }: { host: Host; panel: HTMLEle
   }, [enabled, panel]);
 
   return enabled && <Ambience image={track?.cover} animate={playing} reduceMotion={settings.reduce_motion}
-    brightness={settings.lyrics_background_brightness} followCanvas={canvas} followMotion={settings.apple_animated_artwork !== "off" && !settings.reduce_motion} />;
+    brightness={settings.lyrics_background_brightness} findVideo={findVideo} />;
 }
 
 function SpotifyMotionCovers({ host, playbar, sidebar }: { host: Host; playbar?: HTMLElement; sidebar?: HTMLElement }) {

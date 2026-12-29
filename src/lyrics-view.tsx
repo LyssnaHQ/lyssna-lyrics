@@ -351,6 +351,8 @@ export function LyricsView({ host, options, close, parent, view = window, fullsc
   }, []);
   const canvas = instrumental ? undefined : displayedCanvas;
   const instrumentalCanvas = instrumental ? displayedCanvas : undefined;
+  const motionDecoder = useRef<HTMLVideoElement>(null);
+  const motionVideo = useCallback(() => motionDecoder.current, []);
   const [canvasVideo, setCanvasVideo] = useState<HTMLVideoElement | null>(null);
   const [canvasFrame, setCanvasFrame] = useState<{ video: HTMLVideoElement; seconds: number }>();
   const heldFrame = canvasFrame && canvasFrame.video === canvasVideo ? canvasFrame.seconds : undefined;
@@ -737,7 +739,7 @@ export function LyricsView({ host, options, close, parent, view = window, fullsc
     <TrackArtwork className={`cover${settings.cover_animation && !settings.reduce_motion ? " crossfade" : ""}`}
       key={trackCover || trackId} src={cover} placeholder={placeholder}
       onUnavailable={() => { if (trackId && trackCover) setFailedCover({ trackId, url: trackCover }); }} />
-    {(appleCover || motion.state === "loading") && <MotionArtwork cover={motion} playing={playing} />}
+    {(appleCover || motion.state === "loading") && <MotionArtwork cover={motion} playing={playing} decoder={motionDecoder} />}
     {controls}
     {toolbarOnCover && toolbar}
   </div>;
@@ -762,7 +764,7 @@ export function LyricsView({ host, options, close, parent, view = window, fullsc
         animate={background === "animated" && !settings.reduce_motion} />
       : hasAmbience && <Ambience image={artwork} animate={playing && background === "animated"} reduceMotion={settings.reduce_motion}
         brightness={settings.lyrics_background_brightness}
-        followMotion={background === "animated" && appleCover && motion.state === "ready"} />)}
+        findVideo={background === "animated" && appleCover && motion.state === "ready" ? motionVideo : undefined} />)}
     {!showCreator && backgroundImage && <img className="lyrics-background" src={backgroundImage}
       style={{ "--artwork-blur": `${settings.lyrics_background_blur}px` } as CSSProperties}
       onError={banner ? () => setArtistHeader((current) => current?.url === banner && current.uri === artistUri ? undefined : current) : undefined} alt="" />}

@@ -103,10 +103,24 @@ export function nowPlayingPeek(isPlaying: () => boolean) {
   };
 }
 
-export function nowPlayingCanvas(panel: HTMLElement) {
-  if (panel.classList.contains("lyssna-npv-expanded-panel")) return;
-  const video = panel.querySelector<HTMLVideoElement>(`:is(${canvasSurface}) video, video:is(${canvasSurface})`);
-  if (video && video.readyState >= video.HAVE_CURRENT_DATA && !video.closest(".lyssna-npv-album-artwork")) return video;
+/** The backdrop and the sidebar cover are siblings, both inside this panel. */
+export function nowPlayingVideo(panel: HTMLElement, followMotion: boolean) {
+  // This collection stays live across track and layout changes.
+  const videos = panel.getElementsByTagName("video");
+  return () => {
+    if (panel.classList.contains("lyssna-npv-expanded-panel")) return;
+    let motion: HTMLVideoElement | undefined;
+    for (const video of videos) {
+      if (video.closest(canvasSurface)) {
+        // Leave Spotify in charge while its first Canvas is loading or hidden.
+        if (video.readyState >= video.HAVE_CURRENT_DATA && !video.closest(".lyssna-npv-album-artwork")) return video;
+        return;
+      }
+      if (followMotion && video.hasAttribute("data-motion-cover") && video.closest(".lyssna-spotify-motion-cover"))
+        motion ??= video;
+    }
+    return motion;
+  };
 }
 
 export function placeNowPlayingPreview(panel: HTMLElement, preview: HTMLElement) {
