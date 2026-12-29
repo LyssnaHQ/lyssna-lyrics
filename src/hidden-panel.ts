@@ -21,7 +21,7 @@ async function download(sha256: string, cache: RequestCache) {
 // the verified bytes compressed until first use. Retry failed downloads on open.
 export function preloadHiddenPanel(source: unknown) {
   // The private build prepends "~" and the 64-digit digest to the import
-  // table. Ordinary embedded panels start with their gzip header.
+  // table. Embedded panels provide a reader instead.
   if (typeof source !== "string" || source[0] !== "~") return;
   const sha256 = source.slice(1, 65);
   let pending = download(sha256, "force-cache").catch(() => undefined);

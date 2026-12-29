@@ -55,14 +55,16 @@ fn look(input: &[u8], pos: usize) -> usize {
 
 impl State {
     fn initialize(&mut self, input: &[u8]) {
-        let mut pos = 264;
-        for i in 0..DISTANCES + CONTEXTS {
-            let entries: &mut [u16] = if i < DISTANCES {
-                &mut self.distances[i]
+        let groups = byte(input, 264);
+        let count = byte(input, 265);
+        let mut pos = 266;
+        for i in 0..groups + count {
+            let entries: &mut [u16] = if i < groups {
+                self.distances.get_mut(i).unwrap_or_else(|| unreachable())
             } else {
-                &mut self.tables[i - DISTANCES]
+                self.tables.get_mut(i - groups).unwrap_or_else(|| unreachable())
             };
-            let stop = pos + if i < DISTANCES { 16 } else { 144 };
+            let stop = pos + if i < groups { 16 } else { 144 };
             let Some(widths) = input.get(pos..stop) else { unreachable() };
             table(entries, widths);
             pos = stop;
@@ -136,15 +138,27 @@ pub extern "C" fn prefix() -> usize {
 /// # Safety
 /// The host provides page-aligned, initially zeroed state followed by
 /// length + size + output + 48 bytes. Each region ends with vector padding.
+/// The word stream starts with initial bytes of shared history, if any.
 /// Calls use the same state, input length and word stream size throughout.
 #[no_mangle]
-pub unsafe extern "C" fn read(start: *mut u8, length: usize, size: usize, from: usize, end: usize, output: usize) {
+pub unsafe extern "C" fn read(
+    start: *mut u8,
+    length: usize,
+    size: usize,
+    from: usize,
+    end: usize,
+    output: usize,
+    initial: usize,
+) {
     let state = unsafe { &mut *start.cast::<State>() };
     let data = unsafe { slice::from_raw_parts_mut(start.add(prefix()), length + size + output + 48) };
     let Some((input, rest)) = data.split_at_mut_checked(length + 16) else { unreachable() };
     let Some((words, out)) = rest.split_at_mut_checked(size + 16) else { unreachable() };
-    if end > size || from > end {
+    if end > size || from > end || initial > end {
         unreachable()
+    }
+    if state.bits == 0 {
+        state.written = initial;
     }
     state.inflate(input, words, end);
     if state.written > size || expand_words(words, out, from, end) != output {

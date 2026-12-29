@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { Visitor } from "vite";
-import { packAsset, packBytes } from "./pack-asset.mjs";
+import { packBytes } from "./pack-asset.mjs";
 import { alphabet, bindingName, panelFilename, panelImports } from "../src/panel-source.ts";
 import { packWords } from "./pack-words.mjs";
 import { packEntry } from "./pack-entry.mjs";
@@ -131,22 +131,24 @@ async function packPanel(chunk, [imports, first], bindings, emit, data) {
   if (imports?.type !== "ImportDeclaration" || imports.source.value !== bindings.source)
     throw new Error("Unexpected panel linkage");
 
-  const sections = panelSections(chunk.code, imports.end, first);
   const table = importTable(imports.specifiers, bindings);
-  // Add one tier for long scripts and another for a large stylesheet.
+  const settings = chunk.exports.includes("SettingsPanel");
+  if (!emit || settings) {
+    const body = chunk.code.slice(imports.end) + data.join("");
+    return { settings, bytes: Buffer.from(body + "\0" + table) };
+  }
+
+  // Cached panels store their imports in the main plugin. The import
+  // table can change with every build even when the body is identical.
+  const sections = panelSections(chunk.code, imports.end, first);
   const tiers = Number(sections.at(-1).length > 100 * 1024) + sections.length - 1;
   const limit = [157, 416, 669][tiers];
   const options = { end: sections.length, limit };
   sections.push(...data);
-  // Keep Settings and build selection in the main download. A panel's
-  // import table can change with every build even when its body is identical.
-  if (emit && !chunk.exports.includes("SettingsPanel")) {
-    const bytes = await packBytes(packWords(sections, options));
-    const sha256 = digest(bytes);
-    emit({ type: "asset", fileName: panelFilename(sha256), source: bytes });
-    return "~" + sha256 + table;
-  }
-  return packAsset(packWords([...sections, "\0" + table], options));
+  const bytes = await packBytes(packWords(sections, options));
+  const sha256 = digest(bytes);
+  emit({ type: "asset", fileName: panelFilename(sha256), source: bytes });
+  return "~" + sha256 + table;
 }
 
 function staticText(node) {
@@ -159,6 +161,7 @@ function inlinePayloads(code, ast, end, panels) {
   if (code.includes("__panel")) throw new Error("Reserved panel name in entry");
   const data = [];
   const edits = [];
+  const embedded = [];
   let linked = false;
 
   function replace({ start, end }, value) {
@@ -203,7 +206,10 @@ function inlinePayloads(code, ast, end, panels) {
       const packed = panels.get(path);
       if (!packed) throw new Error("Unexpected panel import for " + path);
       panels.delete(path);
-      embed(node, packed);
+      if (typeof packed !== "string") {
+        replace(node, "()=>__panel.read(" + embedded.length + ")");
+        embedded.push(packed);
+      } else embed(node, packed);
     },
   }).visit(ast);
   if (panels.size) throw new Error("Missing panel import for " + panels.keys().next().value);
@@ -219,7 +225,7 @@ function inlinePayloads(code, ast, end, panels) {
     start = edit.end;
   }
   script.push(code.slice(start, end));
-  return { data, source: script.join("") };
+  return { data, embedded, source: script.join("") };
 }
 
 // Standard builds ship one file. Each panel stays compressed until it opens.

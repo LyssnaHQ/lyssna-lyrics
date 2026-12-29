@@ -3,7 +3,6 @@ import type { Host } from "./host";
 import { preloadHiddenPanel } from "./hidden-panel";
 import { panelSource } from "./panel-source";
 import { importModule } from "./inline-assets";
-import { unpackText } from "./unpack-words";
 
 type PanelProps = { host: Host } & ({ close(): void } | { active: boolean; onClose(): void });
 
@@ -11,17 +10,23 @@ type Panels<P> = { [K in keyof P]: ComponentType<P[K]> };
 
 // The build replaces each import with compressed source. Panels in the
 // same module share both the first request and the loaded module.
-function lazyPanels<P extends Record<string, PanelProps>>(load: () => Promise<Panels<P>> | string) {
+function lazyPanels<P extends Record<string, PanelProps>>(
+  load: () => Promise<Panels<P>> | (() => Uint8Array<ArrayBuffer>),
+) {
   type Panel = Panels<P>;
   let loaded: Panel | undefined;
   let pending: Promise<Panel> | undefined;
   let preload = import.meta.env.LYSSNA_PRIVATE_PANELS ? preloadHiddenPanel(load()) : undefined;
 
   async function open(): Promise<Panel> {
-    const source = load();
-    if (typeof source !== "string") return source;
-    const { body, imports } = preload ? await preload() : panelSource(await unpackText(source));
-    return importModule<Panel>(body, imports + JSON.stringify(import.meta.url));
+    let panel;
+    if (preload) panel = await preload();
+    else {
+      const source = load();
+      if (typeof source !== "function") return source;
+      panel = panelSource(source());
+    }
+    return importModule<Panel>(panel.body, panel.imports + JSON.stringify(import.meta.url));
   }
 
   function request() {

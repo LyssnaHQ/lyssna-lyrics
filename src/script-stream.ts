@@ -18,11 +18,13 @@ export function distanceGroup(at: number) {
 // Reconstruct the canonical lookup tables. Codes come in low bit first.
 // Each slot holds the symbol above the four bits consumed by the lookup.
 function readTables(source: Uint8Array) {
-  const tables = new Uint16Array(contextCount * slots + distanceCount * distanceSlots);
-  let pos = 264, base = 0;
-  for (let table = 0; table < contextCount + distanceCount; table++) {
-    const size = table < distanceCount ? distanceSlots : slots;
-    const count = table < distanceCount ? 32 : 288;
+  const groups = source[264], contexts = source[265];
+  const literals = groups * distanceSlots;
+  const tables = new Uint16Array(literals + contexts * slots);
+  let pos = 266, base = 0;
+  for (let table = 0; table < contexts + groups; table++) {
+    const size = table < groups ? distanceSlots : slots;
+    const count = table < groups ? 32 : 288;
     const lengths = new Uint8Array(count);
     const next = new Uint16Array(tableBits + 1);
     for (let j = 0; j < count; j++) {
@@ -48,22 +50,24 @@ function readTables(source: Uint8Array) {
     }
     base += size;
   }
-  return { tables, pos };
+  return { tables, pos, literals };
 }
 
-// Retain history across imports. A match can span a module boundary,
-// so the next read may already have a few bytes of its output ready.
-export function scriptBytes(source: Uint8Array) {
+// Seed lazy panels with the startup dictionary. Retain history across
+// imports. A match can span a module boundary, so the next read may
+// already have a few bytes of its output ready.
+export function scriptBytes(source: Uint8Array, dictionary?: Uint8Array) {
   const data = new DataView(source.buffer, source.byteOffset, source.length);
-  const { tables, pos } = readTables(source);
+  const { tables, pos, literals } = readTables(source);
   const size = data.getUint32(0, true);
   const bytes = new Uint8Array(size + 16);
   const view = new DataView(bytes.buffer);
   let bits = pos * 8, offset = data.getUint32(4, true) * 8;
-  let written = 0, last = 0, distance = 0;
+  if (dictionary) bytes.set(dictionary);
+  let written = dictionary?.length ?? 0, last = dictionary?.at(-1) ?? 0, distance = 0;
   return (end: number) => {
     while (written < end) {
-      const base = distanceCount * distanceSlots + source[8 + last] * slots;
+      const base = literals + source[8 + last] * slots;
       const look = data.getUint32(bits >>> 3, true) >>> (bits & 7);
       const token = tables[base + (look & (slots - 1))];
       bits += token & 15;
@@ -96,12 +100,12 @@ export function scriptBytes(source: Uint8Array) {
 interface ScriptDecoder extends WebAssembly.Exports {
   memory: WebAssembly.Memory;
   prefix(): number;
-  read(start: number, length: number, size: number, from: number, end: number, output: number): void;
+  read(start: number, length: number, size: number, from: number, end: number, output: number, initial: number): void;
 }
 
 // One instance owns the tables, compressed input, word stream and a
 // reusable output buffer. Blob construction copies each part before reuse.
-export function nativeScript(module: WebAssembly.Module, source: Uint8Array, capacity: number) {
+export function nativeScript(module: WebAssembly.Module, source: Uint8Array, capacity: number, dictionary?: Uint8Array) {
   const { memory, prefix, read } = new WebAssembly.Instance(module).exports as ScriptDecoder;
   const size = new DataView(source.buffer, source.byteOffset, source.length).getUint32(0, true);
   const header = prefix();
@@ -112,9 +116,12 @@ export function nativeScript(module: WebAssembly.Module, source: Uint8Array, cap
   const input = start + header;
   const output = input + source.length + size + 32;
   new Uint8Array(memory.buffer, input, source.length).set(source);
-  return (from: number, end: number, length: number) => {
+  const words = new Uint8Array(memory.buffer, input + source.length + 16, size);
+  if (dictionary) words.set(dictionary);
+  function part(from: number, end: number, length: number) {
     if (length > capacity) throw new RangeError("Module too large");
-    read(start, source.length, size, from, end, length);
+    read(start, source.length, size, from, end, length, dictionary?.length ?? 0);
     return new Uint8Array(memory.buffer, output, length);
-  };
+  }
+  return { read: part, words };
 }

@@ -10,10 +10,10 @@ const decoder = new WebAssembly.Module(readFileSync(new URL("../crates/expand-wo
 
 // Compare each import before the next call reuses the native output.
 // Also check that reading all sections at once matches the source.
-function verify(source, modules, parts) {
+function verify(source, modules, parts, dictionary) {
   const original = Buffer.concat(modules);
-  const native = nativeScript(decoder, source, original.length);
-  const fallback = scriptBytes(source);
+  const { read: native } = nativeScript(decoder, source, original.length, dictionary);
+  const fallback = scriptBytes(source, dictionary);
   let start = 0, from = 0;
   for (const [stop, end] of parts) {
     const expected = original.subarray(start, stop);
@@ -23,18 +23,37 @@ function verify(source, modules, parts) {
     start = stop;
     from = end;
   }
-  const read = nativeScript(decoder, source, original.length);
+  const { read } = nativeScript(decoder, source, original.length, dictionary);
   if (!original.equals(read(0, from, original.length))) throw new Error("Combined entry changed");
 }
 
 // Keep the getter valid even if the source fast path is unavailable.
-// Only emit unescaped literals for the two ASCII payloads.
+// Only emit unescaped literals for the ASCII payloads.
 function literal(value) {
   if (/[\\'\r\n]/.test(value)) throw new Error("Unexpected escape in entry data");
   return "()=>'" + value + "'";
 }
 
-export async function packEntry(context, { data, source }, bindings, table) {
+// Scripts and panels share one vocabulary, but have separate match histories.
+// Only the startup stream stores the vocabulary. It can be decoded on its own.
+function packSections(chunks, words, dictionary, reuse) {
+  let end = 0, packed = dictionary.length;
+  const parts = chunks.map((chunk, i) => [end += chunk.length, packed += words[i].length]);
+  if (!reuse) {
+    // Standalone expansion of the startup stream must stop at the table.
+    dictionary.writeUInt32LE(end, 0);
+    dictionary.writeUInt32LE(packed, 4);
+  }
+  const stream = packScript(Buffer.concat([dictionary, ...words]), reuse ? dictionary.length : 0);
+  verify(stream, chunks, parts, reuse ? dictionary : undefined);
+  function section(index) {
+    const stop = parts[index][1];
+    return [stop - words[index].length, stop, chunks[index].length];
+  }
+  return { stream, parts, section };
+}
+
+export async function packEntry(context, { data, embedded, source }, bindings, table) {
   if (!table.bytes || !source.includes(table.name)) throw new Error("Missing entry asset table");
   const names = [...data.map(([name]) => name), table.name];
   const prefix = "const [" + names.join(",") + "]=";
@@ -48,19 +67,21 @@ export async function packEntry(context, { data, source }, bindings, table) {
   // Start compiling all modules before decoding the text table. Keep
   // its byte range separate so it never becomes part of a script.
   const chunks = [...scripts, table.bytes];
-  const words = packWords(chunks);
-  const stream = packScript(Buffer.concat(words));
-  let end = 0, packedEnd = words[0].length;
-  const layout = parts.map(({ imports }, i) => {
-    end += scripts[i].length;
-    packedEnd += words[i + 1].length;
-    return [end, packedEnd, ...imports];
-  });
-  const tableEnd = packedEnd + words.at(-1).length;
-  verify(stream, chunks, [...layout, [end + table.bytes.length, tableEnd]]);
+  // Keep settings and build selection immediately available, with
+  // smaller panels next to minimize the history needed on first open.
+  const panels = embedded.slice()
+    .sort((a, b) => Number(b.settings) - Number(a.settings) || a.bytes.length - b.bytes.length)
+    .map(panel => panel.bytes);
+  const [dictionary, ...words] = packWords([...chunks, ...panels]);
+  const startup = packSections(chunks, words.slice(0, chunks.length), dictionary, false);
+  const lazy = packSections(panels, words.slice(chunks.length), dictionary, true);
+  const layout = parts.map(({ imports }, i) => [...startup.parts[i], ...imports]);
   const fields = {
-    __LYSSNA_TABLE__: JSON.stringify([packedEnd, tableEnd, table.bytes.length]),
-    __LYSSNA_SCRIPT__: literal(stream.toString("base64")),
+    __LYSSNA_DICTIONARY__: String(dictionary.length),
+    __LYSSNA_PANELS__: JSON.stringify(embedded.map(panel => lazy.section(panels.indexOf(panel.bytes)))),
+    __LYSSNA_PANEL_SCRIPT__: literal(lazy.stream.toString("base64")),
+    __LYSSNA_TABLE__: JSON.stringify(startup.section(scripts.length)),
+    __LYSSNA_SCRIPT__: literal(startup.stream.toString("base64")),
     __LYSSNA_BINDINGS__: JSON.stringify(prefix),
     __LYSSNA_ASSETS__: literal(assets),
     __LYSSNA_PARTS__: JSON.stringify(layout),

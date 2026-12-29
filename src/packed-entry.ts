@@ -3,12 +3,15 @@ import { expandWords } from "./expand-words";
 import { decodeBase64 } from "./inline-assets";
 import { nativeScript, scriptBytes } from "./script-stream";
 
-// The build injects one compressed script and a small table of byte
-// offsets and imports. Only the final section contains JSON.
+// The build injects separate startup and lazy streams. Each module has
+// byte offsets and imports. The last startup section is a JSON table.
 type Part = [end: number, packedEnd: number, ...imports: string[]];
 declare const __LYSSNA_ASSETS__: () => string;
 declare const __LYSSNA_SCRIPT__: () => string;
 declare const __LYSSNA_TABLE__: [from: number, end: number, size: number];
+declare const __LYSSNA_PANEL_SCRIPT__: () => string;
+declare const __LYSSNA_DICTIONARY__: number;
+declare const __LYSSNA_PANELS__: [number, number, number][];
 declare const __LYSSNA_PARTS__: Part[];
 declare const __LYSSNA_BINDINGS__: string;
 declare const __LYSSNA_START__: string;
@@ -48,27 +51,35 @@ function layout(parts: Part[]): Part[] {
   return [[split, packedSplit], [end, packedEnd, [...imports].join(",")]];
 }
 
-function reader(script: string, parts: Part[], tableSize: number) {
+let decoder: WebAssembly.Module | undefined;
+
+function reader(script: string, capacity: number, dictionary?: Uint8Array) {
   const source = decodeBase64(script);
   let native: ReturnType<typeof nativeScript> | undefined;
   let fallback: ReturnType<typeof scriptBytes> | undefined;
-  return (from: number, end: number, size: number) => {
+  function read(from: number, end: number, size: number) {
     if (!fallback) {
       try {
         if (!native) {
-          const module = new WebAssembly.Module(decodeBase64(decoderUrl.split(",")[1]));
-          const largest = Math.max(tableSize, ...parts.map(([stop], i) => stop - (parts[i - 1]?.[0] ?? 0)));
-          native = nativeScript(module, source, largest);
+          const module = decoder ??= new WebAssembly.Module(decodeBase64(decoderUrl.split(",")[1]));
+          native = nativeScript(module, source, capacity, dictionary);
         }
-        return native(from, end, size);
+        return native.read(from, end, size);
       } catch {
         // A host may block Wasm or reject SIMD. Replay from the start
         // to recover history, even if an earlier module already loaded.
-        fallback = scriptBytes(source);
+        fallback = scriptBytes(source, dictionary);
       }
     }
     return expandWords(fallback(end), { from, end, size });
-  };
+  }
+  // Copy only the dictionary once startup has finished. Keeping the full
+  // word buffer would also keep the decoder's linear memory alive.
+  function vocabulary() {
+    const words = fallback ? fallback(0) : native!.words;
+    return words.slice(0, __LYSSNA_DICTIONARY__);
+  }
+  return { read, vocabulary };
 }
 
 // Pass the assets to the first import without copying large strings into
@@ -94,10 +105,27 @@ function moduleUrl(bytes: Uint8Array<ArrayBuffer>, links: string, assets?: () =>
   }
 }
 
+// A second panel may open while the decoder still has the first one's
+// history. The module cache only needs the compiled panels after that.
+function panelReader(dictionary: Uint8Array) {
+  let cached: WeakRef<ReturnType<typeof reader>> | undefined;
+  return (index: number) => {
+    const parts = __LYSSNA_PANELS__;
+    let panels = cached?.deref();
+    if (!panels) {
+      const size = Math.max(...parts.map(part => part[2]));
+      panels = reader(literal(__LYSSNA_PANEL_SCRIPT__), size, dictionary);
+      if (typeof WeakRef === "function") cached = new WeakRef(panels);
+    }
+    return panels.read(...parts[index]);
+  };
+}
+
 async function load(assets: string, script: string) {
   const parts = layout(__LYSSNA_PARTS__);
   const [from, stop, size] = __LYSSNA_TABLE__;
-  const read = reader(script, parts, size);
+  const largest = Math.max(size, ...parts.map(([end], i) => end - (parts[i - 1]?.[0] ?? 0)));
+  const { read, vocabulary } = reader(script, largest);
   // A host that blocks the temporary property needs the table early.
   // Both readers keep their history for the remaining script reads.
   let values: unknown[] | undefined;
@@ -132,6 +160,7 @@ async function load(assets: string, script: string) {
     // The module registry keeps these live bindings available to lazy
     // panels after the object URLs have been revoked.
     const entry = (await Promise.all(modules)).at(-1);
+    entry.__panel.read = panelReader(vocabulary());
     entry.__panel.url = urls.at(-1);
     return entry[__LYSSNA_START__];
   } finally {

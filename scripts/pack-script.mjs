@@ -114,7 +114,7 @@ function priceModel({ symbols, offsets }, exact) {
 
 // Price the best prefix ending at each byte. A 128-slot ring covers
 // two matches of up to 33 bytes and the seven literals between them.
-function choose(input, { pairs, starts }, model, plan, path, trail, pass) {
+function choose(input, { pairs, starts }, model, plan, path, trail, pass, start) {
   const { contexts } = model;
   const { literal, distance } = priceModel(model, pass === passes - 1);
   const best = new Float64Array(128).fill(Infinity);
@@ -156,8 +156,8 @@ function choose(input, { pairs, starts }, model, plan, path, trail, pass) {
     }
   }
 
-  best[0] = 0;
-  for (let i = 0; i < input.length; i++) {
+  best[start & 127] = 0;
+  for (let i = start; i < input.length; i++) {
     const row = literal[contexts[i ? input[i - 1] : 0]];
     const widths = distance[distanceGroup(i)];
     const cost = best[i & 127], previous = recent[i & 127];
@@ -177,11 +177,11 @@ function choose(input, { pairs, starts }, model, plan, path, trail, pass) {
     // A repeated distance may beat a closer match even for short runs.
     if (previous && input[i] === input[i - previous]) offerRepeat(i, previous, cost, 0);
   }
-  tracePlan(plan, path, trail);
+  tracePlan(plan, path, trail, start);
 }
 
-function tracePlan(plan, path, trail) {
-  for (let i = plan.length; i;) {
+function tracePlan(plan, path, trail, start) {
+  for (let i = plan.length; i > start;) {
     const edge = path[i], first = trail[i];
     i -= (edge >>> 24) || 1;
     plan[i] = edge;
@@ -205,11 +205,11 @@ function emptyModel(contexts, count) {
   return { symbols, offsets, contexts };
 }
 
-function frequencies(input, plan, contexts, count) {
+function frequencies(input, plan, contexts, count, start) {
   const model = emptyModel(contexts, count);
   const { symbols, offsets } = model;
   let previous = 0;
-  for (let i = 0; i < input.length;) {
+  for (let i = start; i < input.length;) {
     const row = symbols[contexts[i ? input[i - 1] : 0]];
     if (!plan[i]) row[input[i++]]++;
     else {
@@ -224,7 +224,10 @@ function frequencies(input, plan, contexts, count) {
   return model;
 }
 
-function planScript(input) {
+function planScript(input, start = 0) {
+  // Each literal table costs 144 bytes. Give smaller streams fewer
+  // tables so that they still have enough symbols to train each one.
+  const count = Math.min(contextCount, Math.max(1, Math.ceil((input.length - start) / 12_288)));
   const links = matches(input);
   const plan = new Uint32Array(input.length);
   let contexts = new Uint8Array(256);
@@ -233,12 +236,12 @@ function planScript(input) {
   let model = emptyModel(contexts, 1);
   // Train the tables twice before considering pairs of matches.
   for (let pass = 0; pass < passes; pass++) {
-    choose(input, links, model, plan, path, trail, pass);
+    choose(input, links, model, plan, path, trail, pass, start);
     if (!pass) {
-      const all = frequencies(input, plan, Uint8Array.from(contexts.keys()), 256);
-      contexts = groupContexts(all.symbols, contextCount);
+      const all = frequencies(input, plan, Uint8Array.from(contexts.keys()), 256, start);
+      contexts = groupContexts(all.symbols, count);
     }
-    model = frequencies(input, plan, contexts, contextCount);
+    model = frequencies(input, plan, contexts, count, start);
   }
   return { ...model, plan };
 }
@@ -262,16 +265,21 @@ function writer() {
   } };
 }
 
-export function packScript(input) {
-  const { plan, symbols, contexts, offsets } = planScript(input);
+// An optional dictionary prefix is available as history to both readers.
+// Matches may refer to it, but its bytes are only stored in the first stream.
+export function packScript(input, start = 0) {
+  const { plan, symbols, contexts, offsets } = planScript(input, start);
   const codes = symbols.map(row => tree(row, tableBits));
-  const distances = offsets.map(row => tree(row, distanceBits));
+  const groups = distanceGroup(Math.max(0, input.length - 1)) + 1;
+  const distances = offsets.slice(0, groups).map(row => tree(row, distanceBits));
   // Size of word stream, start of distances, context for each preceding
-  // byte, then four-bit widths for distances and each literal table.
-  const header = Buffer.alloc(8 + 256 + 16 * distanceCount + 144 * contextCount);
+  // byte, two table counts, then four-bit widths for both sets of tables.
+  const header = Buffer.alloc(8 + 256 + 2 + 16 * distances.length + 144 * codes.length);
   header.writeUInt32LE(input.length);
   header.set(contexts, 8);
-  let pos = 264;
+  header[264] = distances.length;
+  header[265] = codes.length;
+  let pos = 266;
   function writeWidths(table, size) {
     for (let i = 0; i < size; i += 2)
       header[pos++] = (table.widths[i] ?? 0) | (table.widths[i + 1] ?? 0) << 4;
@@ -281,7 +289,7 @@ export function packScript(input) {
 
   const body = writer(), extra = writer();
   let previous = 0;
-  for (let i = 0; i < input.length;) {
+  for (let i = start; i < input.length;) {
     const code = codes[contexts[i ? input[i - 1] : 0]];
     if (!plan[i]) code.write(body.put, input[i++]);
     else {
