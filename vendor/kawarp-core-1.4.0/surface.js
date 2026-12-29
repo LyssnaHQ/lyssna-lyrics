@@ -5,7 +5,7 @@ export class Surface {
     #gl2;
     #flipY;
     #positionBuffer;
-    #screenTexture;
+    #primary;
     #secondTexture;
     #screenWidth;
     #screenHeight;
@@ -97,6 +97,13 @@ export class Surface {
         gl.enableVertexAttribArray(0);
         gl.vertexAttribPointer(0, 2, GL.UNSIGNED_BYTE, false, 0, 0);
     }
+    // The active unit is always zero outside bindSecond. A new video
+    // sample can replace a pending one without rebinding its upload.
+    #bindPrimary(texture) {
+        if (this.#primary === texture) return;
+        this.gl.bindTexture(GL.TEXTURE_2D, texture);
+        this.#primary = texture;
+    }
     bindSecond(texture) {
         if (this.#secondTexture === texture) return;
         const gl = this.gl;
@@ -106,38 +113,37 @@ export class Surface {
         this.#secondTexture = texture;
     }
     // Between uploads the output program, viewport and both inputs can
-    // stay bound. Offscreen work invalidates the primary binding.
+    // stay bound. Any offscreen draw invalidates the screen viewport.
     bindOutput(texture, width, height, second = texture) {
-        if (this.#screenTexture === texture && this.#secondTexture === second &&
+        if (this.#primary === texture && this.#secondTexture === second &&
             this.#screenWidth === width && this.#screenHeight === height) return;
         const gl = this.gl;
         gl.useProgram(this.programs.output);
         gl.bindFramebuffer(GL.FRAMEBUFFER, null);
         gl.viewport(0, 0, width, height);
-        gl.bindTexture(GL.TEXTURE_2D, texture);
+        this.#bindPrimary(texture);
         // WebGL requires a complete texture for both samplers, even
         // when a single cover skips the second sample in the shader.
         this.bindSecond(second);
-        this.#screenTexture = texture;
         this.#screenWidth = width;
         this.#screenHeight = height;
     }
     // The caller selects the program, uniforms and viewport. Consecutive
     // passes at the same size can keep the viewport and change only the target.
     drawInto(texture, target) {
-        this.#screenTexture = null;
+        this.#screenWidth = 0;
         const gl = this.gl;
         gl.bindFramebuffer(GL.FRAMEBUFFER, target.framebuffer);
-        if (texture) gl.bindTexture(GL.TEXTURE_2D, texture);
+        this.#bindPrimary(texture);
         gl.drawArrays(GL.TRIANGLE_STRIP, 0, 4);
     }
     // createTexture already bound the new cover. Video frames reuse
     // a dedicated texture and upload with the opposite orientation.
     upload(source, videoTexture) {
-        this.#screenTexture = null;
+        this.#screenWidth = 0;
         const gl = this.gl;
         const flipY = !!videoTexture;
-        if (videoTexture) gl.bindTexture(GL.TEXTURE_2D, videoTexture);
+        if (videoTexture) this.#bindPrimary(videoTexture);
         if (this.#flipY !== flipY) {
             gl.pixelStorei(GL.UNPACK_FLIP_Y_WEBGL, flipY);
             this.#flipY = flipY;
@@ -145,12 +151,12 @@ export class Surface {
         gl.texImage2D(GL.TEXTURE_2D, 0, GL.RGBA, GL.RGBA, GL.UNSIGNED_BYTE, source);
     }
     createTexture() {
-        this.#screenTexture = null;
+        this.#screenWidth = 0;
         const gl = this.gl;
         const texture = gl.createTexture();
         if (!texture)
             throw new Error("Failed to create texture");
-        gl.bindTexture(GL.TEXTURE_2D, texture);
+        this.#bindPrimary(texture);
         gl.texParameteri(GL.TEXTURE_2D, GL.TEXTURE_WRAP_S, GL.CLAMP_TO_EDGE);
         gl.texParameteri(GL.TEXTURE_2D, GL.TEXTURE_WRAP_T, GL.CLAMP_TO_EDGE);
         // Magnification already defaults to linear on a fresh texture.
@@ -162,7 +168,7 @@ export class Surface {
         const texture = this.createTexture();
         const framebuffer = gl.createFramebuffer();
         if (!framebuffer) {
-            gl.deleteTexture(texture);
+            this.deleteTexture(texture);
             throw new Error("Failed to create framebuffer");
         }
         // WebGL1 uses RGBA for both formats. WebGL2 uses sized formats.
@@ -185,10 +191,13 @@ export class Surface {
             return;
         gl.drawingBufferStorage(GL.RGBA16F, Math.max(1, this.canvas.width), Math.max(1, this.canvas.height));
     }
+    deleteTexture(texture) {
+        if (this.#primary === texture) this.#primary = null;
+        if (this.#secondTexture === texture) this.#secondTexture = null;
+        this.gl.deleteTexture(texture);
+    }
     deleteFramebuffer(fbo) {
-        if (this.#screenTexture === fbo.texture) this.#screenTexture = null;
-        if (this.#secondTexture === fbo.texture) this.#secondTexture = null;
         this.gl.deleteFramebuffer(fbo.framebuffer);
-        this.gl.deleteTexture(fbo.texture);
+        this.deleteTexture(fbo.texture);
     }
 }

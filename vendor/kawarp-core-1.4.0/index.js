@@ -116,14 +116,13 @@ export default class Kawarp extends Surface {
     loadImageElement(source, poster = false) {
         // The two album textures hold the complete crossfade. No later
         // draw needs the full-size source once its fixed blur is submitted.
-        const gl = this.gl;
         const texture = this.createTexture();
         try {
             this.upload(source);
             if (!poster) this.unloadVideo();
             this.processNewImage({ texture });
         } finally {
-            gl.deleteTexture(texture);
+            this.deleteTexture(texture);
         }
     }
     loadVideo(video, options) {

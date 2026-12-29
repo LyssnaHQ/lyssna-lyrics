@@ -23,8 +23,8 @@ export class VideoSampler {
     weight = null;
     #blendStart = 0;
     #step = 0;
-    // A fresh sample points to the last downsample stage. Once shown
-    // it points to the blur target until the next sample or settling.
+    // A pending sample points to the upload texture. Once shown it
+    // points to the blur target until the next sample or settling.
     #smoothingTarget = null;
     #smoothedAt = 0;
     // Ideal time of the last sample on the fixed cadence
@@ -71,7 +71,7 @@ export class VideoSampler {
         this.suspend();
         if (!keepFrame) this.weight = null;
         this.#releaseTargets();
-        if (this.#uploadTexture) this.#engine.gl.deleteTexture(this.#uploadTexture);
+        if (this.#uploadTexture) this.#engine.deleteTexture(this.#uploadTexture);
     }
     restart(now) {
         this.video.removeEventListener("pause", this.#requestFrame);
@@ -123,13 +123,15 @@ export class VideoSampler {
             // Paused seeks have no animation loop to display the new frame.
             if (drawIfStopped && !engine.isPlaying) engine.render();
         } catch (error) {
-            const { onError } = this.#options;
-            engine.unloadVideo();
-            onError?.(error);
+            this.#fail(error);
         }
     }
+    #fail(error) {
+        const { onError } = this.#options;
+        this.#engine.unloadVideo();
+        onError?.(error);
+    }
     #acceptFrame(now, mediaTime, snap) {
-        const frame = this.#downsample();
         // Advance on a fixed cadence. Restart after falling behind.
         this.#sampleSlot = now - this.#sampleSlot > VIDEO_INTERVAL_MS * 2
             ? now
@@ -139,11 +141,11 @@ export class VideoSampler {
         if (snap) {
             this.weight = null;
             this.#smoothingTarget = null;
-            this.#showFrame(frame);
+            this.#showFrame(this.#downsample());
         } else {
             if (!this.#smoothingTarget)
                 this.#smoothedAt = now;
-            this.#smoothingTarget = frame;
+            this.#smoothingTarget = this.#uploadTexture;
         }
     }
     // Easing per animation frame keeps a low frame rate source from stepping
@@ -157,8 +159,16 @@ export class VideoSampler {
         // Keep the last shown color as the fixed start to avoid rounding
         // the result back into the history on every animation frame.
         if (target !== this.to) {
+            // A newer upload can replace a sample before this draw.
+            // Reduce only the one that will reach the screen.
+            let frame;
+            try {
+                frame = this.#downsample();
+            } catch (error) {
+                return this.#fail(error);
+            }
             this.#storeMix();
-            engine.blurSourceInto(target, this.to);
+            engine.blurSourceInto(frame, this.to);
             this.#smoothingTarget = this.to;
             const from = engine.album;
             engine.album = this.from;
@@ -260,8 +270,7 @@ export class VideoSampler {
     #downsample() {
         const engine = this.#engine;
         const gl = engine.gl;
-        // upload() left the video bound for the first downsample.
-        let source;
+        let source = this.#uploadTexture;
         let blurring = false;
         for (const target of this.#stages) {
             gl.viewport(0, 0, target.width, target.height);
