@@ -741,6 +741,8 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 3c5bf0c4 | Reuse lyric scrollbar observers and attach drag handlers on demand | 1,349,999 | 689.81 |
 | 02332a2f | Limit timing repairs to affected lines and append word spans directly | 1,350,239 | 689.91 |
 | aac43c47 | Share one Kawarp shader program for video reduction and blur | 1,349,935 | 689.86 |
+| b0c0b674 | Size ambience before creating WebGL | 1,349,903 | 689.89 |
+| 1a37bf07 | Defer the full warp grid on small surfaces | 1,349,881 | 689.91 |
 
 ## Clean builds at 6761838c
 
@@ -2564,6 +2566,13 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - Across 38 generated sequences with resizing, seeking, playback, replacement and simulated failures, the same 7,614 uploads and 89,694 draws fed 13,900 displayed frames. All channels matched in 11,356 desktop GPU frame comparisons. At 720 x 1280 input, 157 x 92 output, 24 fps video and a 15 fps cap on 60 Hz, WebGL calls fell from 10,949 to 10,604 over 243 displayed frames. On 144 Hz, 9,686 to 9,383.
 - RX 9070 XT desktop GLSL ES 1.00 replay. Median GPU microseconds per displayed frame over 55 alternating rounds of two 200-frame batches, including the final warp and excluding uploads and Spotify. At 60 Hz, half-float 36.948 to 36.746 and RGBA8 36.179 to 35.986. At 144 Hz, half-float 31.569 to 31.418 and RGBA8 30.874 to 30.711. Mixed video runs remained near 14-15 microseconds. Rejected merging video history into the output shader as well. It saved only 17 more bytes and slowed both mixed sequences in a three-way run (half-float 14.511 to 14.597 and 15.138 to 15.186).
 - Private bytes 1,060,111 to 1,059,807, local gzip 481,094 to 481,038 and Brotli 4 480,833 to 480,702. Same three panels. Clean installation reproduced the standard build. All five reading files matched the host and Beat Saber and events built.
+
+## Ambience startup and geometry
+
+- The ambience clock measures and sizes the canvas before creating WebGL. In Vite renders of the actual component with scripted layout and GL, 12 viewport and window fixtures, four media modes and four context configurations produced 192 mounts. The old 512 x 288 initial size needed 352 dimension writes after context creation, now zero. Initial requested areas summed to 28,311,552 vs 16,617,184 pixels, with 7,077,888 vs 4,154,296 on the explicit half-float path. Including intermediate sizes, this avoided 38,969,856 temporary pixels. These are requested areas, not a measurement of driver memory. Layout reads stayed at 3,392 including subsequent resizes.
+- Small outputs evaluate warp per pixel. Start these with just the 8-byte quad. Grow the same bound buffer to 16,904 bytes on first need for the interpolation grid. Mount geometry uploads fell from 3,245,568 to 1,893,888 bytes. All 18,928 draws matched when small outputs stayed small. With 80 small outputs later enlarged, all 19,032 draws matched and the extra upload cost was 640 bytes total. No additional calls for surfaces that stayed small.
+- Separate geometry generation and shader compilation from GL state. The new alternating strip loop generated the same 16,904 bytes in 12.299 vs 15.703 microseconds per grid in the minified build (median of 115 rotating batches of 192). Skipped larger paired loops for this once per context cost. In 76 initialization profiles all three link requests preceded status checks, all 69 simulated failures retained diagnostics, and no tracked resources or bound programs remained.
+- Across 38 additional GL recordings the same 7,614 uploads and 89,694 draws produced identical texture histories for 13,900 displayed frames. All 7,460 desktop GPU frame comparisons matched for RGBA8 and half-float. The private plugin went from 1,059,807 to 1,059,745 bytes, gzip 481,038 to 481,101 and Brotli 4 480,702 to 480,474. Replacing the renderer with an empty class saved 12,937 raw bytes and 5,841 gzip. The clean build reproduced the standard file, all five hosted reading assets matched and both companion outputs built.
 
 ## Follow-up measurements
 
