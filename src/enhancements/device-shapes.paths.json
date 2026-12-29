@@ -1,0 +1,187 @@
+{
+  "computer": {
+    "default": {
+      "shapes": [
+        {"tag": "rect", "x": 3.5, "y": 4, "width": 17, "height": 12, "rx": 1.6},
+        {"tag": "rect", "x": 2.5, "y": 17.6, "width": 19, "height": 2.2, "rx": 1.1}
+      ]
+    },
+    "windows": {
+      "shapes": [
+        {"tag": "rect", "x": 3.5, "y": 3.8, "width": 17, "height": 12.6, "rx": 0.5},
+        {"tag": "path", "d": "M3.5 14.4h17", "strokeWidth": 1.1},
+        {"tag": "rect", "x": 2.5, "y": 17.6, "width": 19, "height": 2.2, "rx": 0.4}
+      ],
+      "logo": {"y": 9.1, "size": 5.4}
+    },
+    "mac": {
+      "shapes": [
+        {"tag": "rect", "x": 3.5, "y": 4, "width": 17, "height": 12, "rx": 1.4},
+        {"tag": "path", "d": "M2 17.6h20l-.6 1.3a1.1 1.1 0 0 1-1 .7H3.6a1.1 1.1 0 0 1-1-.7z"}
+      ],
+      "logo": {"y": 9.8, "size": 6.6}
+    },
+    "linux": {
+      "shapes": [
+        {"tag": "rect", "x": 3.5, "y": 3.8, "width": 17, "height": 12.6, "rx": 0.3},
+        {"tag": "rect", "x": 2.5, "y": 17.4, "width": 19, "height": 2.6, "rx": 0.3}
+      ],
+      "logo": {"y": 10.1, "size": 7.4}
+    }
+  },
+  "desktop": {
+    "default": {
+      "shapes": [
+        {"tag": "rect", "x": 2.5, "y": 3.5, "width": 19, "height": 13, "rx": 1.2},
+        {"tag": "path", "d": "M12 16.5v3.5M8 20.5h8"}
+      ],
+      "logo": {"y": 10, "size": 5.4}
+    }
+  },
+  "phone": {
+    "default": {
+      "shapes": [
+        {"tag": "rect", "x": 6.5, "y": 2.5, "width": 11, "height": 19, "rx": 2.6},
+        {"tag": "circle", "cx": 9.3, "cy": 5.3, "r": 0.9, "strokeWidth": 1.1}
+      ]
+    },
+    "mac": {
+      "shapes": [
+        {"tag": "rect", "x": 6.5, "y": 2.5, "width": 11, "height": 19, "rx": 2.8},
+        {"tag": "rect", "x": 8, "y": 4, "width": 4.6, "height": 4.6, "rx": 1.3, "strokeWidth": 1.1},
+        {"tag": "circle", "cx": 9.3, "cy": 5.3, "r": 0.55, "fill": "currentColor", "stroke": "none"},
+        {"tag": "circle", "cx": 9.3, "cy": 7.3, "r": 0.55, "fill": "currentColor", "stroke": "none"},
+        {"tag": "circle", "cx": 11.3, "cy": 6.3, "r": 0.55, "fill": "currentColor", "stroke": "none"}
+      ],
+      "logo": {"y": 13.4, "size": 5}
+    },
+    "android": {
+      "shapes": [
+        {"tag": "rect", "x": 6.6, "y": 2.5, "width": 10.8, "height": 19, "rx": 1.1},
+        {"tag": "g", "strokeWidth": 0.75, "children": [
+          {"tag": "circle", "cx": 8.9, "cy": 4.7, "r": 0.62},
+          {"tag": "circle", "cx": 8.9, "cy": 6.8, "r": 0.62},
+          {"tag": "circle", "cx": 8.9, "cy": 8.9, "r": 0.62},
+          {"tag": "circle", "cx": 11, "cy": 4.7, "r": 0.45}
+        ]},
+        {"tag": "circle", "cx": 11, "cy": 6.4, "r": 0.3, "fill": "currentColor", "stroke": "none"},
+        {"tag": "circle", "cx": 11, "cy": 7.5, "r": 0.22, "fill": "currentColor", "stroke": "none"}
+      ]
+    }
+  },
+  "tablet": {
+    "default": {
+      "shapes": [
+        {"tag": "rect", "x": 4, "y": 2.5, "width": 16, "height": 19, "rx": 2.2},
+        {"tag": "circle", "cx": 6.9, "cy": 5.3, "r": 0.8, "strokeWidth": 1.1}
+      ],
+      "logo": {"y": 12, "size": 5.4}
+    }
+  },
+  "tv": {
+    "default": {
+      "shapes": [
+        {"tag": "rect", "x": 2.5, "y": 4.5, "width": 19, "height": 12.5, "rx": 1.2},
+        {"tag": "path", "d": "M6 17 5 19.5M18 17l1 2.5"}
+      ]
+    }
+  },
+  "receiver": {
+    "default": {
+      "shapes": [
+        {"tag": "g", "transform": "translate(12 12) scale(0.92) translate(-12 -12.8)", "children": [
+          {"tag": "rect", "x": 2, "y": 7, "width": 20, "height": 10, "rx": 1.6},
+          {"tag": "rect", "x": 4.5, "y": 9.5, "width": 7, "height": 2.6, "rx": 0.6, "strokeWidth": 1.2},
+          {"tag": "circle", "cx": 17.5, "cy": 12, "r": 2.4},
+          {"tag": "path", "d": "M4.5 14.6h2M8 14.6h2M5 17v1.5M19 17v1.5", "strokeWidth": 1.2}
+        ]}
+      ]
+    }
+  },
+  "console": {
+    "default": {
+      "shapes": [
+        {"tag": "g", "transform": "translate(12 12) scale(0.88) translate(-12 -12.8)", "children": [
+          {"tag": "path", "d": "M7 7h10a4.5 4.5 0 0 1 4.4 3.6l.9 5a2.6 2.6 0 0 1-4.6 2.1L15.6 16H8.4l-2.1 1.7a2.6 2.6 0 0 1-4.6-2.1l.9-5A4.5 4.5 0 0 1 7 7z"},
+          {"tag": "path", "d": "M7.5 10v3.5M5.75 11.75h3.5"},
+          {"tag": "circle", "cx": 16, "cy": 10.6, "r": 0.6, "fill": "currentColor", "stroke": "none"},
+          {"tag": "circle", "cx": 17.8, "cy": 12.6, "r": 0.6, "fill": "currentColor", "stroke": "none"}
+        ]}
+      ]
+    },
+    "playstation": {
+      "shapes": [],
+      "logo": {"y": 12, "size": 19}
+    },
+    "xbox": {
+      "shapes": [
+        {"tag": "path", "d": "M6.5 5.4 12 2.9l5.5 2.5v13L12 20.9l-5.5-2.5z"},
+        {"tag": "path", "d": "M6.5 5.4 12 7.9l5.5-2.5M12 7.9v13"},
+        {"tag": "ellipse", "cx": 12, "cy": 5.4, "rx": 3, "ry": 1.35, "strokeWidth": 1},
+        {"tag": "circle", "cx": 10.7, "cy": 5.4, "r": 0.3, "fill": "currentColor", "stroke": "none"},
+        {"tag": "circle", "cx": 12, "cy": 5.4, "r": 0.3, "fill": "currentColor", "stroke": "none"},
+        {"tag": "circle", "cx": 13.3, "cy": 5.4, "r": 0.3, "fill": "currentColor", "stroke": "none"},
+        {"tag": "circle", "cx": 8.3, "cy": 9.6, "r": 0.55, "strokeWidth": 0.9}
+      ]
+    }
+  },
+  "car": {
+    "default": {
+      "shapes": [
+        {"tag": "path", "d": "M5 11l1.6-4.2A2 2 0 0 1 8.5 5.5h7a2 2 0 0 1 1.9 1.3L19 11"},
+        {"tag": "rect", "x": 3, "y": 11, "width": 18, "height": 6, "rx": 1.8},
+        {"tag": "path", "d": "M5.5 17v2M18.5 17v2"},
+        {"tag": "circle", "cx": 7, "cy": 14, "r": 1, "fill": "currentColor", "stroke": "none"},
+        {"tag": "circle", "cx": 17, "cy": 14, "r": 1, "fill": "currentColor", "stroke": "none"}
+      ]
+    }
+  },
+  "watch": {
+    "default": {
+      "shapes": [
+        {"tag": "path", "d": "M8.5 6.5 9.3 2.5h5.4l.8 4M8.5 17.5l.8 4h5.4l.8-4"},
+        {"tag": "rect", "x": 6.5, "y": 6.5, "width": 11, "height": 11, "rx": 3},
+        {"tag": "path", "d": "M12 9.5V12l1.6 1.2", "strokeWidth": 1.3}
+      ]
+    }
+  },
+  "cast": {
+    "default": {
+      "shapes": [
+        {"tag": "circle", "cx": 12, "cy": 12, "r": 8.5},
+        {"tag": "circle", "cx": 12, "cy": 12, "r": 2},
+        {"tag": "path", "d": "M12 3.5v3"}
+      ]
+    }
+  },
+  "alexa": {
+    "default": {
+      "shapes": [
+        {"tag": "path", "d": "M5 7v9.5c0 1.9 3.1 3.5 7 3.5s7-1.6 7-3.5V7"},
+        {"tag": "ellipse", "className": "device-ring", "cx": 12, "cy": 7, "rx": 7, "ry": 2.8},
+        {"tag": "path", "d": "M8.5 12.5h.01M12 13.2h.01M15.5 12.5h.01M10.2 15.6h.01M13.8 15.6h.01", "strokeWidth": 1.4}
+      ]
+    }
+  },
+  "group": {
+    "default": {
+      "shapes": [
+        {"tag": "rect", "x": 2.5, "y": 4.5, "width": 9, "height": 15, "rx": 2},
+        {"tag": "circle", "cx": 7, "cy": 14, "r": 2.3},
+        {"tag": "circle", "cx": 7, "cy": 8, "r": 0.6, "fill": "currentColor", "stroke": "none"},
+        {"tag": "path", "d": "M14 4.5h5.5a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H14"},
+        {"tag": "circle", "cx": 17, "cy": 14, "r": 1.6}
+      ]
+    }
+  },
+  "speaker": {
+    "default": {
+      "shapes": [
+        {"tag": "rect", "x": 5.5, "y": 2.5, "width": 13, "height": 19, "rx": 2.4},
+        {"tag": "circle", "cx": 12, "cy": 14.5, "r": 3.6},
+        {"tag": "circle", "cx": 12, "cy": 14.5, "r": 0.9, "fill": "currentColor", "stroke": "none"},
+        {"tag": "circle", "cx": 12, "cy": 6.6, "r": 1.3}
+      ]
+    }
+  }
+}

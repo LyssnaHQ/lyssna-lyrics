@@ -4,7 +4,7 @@ import { ignoredRoot } from "../dom";
 import { Spicetify } from "../compat";
 import type { Host, Root } from "../../host";
 import { getConnectDevicesApi, isLocalDevice, transferPlayback, type ConnectDevice } from "../../spotify-connect";
-import { DeviceIcon, type DeviceKind, type Platform } from "../device-icons";
+import { DeviceIcon, deviceKind } from "../device-icons";
 
 import { SETTINGS_CHANGED_EVENT, getSettings } from "../config";
 
@@ -70,23 +70,13 @@ function hideConnectTooltips() {
   }
 }
 
-const deviceKinds = new Map<string, DeviceKind>([
-  ["computer", "computer"], ["desktop", "desktop"], ["phone", "phone"], ["smartphone", "phone"],
-  ["tablet", "tablet"], ["tv", "tv"], ["stb", "tv"], ["castvideo", "tv"], ["avr", "receiver"],
-  ["receiver", "receiver"], ["gameconsole", "console"], ["console", "console"], ["automobile", "car"],
-  ["carthing", "car"], ["car", "car"], ["smartwatch", "watch"], ["watch", "watch"], ["castaudio", "cast"],
-  ["audiodongle", "cast"], ["cast", "cast"], ["alexa", "alexa"], ["group", "group"], ["speaker", "speaker"],
-]);
-const platforms = new Set<string>(["windows", "mac", "linux", "android", "playstation", "xbox"]);
-
 function PickerIcon({ device, fallback }: { device?: ConnectDevice | null; fallback?: SVGElement | null }) {
   const type = device?.type?.toLowerCase().replace(/[\s_-]/g, "") ?? "";
   const name = device?.name ?? "";
   const kind = device?.isGroup ? "group"
-    : /\b(echo|alexa)\b/i.test(name) ? "alexa" : deviceKinds.get(type);
-  const platform = device?.platform?.toLowerCase() ?? "";
+    : /\b(echo|alexa)\b/i.test(name) ? "alexa" : deviceKind(type);
   if (kind && device?.id !== "local_device") {
-    return <DeviceIcon kind={kind} platform={platforms.has(platform) ? platform as Platform : ""} size={24} />;
+    return <DeviceIcon kind={kind} platform={device?.platform?.toLowerCase()} size={24} />;
   }
   return <span className="SpotifyPlusDevicePickerDefaultIcon" aria-hidden="true" ref={(node) => {
     if (node && fallback) node.replaceChildren(fallback.cloneNode(true));
