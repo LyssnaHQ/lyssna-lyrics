@@ -1,6 +1,6 @@
 import { clamp01 } from "./unit-interval";
 import { focusWithoutScroll } from "./focus";
-import { preventDefault } from "./listen";
+import { listen, preventDefault } from "./listen";
 import { memo, useLayoutEffect, useRef, useState, type ReactNode, type RefObject, type UIEventHandler } from "react";
 import { createPortal } from "./host-dom";
 
@@ -68,21 +68,20 @@ export const OverlayScrollbar = memo(function OverlayScrollbar({ scroll, label, 
       frame = 0;
       rail.removeAttribute("data-near-edge");
     };
-    area.addEventListener("pointerenter", move);
-    area.addEventListener("pointermove", move, { passive: true });
-    area.addEventListener("pointerleave", leave);
+    const detach = [
+      listen(area, "pointerenter", move),
+      listen(area, "pointermove", move, { passive: true }),
+      listen(area, "pointerleave", leave),
+    ];
     return () => {
-      area.removeEventListener("pointerenter", move);
-      area.removeEventListener("pointermove", move);
-      area.removeEventListener("pointerleave", leave);
+      for (const remove of detach) remove();
       leave();
     };
   }, [edge]);
 
-  // Search updates need fresh geometry before paint. Reuse the observers
-  // if still attached. A replacement effect measures its own nodes below.
+  // The same scroller can show a new song or search. Refresh its geometry
+  // before paint. A replacement effect measures its own nodes below.
   useLayoutEffect(() => { refreshContent.current?.(); }, [contentKey]);
-  const attachmentKey = observeContent ? undefined : contentKey;
   useLayoutEffect(() => {
     const node = scroll.current;
     const rail = thumb.current;
@@ -95,7 +94,7 @@ export const OverlayScrollbar = memo(function OverlayScrollbar({ scroll, label, 
     const thumbSize = pixelWriter(rail, "--overlay-scroll-thumb-height");
     let extent = 0;
     let thumbHeight = 0;
-    let drag: { pointerId: number; top: number; travel: number; grabOffset: number } | undefined;
+    let drag: { pointerId: number; top: number; travel: number; grabOffset: number; detach: (() => void)[] } | undefined;
     const position = () => {
       const top = node.scrollTop;
       if (extent > 0 && !drag) rail.valueAsNumber = Math.max(0, Math.min(100, top / extent * 100));
@@ -176,14 +175,26 @@ export const OverlayScrollbar = memo(function OverlayScrollbar({ scroll, label, 
       preventDefault(event);
       focusWithoutScroll(rail);
       rail.setPointerCapture(event.pointerId);
-      drag = { pointerId: event.pointerId, top: bounds.top, travel, grabOffset };
+      drag = {
+        pointerId: event.pointerId,
+        top: bounds.top,
+        travel,
+        grabOffset,
+        detach: [
+          listen(rail, "pointermove", dragTo),
+          listen(rail, "pointerup", endDrag),
+          listen(rail, "pointercancel", endDrag),
+          listen(rail, "lostpointercapture", endDrag),
+        ],
+      };
       rail.setAttribute("data-dragging", "");
       dragTo(event);
     };
     const endDrag = (event?: PointerEvent) => {
       if (!drag || (event && event.pointerId !== drag.pointerId)) return;
-      const { pointerId } = drag;
+      const { pointerId, detach } = drag;
       drag = undefined;
+      for (const remove of detach) remove();
       if (rail.hasPointerCapture(pointerId)) rail.releasePointerCapture(pointerId);
       rail.removeAttribute("data-dragging");
       position();
@@ -198,16 +209,15 @@ export const OverlayScrollbar = memo(function OverlayScrollbar({ scroll, label, 
       if (lyrics && !fadeEdges && !rail.matches("[data-near-edge], :hover, :focus-visible")) return;
       position();
     };
-    if (lyrics) {
-      syncThumb.current = position;
-      rail.addEventListener("focus", position);
-      node.addEventListener("scrollend", position);
-    }
+    if (lyrics) syncThumb.current = position;
     let resizeTimer: ReturnType<typeof setTimeout> | undefined;
-    const resize = new ResizeObserver(() => {
-      if (!lyrics || drag) return measure();
+    const measureAfterResize = () => {
       clearTimeout(resizeTimer);
       resizeTimer = setTimeout(measure, 180);
+    };
+    const resize = new ResizeObserver(() => {
+      if (!lyrics || drag) measure();
+      else measureAfterResize();
     });
     resize.observe(node);
     resize.observe(area);
@@ -230,38 +240,34 @@ export const OverlayScrollbar = memo(function OverlayScrollbar({ scroll, label, 
         // Consume pending changes now so the observer does not measure twice.
         updateChildren(observer.takeRecords());
       };
+    } else {
+      refreshContent.current = () => {
+        endDrag();
+        measure();
+        // Preserve the follow-up measurement after the new lyrics settle.
+        if (lyrics) measureAfterResize();
+      };
     }
-    node.addEventListener("scroll", onScroll, { passive: true });
-    rail.addEventListener("pointerenter", measure);
-    rail.addEventListener("wheel", wheel, { passive: false });
-    rail.addEventListener("pointerdown", startDrag);
-    rail.addEventListener("pointermove", dragTo);
-    rail.addEventListener("pointerup", endDrag);
-    rail.addEventListener("pointercancel", endDrag);
-    rail.addEventListener("lostpointercapture", endDrag);
-    node.ownerDocument.fonts.addEventListener("loadingdone", measure);
+    const detach = [
+      listen(node, "scroll", onScroll, { passive: true }),
+      listen(rail, "pointerenter", measure),
+      listen(rail, "wheel", wheel, { passive: false }),
+      listen(rail, "pointerdown", startDrag),
+      listen(node.ownerDocument.fonts, "loadingdone", measure),
+    ];
+    if (lyrics) detach.push(listen(rail, "focus", position), listen(node, "scrollend", position));
     measure();
     return () => {
       resize.disconnect();
       clearTimeout(resizeTimer);
       children?.disconnect();
       refreshContent.current = undefined;
-      node.removeEventListener("scroll", onScroll);
       syncThumb.current = undefined;
-      rail.removeEventListener("focus", position);
-      node.removeEventListener("scrollend", position);
-      rail.removeEventListener("pointerenter", measure);
-      rail.removeEventListener("wheel", wheel);
-      rail.removeEventListener("pointerdown", startDrag);
-      rail.removeEventListener("pointermove", dragTo);
-      rail.removeEventListener("pointerup", endDrag);
-      rail.removeEventListener("pointercancel", endDrag);
-      rail.removeEventListener("lostpointercapture", endDrag);
+      for (const remove of detach) remove();
       endDrag();
-      node.ownerDocument.fonts.removeEventListener("loadingdone", measure);
       if (fadeEdges) node.removeAttribute("data-scroll-fade");
     };
-  }, [edge, scroll, attachmentKey, alignTo, observeContent, fadeEdges, browse]);
+  }, [edge, scroll, alignTo, observeContent, fadeEdges, browse]);
 
   const rail = <input ref={thumb} type="range" className="overlay-scrollbar" aria-label={label}
     min={0} max={100} step="any" defaultValue={0} onInput={(event) => {
