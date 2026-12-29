@@ -755,6 +755,8 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 5e973927 | Reuse playlist listen labels across updates | 1,353,510 | 691.87 |
 | baf6e9a8 | Expand packed assets with WebAssembly SIMD | 1,355,121 | 692.97 |
 | cde6bafc | Share recurring property names in the plugin build | 1,338,027 | 692.10 |
+| 50947559 | Skip redundant Now Playing observer work | 1,337,980 | 692.14 |
+| 2490e223 | Reuse shared ancestors across menu and sidebar updates | 1,338,246 | 692.25 |
 
 ## Clean builds at 6761838c
 
@@ -2676,6 +2678,14 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - At cde6bafc share the 45 long property names used at least 15 times in the minified entry. Keep the receiver, optional chaining and actual property names. Reversing 1,735 private and 1,734 regular replacements, including 188 optional accesses in each, restored baf6e9a8 byte for byte. Sharing 345 names in an earlier prototype saved 33,543 private bytes but added 0.83 ms to median startup. Escaping Unicode in the source did not reduce retained heap in full-file Node profiles.
 - Across 125 rotating Node VM imports with React, LinkeDOM, full notices, panel probes and local responses, private startup took 23.426, 21.900 and 22.081 ms at 5e973927, baf6e9a8 and cde6bafc. Startup plus all panels took 41.783, 40.272 and 40.497 ms. In 105 regular rounds startup went from 24.651 to 23.286 ms and the total from 41.848 to 40.295 ms. With WebAssembly absent, 125 private rounds measured 23.118 vs 23.243 ms at startup. These are local module timings and exclude Spotify, network latency and first paint.
 - Private file 1,063,265 to 1,047,732 bytes. Node gzip 483,053 to 483,199, Brotli quality 4 from 482,255 to 478,748 and quality 5 from 457,934 to 459,725. All three hosted panels stayed unchanged. A full Git archive reproduced the regular build, both companion builds completed and all five reading assets matched.
+
+## Menu and sidebar observers
+
+- At 50947559 stop scanning sidebar changes once the next frame is scheduled. Reuse the current Now Playing panel for visibility checks and avoid searching for playback controls that were already located. At 2490e223 reuse a shared ancestor within a single read-only observer delivery. After six levels without a shared path, defer to native closest. Text replacements in a Spotify menu still trigger both listeners unless the target belongs to a lyrics surface.
+- Used Chromium 161.0.8219.4 with 62,832 browser-generated mutation batches, 366,887 records, 402,536 inserted nodes and 192,680 removals. Both listeners matched the independent reference on every batch, including 22,003 positives. All 12,032 sidebar states agreed across four layouts with manually delivered records. The first text shortcut fired for lyrics inside a menu. Checking the target for a lyrics ancestor fixed the mismatch.
+- Against cde6bafc, 59 rotating median rounds replaying real records took 18.425 to 4.770 ms for 220 menu observer deliveries with 19,800 records, 6.315 to 2.355 ms for 528 scroll deliveries and 1.190 to 0.635 ms for 275 lyric updates. Text-only changes took 2.145 to 1.020 ms for 2,640 deliveries. A nested case rose from 0.150 to 0.210 ms for 1,210 deliveries. Checking for a lyrics class first slowed ordinary text updates. Manual class checks and deferring the lyrics lookup throughout a batch also lost.
+- In a separate 31-round profile using 15 nested wrappers with simulated deliveries on native elements, 130 sidebar bursts took 12.955, 5.405 and 5.395 ms at cde6bafc, 50947559 and 2490e223. For 585 ticker updates the medians were 2.425, 1.855 and 1.130 ms. For 780 lyric updates they were 4.570, 4.560 and 2.725 ms. The small menu-open case rose from 1.035 to 1.360 ms for 2,080 deliveries. These are local callback costs, excluding layout and Spotify.
+- Private file 1,047,732 to 1,047,951 bytes. Node gzip 483,199 to 483,329, Brotli quality 4 from 478,748 to 479,085 and quality 5 from 459,725 to 459,774. Across 109 rotating Node VM imports with local responses, startup measured 22.162 vs 22.031 ms and opening all panels including startup measured 40.675 vs 40.440 ms. The hosted panels stayed unchanged. A clean archive reproduced the regular bundle. Both companion builds completed and all five hosted reading files matched.
 
 ## Follow-up measurements
 
