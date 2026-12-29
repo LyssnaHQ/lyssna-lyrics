@@ -8,7 +8,9 @@ const playlistPath = /^\/playlist\/([A-Za-z0-9]{22})(?:[/?#]|$)/;
 const playlistFormat = /^(?:wrapped-\d{4}-|all-time-)/;
 const allTimePlaylist = "37i9dQZF1CKMFBxUbxRIAg";
 const playLabel = "lyssna-playlist-listens";
+const defaultNote = "How often you played it";
 type Listens = { count: number; note?: string; text?: string };
+type PaintedRow = { listens: Listens | undefined; label: HTMLElement | undefined };
 
 function readListens(attributes?: Record<string, string>): Listens | undefined {
   const value = attributes?.playCount;
@@ -28,12 +30,24 @@ function rowUid(row: HTMLElement, playlist: string, track: string) {
   }
 }
 
-function paint(row: HTMLElement, listens: Listens | undefined, colour: string) {
-  let label = row.querySelector<HTMLElement>(`.${playLabel}`);
-  if (!listens) { label?.remove(); return; }
-  const artist = row.querySelector("a[href^='/artist/']");
+function unchanged(previous: PaintedRow | undefined, listens: Listens | undefined) {
+  if (!previous || previous.listens !== listens) return false;
+  // Check the plugin's own attributes without watching every class and
+  // tooltip change in the main view.
+  const { label } = previous;
+  return !label || (label.className === playLabel && label.title === (listens?.note ?? defaultNote));
+}
+
+function firstArtist(row: HTMLElement) {
+  for (const link of row.getElementsByTagName("a")) {
+    if (link.getAttribute("href")?.startsWith("/artist/")) return link;
+  }
+}
+
+function paint(row: HTMLElement, listens: Listens | undefined, colour: string, label: HTMLElement | undefined) {
+  const artist = listens && firstArtist(row);
   const line = artist?.parentElement;
-  if (!line) { label?.remove(); return; }
+  if (!listens || !artist || !line) { label?.remove(); return; }
   const text = listens.text ??= `${listens.count.toLocaleString()} ${listens.count === 1 ? "listen" : "listens"}`;
   for (let child = line.firstElementChild; child; child = child.nextElementSibling) {
     if (child !== label && child.textContent?.trim() === text) {
@@ -48,9 +62,67 @@ function paint(row: HTMLElement, listens: Listens | undefined, colour: string) {
     label.style.setProperty("--playlist-listens-colour", colour);
   }
   if (label.textContent !== text) label.textContent = text;
-  const title = listens.note ?? "How often you played it";
+  const title = listens.note ?? defaultNote;
   if (label.title !== title) label.title = title;
   if (label.parentElement !== line || label.nextElementSibling !== artist) line.insertBefore(label, artist);
+  return label;
+}
+
+function observeLabels(main: HTMLElement, colour: string, rowListens: (row: HTMLElement) => Listens | undefined) {
+  let frame = 0;
+  let painted = new WeakMap<Node, PaintedRow>();
+  let rowCount = 0;
+
+  function reconcile() {
+    frame = 0;
+    const rows = main.querySelectorAll<HTMLElement>(rowSelector);
+    rowCount = rows.length;
+    for (const row of rows) {
+      // Spotify can change the track or UID in React without editing this row.
+      const listens = rowListens(row);
+      if (unchanged(painted.get(row), listens)) continue;
+      const labels = row.getElementsByClassName(playLabel);
+      // This collection is live. Count duplicates before moving or removing a label.
+      const count = labels.length;
+      const label = paint(row, listens, colour, labels[0] as HTMLElement | undefined);
+      if (count > 1) painted.delete(row);
+      else painted.set(row, { listens, label });
+    }
+    // Ignore label changes made by this synchronous pass.
+    observer.takeRecords();
+  }
+
+  const observer = new MutationObserver(records => {
+    for (const record of records) {
+      // With a full list replacement, forget all rows in one step.
+      if (records.length >= rowCount || record.addedNodes.length >= rowCount) {
+        painted = new WeakMap();
+        break;
+      }
+      for (let node: Node | null = record.target; node && node !== main; node = node.parentNode) {
+        painted.delete(node);
+      }
+      // An offscreen row may have changed while detached.
+      for (const node of record.addedNodes) {
+        if (!(node instanceof Element)) continue;
+        painted.delete(node);
+        if (node.firstElementChild) node.querySelectorAll(rowSelector).forEach(row => painted.delete(row));
+      }
+    }
+    // In-place text edits can affect native listen counts. Invalidate
+    // them for the next pass without scheduling extra frames.
+    if (!frame && records.some(r => r.type !== "characterData")) frame = requestAnimationFrame(reconcile);
+  });
+  reconcile();
+  observer.observe(main, {
+    childList: true, subtree: true, characterData: true,
+    attributes: true, attributeFilter: ["href", "aria-rowindex", "data-uri"],
+  });
+  return () => {
+    observer.disconnect();
+    cancelAnimationFrame(frame);
+    main.querySelectorAll(`.${playLabel}`).forEach(label => label.remove());
+  };
 }
 
 export function startPlaylistListens(host: Host) {
@@ -64,15 +136,7 @@ export function startPlaylistListens(host: Host) {
   async function watch(id: string) {
     const playlist = `spotify:playlist:${id}`;
     let active = true;
-    let frame = 0;
-    let observer: MutationObserver | undefined;
-    let main: HTMLElement | null | undefined;
-    cleanup = () => {
-      active = false;
-      observer?.disconnect();
-      cancelAnimationFrame(frame);
-      main?.querySelectorAll(`.${playLabel}`).forEach(label => label.remove());
-    };
+    cleanup = () => { active = false; };
 
     const format = (await readMetadata(playlist))?.formatListData?.type ?? "";
     if (!active || (id !== allTimePlaylist && !playlistFormat.test(format))) return;
@@ -98,30 +162,19 @@ export function startPlaylistListens(host: Host) {
       if (offset >= (page.totalLength ?? offset)) break;
     }
     if (!active || !hasListens) return;
-    main = host.mainView();
+    const main = host.mainView();
     if (!main) return;
 
-    function reconcile() {
-      frame = 0;
-      for (const row of main!.querySelectorAll<HTMLElement>(rowSelector)) {
-        const track = playlistTrackRow(row);
-        if (!track || (track.context && track.context !== playlist)) { paint(row, undefined, colour); continue; }
-        let listens = byTrack.get(track.uri);
-        if (listens === null) {
-          const uid = rowUid(row, playlist, track.uri);
-          listens = uid ? byUid.get(uid) : undefined;
-        }
-        paint(row, listens, colour);
-      }
-      // The synchronous pass already covered every visible row. Discard
-      // the label insertions and text changes made by paint itself.
-      observer?.takeRecords();
+    function rowListens(row: HTMLElement) {
+      const track = playlistTrackRow(row);
+      if (!track || (track.context && track.context !== playlist)) return;
+      const listens = byTrack.get(track.uri);
+      if (listens !== null) return listens;
+      const uid = rowUid(row, playlist, track.uri);
+      return uid ? byUid.get(uid) : undefined;
     }
-    observer = new MutationObserver(() => {
-      if (!frame) frame = requestAnimationFrame(reconcile);
-    });
-    observer.observe(main, { childList: true, subtree: true, attributes: true, attributeFilter: ["href", "aria-rowindex", "data-uri"] });
-    reconcile();
+
+    cleanup = observeLabels(main, colour, rowListens);
   }
 
   function sync(location = host.viewLocation()) {
