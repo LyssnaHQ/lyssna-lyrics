@@ -53,6 +53,17 @@ function registerPlaybackGlow(doc: Document) {
   glowDocuments.add(doc);
 }
 
+export function InstrumentalMessage({ lyrics, settings }: { lyrics: Lyrics; settings: Settings }) {
+  return (
+    <div className="lyrics-message" data-rainbow-lyrics={rainbowMode(settings.lyrics_rainbow, settings.reduce_motion)}>
+      <Music2 />
+      <h2 className="rainbow-text">Instrumental</h2>
+      <p className="rainbow-text">Enjoy the music</p>
+      <LyricCredits lyrics={lyrics} />
+    </div>
+  );
+}
+
 export function LyricsDisplay({
   lyrics,
   positionMs,
@@ -684,15 +695,7 @@ export function LyricsDisplay({
   useLayoutEffect(() => {
     if (inkFrames) for (const draw of inkFrames) draw(lyricTime);
   });
-  if (lyrics.instrumental)
-    return (
-      <div className="lyrics-message" data-rainbow-lyrics={rainbowMode(settings.lyrics_rainbow, settings.reduce_motion)}>
-        <Music2 />
-        <h2 className="rainbow-text">Instrumental</h2>
-        <p className="rainbow-text">Enjoy the music</p>
-        <LyricCredits lyrics={lyrics} />
-      </div>
-    );
+  if (lyrics.instrumental) return <InstrumentalMessage lyrics={lyrics} settings={settings} />;
   return (
     <div
       className={`lyrics-display ${compact ? "compact" : ""} ${footerMode !== "off" ? "has-pinned-footer" : ""} ${!lyrics.synced ? "static-lyrics" : ""} ${settings.reduce_motion ? "reduce-motion" : ""} ${settings.lyrics_simple ? "simple-lyrics" : ""} ${settings.lyrics_right_align ? "lyrics-right" : ""} ${!!settings.lyrics_flip_duet !== rightToLeft ? "lyrics-flip-duet" : ""} ${settings.lyrics_wide_duet === false ? "" : "lyrics-wide-duet"} ${lyrics.synced && settings.lyrics_line_hover ? "lyrics-line-hover" : ""} ${hasDuet ? "has-duet" : ""} ${settings.lyrics_minimal && !compact ? "minimal" : ""} ${highlighter ? "highlighter" : ""} ${settings.lyrics_keep_overlaps !== false ? "keep-overlaps" : ""} ${lyrics.synced && lyrics.lines.length && lyricTime >= lastEnd ? "all-sung" : ""} ${settings.lyrics_credits_follow && creditsRight ? "credits-right" : ""}`}

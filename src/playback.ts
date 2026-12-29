@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCommittedRef } from "./component-refs";
 import type { Host } from "./host";
 import { watchPlaybackFrames } from "./playback-frames";
 import { isLocalArtwork } from "./lyssna/local-artwork";
@@ -91,12 +92,26 @@ export function usePlayback(host: Host, watchNarration = false) {
 
 export type PositionFrame = { current: ((position: number) => boolean) | undefined };
 
+const exactPosition = (position: number) => position;
+const advance = (revision: number) => revision + 1;
+
 export function usePosition(host: Host, playing: boolean, view: Window = window, read = host.position, minIntervalMs = 0,
-  frameConsumer?: PositionFrame) {
-  const [position, setPosition] = useState(read);
-  useLayoutEffect(() => { setPosition(read()); }, [read]);
-  useEffect(() => watchPosition(host, playing, view, read, minIntervalMs, setPosition, frameConsumer),
-    [host, playing, view, read, minIntervalMs, frameConsumer]);
+  frameConsumer?: PositionFrame, select: (position: number) => number | boolean = exactPosition) {
+  // Keep the raw sample so timed lyrics start at the right position even
+  // when the loading screen skipped every frame since the last seek.
+  const latest = useRef<number>(undefined);
+  const position = latest.current ??= read();
+  const [, refresh] = useState(0);
+  const receive = useCommittedRef((next: number) => {
+    const previous = latest.current ?? position;
+    latest.current = next;
+    // A seek can arrive before React commits the last update, or undo it.
+    const value = select(next);
+    if (!Object.is(value, select(position)) || !Object.is(value, select(previous))) refresh(advance);
+  });
+  useLayoutEffect(() => { receive.current(read()); }, [read, receive]);
+  useEffect(() => watchPosition(host, playing, view, read, minIntervalMs, next => receive.current(next), frameConsumer),
+    [host, playing, view, read, minIntervalMs, frameConsumer, receive]);
   return position;
 }
 

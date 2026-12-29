@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type MouseEvent, type RefObject }
 import { FilePenLine, MessagesSquare, MicVocal } from "lucide-react";
 import type { Host, Track } from "./host";
 import { logDiagnostic, registerDiagnosticSampler } from "./diagnostics";
-import { LyricsDisplay, LyricsSkeleton, WriterCredits } from "./lyssna/renderer";
+import { InstrumentalMessage, LyricsDisplay, LyricsSkeleton, WriterCredits } from "./lyssna/renderer";
 import { rainbowMode } from "./lyssna/rainbow-text";
 import { markerColour } from "./lyssna/highlighter";
 import { SpaceGravityLyrics } from "./lyssna/space-gravity-lyrics";
@@ -120,9 +120,13 @@ export function TrackLyrics({ track, host, playing, settings, compact = false, v
   const estimateTiming = settings.experimental_word_sync || gravity || (!lyrics?.synced && settings.lyrics_highlighter);
   const rendered = useRenderedLyrics(lyrics, track.id, duration, settings, host, estimateTiming, settings.romanization_below, submittedLyrics);
   const frameConsumer = useRef<((position: number) => boolean) | undefined>(undefined);
-  // Only the queue and credits need time while waiting or showing static text.
   const timed = wrappedCue || (rendered?.synced && !rendered.instrumental && rendered.lines.length);
-  const position = usePosition(host, playing, view, localPlayback?.read, timed ? 0 : 250, frameConsumer);
+  // Loading, missing and instrumental screens only need the preload window.
+  const queueOnly = !wrappedCue && (!rendered || rendered.instrumental);
+  const canPreload = playing && !localPlayback && !wrappedCue && duration > 0;
+  const nearFinish = (position: number) => canPreload && position >= duration - 10_000 && position < duration;
+  const position = usePosition(host, playing, view, localPlayback?.read, timed ? 0 : 250, frameConsumer,
+    queueOnly ? nearFinish : undefined);
   const offset = settings.lyric_offset_ms + (settings.lyric_song_offsets[track.id] ?? 0);
   // Spotify's progress can still report the previous position while a preview seek settles.
   const pendingCue = wrappedCue && performance.now() - wrappedCue.requestedAt < 750 &&
@@ -148,8 +152,7 @@ export function TrackLyrics({ track, host, playing, settings, compact = false, v
     return () => { active = false; };
   }, [track, duration, host, lyrics, appleEnabled, waiting]);
   const { lyrics_source_order, lyrics_sources_disabled, lyrics_display_uncurated } = settings;
-  const nearEnd = playing && !localPlayback && !wrappedCue && duration > 0 &&
-    position >= duration - 10_000 && position < duration;
+  const nearEnd = nearFinish(position);
   useEffect(() => {
     if (!nearEnd || view.document.hidden || !navigator.onLine || host.repeat() === "track") return;
     let active = true;
@@ -173,7 +176,7 @@ export function TrackLyrics({ track, host, playing, settings, compact = false, v
   }, [nearEnd, host, lyrics_source_order, lyrics_sources_disabled, lyrics_display_uncurated, track.id, view]);
   const fallbackWriters = extraWriters?.trackId === track.id && extraWriters.lyrics === lyrics &&
     extraWriters.appleEnabled === appleEnabled ? extraWriters.names : undefined;
-  const queueSecond = fullView && settings.lyrics_up_next && duration > 0 && position >= duration - 30_000
+  const queueSecond = !queueOnly && fullView && settings.lyrics_up_next && duration > 0 && position >= duration - 30_000
     ? Math.floor(position / 1000) : undefined;
   const upNext = useMemo(() => {
     const upcoming = queueSecond === undefined ? undefined : host.upcoming();
@@ -204,7 +207,8 @@ export function TrackLyrics({ track, host, playing, settings, compact = false, v
     });
     return <div ref={lyricSizeSample} style={{ display: "contents" }} onContextMenu={openQuoteMenu}>
       <span ref={playMarker} hidden />
-      {gravity && rendered.synced && rendered.lines.some((line) => line.words.length)
+      {rendered.instrumental ? <InstrumentalMessage lyrics={rendered} settings={settings} />
+        : gravity && rendered.synced && rendered.lines.some((line) => line.words.length)
         ? <SpaceGravityLyrics lyrics={rendered} time={time} offset={offset}
           frameConsumer={wrappedCue ? undefined : frameConsumer} reduceMotion={settings.reduce_motion}
           rainbow={settings.lyrics_rainbow}
