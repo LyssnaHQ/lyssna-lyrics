@@ -728,6 +728,7 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | fed72bcf | Combine Kawarp's two noise permutations | 1,352,816 | 689.01 |
 | edaa6900 | Pack device drawings and reuse unchanged icons | 1,349,688 | 688.97 |
 | f38d829f | Reuse Connect rows and ignore stale polls | 1,350,307 | 689.20 |
+| 4eb13d8d | Scope Connect scans and overlay listeners | 1,350,098 | 689.53 |
 
 ## Clean builds at 6761838c
 
@@ -2478,6 +2479,13 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - At f38d829f retain only the currently displayed rows. Snapshot the display and playback fields so reused objects from Connect cannot silently change a transfer target. Earlier builds let a delayed response replace a newer device list or close a reopened picker. The delayed reply profiles now keep the newest list, allow reopening during the initial request and preserve local and remote transfers. For ordinary polls 411 rendered states and 394 transfer and notification calls matched.
 - Across 71 rotating runs in Node, React and LinkeDOM, 80 simulated polls of 24 devices took 6.668 ms before both changes, 2.773 with just the icon change and 0.216 with both. For one renamed device per poll the medians were 6.605, 2.717 and 0.712 ms. With every type rotating they were 21.784, 21.109 and 21.140 ms. Six unchanged devices took 2.221, 1.225 and 0.231 ms. These are aggregate wall times with synchronous React commits, excluding the Spotify API, host layout and the 2.5 second interval. Serializing the whole list skipped stable renders but repeated work on every row after a single change.
 - Combined private size fell from 1,062,616 to 1,060,063 bytes. Node gzip rose from 480,044 to 480,259 bytes. The three cached panels stayed byte-identical. A clean install reproduced the regular module, the companion and event builds completed and the five hosted reading assets matched.
+
+## Connect controls and overlays
+
+- At 4eb13d8d hide the native sidebar and managed buttons with scoped CSS. Track each replacement by its source element so it follows a move and disappears on removal. Keep Spotify's inline visibility, tab order and accessibility attributes intact. An initial unscoped rule also hid 25 of 800 simulated insertions inside lyrics. With those containers excluded, matching the compiled selector reproduced all 800 visible layouts, 117 interactions and 24 setting changes. The 411 poll states, 394 host calls and delayed response profiles also matched.
+- In 63 rotating local React and LinkeDOM runs, 64 mixed observer deliveries took a median 0.577 vs 0.215 ms closed and 0.623 vs 0.240 ms open. For 72 queue insertions the medians were 0.770 vs 0.529 ms closed and 1.115 vs 0.673 ms open. Checking for detached buttons raised 3,000 removal-only deliveries from 0.020 to 0.106 ms closed. For 72 lyrics batches the change was 0.205 to 0.213 ms.
+- Reuse the tooltip and attach scroll and resize listeners only while visible. In 61 local runs, 100 hover cycles took 2.055 vs 0.363 ms. For 320 unrelated scrolls, the open picker made zero geometry reads, previously 640. All 99 modeled tooltip positions and 54 full-width picker positions matched. The 45 narrower cases now respect the existing 16 px margin on both sides. These figures use simulated geometry and exclude browser layout, style recalculation and Spotify.
+- The private module fell 93 bytes to 1,059,970. Local gzip rose by 469 bytes and Brotli quality 5 by 124. The three cached panels stayed identical. A fresh install reproduced the regular output, companion and event builds completed and all five hosted reading assets matched.
 
 ## Follow-up measurements
 
