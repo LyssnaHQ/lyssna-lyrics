@@ -2,7 +2,7 @@ import { ignoreFailure } from "../ignore-failure";
 import { preventDefault } from "../listen";
 import { watchAmbience } from "./ambience-clock";
 import { memo, useEffect, useRef, useState, type CSSProperties } from "react";
-import Kawarp from "../../vendor/kawarp-core-1.4.0";
+import type Kawarp from "../../vendor/kawarp-core-1.4.0";
 import { drawLocalArtwork, isLocalArtwork } from "./local-artwork";
 
 export const Ambience = memo(function Ambience({
@@ -23,7 +23,6 @@ export const Ambience = memo(function Ambience({
 }) {
   const source = image ?? "",
     surface = useRef<HTMLCanvasElement>(null),
-    renderer = useRef<Kawarp | null>(null),
     clock = useRef<ReturnType<typeof watchAmbience> | null>(null),
     following = useRef<HTMLVideoElement | null>(null),
     artwork = useRef(source),
@@ -47,29 +46,25 @@ export const Ambience = memo(function Ambience({
   useEffect(() => {
     const canvas = surface.current;
     if (!canvas) return;
-    let engine: Kawarp;
+    let watching: ReturnType<typeof watchAmbience>;
     try {
-      engine = new Kawarp(canvas);
+      watching = watchAmbience(canvas, motion, following);
     } catch {
       // The GPU may still be coming back; try again shortly.
       const retry = setTimeout(() => setGeneration((value) => value + 1), 2000);
       return () => clearTimeout(retry);
     }
-    renderer.current = engine;
+    clock.current = watching;
     const lost = (event: Event) => {
       preventDefault(event);
       setGeneration((value) => value + 1);
     };
     canvas.addEventListener("webglcontextlost", lost);
-    const watching = watchAmbience(canvas, engine, motion, following);
-    clock.current = watching;
     return () => {
       canvas.removeEventListener("webglcontextlost", lost);
       watching.stop();
       clock.current = null;
-      renderer.current = null;
       following.current = null;
-      engine.dispose();
       // A removed background won't reuse the drawing buffer. Leave a still
       // mounted canvas alone if React is restarting its effects.
       if (!canvas.isConnected) {
@@ -80,20 +75,19 @@ export const Ambience = memo(function Ambience({
   }, [generation]);
   useEffect(() => {
     const canvas = surface.current;
-    if (!findVideo || !canvas) return;
-    const engine = renderer.current;
     const watching = clock.current;
-    if (!engine || !watching) return;
+    if (!findVideo || !canvas || !watching) return;
+    const { engine } = watching;
     const failed = new WeakSet<HTMLVideoElement>();
     const stopFollowing = () => {
-      if (!following.current || renderer.current !== engine) return;
+      if (!following.current || clock.current !== watching) return;
       following.current = null;
       delete surface.current?.dataset.source;
       engine.unloadVideo();
       const cover = artwork.current;
       if (cover)
         void loadCover(engine, cover, canvas.ownerDocument, () =>
-          renderer.current === engine && artwork.current === cover && !following.current)
+          clock.current === watching && artwork.current === cover && !following.current)
           .then(loaded => { if (loaded) clock.current?.restart(); })
           .catch(ignoreFailure);
     };
@@ -130,14 +124,15 @@ export const Ambience = memo(function Ambience({
     };
   }, [findVideo, generation]);
   useEffect(() => {
-    if (!source || !surface.current || !renderer.current) return;
+    const watching = clock.current;
+    if (!source || !surface.current || !watching) return;
     let cancelled = false;
-    const engine = renderer.current;
+    const { engine } = watching;
     // stopFollowing can start an image load even if the video was already
     // playing when this source arrived. Cancel that request on song change too.
     if (following.current) return () => engine.cancelImage();
     void loadCover(engine, source, surface.current.ownerDocument, () =>
-      !cancelled && renderer.current === engine && artwork.current === source && !following.current)
+      !cancelled && clock.current === watching && artwork.current === source && !following.current)
       .then(loaded => {
         if (loaded && !cancelled) clock.current?.restart();
       })
@@ -154,13 +149,7 @@ export const Ambience = memo(function Ambience({
       style={{ "--ambience-brightness": brightness / 100 } as CSSProperties}
       aria-hidden="true"
     >
-      <canvas
-        key={generation}
-        width={512}
-        height={288}
-        ref={surface}
-        className="ambient-layer"
-      />
+      <canvas key={generation} ref={surface} className="ambient-layer" />
       {isLocalArtwork(source) && (loadedLocalCover?.source !== source || loadedLocalCover.generation !== generation) &&
         <img className="ambient-local-cover" src={source} alt="" />}
       <div className="ambient-shade" />

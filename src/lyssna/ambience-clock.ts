@@ -1,5 +1,5 @@
 import type { RefObject } from "react";
-import type Kawarp from "../../vendor/kawarp-core-1.4.0";
+import Kawarp from "../../vendor/kawarp-core-1.4.0";
 import { listen } from "../listen";
 import { motionPreference } from "../motion-preference";
 import { cappedFps } from "./frame-cap";
@@ -8,7 +8,6 @@ import { onWindowActivity, windowActivity } from "./window-activity";
 /** One clock per surface. Popouts have their own document and display rate. */
 export function watchAmbience(
   canvas: HTMLCanvasElement,
-  engine: Kawarp,
   motion: RefObject<boolean>,
   following: RefObject<HTMLVideoElement | null>,
 ) {
@@ -81,8 +80,7 @@ export function watchAmbience(
     if (running()) frame = view.requestAnimationFrame(tick);
   }
 
-  function resize() {
-    if (disposed) return;
+  function measure() {
     const box = canvas.getBoundingClientRect();
     const minimized = main ? windowActivity().minimized : page.hidden;
     const longest = minimized ? 320 : 640;
@@ -90,20 +88,27 @@ export function watchAmbience(
     const width = Math.max(1, Math.round(box.width * scale));
     const height = Math.max(1, Math.round(box.height * scale));
     // Focus and layout notifications can repeat without a pixel changing.
-    if (canvas.width === width && canvas.height === height && active === drawable()) return;
+    if (canvas.width === width && canvas.height === height) return false;
     if (canvas.width !== width) canvas.width = width;
     if (canvas.height !== height) canvas.height = height;
-    restart();
+    return true;
+  }
+
+  function resize() {
+    if (!disposed && (measure() || active !== drawable())) restart();
   }
 
   const sizes = new ResizeObserver(resize);
-  sizes.observe(canvas);
-  resize();
   const observer = new IntersectionObserver((entries) => {
     visible = entries[entries.length - 1]?.isIntersecting ?? false;
     if (active !== drawable()) restart();
   });
+  // CSS sets the display size. Allocate WebGL at that size on the first draw.
+  measure();
+  const engine = new Kawarp(canvas);
+  sizes.observe(canvas);
   observer.observe(canvas);
+  restart();
   const detach = [
     listen(page, "visibilitychange", resize),
     listen(reduced, "change", restart),
@@ -119,6 +124,7 @@ export function watchAmbience(
     sizes.disconnect();
     observer.disconnect();
     for (const remove of detach) remove();
+    engine.dispose();
   }
-  return { restart, follow, stop };
+  return { engine, restart, follow, stop };
 }
