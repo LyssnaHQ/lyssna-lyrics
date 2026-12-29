@@ -711,6 +711,8 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | ce17839a | Reuse DEFLATE history and bound suffix prices | 1,359,953 | 689.18 |
 | c86da6b5 | Skip playback renders on lyric message screens | 1,360,297 | 689.34 |
 | 616fb309 | Separate the lyric playback clock and queue | 1,360,629 | 689.55 |
+| f78f74ec | Reuse geometry and word state in Space Gravity | 1,361,104 | 689.70 |
+| 523bd0b3 | Sample window movement in the active scene | 1,360,982 | 689.69 |
 
 ## Clean builds at 6761838c
 
@@ -2342,6 +2344,20 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - Forcing the entire 6.25 seconds into one synchronous task exposed two transient timing differences on simultaneous resume and click. One countdown animation picked up the new sample a step later. One queue card picked it up a step earlier, with one more lookup. Both cases matched when the scheduler could run between steps, even with the click in the same step. A single-component memo kept the artificial order but saved less time. Reusing guide callbacks also gave mixed results. Check rapid resume and seek in Spotify. No live browser was available.
 - With counters removed, 31 alternating pairs after three warmups took median 53.149 vs 49.398 ms for synced lyrics, 52.498 vs 48.103 ms with 200 ms progress and 11.278 vs 10.245 ms for static lyrics. Missing and instrumental stayed close, loading went from 0.790 to 0.801 ms. Over 45 seconds, duet took 19.605 vs 18.132 ms, Highlighter 33.117 vs 30.957 and source switching with review enabled 32.189 vs 27.076. A 15 second preview took 11.564 vs 10.060. Space Gravity with Highlighter took 27.404 vs 25.205 over 26 seconds with 35 lines. Excludes layout, painting, real player events and GPU work.
 - In 13 alternating rounds of 118 simultaneous mounts with forced garbage collection, median retained heap per view increased by 568 to 866 bytes on five-line timed and static tracks, loading and instrumental messages. Regular build +332 bytes, private +336 to 1,070,763 bytes, Node gzip +214 to 481,765 and local Brotli 5 +141 to 454,752. No extra panel downloads on update. Clean install reproduced the regular build. Verified all five reading assets, companion builds and private panel recovery.
+
+## Space Gravity motion and placement
+
+- Reuse each word's position during separation and skip the two remainder operations when a rotation is already in range. Keep the addition that determines rounding at the wrap boundary. Use the measured half-diagonal to rule out distant pairs, and reuse the sine and cosine across contacts at the same angle. The entry frame now records whether a word has spawned, including frame zero when restoring a view.
+- With the generated physics modules, median time over 33 alternating runs of 910 frames went from 1.595 to 1.174 ms at 26 words, 3.771 to 2.726 at 48 and 16.092 to 11.632 at 120. With contact enabled, 52 moving words took 11.616 to 8.369 ms and 93 crowded words took 75.496 to 52.711. Placing 910 words in a rotating set of 37 took 7.450 to 6.317 ms.
+- Across 29 paired samples of the scene loop including simulated style writes, resizes, remounts, motion changes and view changes, 474 frames took 9.499 to 8.542 ms for 29 words and 36.070 to 31.545 ms for 96 with collisions. These are Node and LinkeDOM measurements. They exclude browser layout, painting and GPU work.
+- The original and final modules agreed on 1,464,502 overlap checks, 26,179 seeded placements, 2,281,545 motion states and 1,231,852 angle and speed inputs. In the scene loop, 17,045 frames matched across seven configurations with artwork, external windows, links, the visualiser, frame limits and reduced motion. Dropped an earlier circle-only version because a collision that enlarged a word after resizing changed which later pairs were eligible. The old per-axis bound still applies in that case.
+- Retained heap after forced collection rose from about 380 to 444 bytes per simulated word, about 7.5 KiB at 120 words. Removing a spread copy and separate flag offset part of the cost. Setup measurements varied when one loop shared several object shapes. Separate allocation loops over 300 groups of 120 words took 2.965 to 2.116 ms (median of 31 samples). The private plugin grew by 483 bytes to 1,071,246. All three cached panel files stayed identical.
+
+## Window movement during Space Gravity
+
+- 523bd0b3. Let each animated scene sample its own window. Removed the main lyrics view's unconditional position read and, when gravity was enabled, its 100 ms timer. While a scene is running, keep the main window's 10 Hz sampling schedule, read external windows on every animation step and smooth velocity between samples. Ignore invalid coordinates. During a continuous drag the main window now samples on the first eligible frame, which can change the instant of a throw.
+- With matching 100 ms position samples, 43,200 frames matched at 15, 60 and 144 Hz and irregular frame intervals with ten frame cap configurations. The irregular 15 fps run used 234 position reads instead of 247. Another 7,490 frames with stationary windows and 2,760 moving external frames matched through resizing, motion settings and remounts. Over 603 simulated frames, a reduced-motion view used zero reads instead of one and the active 32-word case used 101 in both versions. No live Spotify timing or power measurements.
+- The private module fell from 1,071,246 to 1,071,112 bytes. Local gzip went from 481,925 to 481,877, Brotli quality 4 from 480,082 to 479,862. All 223,435 bytes in the three cached panels stayed identical.
 
 ## Follow-up measurements
 
