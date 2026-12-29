@@ -3,15 +3,28 @@ import { codeWidths, lengths, distances, writeBlock } from "./deflate-block.mjs"
 // For the text sections, search a three-byte chain to retain short
 // matches through hash collisions. For large standalone files, use the
 // faster four-byte chain and one direct lookup for a three-byte match.
-function matchTable(input, prefix, text) {
-  const short = text ? null : new Int32Array(65536).fill(-1);
-  const heads = new Int32Array(65536).fill(-1);
-  const previous = new Int32Array(32768);
-  const start = new Uint32Array(input.length + 1);
+function createTable(input, text, capacity) {
+  // Store positions plus one so zero means "no history". Chain links
+  // store distances. Anything beyond 32 KiB ends the search.
+  const Position = input.length > 0xffffffff ? Float64Array : Uint32Array;
+  const short = text ? null : new Position(65536);
+  const heads = new Position(65536);
+  const previous = new Uint16Array(32768);
+  // Each position can improve the match length at most 256 times.
+  const counts = new Uint16Array(capacity);
   // Store the match once for all pricing passes. From the low bit up,
   // each entry holds a 16-bit distance, a 9-bit length and the distance
-  // symbol. The last start slot gives the end of the final range.
-  let matches = new Uint32Array(input.length * 3);
+  // symbol. The planner consumes each position's matches in order.
+  const matches = new Uint32Array(Math.ceil(capacity * (text ? 1.5 : 2)));
+  return { short, heads, previous, counts, matches, count: 0 };
+}
+
+function matchTable(input, from, end, table) {
+  const { short, heads, previous, counts } = table;
+  const width = short ? 4 : 3;
+  const mask = short ? -1 : 0xffffff;
+  const bytes = new DataView(input.buffer, input.byteOffset, input.length);
+  let { matches } = table;
   let count = 0;
   function add(size, back) {
     if (count === matches.length) {
@@ -21,35 +34,51 @@ function matchTable(input, prefix, text) {
     }
     matches[count++] = distances.symbol[back] << 25 | size << 16 | back;
   }
-  for (let i = 0; i < input.length; i++) {
-    start[i] = count;
-    if (i + 2 >= input.length) continue;
-    const key = input[i] | input[i + 1] << 8 | input[i + 2] << 16;
-    const hash = Math.imul(key, 0x9e3779b1) >>> 16;
-    const chain = text ? hash : Math.imul(key ^ input[i + 3] << 24, 0x9e3779b1) >>> 16;
+
+  // Index positions at the end of a block too. They can match in the
+  // next block, but matches here must stop at this block's end.
+  for (let i = from; i < end; i++) {
+    if (i + 2 >= input.length) { counts[i - from] = 0; continue; }
+    const start = count;
+    // Earlier positions always have four readable bytes. Only the last
+    // three-byte key of the input needs a shorter read.
+    const word = i + 3 < input.length
+      ? bytes.getInt32(i, true)
+      : bytes.getUint16(i, true) | input[i + 2] << 16;
+    const key = word & mask;
+    const chain = Math.imul(key, 0x9e3779b1) >>> 16;
+    const head = heads[chain] - 1;
     const first = Math.max(0, i - 32768);
     if (short) {
-      const near = short[hash];
-      short[hash] = i;
-      if (i >= prefix && near >= first && input[i] === input[near] &&
-          input[i + 1] === input[near + 1] && input[i + 2] === input[near + 2])
-        add(3, i - near);
+      const prefix = word & 0xffffff;
+      const hash = Math.imul(prefix, 0x9e3779b1) >>> 16;
+      const near = short[hash] - 1;
+      short[hash] = i + 1;
+      if (i + 2 < end && near >= first) {
+        // If the nearest four-byte match is the same, the planner
+        // already considers its three-byte prefix at the same price.
+        const other = bytes.getInt32(near, true);
+        const covered = near === head && i + 3 < end && other === word;
+        if (!covered && (other & 0xffffff) === prefix) add(3, i - near);
+      }
     }
-    const max = i < prefix ? 0 : Math.min(258, input.length - i);
-    let tried = text ? 2 : 3, left = text ? 256 : 96;
-    for (let j = heads[chain]; tried < max && j >= first && left-- > 0; j = previous[j & 32767]) {
-      if (input[j + tried] !== input[i + tried] || input[i] !== input[j] || input[i + 1] !== input[j + 1]) continue;
-      let n = 2;
+    const max = Math.min(258, end - i);
+    let tried = width - 1, left = short ? 96 : 256;
+    for (let j = tried < max ? head : -1; j >= first && left-- > 0; j -= previous[j & 32767]) {
+      if (input[j + tried] !== input[i + tried] || (bytes.getInt32(j, true) & mask) !== key) continue;
+      let n = width;
       while (n < max && input[i + n] === input[j + n]) n++;
       if (n <= tried) continue;
       add(n, i - j);
+      if (n === max) break;
       tried = n;
     }
-    previous[i & 32767] = heads[chain];
-    heads[chain] = i;
+    previous[i & 32767] = Math.min(32769, i - head);
+    heads[chain] = i + 1;
+    counts[i - from] = count - start;
   }
-  start[input.length] = count;
-  return { start, matches };
+  table.count = count;
+  table.matches = matches;
 }
 
 // The first pass uses fixed costs. Later passes estimate the bit cost
@@ -68,7 +97,9 @@ function prices(counts, fallback, exact) {
 
 function planBlock(input, table, start, end, text) {
   const rounds = text ? 4 : 2;
-  const best = new Float64Array(end - start + 1);
+  // A DEFLATE match spans at most 258 bytes. The next 258 suffix prices
+  // fit in a 512-slot ring even as we wrap during a right-to-left pass.
+  const best = new Float64Array(512);
   const length = new Uint16Array(end - start);
   const distance = new Uint16Array(end - start);
   const literals = new Uint32Array(286);
@@ -85,22 +116,28 @@ function planBlock(input, table, start, end, text) {
     }
     // Price each suffix from right to left. A longer local match can be
     // more expensive than a literal followed by a better match one byte on.
+    // Walk the positions backwards, but keep the closest match first
+    // when several distances cover the same lengths.
+    let cursor = table.count;
+    best[(end - start) & 511] = 0;
     for (let i = end - 1; i >= start; i--) {
       const at = i - start;
-      let cost = litCost[input[i]] + best[at + 1];
+      let cost = litCost[input[i]] + best[(at + 1) & 511];
       let size = 1, back = 0, tried = 2;
-      for (let k = table.start[i]; k < table.start[i + 1]; k++) {
+      const stop = cursor;
+      cursor -= table.counts[at];
+      for (let k = cursor; k < stop; k++) {
         const pair = table.matches[k];
         const n = pair >>> 16 & 511;
         const gap = pair & 65535;
         const price = offsetCost[pair >>> 25];
         while (tried < n) {
           tried++;
-          const candidate = price + matchCost[tried] + best[at + tried];
+          const candidate = price + matchCost[tried] + best[(at + tried) & 511];
           if (candidate < cost) { cost = candidate; size = tried; back = gap; }
         }
       }
-      best[at] = cost;
+      best[at & 511] = cost;
       length[at] = size;
       distance[at] = back;
     }
@@ -141,16 +178,15 @@ export function repack(input, chunks, original, blockSize = 512 * 1024, { fragme
   // Multi-section text benefits from refining the estimated symbol
   // prices. Keep two passes for large standalone downloads.
   const text = chunks.length > 1;
+  const largest = chunks.reduce((size, chunk) => Math.max(size, chunk.length), 0);
+  const table = createTable(input, text, Math.min(largest, blockSize));
   let start = 0;
   for (const chunk of chunks) {
     const stop = start + chunk.length;
     while (start < stop) {
       const end = Math.min(start + blockSize, stop);
-      const from = Math.max(0, start - 32768);
-      const window = input.subarray(from, end);
-      const prefix = start - from;
-      const matches = matchTable(window, prefix, text);
-      const plan = planBlock(window, matches, prefix, window.length, text);
+      matchTable(input, start, end, table);
+      const plan = planBlock(input, table, start, end, text);
       writeBlock(put, input, start, !fragment && end === input.length, plan);
       if (offset + 8 >= output.length) return original;
       start = end;
