@@ -745,6 +745,8 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 1a37bf07 | Defer the full warp grid on small surfaces | 1,349,881 | 689.91 |
 | 6090cf6d | Reuse video texture bindings and blur state | 1,349,852 | 689.91 |
 | 2a7dfdfd | Suspend hidden playback and status timers | 1,349,058 | 689.90 |
+| 9791ffaa | Reuse the lyrics layout stylesheet | 1,349,043 | 689.88 |
+| b29cb684 | Limit Creator playbar styles to timeline controls | 1,349,048 | 689.89 |
 
 ## Clean builds at 6761838c
 
@@ -2592,6 +2594,14 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - Across 1,430 simulated React sessions, all 94,662 snapshots, 1,872 recorded seeks and 594 preload events matched. Timer callbacks fell from 23,435 to 21,038. The 192 ambience mounts matched all 19,032 draws. Another 330 motion artwork sequences matched 26,585 draws and 20,004 requests.
 - Private plugin 1,059,716 to 1,058,934 bytes. Node gzip rose 28 bytes to 481,127 and Brotli quality 4 rose 186 to 480,708. Kept the timer savings. All three panel files stayed identical. The clean archive matched, both companions built and all five hosted reading files matched.
 - Rejected build-time wrappers for 1,033 DOM calls. With 29 extra functions the raw plugin shrank to 1,050,878, but gzip grew by 665 bytes and Brotli quality 4 by 961.
+
+## Styles across windows and the Creator playbar
+
+- At 9791ffaa, assemble the shared lyrics CSS once. Drop the duplicate copy of seven toggle rules while retaining the later copy with the meter styles. Layout text went from 223,522 to 222,819 characters. After removing the earlier copy in the reference, Lightning CSS matched the layout, both sidebar variants, fonts and meter rules. Detached copies matched and cleanup left no styles behind.
+- Across 53 alternating rounds in Node with LinkeDOM, 71 installs took a median 0.636 to 0.075 ms and 0.962 to 0.094 ms with cloning and text access. After warmup and forced collection, six additional documents retained a median 1,390,904 to 9,512 additional JS heap bytes over 21 rounds. These figures exclude the initial shared sheet, browser layout and CSS engine memory.
+- At b29cb684, share timeline rules between the main Creator and the playbar shadow root, with static strings for both style tags. Keep editor, picker, spectrum and tour styles in the main surface. Playbar CSS went from 67,601 to 15,095 characters and 673 to 137 blocks. The compiled playbar matched the timeline, meter and dropdown rules exactly. All 711 editor blocks remained, including the moved rules. The rest of the editor CSS matched after normalization.
+- In a 57-round production React and LinkeDOM profile, 250 isolated style updates alongside a changing sibling took a median 1.868 to 0.404 ms. Setting and reading 200 playbar style tags took 1.045 to 0.071 ms. Five Lightning CSS parses and serializations took 11.614 to 2.491 ms. These are isolated operations. In 117 pairs of Node VM imports, opening all panels including startup took 42.400 to 42.484 ms. No overall startup speedup measured.
+- Group companion styles with the first large stylesheet in the compressed panel. Creator grew by 12 bytes to 127,121 instead of growing by 66. Review and Wrapped are unchanged. Raising the script dictionary threshold reduced total panel size by another 113 bytes but invalidated the 49,435-byte Wrapped download. Kept the old threshold. Across both commits the private file fell from 1,058,934 to 1,058,923 bytes, Node gzip from 481,127 to 481,116 and Brotli quality 4 from 480,708 to 480,626. The clean archive matched, both companion builds completed and the five hosted reading digests matched.
 
 ## Follow-up measurements
 
