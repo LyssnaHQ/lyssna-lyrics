@@ -2,10 +2,15 @@
 import * as GL from "./constants.js";
 import { BLUR_SIZE, FILTER_HEIGHT, videoFilter } from "./filter.js";
 import { needsGrid, positions } from "./mesh.js";
-import { creationFailed, linkPrograms } from "./programs.js";
+import { creationFailed, linkPrograms, waitForPrograms } from "./programs.js";
+
+// Chromium usually caches these programs after their first link. Skip
+// the timer on later views, but still check their links before drawing.
+const linkedVersions = new Set();
 
 // All buffers and shader programs belong to this one WebGL context.
 export class Surface {
+    #links;
     #filter;
     #flipY;
     #positionBuffer;
@@ -53,7 +58,19 @@ export class Surface {
         // on ANGLE. The vertex shader recovers exact grid coordinates.
         gl.vertexAttribPointer(0, 2, GL.UNSIGNED_BYTE, true, 0, 0);
     }
+    // A ready bitmap or video can arrive before the shaders. Let the
+    // caller wait without blocking the UI thread in getProgramParameter.
+    pendingLinks() {
+        if (!linkedVersions.has(!!this.gl2))
+            this.#links ??= waitForPrograms(this.gl, this.programs);
+        return this.#links?.ready;
+    }
+    #stopWaiting() {
+        this.#links?.finish();
+        this.#links = null;
+    }
     checkPrograms() {
+        this.#stopWaiting();
         const gl = this.gl;
         for (const program of Object.values(this.programs)) {
             if (gl.getProgramParameter(program, GL.LINK_STATUS)) continue;
@@ -63,9 +80,12 @@ export class Surface {
                 errors.push(gl.getShaderInfoLog(shader));
             throw new Error("Program link error: " + errors.join("\n"));
         }
+        linkedVersions.add(!!this.gl2);
     }
     releaseResources() {
+        this.#stopWaiting();
         const gl = this.gl;
+        if (gl.isContextLost()) linkedVersions.clear();
         gl.useProgram(null);
         for (const program of Object.values(this.programs)) gl.deleteProgram(program);
         if (this.#filter) gl.deleteTexture(this.#filter);

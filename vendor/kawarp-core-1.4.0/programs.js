@@ -53,3 +53,38 @@ export function linkPrograms(gl, programs, gl2) {
         gl.deleteShader(vertex);
     }
 }
+
+const MAX_LINK_WAIT_MS = 160;
+
+// LINK_STATUS may block until the GPU compiler finishes. Wait only if
+// this extension reports outstanding work, with the synchronous path
+// as a fallback for drivers that never report completion.
+export function waitForPrograms(gl, programs) {
+    const status = gl.getExtension("KHR_parallel_shader_compile")?.COMPLETION_STATUS_KHR;
+    if (!status) return;
+    const links = Object.values(programs);
+    const pending = () => {
+        while (links.length) {
+            if (gl.getProgramParameter(links.at(-1), status) === false) return true;
+            links.pop();
+        }
+        return false;
+    };
+    if (!pending()) return;
+
+    let finish;
+    const ready = new Promise(resolve => {
+        const limit = performance.now() + MAX_LINK_WAIT_MS;
+        const check = () => {
+            if (performance.now() < limit && pending()) timer = setTimeout(check, 1);
+            else resolve();
+        };
+        let timer = setTimeout(check, 1);
+        // Disposing the context must also release queued cover uploads.
+        finish = () => {
+            clearTimeout(timer);
+            resolve();
+        };
+    });
+    return { ready, finish };
+}

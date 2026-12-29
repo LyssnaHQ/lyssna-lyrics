@@ -38,6 +38,11 @@ export const Ambience = memo(function Ambience({
     if (!isLocalArtwork(url)) return engine.loadImage(url);
     const drawn = await drawLocalArtwork(url, page, 512);
     if (!drawn || !current()) return;
+    const ready = engine.pendingShaders;
+    if (ready) {
+      await ready;
+      if (!current()) return;
+    }
     // WebGL accepts the scaled canvas directly. No PNG encode/decode pass.
     engine.loadImageElement(drawn.canvas);
     if (current()) setLoadedLocalCover({ source: url, generation });
@@ -97,12 +102,26 @@ export const Ambience = memo(function Ambience({
           .then(loaded => { if (loaded) clock.current?.restart(); })
           .catch(ignoreFailure);
     };
-    const look = () => {
+    let waiting = false;
+    const look = (linked = false): boolean | void => {
+      if (waiting) return;
       const video = findVideo();
       if (!video || failed.has(video)) return stopFollowing();
-      if (video === following.current) return;
+      if (!linked && video === following.current) return;
       if (video.seeking || video.readyState < video.HAVE_CURRENT_DATA) return stopFollowing();
       following.current = video;
+      const ready = !linked && engine.pendingShaders;
+      if (ready) {
+        // Reserve the video so the cover effect can skip its fetch. Look
+        // again when the GPU is ready in case playback changed meanwhile.
+        waiting = true;
+        void ready.then(() => {
+          if (!waiting) return;
+          waiting = false;
+          if (look(true)) watching.restart();
+        });
+        return;
+      }
       const motion = video.hasAttribute("data-motion-cover");
       try {
         engine.loadVideo(video, {
@@ -125,6 +144,7 @@ export const Ambience = memo(function Ambience({
     };
     watching.follow(look);
     return () => {
+      waiting = false;
       watching.follow();
       stopFollowing();
     };

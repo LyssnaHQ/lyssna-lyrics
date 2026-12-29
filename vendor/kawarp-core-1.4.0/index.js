@@ -43,6 +43,9 @@ export default class Kawarp extends Surface {
             throw error;
         }
     }
+    get pendingShaders() {
+        if (this.#onStartError) return this.pendingLinks();
+    }
     #prepare() {
         if (!this.#onStartError) return;
         const fail = this.#onStartError;
@@ -93,7 +96,7 @@ export default class Kawarp extends Surface {
         this.cancelImage();
         if (!src || this.#disposed) return Promise.resolve(false);
         return new Promise((resolve, reject) => {
-            this.#cancelCover = requestCover(src, (image, error) => {
+            this.#cancelCover = requestCover(src, this, (image, error) => {
                 this.#cancelCover = null;
                 if (error) return reject(error);
                 // A failed upload should affect only the current context.
