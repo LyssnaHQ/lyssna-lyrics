@@ -16,8 +16,11 @@ export class VideoSampler {
     #callbackId = null;
     #uploadTexture = null;
     #stages = [];
-    #blur = null;
+    // The output shader reads these two blurred colors and the weight
+    // of the older one when advance() returns this sampler.
     from = null;
+    to = null;
+    weight = null;
     #blendStart = 0;
     #step = 0;
     // A fresh sample starts as the last downsampled texture. Once shown
@@ -64,8 +67,9 @@ export class VideoSampler {
         this.video.removeEventListener("pause", this.#requestFrame);
         this.#framePending = true;
     }
-    dispose() {
+    dispose(keepFrame) {
         this.suspend();
+        if (!keepFrame) this.weight = null;
         this.#releaseTargets();
         if (this.#uploadTexture) this.#engine.gl.deleteTexture(this.#uploadTexture);
     }
@@ -107,16 +111,14 @@ export class VideoSampler {
             video.videoHeight === 0) {
             return;
         }
-        const gl = engine.gl;
         const expectedAdvance = (now - this.#frameTime) / 1000 * video.playbackRate;
         const seeked = Math.abs(mediaTime - this.#mediaTime - expectedAdvance) > VIDEO_SEEK_THRESHOLD_SECONDS;
         try {
             const reset = this.#prepareTargets(video.videoWidth, video.videoHeight);
             const snap = reset || !engine.isPlaying || video.paused || seeked;
-            if (!snap && !this.#blur)
+            if (!snap && !this.to)
                 this.#prepareSmoothing();
-            gl.bindTexture(gl.TEXTURE_2D, this.#uploadTexture);
-            engine.upload(video, true);
+            engine.upload(video, this.#uploadTexture);
             this.#acceptFrame(now, mediaTime, snap);
             // Paused seeks have no animation loop to display the new frame.
             if (drawIfStopped && !engine.isPlaying) engine.render();
@@ -135,6 +137,7 @@ export class VideoSampler {
         this.#frameTime = now;
         this.#mediaTime = mediaTime;
         if (snap) {
+            this.weight = null;
             this.#smoothingTarget = null;
             this.#showFrame(frameTexture);
         } else {
@@ -153,9 +156,10 @@ export class VideoSampler {
         // so blend the blurred endpoints using the total elapsed time.
         // Keep the last shown color as the fixed start to avoid rounding
         // the result back into the history on every animation frame.
-        if (target !== this.#blur.texture) {
-            engine.blurSourceInto(target, this.#blur);
-            this.#smoothingTarget = this.#blur.texture;
+        if (target !== this.to.texture) {
+            this.#storeMix();
+            engine.blurSourceInto(target, this.to);
+            this.#smoothingTarget = this.to.texture;
             const from = engine.album;
             engine.album = this.from;
             this.from = from;
@@ -163,16 +167,27 @@ export class VideoSampler {
         }
         if (timestamp - this.#frameTime >= VIDEO_SMOOTHING_MS * VIDEO_SMOOTHING_SETTLE_RESPONSES) {
             // The texture already contains the final color.
+            this.weight = null;
             const spare = engine.album;
-            engine.album = this.#blur;
-            this.#blur = spare;
+            engine.album = this.to;
+            this.to = spare;
             this.#smoothingTarget = null;
             return;
         }
         const elapsedMs = Math.max(0, timestamp - this.#blendStart);
         this.#smoothedAt = timestamp;
-        const response = 1 - Math.exp(-elapsedMs / VIDEO_SMOOTHING_MS);
-        engine.blendInto(this.from, this.#blur, engine.album, response, this.#step);
+        this.weight = Math.exp(-elapsedMs / VIDEO_SMOOTHING_MS);
+        // A simultaneous cover fade needs both texture units for itself.
+        if (engine.fading) this.#storeMix();
+        else return this;
+    }
+    // Between samples the output shader can mix the two endpoints directly.
+    // Store the last shown color once before replacing or releasing them.
+    #storeMix() {
+        if (this.weight === null) return;
+        const engine = this.#engine;
+        engine.blendInto(this.from, this.to, engine.album, 1 - this.weight, this.#step);
+        this.weight = null;
     }
     #showFrame(texture) {
         const engine = this.#engine;
@@ -214,20 +229,21 @@ export class VideoSampler {
     // can already have scratch space from its initial blur.
     #prepareSmoothing() {
         const engine = this.#engine;
-        this.#blur = engine.createAlbumTarget();
+        this.to = engine.createAlbumTarget();
         this.from ??= engine.createAlbumTarget();
         // Largest half-float spacing below 1, or a threshold halfway
         // between one and two 8-bit levels to allow sampling roundoff.
         this.#step = engine.halfFloatType ? 1 / 2048 : 1.5 / 255;
     }
     #releaseTargets() {
+        this.#storeMix();
         const engine = this.#engine;
         for (const target of this.#stages) engine.deleteFramebuffer(target);
-        if (this.#blur) engine.deleteFramebuffer(this.#blur);
+        if (this.to) engine.deleteFramebuffer(this.to);
         if (this.from) engine.deleteFramebuffer(this.from);
         this.from = null;
         this.#stages.length = 0;
-        this.#blur = null;
+        this.to = null;
         this.#smoothingTarget = null;
     }
     #downsample() {

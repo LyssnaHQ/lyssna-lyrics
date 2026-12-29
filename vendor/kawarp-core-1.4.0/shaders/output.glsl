@@ -1,4 +1,3 @@
-uniform sampler2D u_texture;
 uniform sampler2D u_previous;
 
 float hash(vec3 p) {
@@ -11,7 +10,7 @@ void main() {
   // Small surfaces cost less to warp per pixel. The sampler clamps at the edge.
   vec2 uv = u_motion.y > 0.0 ? v_warp : warpUV(v_uv);
   vec4 color = texture2D(u_texture, uv);
-  // Both covers use the same warp. Blend in the output pass.
+  // Covers and video samples share the same warp during a transition.
   if (u_motion.z > 0.0)
     color = mix(color, texture2D(u_previous, uv), u_motion.z);
 

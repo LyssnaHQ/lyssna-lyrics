@@ -1,15 +1,12 @@
 // Ease between consecutive blurred video samples.
-precision highp float;
-uniform sampler2D u_texture1;
-uniform sampler2D u_texture2;
+uniform sampler2D u_previous;
 uniform vec2 u_blend;
-varying vec2 v_uv;
 
 void main() {
-  vec4 color1 = texture2D(u_texture1, v_uv);
-  vec4 color2 = texture2D(u_texture2, v_uv);
+  vec4 previous = texture2D(u_previous, v_uv);
+  vec4 current = texture2D(u_texture, v_uv);
   // Snap the last storage step for video so identical samples converge
   // even when the interval ends before the blend reaches halfway.
-  vec4 close = step(abs(color2 - color1), vec4(u_blend.y));
-  gl_FragColor = mix(color1, color2, max(vec4(u_blend.x), close));
+  vec4 close = step(abs(current - previous), vec4(u_blend.y));
+  gl_FragColor = mix(previous, current, max(vec4(u_blend.x), close));
 }
