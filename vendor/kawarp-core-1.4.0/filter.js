@@ -22,76 +22,75 @@ function weights(row, current, next) {
     current.fill(0);
     current[row] = 1;
     let radius = 0;
+    // Each pair sends the same quarter-sum left and right. Include
+    // a zero beyond the last tap to finish the last pair.
     for (let i = BLUR_PASSES - 1; i >= 0; i--) {
         next.fill(0);
-        for (let x = row > radius ? row - radius : 0; x <= row + radius; x++) {
-            const q = current[x] * 0.25;
-            const left = x - i;
-            const right = x + i;
-            if (left <= 0) {
-                next[0] += q * 2;
-            } else {
-                next[left - 1] += q;
-                next[left] += q;
-            }
-            next[right] += q;
-            next[right + 1] += q;
+        let previousTap = 0;
+        for (let x = row > radius ? row - radius : 0; x <= row + radius + 1; x++) {
+            const tap = current[x];
+            const sum = (tap + previousTap) * 0.25;
+            previousTap = tap;
+            next[x + i] += sum;
+            next[x > i ? x - i - 1 : 0] += sum;
         }
         radius += i + 1;
         const previous = current;
         current = next;
         next = previous;
     }
-    return current;
 }
 
 // Pair adjacent samples starting at the first input touched by the
 // blur. One bilinear read at b / (a + b) restores both contributions.
-function pairTaps(table, y, size, row) {
-    const { floor, max } = Math;
-    let x = max(0, floor((y - RADIUS + 0.5) * size / BLUR_SIZE - 0.5));
-    const start = FILTER_ROWS[size] * HALF + y;
-    for (let pair = 0; x < size; pair++, x += 2) {
+function pairTaps(table, y, size, row, x) {
+    let slot = 4 * (FILTER_ROWS[size] * HALF + y);
+    for (; x < size; x += 2) {
         const sum = row[x] + row[x + 1];
         if (!sum) break;
-        const slot = 4 * (start + (pair >> 1) * HALF) + (pair % 2) * 2;
         table[slot] = (x + 0.5 + row[x + 1] / sum) / size;
         table[slot + 1] = sum;
+        // Fill RG, then BA, then jump to the same column one row down.
+        slot += (slot & 2) ? HALF * 4 - 2 : 2;
     }
 }
 
-function resize(table, taps, y, size, row) {
+function resize(table, taps, y, size, row, i) {
     row.fill(0);
-    for (let i = Math.max(0, y - RADIUS); i <= y + RADIUS; i++) {
-        // Shift the input coordinate by one to get a nonnegative
-        // right index. Clamp its left neighbor at the first texel.
-        const u = (i + 0.5) * size / BLUR_SIZE + 0.5;
+    const step = size / BLUR_SIZE;
+    // Shift by one so the right index is nonnegative. Truncation
+    // clamps the first left index, which can fall between -1 and 0.
+    let u = (i + 0.5) * step + 0.5;
+    const first = (u - 1) | 0;
+    for (; i <= y + RADIUS; i++, u += step) {
         const right = u | 0;
-        const fraction = u - right;
-        row[right ? right - 1 : 0] += taps[i] * (1 - fraction);
-        row[right] += taps[i] * fraction;
+        const tap = taps[i];
+        const high = (u - right) * tap;
+        row[right ? right - 1 : 0] += tap - high;
+        row[right] += high;
     }
-    pairTaps(table, y, size, row);
+    pairTaps(table, y, size, row, first);
 }
 
 export function videoFilter() {
     const table = new Float32Array(FILTER_HEIGHT * HALF * 4);
-    const a = new Float32Array(BLUR_SIZE);
-    const b = new Float32Array(BLUR_SIZE);
+    // Eight passes swap buffers an even number of times. The weights
+    // end up in taps, so resizing can reuse the other buffer.
+    const taps = new Float32Array(BLUR_SIZE);
     const row = new Float32Array(BLUR_SIZE);
-    let taps;
     for (let y = 0; y < HALF; y++) {
-        if (y <= RADIUS) taps = weights(y, a, b);
+        if (y <= RADIUS) weights(y, taps, row);
         else {
             // Beyond the edge region no pass clips. The entire kernel
             // moves one pixel to the right for each subsequent output.
             taps.copyWithin(1, 0);
             taps[0] = 0;
         }
-        resize(table, taps, y, 72, row);
-        resize(table, taps, y, 96, row);
+        const start = Math.max(0, y - RADIUS);
+        resize(table, taps, y, 72, row, start);
+        resize(table, taps, y, 96, row, start);
         // The 128-pixel source is already on the blur grid.
-        pairTaps(table, y, BLUR_SIZE, taps);
+        pairTaps(table, y, BLUR_SIZE, taps, start);
     }
     return table;
 }
