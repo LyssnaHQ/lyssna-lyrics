@@ -63,7 +63,7 @@ export async function packEntry(context, { data, embedded, source }, bindings, t
     bundleScript("src/packed-entry.ts"),
     splitEntry(context, source, names, header, bindings),
   ]);
-  const scripts = parts.map(part => Buffer.from(part.script));
+  const scripts = parts.map(script => Buffer.from(script));
   // Start compiling all modules before decoding the text table. Keep
   // its byte range separate so it never becomes part of a script.
   const chunks = [...scripts, table.bytes];
@@ -75,7 +75,6 @@ export async function packEntry(context, { data, embedded, source }, bindings, t
   const [dictionary, ...words] = packWords([...chunks, ...panels]);
   const startup = packSections(chunks, words.slice(0, chunks.length), dictionary, false);
   const lazy = packSections(panels, words.slice(chunks.length), dictionary, true);
-  const layout = parts.map(({ imports }, i) => [...startup.parts[i], ...imports]);
   const fields = {
     __LYSSNA_DICTIONARY__: String(dictionary.length),
     __LYSSNA_PANELS__: JSON.stringify(embedded.map(panel => lazy.section(panels.indexOf(panel.bytes)))),
@@ -84,7 +83,7 @@ export async function packEntry(context, { data, embedded, source }, bindings, t
     __LYSSNA_SCRIPT__: literal(startup.stream.toString("base64")),
     __LYSSNA_BINDINGS__: JSON.stringify(prefix),
     __LYSSNA_ASSETS__: literal(assets),
-    __LYSSNA_PARTS__: JSON.stringify(layout),
+    __LYSSNA_PARTS__: JSON.stringify(startup.parts.slice(0, scripts.length)),
     __LYSSNA_START__: JSON.stringify(bindings.start),
   };
 

@@ -1,11 +1,11 @@
 import decoderUrl from "../crates/expand-words/entry.wasm?url&inline";
 import { expandWords } from "./expand-words";
-import { decodeBase64 } from "./inline-assets";
+import { decodeBase64, scriptUrl } from "./inline-assets";
 import { nativeScript, scriptBytes } from "./script-stream";
 
-// The build injects separate startup and lazy streams. Each module has
-// byte offsets and imports. The last startup section is a JSON table.
-type Part = [end: number, packedEnd: number, ...imports: string[]];
+// The build injects separate startup and lazy streams. The last startup
+// section is a JSON table. Each end offset is exclusive.
+type Part = [end: number, packedEnd: number];
 declare const __LYSSNA_ASSETS__: () => string;
 declare const __LYSSNA_SCRIPT__: () => string;
 declare const __LYSSNA_TABLE__: [from: number, end: number, size: number];
@@ -35,20 +35,16 @@ function literal(read: () => string) {
 }
 
 // Compiling extra modules costs more than it saves on one or two cores.
-// Concatenation preserves statement order. Only imports across the new
-// boundary survive, and a binding may be used by both remaining parts.
-function layout(parts: Part[]): Part[] {
+// Concatenation preserves statement order. Keep the boundaries of
+// the original export lists when reading the first half as one script.
+function layout(parts: Part[]) {
   const cores = globalThis.navigator?.hardwareConcurrency;
-  const [end, packedEnd] = parts[parts.length - 1];
-  if (cores === 1) return [[end, packedEnd]];
-  if (cores !== 2 || parts.length < 3) return parts;
-  const middle = parts.length >> 1;
-  const imports = new Set<string>();
-  for (const [, , ...links] of parts.slice(middle))
-    for (const names of links.slice(0, middle))
-      for (const name of names.split(",")) if (name) imports.add(name);
-  const [split, packedSplit] = parts[middle - 1];
-  return [[split, packedSplit], [end, packedEnd, [...imports].join(",")]];
+  if (cores === 1) return [parts];
+  if (cores === 2 && parts.length > 2) {
+    const middle = parts.length >> 1;
+    return [parts.slice(0, middle), parts.slice(middle)];
+  }
+  return parts.map(part => [part]);
 }
 
 let decoder: WebAssembly.Module | undefined;
@@ -87,7 +83,7 @@ function reader(script: string, capacity: number, dictionary?: Uint8Array) {
 // Restricted globals can still use the original inline declarations.
 function moduleUrl(bytes: Uint8Array<ArrayBuffer>, links: string, assets?: () => unknown[]) {
   function create(header: string) {
-    return URL.createObjectURL(new Blob([header, bytes, links], { type: "text/javascript" }));
+    return scriptUrl(header, bytes, links);
   }
   if (!assets) return create("");
   const prefix = __LYSSNA_BINDINGS__;
@@ -121,10 +117,40 @@ function panelReader(dictionary: Uint8Array) {
   };
 }
 
+// Each script ends in "export{...};". Line i (one-based) is the list of
+// names consumed by the later modules selected by the bits of i. Read
+// those lists before the next decode overwrites the shared buffer.
+function sharedNames(bytes: Uint8Array, group: Part[], start: number, count: number) {
+  const imports = Array<string>(count).fill("");
+  if (!count) return imports;
+  for (const [stop] of group) {
+    const end = stop - start - 2;
+    const from = bytes.lastIndexOf(123, end) + 1; // Opening brace
+    const lists = new TextDecoder().decode(bytes.subarray(from, end)).split("\n");
+    if (count === 1) imports[0] += lists.join("");
+    else {
+      for (const [i, names] of lists.entries()) {
+        for (let j = 0; j < count; j++) if ((i + 1) & (1 << j)) imports[j] += names;
+      }
+    }
+  }
+  return imports;
+}
+
+// Native module namespaces have no prototype. Look up shared bindings
+// directly, so the last part doesn't have to re-export every other part.
+function resolver(sources: object[], urls: string[]) {
+  return (name: string) => {
+    for (let i = 0; i < sources.length; i++) if (name in sources[i]) return urls[i];
+    throw new Error("Unknown binding " + name);
+  };
+}
+
 async function load(assets: string, script: string) {
-  const parts = layout(__LYSSNA_PARTS__);
+  const groups = layout(__LYSSNA_PARTS__);
+  const ends = groups.map(group => group.at(-1)!);
   const [from, stop, size] = __LYSSNA_TABLE__;
-  const largest = Math.max(size, ...parts.map(([end], i) => end - (parts[i - 1]?.[0] ?? 0)));
+  const largest = Math.max(size, ...ends.map(([end], i) => end - (ends[i - 1]?.[0] ?? 0)));
   const { read, vocabulary } = reader(script, largest);
   // A host that blocks the temporary property needs the table early.
   // Both readers keep their history for the remaining script reads.
@@ -138,20 +164,21 @@ async function load(assets: string, script: string) {
   const urls: string[] = [];
   const modules = [];
   let start = 0, packedStart = 0;
+  const links = groups.map(() => "");
   try {
-    for (const [end, packedEnd, ...imports] of parts) {
-      // Start each import immediately. Static dependencies keep evaluation
-      // ordered while Chromium compiles the parts in parallel.
-      let links = "";
-      for (const [index, names] of imports.entries()) {
-        const url = JSON.stringify(urls[index]);
-        links += "import{" + names + "}from" + url + ";";
-        if (urls.length === parts.length - 1) links += "export*from" + url + ";";
-      }
+    for (const [i, group] of groups.entries()) {
+      const [end, packedEnd] = group.at(-1)!;
       const bytes = read(packedStart, packedEnd, end - start);
-      const url = moduleUrl(bytes, links, start ? undefined : bindings);
+      const names = sharedNames(bytes, group, start, groups.length - i - 1);
+      const url = moduleUrl(bytes, links[i], start ? undefined : bindings);
       urls.push(url);
+      // Static dependencies preserve evaluation order during parallel compilation.
       modules.push(import(/* @vite-ignore */ url));
+      if (names.length) {
+        const source = JSON.stringify(url);
+        for (const [j, list] of names.entries())
+          links[i + j + 1] += "import{" + list + "}from" + source + ";";
+      }
       start = end;
       packedStart = packedEnd;
     }
@@ -159,10 +186,12 @@ async function load(assets: string, script: string) {
     bindings();
     // The module registry keeps these live bindings available to lazy
     // panels after the object URLs have been revoked.
-    const entry = (await Promise.all(modules)).at(-1);
+    const entries = await Promise.all(modules);
+    const entry = entries[0];
     entry.__panel.read = panelReader(vocabulary());
-    entry.__panel.url = urls.at(-1);
-    return entry[__LYSSNA_START__];
+    entry.__panel.resolve = resolver(entries, urls);
+    const startName = __LYSSNA_START__;
+    return entries.find(module => startName in module)[startName];
   } finally {
     if (urls.length) Reflect.deleteProperty(globalThis, urls[0]);
     for (const url of urls) URL.revokeObjectURL(url);

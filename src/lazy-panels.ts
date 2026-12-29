@@ -1,8 +1,8 @@
 import { createElement, useLayoutEffect, useState, type ComponentType } from "react";
 import type { Host } from "./host";
 import { preloadHiddenPanel } from "./hidden-panel";
-import { panelSource } from "./panel-source";
-import { importModule } from "./inline-assets";
+import { scriptUrl } from "./inline-assets";
+import { linkPanel, panelSource } from "./panel-source";
 
 type PanelProps = { host: Host } & ({ close(): void } | { active: boolean; onClose(): void });
 
@@ -26,7 +26,16 @@ function lazyPanels<P extends Record<string, PanelProps>>(
       if (typeof source !== "function") return source;
       panel = panelSource(source());
     }
-    return importModule<Panel>(panel.body, panel.imports + JSON.stringify(import.meta.url));
+    // Snapshot the full panel before another read can reuse the output
+    // buffer. Don't begin any imports if Blob creation fails partway.
+    const urls: string[] = [];
+    try {
+      linkPanel(panel, urls, scriptUrl, import.meta.resolve);
+      const modules = await Promise.all(urls.map(url => import(/* @vite-ignore */ url)));
+      return modules.at(-1) as Panel;
+    } finally {
+      for (const url of urls) URL.revokeObjectURL(url);
+    }
   }
 
   function request() {

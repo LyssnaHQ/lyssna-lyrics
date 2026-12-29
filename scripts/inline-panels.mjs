@@ -3,6 +3,7 @@ import { Visitor } from "vite";
 import { packBytes } from "./pack-asset.mjs";
 import { alphabet, bindingName, panelFilename, panelImports } from "../src/panel-source.ts";
 import { packWords } from "./pack-words.mjs";
+import { splitPanel } from "./split-entry.mjs";
 import { packEntry } from "./pack-entry.mjs";
 
 // Keep static imports and modules shared by several lazy panels in the
@@ -79,7 +80,7 @@ function importTable(specifiers, bindings) {
     next = code + 1;
   }
   const expected = pairs.map(({ name, local }) => name + " as " + local + ",").join("");
-  if (panelImports(table) !== "\nimport{" + expected + "}from")
+  if (panelImports(table) !== "\nimport{" + expected + '}from"entry";')
     throw new Error("Compressed panel bindings changed");
   return table;
 }
@@ -127,16 +128,16 @@ function panelData(context, chunk) {
   return data;
 }
 
-async function packPanel(chunk, [imports, first], bindings, emit, data) {
+async function packPanel(context, chunk, bindings, emit, data) {
+  const [imports, first] = context.parse(chunk.code).body;
   if (imports?.type !== "ImportDeclaration" || imports.source.value !== bindings.source)
     throw new Error("Unexpected panel linkage");
 
-  const table = importTable(imports.specifiers, bindings);
+  const body = chunk.code.slice(imports.end) + data.join("");
+  const aliases = importTable(imports.specifiers, bindings);
+  const table = await splitPanel(context, body, aliases);
   const settings = chunk.exports.includes("SettingsPanel");
-  if (!emit || settings) {
-    const body = chunk.code.slice(imports.end) + data.join("");
-    return { settings, bytes: Buffer.from(body + "\0" + table) };
-  }
+  if (!emit || settings) return { settings, bytes: Buffer.from(body + "\0" + table) };
 
   // Cached panels store their imports in the main plugin. The import
   // table can change with every build even when the body is identical.
@@ -191,11 +192,10 @@ function inlinePayloads(code, ast, end, panels) {
     CallExpression(node) {
       if (node.arguments.length === 1) asset(node.arguments[0]);
     },
-    // Lazy panels must import from the final module, which re-exports
-    // shared bindings from all parts. The loader fills in its URL.
+    // Resolve each import to the startup module that declared it.
     MetaProperty(node) {
       if (node.meta.name !== "import") return;
-      if (linked || code.slice(node.start, node.end + 4) !== "import.meta.url")
+      if (linked || code.slice(node.start, node.end + 8) !== "import.meta.resolve")
         throw new Error("Unexpected import.meta in entry");
       linked = true;
       replace(node, "__panel");
@@ -213,7 +213,7 @@ function inlinePayloads(code, ast, end, panels) {
     },
   }).visit(ast);
   if (panels.size) throw new Error("Missing panel import for " + panels.keys().next().value);
-  if (!linked) throw new Error("Missing panel URL");
+  if (!linked) throw new Error("Missing panel resolver");
   data.push(["__panel", {}]);
 
   // Apply edits in source order, preserving the code between payloads.
@@ -258,7 +258,7 @@ export function inlinePanels(table) {
       if (split && panelData(this, main).length) throw new Error("Unexpected panel data in the main plugin");
       const emit = split ? file => this.emitFile(file) : undefined;
       const packed = await Promise.all(panels.map(panel =>
-        packPanel(panel, this.parse(panel.code).body, bindings, emit, split ? panelData(this, panel) : [])));
+        packPanel(this, panel, bindings, emit, split ? panelData(this, panel) : [])));
       const imports = new Map(panels.map((panel, i) => ["./" + panel.fileName, packed[i]]));
       const body = inlinePayloads(main.code, ast, exports.start, imports);
       for (const panel of panels) delete bundle[panel.fileName];

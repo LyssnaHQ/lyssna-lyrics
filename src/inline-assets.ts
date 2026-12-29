@@ -27,10 +27,13 @@ export function decompress(...parts: BufferSource[]): Response {
   return new Response(input.pipeThrough(new DecompressionStream("gzip")));
 }
 
+export function scriptUrl(...parts: BlobPart[]) {
+  return URL.createObjectURL(new Blob(parts, { type: "text/javascript" }));
+}
+
 /** Import a standalone module from the bundle or a verified optional asset. */
-export async function importModule<T>(source: BlobPart, suffix = ""): Promise<T> {
-  const blob = new Blob([source, suffix], { type: "text/javascript" });
-  const url = URL.createObjectURL(blob);
+export async function importModule<T>(source: BlobPart): Promise<T> {
+  const url = scriptUrl(source);
   try {
     return await import(/* @vite-ignore */ url);
   } finally {
@@ -40,7 +43,7 @@ export async function importModule<T>(source: BlobPart, suffix = ""): Promise<T>
 
 export function startScriptWorker(source: string, type: WorkerType = "module") {
   try {
-    const url = URL.createObjectURL(new Blob([source], { type: "text/javascript" }));
+    const url = scriptUrl(source);
     try {
       return new Worker(url, { type });
     } finally {

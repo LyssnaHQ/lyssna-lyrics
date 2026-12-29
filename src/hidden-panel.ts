@@ -1,6 +1,6 @@
 import { bytesToHex } from "./hex";
 import { hiddenBuildAsset } from "./hidden-builds";
-import { panelFilename, panelImports } from "./panel-source";
+import { panelFilename } from "./panel-source";
 import { unpackText } from "./unpack-words";
 
 async function download(sha256: string, cache: RequestCache) {
@@ -31,7 +31,6 @@ export function preloadHiddenPanel(source: unknown) {
     const bytes = await pending ?? await download(sha256, "reload");
     pending = Promise.resolve(bytes);
     const body = await unpackText(bytes);
-    const imports = panelImports(source.slice(65));
-    return { body, imports };
+    return { body, table: source.slice(65) };
   };
 }
