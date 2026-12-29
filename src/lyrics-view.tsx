@@ -16,12 +16,9 @@ import { CinemaModeIcon, CompactIcon, FullScreenIcon, HideArtworkIcon, RetryIcon
 import type { Lyrics } from "./lyssna/types";
 import { escapeDestination, readSettings, saveSettings, type Settings } from "./settings";
 import type { BuildOptions } from "./build-options";
-import { CreatorSurface, SettingsPanel } from "./lazy-panels";
+import { CreatorSurface, LoadTtml, SettingsPanel } from "./lazy-panels";
 import { appFontStyles, useLyricSizeStyles } from "./font-settings";
-import { downloadTtml, listLocalLyrics, removeLocalLyrics } from "./local-lyrics";
-import { LoadTtml } from "./lyssna/load-ttml";
 import { useReviewerSettings } from "./ttml-reviewer";
-import { attachBulkLyrics, importLyricFile, loadBulkLyrics } from "./ttml-import";
 import { refreshLyrics } from "./lyric-sources";
 import { CanvasArtwork, CanvasBackdrop, placeholderArtwork, SpotifyVisualiser, TrackArtwork, useCanvas } from "./spotify-artwork";
 import { SeasonalEffects } from "./seasonal-loader";
@@ -33,7 +30,7 @@ import { playbarSelectors } from "./playbar-controls";
 import { quickEffects, QuickEffectPicker, SongSourcePicker, type QuickEffectChoice } from "./quick-effects";
 import { DJ_COVER, DJInterlude } from "./dj-interlude";
 import { type FullscreenMode } from "./view-session";
-import { submitLyssnaTtml, type SubmissionFeedback } from "./lyssna-submission";
+import type { SubmissionFeedback } from "./lyssna-submission";
 import { SubmissionNotice, useSubmissionNotice } from "./submission-notice";
 import { FeedbackNotice } from "./feedback-notice";
 import { useLocalTrackIsrc } from "./local-track-isrc";
@@ -842,35 +839,11 @@ export function LyricsView({ host, options, close, parent, view = window, fullsc
       {!artworkDock && playback}
       {!narrating && track && instrumental && !instrumentalCanvas && instrumentalNote}
     </section>}
-    {!showCreator && showTtml && <LoadTtml song={track ? track.title || "Unknown song" : undefined}
-      localRecording={track?.local ? { track, duration, host, isrc: localIsrc } : undefined}
-      glass={settings.liquid_glass} style={fonts}
+    {!showCreator && showTtml && <LoadTtml host={host} track={track} duration={duration} localIsrc={localIsrc}
+      glass={settings.liquid_glass} style={fonts} close={closeTtml}
       reviewer={preferences.ttml_reviewer} onReviewer={(ttml_reviewer) => change({ ttml_reviewer })}
-      onSubmit={async (file) => {
-        if (!track) throw new Error("Play the song you want to submit lyrics for.");
-        const target = track.local ? { ...track, isrc: localIsrc } : track;
-        const result = await submitLyssnaTtml(file, target, host, confirmFirstUpload);
-        if (!result) return;
-        dismissDraft(spotifySongUri(track.id), true);
-        closeTtml();
-        showSubmission(result);
-      }}
-      onLoad={async (file, mode) => {
-        if (!track) throw new Error("Play a song first.");
-        await importLyricFile(file, track, mode, () => host.trackId());
-        closeTtml();
-        setNotice("Imported lyrics.");
-      }}
-      onReset={async () => {
-        if (!track) return;
-        await removeLocalLyrics(spotifySongUri(track.id), true);
-        closeTtml();
-        setNotice("Imported lyrics cleared for this song.");
-      }}
       onGuide={() => view.open("https://lyssna.org/guides", "_blank", "noopener,noreferrer")}
-      listSaved={listLocalLyrics} deleteSaved={removeLocalLyrics} onPlay={host.playTrack} onDownload={downloadTtml}
-      onBulk={(files, signal) => loadBulkLyrics(files, host, signal)} searchSongs={host.searchTracks}
-      attachSong={attachBulkLyrics} onClose={closeTtml} />}
+      confirmFirstUpload={confirmFirstUpload} onSubmitted={showSubmission} onNotice={setNotice} />}
     {settingsPage && <SettingsPanel {...settingsPanelProps} key={settingsPage} close={closeSettings}
       initialSubmenu={settingsPage === "storage" ? "storage" : undefined}
       canvasFrame={{ video: canvasVideo, heldFrame,

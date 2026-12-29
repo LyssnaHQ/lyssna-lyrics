@@ -6,12 +6,12 @@ import { importModule, unpackText } from "./inline-assets";
 
 type PanelProps = { host: Host } & ({ close(): void } | { active: boolean; onClose(): void });
 
-// The build replaces the import with compressed source. Let the native ES
-// module loader resolve shared bindings against this same plugin.
-function lazyPanel<K extends string, P extends PanelProps>(
-  load: () => Promise<Record<K, ComponentType<P>>> | string, name: K, title: string,
-) {
-  type Panel = Record<K, ComponentType<P>>;
+type Panels<P> = { [K in keyof P]: ComponentType<P[K]> };
+
+// The build replaces each import with compressed source. Panels in the
+// same module share both the first request and the loaded module.
+function lazyPanels<P extends Record<string, PanelProps>>(load: () => Promise<Panels<P>> | string) {
+  type Panel = Panels<P>;
   let loaded: Panel | undefined;
   let pending: Promise<Panel> | undefined;
   let preload = import.meta.env.LYSSNA_PRIVATE_PANELS ? preloadHiddenPanel(load()) : undefined;
@@ -33,29 +33,34 @@ function lazyPanel<K extends string, P extends PanelProps>(
     });
   }
 
-  return function LazyPanel(props: P) {
-    const [panel, setPanel] = useState(() => loaded);
-    const { host } = props;
-    // A closed review sidebar stays mounted. Ignore a pending failure
-    // after it has been hidden, and retry when the user reopens it.
-    const close = "close" in props ? props.close : props.active ? props.onClose : undefined;
-    useLayoutEffect(() => {
-      if (panel || !close) return;
-      let active = true;
-      request().then(module => {
-        if (active) setPanel(module);
-      }, () => {
-        if (!active) return;
-        close();
-        host.notifyError(`Could not open ${title}.`);
-      });
-      return () => { active = false; };
-    }, [panel, host, close]);
-    return panel ? createElement(panel[name], props) : null;
+  return function component<K extends keyof P>(name: K, title: string) {
+    return function LazyPanel(props: P[K]) {
+      const [panel, setPanel] = useState(() => loaded);
+      const { host } = props;
+      // A closed review sidebar stays mounted. Ignore a pending failure
+      // after it has been hidden, and retry when the user reopens it.
+      const close = "close" in props ? props.close : props.active ? props.onClose : undefined;
+      useLayoutEffect(() => {
+        if (panel || !close) return;
+        let active = true;
+        request().then(module => {
+          if (active) setPanel(module);
+        }, () => {
+          if (!active) return;
+          close();
+          host.notifyError(`Could not open ${title}.`);
+        });
+        return () => { active = false; };
+      }, [panel, host, close]);
+      return panel ? createElement(panel[name], props) : null;
+    };
   };
 }
 
-export const CreatorSurface = lazyPanel(() => import("./creator/surface"), "CreatorSurface", "TTML Creator");
-export const SettingsPanel = lazyPanel(() => import("./settings-panel"), "SettingsPanel", "settings");
-export const ReviewPanel = lazyPanel(() => import("./creator/review-panel"), "ReviewPanel", "the review sidebar");
-export const WrappedView = lazyPanel(() => import("./wrapped-view"), "WrappedView", "Wrapped");
+const dialogs = lazyPanels(() => import("./local-dialogs"));
+export const SettingsPanel = dialogs("SettingsPanel", "settings");
+export const LoadTtml = dialogs("LoadTtml", "Load TTML");
+
+export const CreatorSurface = lazyPanels(() => import("./creator/surface"))("CreatorSurface", "TTML Creator");
+export const ReviewPanel = lazyPanels(() => import("./creator/review-panel"))("ReviewPanel", "the review sidebar");
+export const WrappedView = lazyPanels(() => import("./wrapped-view"))("WrappedView", "Wrapped");

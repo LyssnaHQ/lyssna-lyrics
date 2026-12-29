@@ -137,7 +137,7 @@ async function packPanel(chunk, [imports, first], bindings, emit, data) {
   const sections = panelSections(chunk.code, imports.end, first);
   const table = importTable(imports.specifiers, bindings);
   // Add one tier for long scripts and another for a large stylesheet.
-  const tiers = Number(sections.at(-1).length > 150_000) + sections.length - 1;
+  const tiers = Number(sections.at(-1).length > 100 * 1024) + sections.length - 1;
   const limit = [157, 416, 669][tiers];
   const options = { end: sections.length, limit, script: true };
   sections.push(...data);

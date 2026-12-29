@@ -4,13 +4,16 @@ import { Dropdown } from "../dropdown";
 import { dismissOnBackdrop } from "../backdrop";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { BulkTtml } from "./bulk-ttml";
-import type { Host, Track, TtmlTrack } from "../host";
-import type { LoadMode } from "../local-lyrics";
+import type { Host, Track } from "../host";
+import { downloadTtml, listLocalLyrics, removeLocalLyrics, type LoadMode } from "../local-lyrics";
+import { submitLyssnaTtml, type SubmissionFeedback } from "../lyssna-submission";
+import { dismissDraft } from "../creator/ttml-working";
+import { spotifySongUri } from "../spotify-song";
 import { confirmLocalTrackIsrc, matchLocalTrackIsrc, suggestLocalTrack, type LocalTrackSuggestion } from "../local-track-isrc";
 import { clock } from "../playback";
 import type { Settings } from "../settings";
 import { hasLyssnaSession, subscribeLyssnaAccount } from "../lyssna-account";
-import { importError, type BulkFile, type BulkLyric } from "../ttml-import";
+import { attachBulkLyrics, importError, importLyricFile, loadBulkLyrics, type BulkFile, type BulkLyric } from "../ttml-import";
 import type { TransferLyrics } from "./transfer-format";
 import { SavedLyrics } from "./saved-lyrics";
 import {
@@ -136,51 +139,31 @@ function RecordingMatch({ track, duration, isrc, host, busy, act }: {
  * load a lyric file, a reset back to provider lyrics, and the saved files.
  */
 export function LoadTtml({
-  song,
-  localRecording,
-  reviewer,
-  onReviewer,
-  onLoad,
-  onReset,
-  onGuide,
-  listSaved,
-  deleteSaved,
-  onPlay,
-  onDownload,
-  onClose,
-  onBulk,
-  searchSongs,
-  attachSong,
-  onSubmit,
-  glass,
-  style,
+  host, track, duration, localIsrc, reviewer, onReviewer, onGuide,
+  confirmFirstUpload, onSubmitted, onNotice, close, glass, style,
 }: {
-  onBulk: (files: BulkFile[], signal: AbortSignal) => Promise<BulkLyric[]>;
-  searchSongs: (query: string) => Promise<TtmlTrack[]>;
-  attachSong: (file: BulkFile, songs: TtmlTrack[]) => Promise<void>;
-  onSubmit: (file: File) => Promise<void>;
-  song?: string;
-  localRecording?: { track: Track; duration: number; host: Host; isrc?: string };
+  host: Host;
+  track: Track | null;
+  duration: number;
+  localIsrc?: string;
   reviewer: Settings["ttml_reviewer"];
   onReviewer: (mode: Settings["ttml_reviewer"]) => void;
-  onLoad: (file: File, mode: LoadMode) => Promise<void>;
-  onReset: () => Promise<void>;
   onGuide: () => void;
-  listSaved: () => Promise<TransferLyrics[]>;
-  deleteSaved: (uri: string) => Promise<void>;
-  onPlay: (uri: string) => Promise<void>;
-  onDownload: (item: TransferLyrics) => void;
-  onClose: () => void;
+  confirmFirstUpload: () => Promise<boolean>;
+  onSubmitted: (feedback: SubmissionFeedback) => void;
+  onNotice: (message: string) => void;
+  close: () => void;
   glass: boolean;
   style: CSSProperties;
 }) {
+  const song = track ? track.title || "Unknown song" : undefined;
   const [view, setView] = useState<"load" | "database" | "bulk">("load");
   const [bulkFiles, setBulkFiles] = useState<BulkFile[]>([]);
   const [bulkResults, setBulkResults] = useState<BulkLyric[] | null>(null);
   const many = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const signedIn = useSyncExternalStore(subscribeLyssnaAccount, hasLyssnaSession);
-  const submitBlocked = localRecording && !localRecording.isrc ? "A local file needs an ISRC match before it can be submitted"
+  const submitBlocked = track?.local && !localIsrc ? "A local file needs an ISRC match before it can be submitted"
     : !signedIn ? "Sign in to Lyssna in Settings to submit lyrics"
     : !song ? "Play the song you want to submit lyrics for"
     : null;
@@ -195,13 +178,13 @@ export function LoadTtml({
   useEffect(() => {
     if (view !== "database") return;
     let live = true;
-    void listSaved().then((items) => live && setSaved(items), () => {
+    void listLocalLyrics().then((items) => live && setSaved(items), () => {
       if (live) { setSaved([]); setError("Couldn’t read saved lyrics."); }
     });
     return () => {
       live = false;
     };
-  }, [view, listSaved]);
+  }, [view]);
   useEffect(() => () => batch.current?.abort(), []);
   const act = useCallback((action: () => Promise<void>) => {
     setError("");
@@ -209,14 +192,38 @@ export function LoadTtml({
     void action().catch((why) => setError(importError(why))).finally(() => setBusy(false));
   }, []);
   const remove = useCallback(async (uri: string) => {
-    await deleteSaved(uri);
+    await removeLocalLyrics(uri);
     setSaved((items) => (items ?? []).filter((entry) => entry.uri !== uri));
-  }, [deleteSaved]);
+  }, []);
   const back = () => {
     batch.current?.abort();
     setError("");
     setView("load");
   };
+  async function onSubmit(file: File) {
+    if (!track) throw new Error("Play the song you want to submit lyrics for.");
+    const target = track.local ? { ...track, isrc: localIsrc } : track;
+    const result = await submitLyssnaTtml(file, target, host, confirmFirstUpload);
+    if (!result) return;
+    dismissDraft(spotifySongUri(track.id), true);
+    close();
+    onSubmitted(result);
+  }
+
+  async function onLoad(file: File, mode: LoadMode) {
+    if (!track) throw new Error("Play a song first.");
+    await importLyricFile(file, track, mode, () => host.trackId());
+    close();
+    onNotice("Imported lyrics.");
+  }
+
+  async function onReset() {
+    if (!track) return;
+    await removeLocalLyrics(spotifySongUri(track.id), true);
+    close();
+    onNotice("Imported lyrics cleared for this song.");
+  }
+
   const pick = (mode: LoadMode) => {
     if (busy) return;
     pending.current = (file) => onLoad(file, mode);
@@ -226,7 +233,7 @@ export function LoadTtml({
     }
   };
   return (
-    <div className={`modal-backdrop load-ttml-backdrop${glass ? " liquid-glass" : ""}`} style={style} {...dismissOnBackdrop(onClose)}>
+    <div className={`modal-backdrop load-ttml-backdrop${glass ? " liquid-glass" : ""}`} style={style} {...dismissOnBackdrop(close)}>
       <section
         className="dialog load-ttml"
         role="dialog"
@@ -236,7 +243,7 @@ export function LoadTtml({
       >
         <header className="load-ttml-head">
           <h2>{TITLES[view]}</h2>
-          <button className="icon-button" aria-label="Close" onClick={onClose} autoFocus>
+          <button className="icon-button" aria-label="Close" onClick={close} autoFocus>
             <X size={20} />
           </button>
         </header>
@@ -321,7 +328,8 @@ export function LoadTtml({
                 <span><strong>Submit to Lyssna</strong><small>{submitBlocked ?? "Upload a TTML for this song. Lyssna queues it for review if needed."}</small></span>
               </button>
             </div>
-            {localRecording && <RecordingMatch {...localRecording} key={localRecording.track.id} busy={busy} act={act} />}
+            {track?.local && <RecordingMatch key={track.id} track={track} duration={duration}
+              host={host} isrc={localIsrc} busy={busy} act={act} />}
             <input ref={submitInput} type="file" accept=".ttml,.xml" hidden aria-label="TTML file to submit"
               onChange={(event) => {
                 const file = event.target.files?.[0];
@@ -347,7 +355,7 @@ export function LoadTtml({
                 setBulkFiles(files);
                 setView("bulk");
                 setBulkResults(null);
-                void onBulk(files, controller.signal).then((results) => {
+                void loadBulkLyrics(files, host, controller.signal).then((results) => {
                   if (!controller.signal.aborted) setBulkResults(results);
                 }, (why) => {
                   if (!controller.signal.aborted) { back(); setError(importError(why)); }
@@ -370,9 +378,9 @@ export function LoadTtml({
             <BulkTtml
               files={bulkFiles}
               results={bulkResults}
-              search={searchSongs}
-              attach={attachSong}
-              onDone={onClose}
+              search={host.searchTracks}
+              attach={attachBulkLyrics}
+              onDone={close}
             />
           </div>
         ) : (
@@ -402,7 +410,7 @@ export function LoadTtml({
               </button>
             </div>
             <SavedLyrics saved={saved} filter={filter} busy={busy} act={act}
-              remove={remove} onPlay={onPlay} onDownload={onDownload} />
+              remove={remove} onPlay={host.playTrack} onDownload={downloadTtml} />
           </div>
         )}
       </section>
