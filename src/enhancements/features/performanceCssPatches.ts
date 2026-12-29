@@ -1,4 +1,4 @@
-import { changedTreeMatches } from "../dom";
+import { changedTreeMatches, findMatch, isElement, someNode } from "../dom";
 // Adapted from 10k-Reaper's Performance Adviser. See THIRD_PARTY_NOTICES.md.
 import type { Host } from "../../host";
 
@@ -44,12 +44,77 @@ function setActive({ rule, replacement, original }: Patch, active = true) {
   }
 }
 
+// Only dormantTarget's simple positive selectors go through this index.
+// One matching element keeps every rule for the same condition active.
+function trackConditions(targets: Map<string, Target>) {
+  let missingSelector = "";
+  const witnesses = new Set<Element>();
+  const classes = new Set<string>();
+  let anyClass = false;
+  function rebuild() {
+    witnesses.clear();
+    classes.clear();
+    anyClass = document.compatMode === "BackCompat";
+    const missing: string[] = [];
+    for (const [target, { witness }] of targets) {
+      if (witness) { witnesses.add(witness); continue; }
+      missing.push(target);
+      // A new match from a class change must have this leading class.
+      // Use the selector engine for unindexed class conditions.
+      const first = /^\.([\w-]+)/.exec(target);
+      if (first) classes.add(first[1]);
+      else if (target.includes(".") || /\[class\b/i.test(target)) anyClass = true;
+    }
+    missingSelector = missing.join(",");
+  }
+
+  const relevantClass = (el: Element) => {
+    if (anyClass) return true;
+    if (!classes.size) return false;
+    for (const token of el.classList) {
+      if (classes.has(token)) return true;
+    }
+    return false;
+  };
+
+  // With no element, check for removals. An attribute change is local,
+  // while an inserted subtree may introduce several distinct matches.
+  function reconcile(el?: Element, attribute?: string | null) {
+    const deep = !attribute;
+    const added = el && missingSelector && (attribute !== "class" || relevantClass(el)) &&
+      findMatch(el, missingSelector, deep) && document.contains(el) ? el : null;
+    const mayLoseMatch = el ? witnesses.has(el) : witnesses.size > 0;
+    if (!added && !mayLoseMatch) return false;
+    let changed = false;
+    for (const [target, group] of targets) {
+      const { witness } = group;
+      if (witness) {
+        if (el) {
+          if (el !== witness || el.matches(target)) continue;
+        } else if (document.contains(witness)) continue;
+        group.witness = document.querySelector(target);
+      } else {
+        if (!added) continue;
+        group.witness = findMatch(added, target, deep);
+        if (!group.witness) continue;
+      }
+      changed = true;
+      if (!!witness !== !!group.witness) {
+        for (const patch of group.rules) setActive(patch, !!group.witness);
+      }
+    }
+    return changed;
+  }
+
+  return [rebuild, reconcile] as const;
+}
+
 export function startRuntimeCssPatches(host: Host) {
   const patches = new Map<CSSStyleRule, Patch>();
   const targets = new Map<string, Target>();
   const mirroredWraps = new Set<Element>();
   const mirroredAnchors = new Set<Element>();
-  let watchedSelector = "";
+  const [indexConditions, updateConditions] = trackConditions(targets);
   let hasPeekRules = false;
   let peeks: Element[] = [];
   let timer: number | undefined;
@@ -75,26 +140,11 @@ export function startRuntimeCssPatches(host: Host) {
     syncClass(mirroredWraps, wraps, peekWrap);
     syncClass(mirroredAnchors, anchors, peekAnchor);
   };
-  // Many selectors can share one :has() condition. Only one connected
-  // witness is needed to keep every rule for that condition active.
-  const lostWitness = () => {
-    for (const [target, { witness }] of targets) {
-      if (witness && (!witness.isConnected || !witness.matches(target))) return true;
-    }
-    return false;
-  };
-  const syncParked = () => {
-    for (const [target, group] of targets) {
-      const { witness } = group;
-      if (witness?.isConnected && witness.matches(target)) continue;
-      group.witness = document.querySelector(target);
-      if (!!group.witness === !!witness) continue;
-      for (const patch of group.rules) setActive(patch, !!group.witness);
-    }
-  };
   const scan = () => {
     const seen = new Set<CSSStyleRule>();
-    targets.clear();
+    // The document observer keeps existing matches live between scans.
+    // Refresh the rule lists without querying each target again.
+    for (const group of targets.values()) group.rules.length = 0;
     const groupFor = (target: string) => {
       let group = targets.get(target);
       if (!group) {
@@ -140,12 +190,10 @@ export function startRuntimeCssPatches(host: Host) {
     const attributes = new Set(["class", "id", "data-testid"]);
     for (const [target, group] of targets) {
       if (!group.rules.length) { targets.delete(target); continue; }
-      for (const [, name] of target.matchAll(/\[([\w-]+)/g)) attributes.add(name);
+      for (const [, name] of target.matchAll(/\[([\w-]+)/g)) attributes.add(name).add(name.toLowerCase());
     }
-    const selectors = [...targets.keys()];
-    if (hasPeekRules) selectors.push(peekSelector);
-    watchedSelector = selectors.join(",");
-    if (watchedSelector) body.observe(document.body, {
+    indexConditions();
+    if (targets.size || hasPeekRules) body.observe(document, {
       childList: true, subtree: true, attributeFilter: [...attributes],
     });
     else body.disconnect();
@@ -156,15 +204,37 @@ export function startRuntimeCssPatches(host: Host) {
     timer = window.setTimeout(() => { timer = undefined; scan(); }, 500);
   };
   const body = new MutationObserver(records => {
-    if (!watchedSelector) return;
-    const touched = records.some(record => record.type === "attributes"
-      ? record.target instanceof Element &&
-        (record.target.matches(watchedSelector) ||
-          (hasPeekRules && record.attributeName === "data-testid" && !!record.target.querySelector(peekSelector)))
-      : changedTreeMatches(record, watchedSelector));
-    if (!touched && !lostWitness() && !peeks.some(peek => !peek.isConnected || !peek.matches(peekSelector))) return;
-    if (hasPeekRules) syncMirrors();
-    syncParked();
+    let changed = false;
+    let removed = false;
+    let mirrors = false;
+    let previous: MutationRecord | undefined;
+    for (const record of records) {
+      if (record.type === "attributes") {
+        const el = record.target;
+        if (!(el instanceof Element)) continue;
+        if (previous?.target === el && previous.attributeName === record.attributeName) continue;
+        previous = record;
+        if (updateConditions(el, record.attributeName)) changed = true;
+        if (hasPeekRules && !mirrors) {
+          if (record.attributeName === "class") {
+            mirrors = el.classList.contains("track-peek") !== peeks.includes(el) ||
+              (mirroredWraps.has(el) && !el.classList.contains(peekWrap)) ||
+              (mirroredAnchors.has(el) && !el.classList.contains(peekAnchor));
+          }
+          if (record.attributeName === "data-testid") mirrors = !!el.querySelector(peekSelector);
+        }
+      } else {
+        removed ||= someNode(record.removedNodes, isElement);
+        for (const el of record.addedNodes) {
+          if (!(el instanceof Element)) continue;
+          if (updateConditions(el)) changed = true;
+          if (hasPeekRules && !mirrors) mirrors = !!findMatch(el, peekSelector);
+        }
+      }
+    }
+    if (removed && updateConditions()) changed = true;
+    if (mirrors || (removed && peeks.some(el => !document.contains(el)))) syncMirrors();
+    if (changed) indexConditions();
   });
   const head = new MutationObserver(records => {
     if (records.some(record =>
@@ -186,5 +256,6 @@ export function startRuntimeCssPatches(host: Host) {
     syncMirrors();
     patches.clear();
     targets.clear();
+    indexConditions();
   };
 }

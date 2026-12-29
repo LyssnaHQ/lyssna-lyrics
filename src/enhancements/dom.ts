@@ -18,10 +18,14 @@ export function someNode(nodes: NodeList, accept: (node: Node) => boolean) {
   return false;
 }
 
-const isElement = (node: Node) => node.nodeType === Node.ELEMENT_NODE;
+export const isElement = (node: Node) => node.nodeType === Node.ELEMENT_NODE;
 
 export function elementsChanged(record: MutationRecord) {
   return someNode(record.addedNodes, isElement) || someNode(record.removedNodes, isElement);
+}
+
+export function findMatch(el: Element, selector: string, deep = true) {
+  return el.matches(selector) ? el : deep && el.firstElementChild ? el.querySelector(selector) : null;
 }
 
 // Mutation records already contain two live lists. Check each directly
@@ -30,7 +34,7 @@ function containsMatch(nodes: NodeList, selector: string, ignoreRoot?: string) {
   for (let i = 0; i < nodes.length; i++) {
     const node = nodes[i];
     if (!(node instanceof Element) || (ignoreRoot && node.matches(ignoreRoot))) continue;
-    if (node.matches(selector) || (node.firstElementChild && node.querySelector(selector))) return true;
+    if (findMatch(node, selector)) return true;
   }
   return false;
 }
