@@ -95,11 +95,13 @@ export function step(
     }
     for (let index = 1; index < bodies.length; index++) {
       const a = bodies[index];
+      const { x: ax, y: ay, radius } = a;
       for (let other = 0; other < index; other++) {
         const b = bodies[other];
-        let dx = a.x - b.x,
-          dy = a.y - b.y;
-        const reach = a.radius + b.radius + GRAVITY.separationGap;
+        const reach = radius + b.radius + GRAVITY.separationGap;
+        let dx = ax - b.x;
+        if (Math.abs(dx) >= reach) continue;
+        let dy = ay - b.y;
         const squaredDistance = dx * dx + dy * dy;
         if (squaredDistance >= reach * reach) continue;
         let distance = Math.sqrt(squaredDistance);
@@ -146,11 +148,23 @@ export function step(
       body.x += body.vx * delta;
       body.y += body.vy * delta;
       body.spin *= damping;
-      body.angle =
-        ((((body.angle + body.spin * delta + 180) % 360) + 360) % 360) - 180;
+      const next = body.angle + body.spin * delta + 180;
+      // Most words stay in one turn. Add 360 even on that path to keep
+      // the same rounding at the +/-180 boundary.
+      const turn = next + 360;
+      body.angle = next >= 0 && turn < 720 ? turn - 540 : (next % 360 + 360) % 360 - 180;
       constrainBody(body, bounds);
     }
   }
+}
+
+// All contacts at this angle share the same axes.
+function orient(body: Body) {
+  if (Object.is(body.angle, body.axisAngle)) return;
+  body.axisAngle = body.angle;
+  const angle = body.angle * Math.PI / 180;
+  body.axisCos = Math.cos(angle);
+  body.axisSin = Math.sin(angle);
 }
 
 /** How deep two rotated word boxes overlap, by separating axes. */
@@ -167,10 +181,10 @@ export function spawnOverlap(body: Body, other: Body, normal?: { x: number; y: n
   if (!normal && body.angle === 0 && other.angle === 0) {
     return Math.max(0, Math.min(aw + bw - Math.abs(dx), ah + bh - Math.abs(dy)));
   }
-  const a = (body.angle * Math.PI) / 180,
-    b = (other.angle * Math.PI) / 180;
-  const aCos = a === 0 ? 1 : Math.cos(a), aSin = a === 0 ? a : Math.sin(a);
-  const bCos = Math.cos(b), bSin = Math.sin(b);
+  orient(body);
+  orient(other);
+  const aCos = body.axisCos, aSin = body.axisSin;
+  const bCos = other.axisCos, bSin = other.axisSin;
   let least = Infinity;
   for (let axis = 0; axis < 4; axis++) {
     const cos = axis < 2 ? aCos : bCos, sin = axis < 2 ? aSin : bSin;
@@ -207,10 +221,18 @@ export function adjustRotation(body: Body, before: number, limit: number, speed:
   } else body.angle = next;
 }
 
-// The sum of the half-extents bounds the reach at every rotation.
-function outOfReach(a: Body, reachA: number, b: Body) {
-  const reach = reachA + (b.width + b.height) * b.scale / 2 + 2 * GRAVITY.spawnClearance;
-  return Math.abs(a.x - b.x) > reach || Math.abs(a.y - b.y) > reach;
+// Enclose both rotated boxes in circles, allowing for the padding on each side.
+function outOfReach(a: Body, b: Body, reachA: number, scale = a.scale) {
+  const dx = a.x - b.x, dy = a.y - b.y;
+  // A bounce during resize can enlarge a word. Keep the initial bounds
+  // for the remaining pairs in that pass.
+  if (a.scale > scale) {
+    const reach = (a.width + a.height) * scale / 2 +
+      (b.width + b.height) * b.scale / 2 + 2 * GRAVITY.spawnClearance;
+    return Math.abs(dx) > reach || Math.abs(dy) > reach;
+  }
+  const reach = reachA + b.halfDiagonal * b.scale + 2 * GRAVITY.spawnClearance;
+  return dx * dx + dy * dy > reach * reach;
 }
 
 /** Resolve contact along the shallowest axis of the rotated text boxes.
@@ -220,10 +242,11 @@ export function bounceWordsApart(bodies: Body[], field: Field) {
   const normal = { x: 0, y: 0 };
   for (let i = 1; i < bodies.length; i++) {
     const a = bodies[i];
-    const reachA = (a.width + a.height) * a.scale / 2;
+    const scale = a.scale;
+    const reachA = a.halfDiagonal * scale;
     for (let j = 0; j < i; j++) {
       const b = bodies[j];
-      if (outOfReach(a, reachA, b)) continue;
+      if (outOfReach(a, b, reachA, scale)) continue;
       const overlap = spawnOverlap(a, b, normal);
       if (!overlap) continue;
       const { x, y } = normal;
@@ -270,7 +293,7 @@ export function spawn(
   const reach = Math.hypot(area.right - area.left, area.bottom - area.top);
   const { vx, vy, bounces, scale, radius } = body;
   const constrainTrial = placementSolver(body, bounds);
-  const reachA = (body.width + body.height) * body.scale / 2;
+  const reachA = body.halfDiagonal * body.scale;
   let bestX = startX, bestY = startY, bestOverlap = Infinity;
   for (let attempt = 0; attempt < GRAVITY.spawnAttempts; attempt += 1) {
     const distance = (reach * attempt) / (GRAVITY.spawnAttempts - 1),
@@ -282,7 +305,7 @@ export function spawn(
     constrainTrial();
     let overlap = 0;
     for (const other of occupied) {
-      if (outOfReach(body, reachA, other)) continue;
+      if (outOfReach(body, other, reachA)) continue;
       overlap += spawnOverlap(body, other) ** 2;
       // A partial sum already at the best score cannot win a tie.
       if (overlap >= bestOverlap) break;

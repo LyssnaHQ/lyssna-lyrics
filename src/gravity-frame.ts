@@ -1,6 +1,6 @@
-import type { Body } from "./lyssna/gravity-body";
+import type { GravityBody } from "./lyssna/gravity-body";
 
-export type GravityBody = Body & { spawned: boolean; entryFrame?: number; previousAngle?: number };
+export type { GravityBody };
 
 type WordView = {
   node: HTMLElement;
@@ -59,7 +59,7 @@ export function trackGravityStage(stage: HTMLElement) {
     paint() {
       for (const word of mounted) {
         const body = word.body;
-        if (!body?.spawned) continue;
+        if (body?.entryFrame === undefined) continue;
         const x = body.x - body.width / 2, y = body.y - body.height / 2;
         if (word.x === x && word.y === y && word.angle === body.angle && word.scale === body.scale) continue;
         word.x = x;

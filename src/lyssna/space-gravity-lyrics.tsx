@@ -183,7 +183,9 @@ export function SpaceGravityLyrics({
   // as when a song briefly loses and regains its lyrics.
   const [bodies] = useState(() => {
     if (kept?.signature !== signature) return new Map<string, GravityBody>();
-    for (const body of kept.bodies.values()) body.entryFrame = 0;
+    for (const body of kept.bodies.values()) {
+      if (body.entryFrame !== undefined) body.entryFrame = 0;
+    }
     return kept.bodies;
   });
   const fieldOf = useRef(signature);

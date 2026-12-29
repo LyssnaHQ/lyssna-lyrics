@@ -142,10 +142,10 @@ function spawnLines(
   const area = spread ? field.area! : (field.layout ?? field.area!);
   const occupied: GravityBody[] = [];
   for (const [key, body] of bodies)
-    if (body.spawned && elements.has(key)) occupied.push(body);
+    if (body.entryFrame !== undefined && elements.has(key)) occupied.push(body);
   for (const keys of lines.values()) {
     const members = keys.map((key) => bodies.get(key)!);
-    if (members.every((body) => body.spawned)) continue;
+    if (members.every((body) => body.entryFrame !== undefined)) continue;
     const width = area.right - area.left - GRAVITY.edgePadding * 2;
     const layout = lineLayout(
       members,
@@ -181,9 +181,8 @@ function spawnLines(
       body.naturalY = top + layout.places[index].y;
     }
     for (const body of members) {
-      if (body.spawned) continue;
+      if (body.entryFrame !== undefined) continue;
       spawn(body, occupied, field, reduceMotion);
-      body.spawned = true;
       body.entryFrame = renderFrame;
       occupied.push(body);
     }
@@ -255,19 +254,16 @@ export function runGravityScene({
       let body = word.body;
       if (!body) {
         const entity = byKey.get(key);
-        body = {
-          ...createBody(
-            entity?.seed ?? hash(key),
-            entity?.speed ?? 1,
-            entity ? prepared.leads[entity.lead].start : 0,
-            entity?.order ?? -1,
-          ),
-          spawned: false,
-        };
+        body = createBody(
+          entity?.seed ?? hash(key),
+          entity?.speed ?? 1,
+          entity ? prepared.leads[entity.lead].start : 0,
+          entity?.order ?? -1,
+        );
         word.body = body;
         bodies.set(key, body);
       }
-      if (!body.spawned && shownKeys.has(key)) needsSpawn = true;
+      if (body.entryFrame === undefined && shownKeys.has(key)) needsSpawn = true;
       if (body.width !== size.width || body.height !== size.height) {
         measure(body, size.width, size.height);
         wordResized = true;
@@ -300,7 +296,7 @@ export function runGravityScene({
     for (const [key, body] of bodies) {
       // Words that left the screen start fresh when they return.
       if (!elements.has(key)) bodies.delete(key);
-      else if (!reduceMotion && body.spawned) (shownKeys.has(key) ? active : exiting).push(body);
+      else if (!reduceMotion && body.entryFrame !== undefined) (shownKeys.has(key) ? active : exiting).push(body);
     }
   };
 
@@ -367,9 +363,9 @@ export function runGravityScene({
     if (revealing) {
       revealing = false;
       for (const { body, node } of mounted) {
-        if (!body?.spawned || node.hasAttribute("data-spawned")) continue;
+        if (body?.entryFrame === undefined || node.hasAttribute("data-spawned")) continue;
         // Wait one frame so a moving word fades in where it spawned.
-        if (reduceMotion || (body.entryFrame ?? 0) < renderFrame)
+        if (reduceMotion || body.entryFrame < renderFrame)
           node.setAttribute("data-spawned", "");
         else revealing = true;
       }

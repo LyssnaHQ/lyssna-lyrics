@@ -31,11 +31,15 @@ export interface Body {
   vx: number;
   vy: number;
   angle: number;
+  axisAngle: number;
+  axisCos: number;
+  axisSin: number;
   spin: number;
   bounces: number;
   speed: number;
   width: number;
   height: number;
+  halfDiagonal: number;
   baseRadius: number;
   radius: number;
   scale: number;
@@ -117,28 +121,39 @@ export function speedMultiplier(words: readonly { start_ms: number }[]) {
   return 1 + progress * (GRAVITY.maxWpmMultiplier - 1);
 }
 
+export interface GravityBody extends Body {
+  /** Undefined until placed. A word carried over from a prior view starts at frame zero. */
+  entryFrame: number | undefined;
+  previousAngle?: number;
+}
+
 export function createBody(
   seed: number,
   speed: number,
   lineStart = 0,
   order = 0,
-): Body {
+): GravityBody {
   const velocity = (4.4 + random(seed + 3) * 5.6) * speed;
   const direction = random(seed + 4) * Math.PI * 2;
   return {
     seed,
     lineStart,
+    entryFrame: undefined,
     order,
     x: 0,
     y: 0,
     vx: Math.cos(direction) * velocity,
     vy: Math.sin(direction) * velocity,
     angle: 0,
+    axisAngle: 0,
+    axisCos: 1,
+    axisSin: 0,
     spin: (random(seed + 2) * 2 - 1) * 19,
     bounces: 0,
     speed,
     width: 48,
     height: 48,
+    halfDiagonal: 24 * Math.SQRT2,
     baseRadius: 24,
     radius: 24,
     scale: 1,
@@ -151,9 +166,7 @@ export function createBody(
 export function measure(body: Body, width: number, height: number) {
   body.width = width;
   body.height = height;
-  body.baseRadius = Math.max(
-    14,
-    Math.hypot(width, height) / 2 + height * GRAVITY.wordOverhang,
-  );
+  body.halfDiagonal = Math.hypot(width, height) / 2;
+  body.baseRadius = Math.max(14, body.halfDiagonal + height * GRAVITY.wordOverhang);
   body.radius = body.baseRadius * body.scale;
 }

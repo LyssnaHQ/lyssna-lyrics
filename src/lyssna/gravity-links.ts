@@ -3,7 +3,7 @@ import { fixed } from "./motion-format";
 import { coordinates, cubicCommand, GravityLinkTrail, interpolatePoint } from "./gravity-link-trail";
 import { LINK_LEAD_MS, MAX_LINK_TRAVEL_MS, type Entity } from "./gravity-timeline";
 import { highlighterAnchors, type InkAnchor } from "./highlighter";
-import type { Body } from "./space-gravity";
+import type { Body, GravityBody } from "./space-gravity";
 
 const SVG = "http://www.w3.org/2000/svg";
 interface TrailPose {
@@ -188,7 +188,7 @@ function paintPass(sheet: SVGSVGElement, link: TrailLink, geometry: string, widt
 export function drawLinks(
   sheet: SVGSVGElement,
   entities: ReadonlyMap<string, Entity>,
-  bodies: ReadonlyMap<string, Body & { spawned: boolean }>,
+  bodies: ReadonlyMap<string, GravityBody>,
   elements: Map<string, HTMLElement>,
   time: number,
   width: number,
@@ -202,7 +202,7 @@ export function drawLinks(
   drawn.clear();
   const pose = (key: string) => {
     const body = bodies.get(key);
-    if (!body?.spawned) return;
+    if (body?.entryFrame === undefined) return;
     const cached = poses.get(body);
     if (cached?.frame === frame) return cached;
     const word = elements.get(key);
