@@ -752,6 +752,7 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | c70ebe73 | Cancel obsolete recording reads and spectrum jobs | 1,351,791 | 691.11 |
 | cf9e81ea | Suspend playlist observers outside active views | 1,351,838 | 691.27 |
 | 3d68ac37 | Track CSS conditions across DOM changes | 1,352,809 | 691.62 |
+| 5e973927 | Reuse playlist listen labels across updates | 1,353,510 | 691.87 |
 
 ## Clean builds at 6761838c
 
@@ -2648,6 +2649,23 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - Compiled controller profiles used LinkeDOM, instrumented stylesheet rules and the 42 eligible rules (32 distinct conditions) from the repository CSS plus two preview rules. They are combined here for profiling. All 460 scripted snapshots and 7,224 rule comparisons over 172 observer snapshots agreed with direct lookups. Document queries fell from 5,931 to 159 and preview scans from 351 to 30. In nine seeded workloads all 2,079 snapshots matched, with 11,779 to 337 document queries. A separate 1,840 comparisons with compound selectors, duplicates and head changes found 36 misses before and zero after. Teardown restored the rules.
 - With 500 extra spans and nine of 32 conditions present, the median of 23 rotating batches went from 17.180 to 0.061 ms for 600 unrelated class notifications, 6.435 to 0.126 ms for 12 presence switches, 10.951 to 7.554 ms for eight large insertions and 4.463 to 0.339 ms for three stylesheet scans. A separate 19-batch profile with 31 of 34 conditions present took 25.417 to 0.082 ms for 950 text updates. These are synthetic DOM costs. Rejected collecting all matching descendants, which took 71.715 ms for three dense 2,000-node insertions. The final build took 7.421 ms against 7.922 ms before.
 - Private file 1,061,593 to 1,062,560 bytes, Node gzip 482,444 to 482,826 and Brotli quality 4 from 481,891 to 482,138. Panel files unchanged. Across 109 alternating Node VM imports the medians were 23.592 to 23.530 ms at startup and 42.147 to 42.021 ms including all panels. Clean archive matched, both companion builds completed and the five hosted reading assets matched.
+
+## Panel packaging trials
+
+- Kept the layout from 3d68ac37. A separate module for code shared only between panels saved 9,911 private bytes and 17 gzip bytes but added 1,359 Brotli quality 4 bytes. Across 149 alternating Node VM imports, median startup took 23.449 vs 23.068 ms. Opening all panels including startup took 41.994 vs 42.455 ms. Each first panel opened 0.807 to 1.112 ms later.
+- Duplicating five shared helpers in Creator and Review saved 10,460 private bytes, but added 6,906 panel bytes and 3,084 gzip bytes to the regular build. Moving diagnostics export and manual track matching into Settings saved 2,261 private bytes but added 227 gzip bytes. In 117 rotating groups, startup took 23.622 vs 23.465 ms and the first Settings open 2.855 vs 3.195 ms. Trying 21 Settings dictionary limits saved at most 17 bytes.
+
+## Embedded compression trials
+
+- Used 12 compressed inputs from both builds. Checked every gzip output against the original bytes. Trying dynamic block splits every 512 bytes at existing token boundaries saved 741 bytes in total. Median compression time for those inputs across three builds increased from 231 to 664 ms. Sampling every 4 KiB saved 381 bytes at 294 ms. Doubling the planning passes from four to eight saved 186 bytes at 353 vs 232 ms. Doubling the match chain limit saved 26 bytes.
+- Kept native base64. Packing six or seven bits per printable character with an 88-character alphabet cut 11,700 private and 29,010 regular bytes. Private gzip grew by 60 bytes. In 107 rotating private Node VM imports, median startup went from 23.825 to 24.591 ms. Packing only lazy assets saved 5,098 private bytes and added 15 gzip bytes, while the first Settings open took 2.882 vs 3.441 ms. In 79 rotating regular imports, startup plus all panels went from 41.507 to 43.348 ms for all assets and 42.874 ms with lazy assets alone.
+
+## Playlist listen labels on reused rows
+
+- At 5e973927, separate painting and observation from playlist loading. Keep checking the current track and UID on every scheduled pass. Revisit labels when their count or note changes, the host replaces their content, or a row returns from offscreen. The observer tracks text changes without requesting more frames. Rows with duplicate labels remain eligible for repair.
+- Across nine compiled LinkeDOM workloads, all 5,499 label snapshots agreed, including order, notes, colours, moved labels, duplicate tracks, recycled rows and edits to native counts. Both scheduled 5,490 frames. Label lookups went from 144,834 to 17,380 and artist lookups from 114,455 to 15,756. All 104 route states matched across 52 loads cancelled or restarted at different times. No pending frames, labels or observers remained after cleanup.
+- With 48 rows, medians across 23 alternating batches went from 36.242 to 11.280 ms for 180 unrelated updates, 11.478 to 4.306 ms for 54 scroll steps and 2.032 to 1.099 ms for ten full remounts. Dispatching 1,200 text-only events took 0.028 vs 0.106 ms, including filtering. In 15 alternating batches with nested content, six other links and five artists per row, scrolling took 31.182 vs 15.874 ms. These synthetic costs exclude browser layout. An earlier version missed changes while rows were detached. Another skipped repairs to duplicate labels and modified titles.
+- Private file 1,062,560 to 1,063,265 bytes, Node gzip 482,826 to 483,053 and Brotli quality 4 from 482,138 to 482,255. The three hosted panels stayed unchanged. Across 113 alternating Node VM imports, median startup took 23.776 to 23.623 ms and startup plus all panels 42.257 to 42.288 ms. Clean archive matched, both companion builds completed and the five hosted reading assets matched.
 
 ## Follow-up measurements
 
