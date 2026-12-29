@@ -736,6 +736,7 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 1a7d5c47 | Skip extra vocal parsing on plain and adjacent rows | 1,349,900 | 689.62 |
 | 9931d75b | Skip superseded Kawarp video reductions | 1,349,993 | 689.66 |
 | e668eb24 | Share the motion decoder and scope sidebar video selection | 1,349,976 | 689.61 |
+| ed754f96 | Share one motion frame clock across mirrored covers | 1,350,562 | 689.82 |
 
 ## Clean builds at 6761838c
 
@@ -2524,6 +2525,13 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - The sidebar decoder sits alongside the background container. Looking inside that container previously missed it. Search the panel's live video collection, giving native Canvas priority and limiting Apple artwork to the sidebar slot. Across 1,800 generated layouts with motion on and off, 120 enabled lookups gained the intended decoder. Other results held, including hidden, loading and expanded Canvas states. Following a visible sidebar cover adds video work where that fallback used to stay still.
 - LinkeDOM does not model browser invalidation of a live collection. Supplied updated membership for switching and measured creation and reuse separately. For Canvas before 110 nodes the original selector took 7.120 microseconds per repeat and lookup on a retained collection took 3.431. Including construction, 7.129 vs 8.431. Before 2,400 nodes, repeats took 7.320 vs 3.455 but construction plus first read took 7.182 vs 124.180. These are medians over 43 rotating rounds of 65 calls. Rebuilding the list per poll lost the repeat benefit. Check actual mutation costs in Spotify.
 - Private bytes 1,059,865 to 1,059,848, local gzip 480,840 to 480,788, Brotli 4 480,214 to 480,395. All three panel assets remained identical. Clean standard output matched byte for byte, five hosted reading files matched and both companion builds completed.
+
+## Mirrored motion artwork
+
+- At ed754f96 the covers drawing from one video share playback events, one pending frame callback and source geometry reads. Each canvas tracks its own display size, frame cap timing and first successful draw. Cache backing dimensions until the video, pixel ratio or output changes. Dropping the last visible output stops callbacks, and removing the last mounted output drops the event handlers.
+- In 480 React renders the 3,530 draws and markup matched. With regular playback events, 360 generated sequences at 44,280 ticks matched all 29,592 draws. Requests fell from 38,067 to 21,871 and cancels from 4,891 to 1,117, with zero idle callbacks. Separately, when withholding the playing event on resume, 69 of 135 sequences gained 204 mirror draws. Previously when the main cover alone resized, it restarted but the mirror waited for another event. The main output and media events held.
+- Medians across 83 rotating rounds of 10,000 simulated callbacks in local React and LinkeDOM, including scheduling and geometry, excluding video decoding, painting and Spotify. At 60 Hz and 60 fps, two covers took 3.702 to 2.233 ms with 20,000 to 10,000 requests and no per-frame canvas size reads. One took 2.252 to 2.062 ms. At 144 Hz capped to 60, two took 2.236 to 1.464 ms, one 1.387 to 1.395 ms. Sharing only callbacks and recomputing geometry per frame gave smaller gains. Retained separate resize observers to isolate canvas changes.
+- Private bytes 1,059,848 to 1,060,434, local gzip 480,788 to 481,002 and Brotli 4 480,395 to 480,540. This pays 586 raw bytes for the shared clock and sizing cache. All panels held, the clean build reproduced standard bytes, both companions built and all five hosted reading files matched.
 
 ## Follow-up measurements
 
