@@ -2,7 +2,7 @@ import { isString } from "./value-types";
 import { ignoreFailure } from "./ignore-failure";
 import { onAbort } from "./listen";
 import { useLatest } from "./component-refs";
-import { watchArtwork } from "./watch-artwork";
+import { paintMotion } from "./motion-frames";
 import { spotifyHex } from "./spotify-id";
 import { deleteIfCurrent, setBounded } from "./bounded-cache";
 import { startScriptWorker } from "./inline-assets";
@@ -10,7 +10,6 @@ import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } fro
 import { createPortal } from "./host-dom";
 import type { Host, Track } from "./host";
 import { catalogueAlbum, spotifySongUri } from "./spotify-song";
-import { cappedFps } from "./lyssna/frame-cap";
 import { lyssnaInstallReady, lyssnaRequest, lyssnaRetryAt } from "./lyssna-api";
 import { fetchSpotifyMedia } from "./spotify-media";
 import { clearStoredMotionArtwork, deleteStoredMotionArtwork, readStoredMotionArtwork, saveMotionArtwork, type MotionArtworkTrack } from "./motion-artwork-storage";
@@ -440,75 +439,7 @@ function MotionSurface({ decoder }: { decoder: RefObject<HTMLVideoElement | null
     if (!video || !canvas || failed) return;
     const context = canvas.getContext("2d", { alpha: false });
     if (!context) { setFailed(true); return; }
-    const page = video.ownerDocument;
-    const view = page.defaultView ?? window;
-    let callback: number | undefined;
-    let painted = false;
-    let lastPaint = -Infinity;
-    let displayWidth = 0, displayHeight = 0;
-    let videoFrames = typeof video.requestVideoFrameCallback === "function";
-    const draw = (now: number) => {
-      if (page.hidden || video.readyState < video.HAVE_CURRENT_DATA || !displayWidth || !displayHeight) return;
-      const { videoWidth, videoHeight } = video;
-      if (!videoWidth || !videoHeight) return;
-      // Keep the source aspect ratio for object-fit: cover. Round up in steps
-      // so a panel resize doesn't allocate a new backing store every pixel.
-      const dpr = view.devicePixelRatio;
-      const desiredWidth = 64 * Math.ceil(displayWidth * dpr / 64);
-      const desiredHeight = 64 * Math.ceil(displayHeight * dpr / 64);
-      const scale = Math.min(1, Math.max(desiredWidth / videoWidth, desiredHeight / videoHeight));
-      const width = Math.ceil(videoWidth * scale);
-      const height = Math.ceil(videoHeight * scale);
-      if (canvas.width !== width) canvas.width = width;
-      if (canvas.height !== height) canvas.height = height;
-      try { context.drawImage(video, 0, 0, width, height); } catch { return; }
-      lastPaint = now;
-      if (!painted) {
-        painted = true;
-        setReady(true);
-      }
-    };
-    function frame(now: number) {
-      callback = undefined;
-      if (now - lastPaint >= 1000 / cappedFps(videoFrames ? 60 : 30) - 1) draw(now);
-      schedule();
-    }
-    const schedule = () => {
-      if (callback !== undefined || page.hidden || video.paused || video.ended || !displayWidth || !displayHeight) return;
-      callback = videoFrames ? video.requestVideoFrameCallback(frame) : view.requestAnimationFrame(frame);
-    };
-    const stop = () => {
-      if (callback === undefined) return;
-      if (videoFrames) video.cancelVideoFrameCallback(callback);
-      else view.cancelAnimationFrame(callback);
-      callback = undefined;
-    };
-    function refresh() {
-      stop();
-      draw(view.performance.now());
-      schedule();
-    }
-    const catchUp = () => {
-      if (!videoFrames || video.paused || page.hidden || !displayWidth || !displayHeight ||
-          view.performance.now() - lastPaint < 320) return;
-      // Some webviews stop frame callbacks for a video used solely as a decoder.
-      stop(); // Cancel the video callback before switching schedulers.
-      videoFrames = false;
-      refresh();
-    };
-    const sizes = new ResizeObserver(([entry]) => {
-      displayWidth = entry.contentRect.width;
-      displayHeight = entry.contentRect.height;
-      refresh();
-    });
-    sizes.observe(canvas);
-    const unwatch = watchArtwork(video, refresh, "timeupdate", catchUp);
-    return () => {
-      sizes.disconnect();
-      stop();
-      unwatch();
-      canvas.width = canvas.height = 0;
-    };
+    return paintMotion(video, context, () => setReady(true));
   }, [decoder, failed]);
   return failed ? null : <>
     <canvas ref={surface} className="cover motion-cover-frame" style={ready ? undefined : { visibility: "hidden" }}
