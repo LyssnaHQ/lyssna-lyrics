@@ -724,6 +724,7 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 9060f9d6 | Combine consecutive video reductions in the resize shader | 1,352,879 | 688.88 |
 | 0365745c | Share pending cover decodes across Kawarp surfaces | 1,353,229 | 689.01 |
 | 38545b74 | Encode panel imports as fixed-width names | 1,352,846 | 689.06 |
+| b4dc12df | Decode compact reading pages and trim unused slots | 1,352,812 | 688.99 |
 
 ## Clean builds at 6761838c
 
@@ -2448,6 +2449,14 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - Private tables fell from 2,680 to 2,063 characters. Total private size fell from 1,063,347 to 1,062,650 bytes. Node gzip went from 481,890 to 480,124 and Brotli qualities 4 and 5 from 480,361 to 479,869 and 456,079 to 455,257. Comma-separated names with decimal reset positions added 382 raw bytes versus the previous build. Kept the fixed-width version.
 - In 125 alternating batches of 160 decodes in Node, medians for the four embedded import lists went from 20.83, 14.95, 11.82 and 10.24 microseconds to 18.99, 13.64, 10.59 and 9.10. Private Creator, Review and Wrapped went from 21.38, 12.33 and 10.61 to 19.50, 10.79 and 9.03. Branching on padding saved less than a microsecond and added code.
 - Across 151 paired Node VM imports with React and LinkeDOM, median paired changes for startup plus opening all panels were +0.008 ms private and -0.147 ms regular. Private Settings took 0.034 ms longer despite the faster table decode. No overall startup gain claimed. A clean install reproduced the regular bundle, Beat Saber and seasonal builds succeeded and five reading asset digests matched.
+
+## Compact offline pages
+
+- At b4dc12df, skip the suffix scan for empty readings. Store a one-byte marker if a multi-letter reading is exactly its predecessor in lowercase. Keep single letters literal so the decoder can reuse one-character strings. Allocate enough slots for the Han dictionary up front and trim unused slots from decoded pages.
+- Both minified readers emitted identical 1,106,678-byte records over all 65,536 BMP code units, standalone, as consecutive pages and with Han neighbors. All 17 sets of 6,000 generated strings of 24 characters matched. Over 79 rotating pairs warm readings were close, for example 1.674 to 1.671 ms for Han and 2.776 to 2.758 ms for the mixed set.
+- With the packed bytes already inflated, 111 alternating Node batches measured initialization plus first kana lookup at 2.528 to 1.684 microseconds, Cyrillic at 2.336 to 1.477, Han at 46.864 to 43.666 and a first lookup per script page at 137.58 to 91.01. Median heap plus ArrayBuffers after collection over nine pairs of 144 readers fell from 50,469 to 50,371 bytes for kana and from 287,437 to 274,731 for all pages including Han. The plugin shares one reader.
+- Reconstructing readings with Unicode normalization saved up to 495 plugin bytes but slowed the first Latin Extended Additional page from 1.77 to 32.77 microseconds. Lowercasing individual letters increased memory on two Latin pages by 2,070 bytes. Discarded both.
+- Expanded table 41,624 to 41,534 bytes. The private module fell 34 bytes to 1,062,616. Local gzip fell by 80, Brotli 4 fell by 100 and Brotli 5 rose by 125. All three private panel digests were stable. Clean regular output was byte-identical to the working build, the two companion builds completed and all five hosted reading assets matched.
 
 ## Follow-up measurements
 
