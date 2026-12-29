@@ -750,6 +750,7 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 9a00e244 | Share saved spectra and skip empty legacy stores | 1,349,491 | 690.05 |
 | 53c6d5b1 | Filter Kawarp video in two WebGL2 passes | 1,351,320 | 690.89 |
 | c70ebe73 | Cancel obsolete recording reads and spectrum jobs | 1,351,791 | 691.11 |
+| cf9e81ea | Suspend playlist observers outside active views | 1,351,838 | 691.27 |
 
 ## Clean builds at 6761838c
 
@@ -2632,6 +2633,13 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - All 45 playback and 216 seek profiles matched, including 97,740 samples in the latter. With the compiled worker attached, 96 additional shared visualiser scenarios returned identical bars while worker responses fell from 228 to 100. Across 36 React and LinkeDOM Creator cases, 48 settled views matched. All six seeks past a stalled read drew the new position before release, up from zero. Requests rose from 144 to 192 due to earlier replacement, but completed responses fell from 144 to 108. Waiting a frame before submitting replacements reduced bursts but could delay the final view.
 - All 2,100 previously visible tiles and status flags matched across 900 Creator snapshots. With injected read failures, 15 more visible tiles survived. In 360 further snapshots the tiles and capture controls matched. Local-only sessions skipped 50 coverage checks, 90 legacy key reads and 90 listener installs. Opening storage on demand and watching existing tiles during same-track switches reduced recorded reads from 105 to 80 and legacy reads from 81 to 72. Discarding that cache instead took 120 and 108. Resizing within a range no longer reconnects it, 1,940 subscriptions to 120.
 - Private file 1,061,151 to 1,061,538 bytes, gzip 482,132 to 482,342 and Brotli quality 4 from 481,530 to 481,811. Cached Creator gained 82 bytes, Review and Wrapped stayed identical. In 107 alternating Node VM imports startup took 23.374 to 23.340 ms and all panels 41.886 to 41.690 ms. Clean archive matched the regular build. Both companion outputs built and the five hosted reading digests matched.
+
+## Playlist observers and route changes
+
+- At cf9e81ea, separate history changes from Home and Lyrics clicks. Four playlist controllers use route events alone. Disconnect the sort observer away from playlists. Local playback keeps watching while it needs library indicators or has controls to clear. A missing history subscription or unsubscribe function keeps the DOM fallback.
+- Compiled controllers in Node with LinkeDOM, simulated history and instrumented observer delivery. In a configuration with all four view listeners, 2,000 clicks made 31,872 to 15,936 button lookups. Across 2,400 unrelated mutation batches on Home, location reads including setup fell from 4,813 to 13. All 588 view notifications and 148 library indicator snapshots matched across normal, missing, late and non-removable subscriptions. Included reselecting, replacing and revisiting playlists, search and hash changes, paused playback, rebuilt library rows and listener disposal.
+- In 23 rotating batches, 480 clicks took a median 29.768 to 15.106 ms. Across 900 route changes between non-playlist pages, location reads fell from 11,700 to 8,100 and scheduled playlist frames from 900 to zero. The first split alone still scheduled 900. Route timings varied across builds. The timings describe the synthetic workloads only.
+- Private file 1,061,538 to 1,061,593 bytes, Node gzip 482,342 to 482,444 and Brotli quality 4 from 481,811 to 481,891. All three cached panels unchanged. Across 107 alternating Node VM imports, median startup took 23.739 to 23.766 ms and all panels 42.601 to 42.414 ms. Clean archive matched, both companion builds completed and the five hosted reading digests matched.
 
 ## Follow-up measurements
 
