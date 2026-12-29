@@ -19,7 +19,6 @@ import {
   type Rect,
   type WindowMotion,
 } from "./space-gravity";
-import { windowPosition } from "./window-activity";
 import { frameDue } from "./frame-cap";
 import { trackGravityStage, type GravityBody } from "../gravity-frame";
 import { collideWithVisualiser } from "./gravity-visualiser";
@@ -229,6 +228,7 @@ export function runGravityScene({
     lastCanvas: HTMLCanvasElement | undefined,
     staticKey = "";
   const motion: WindowMotion = { vx: 0, vy: 0 };
+  let nextSample = last;
   // Keep element order for writes and body order for physics. Rebuild
   // these lists together on visibility, ref or measurement changes.
   const { mounted } = view;
@@ -325,6 +325,7 @@ export function runGravityScene({
       reduceMotion !== wasStatic || bodies.size !== bodyCount;
     const layout = changed || (reduceMotion && measured);
     if (changed) {
+      if (wasStatic && !reduceMotion) nextSample = now;
       lastShown = shownKeys;
       wasStatic = reduceMotion;
       revealing = true;
@@ -335,11 +336,13 @@ export function runGravityScene({
       staticLayout(staticRows, field);
     }
     if (!reduceMotion) {
-      trackWindow(
-        motion,
-        (frameWindow === window ? windowPosition() : undefined) ?? { x: frameWindow.screenX, y: frameWindow.screenY },
-        dt,
-      );
+      // Read the main window at 10 Hz and external windows on every frame.
+      // Between samples the last position is stationary, so velocity decays.
+      if (frameWindow !== window || now >= nextSample || motion.x === undefined) {
+        trackWindow(motion, dt, frameWindow.screenX, frameWindow.screenY);
+        // Keep the cadence after a late or skipped frame.
+        nextSample = now + 100 - (now - nextSample) % 100;
+      } else trackWindow(motion, dt);
       const { maxRotation, rotationSpeed, bounceWords } = live.current;
       const adjust = maxRotation !== 180 || rotationSpeed !== 1;
       if (adjust) for (const body of active) body.previousAngle = body.angle;

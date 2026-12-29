@@ -49,19 +49,24 @@ export interface WindowMotion {
 }
 export function trackWindow(
   motion: WindowMotion,
-  position: { x: number; y: number } | undefined,
   dt: number,
+  x = motion.x,
+  y = motion.y,
 ) {
-  if (!position) return;
+  if (!Number.isFinite(x) || !Number.isFinite(y)) {
+    x = motion.x;
+    y = motion.y;
+  }
+  if (x === undefined || y === undefined) return;
   if (motion.x !== undefined && motion.y !== undefined) {
     const time = Math.max(dt, 0.001);
-    const sampledX = (position.x - motion.x) / time,
-      sampledY = (position.y - motion.y) / time;
+    const sampledX = (x - motion.x) / time,
+      sampledY = (y - motion.y) / time;
     motion.vx += (sampledX - motion.vx) * GRAVITY.windowSmoothing;
     motion.vy += (sampledY - motion.vy) * GRAVITY.windowSmoothing;
   }
-  motion.x = position.x;
-  motion.y = position.y;
+  motion.x = x;
+  motion.y = y;
 }
 
 function throwWords(bodies: Body[], x: number, y: number) {

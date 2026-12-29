@@ -14,7 +14,6 @@ import { rainbowMode } from "./lyssna/rainbow-text";
 import type { VisualiserFrame } from "./lyssna/visualiser-frame";
 import { CinemaModeIcon, CompactIcon, FullScreenIcon, HideArtworkIcon, RetryIcon, SwapSidesIcon, UploadIcon, WordSyncIcon } from "./lyssna/toolbar-icons";
 import type { Lyrics } from "./lyssna/types";
-import { setWindowPosition } from "./lyssna/window-activity";
 import { escapeDestination, readSettings, saveSettings, type Settings } from "./settings";
 import type { BuildOptions } from "./build-options";
 import { CreatorSurface, SettingsPanel } from "./lazy-panels";
@@ -620,14 +619,6 @@ export function LyricsView({ host, options, close, parent, view = window, fullsc
   useLayoutEffect(() => {
     onFullscreenChange?.(fullscreenMode, preferences.fullscreen_remember_state);
   }, [fullscreenMode, onFullscreenChange, preferences.fullscreen_remember_state]);
-  useEffect(() => {
-    if (externalCinema) return;
-    const update = () => setWindowPosition(window.screenX, window.screenY);
-    update();
-    if (!settings.space_gravity || settings.reduce_motion) return;
-    const id = window.setInterval(update, 100);
-    return () => clearInterval(id);
-  }, [externalCinema, settings.space_gravity, settings.reduce_motion]);
   useEffect(() => {
     const keyboard = (event: KeyboardEvent) => {
       if (showCreator && !showSettings) return;

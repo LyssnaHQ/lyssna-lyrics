@@ -19,10 +19,3 @@ export function setWindowActivity(next: WindowActivity) {
 }
 
 export const onWindowActivity = listeners.subscribe;
-
-/** Latest window position in CSS pixels, as reported by Rust when moved. */
-let position: { x: number; y: number } | undefined;
-export const windowPosition = () => position;
-export function setWindowPosition(x: number, y: number) {
-  if (Number.isFinite(x) && Number.isFinite(y)) position = { x, y };
-}
