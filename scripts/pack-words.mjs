@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { expandNative, expandWords, singleWords, wordCode } from "../src/expand-words.ts";
+import { entryLimit, expandNative, expandWords, pairPrefixes, regularLimit, tokenSlots, wordCode } from "../src/expand-words.ts";
 
 const decoder = new WebAssembly.Module(readFileSync(new URL("../crates/expand-words/expand-words.wasm", import.meta.url)));
 
@@ -64,7 +64,8 @@ function dictionary(source, limit, word, script) {
   const entries = [...counts];
   const savings = cost => ([a, n], [b, m]) => (b.length - cost) * m - (a.length - cost) * n;
   entries.sort(script ? savings(1.5) : (a, b) => b[1] - a[1]);
-  const singles = entries.splice(0, Math.min(limit, singleWords));
+  const prefixes = pairPrefixes(Math.min(entries.length, limit));
+  const singles = entries.splice(0, Math.min(limit, tokenSlots - prefixes));
   if (!script) entries.sort(savings(2));
   const pairs = entries.slice(0, limit - singles.length);
 
@@ -74,7 +75,7 @@ function dictionary(source, limit, word, script) {
   pairs.sort(order);
   const codes = new Map();
   for (const [name] of [...singles, ...pairs]) {
-    const code = wordCode(codes.size);
+    const code = wordCode(codes.size, prefixes);
     codes.set(name, code < 256 ? String.fromCharCode(code) : String.fromCharCode(code >> 8, code & 255));
   }
   return codes;
@@ -82,8 +83,8 @@ function dictionary(source, limit, word, script) {
 
 // Work on bytes to retain the original UTF-8. Preserve compression block
 // boundaries and allow an uncoded tail after the text.
-export function packWords(sections, { end = sections.length, limit = singleWords + 512, script = false } = {}) {
-  if (limit > singleWords + 512) throw new Error("Too many word codes");
+export function packWords(sections, { end = sections.length, limit = regularLimit, script = false } = {}) {
+  if (limit > entryLimit) throw new Error("Too many word codes");
   const input = sections.map(text => Buffer.from(text));
   const text = input.slice(0, end).map(chunk => chunk.toString("latin1"));
   const source = text.join("");

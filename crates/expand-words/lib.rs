@@ -1,7 +1,7 @@
 // Rebuild with npm run build:expand-words.
 #![no_std]
 
-use core::arch::wasm32::{i8x16_bitmask, i8x16_lt, i8x16_splat, unreachable, v128_load};
+use core::arch::wasm32::{i8x16_bitmask, i8x16_lt, i8x16_splat, unreachable, v128_load, v128_store};
 use core::panic::PanicInfo;
 use core::slice;
 
@@ -23,10 +23,12 @@ fn copy(dst: &mut [u8], pos: usize, src: &[u8], start: usize, len: usize) {
 
 // Signed bytes below 32 include both token ranges, 0..31 and 128..255.
 // A zero mask gives 16 literal bytes. Otherwise stop at the first token.
-fn literals(input: &[u8], pos: usize) -> usize {
+fn copy_literals(input: &[u8], pos: usize, output: &mut [u8], written: usize) -> usize {
     let Some(block) = input.get(pos..pos + 16) else { unreachable() };
-    // SAFETY: The checked block contains a full vector. Alignment is not required.
+    let Some(target) = output.get_mut(written..written + 16) else { unreachable() };
+    // SAFETY: Both nonoverlapping slices hold a full vector. Alignment is not required.
     let chunk = unsafe { v128_load(block.as_ptr().cast()) };
+    unsafe { v128_store(target.as_mut_ptr().cast(), chunk) };
     i8x16_bitmask(i8x16_lt(chunk, i8x16_splat(32))).trailing_zeros() as usize
 }
 
@@ -42,28 +44,35 @@ pub unsafe extern "C" fn expand(start: *mut u8, length: usize, size: usize) {
     let Some(header) = input.first_chunk::<10>() else { unreachable() };
     let end = u32::from_le_bytes([header[4], header[5], header[6], header[7]]) as usize;
     let count = u16::from_le_bytes([header[8], header[9]]) as usize;
-    if count > 669 || end > length || length < 10 {
+    if count > 1689 || end > length || length < 10 {
         unreachable()
     }
 
-    // Skip the literal range. Even 669 entries of 256 bytes leave room
+    // Skip the literal range. Even 1689 entries of 256 bytes leave room
     // for the offset above the low eight bits holding the word length.
-    let mut words = [0; 768];
+    let prefixes = if count > 669 { 6 } else { 2 };
+    let mut words = [0; 7 * 256];
     let mut pos = 10;
     for i in 0..count {
         let len = byte(input, pos);
-        let code = if i < 29 { i + 3 } else { i + 99 };
-        words[code] = ((pos + 1) << 8) | len;
+        let slot = i + 1 + prefixes;
+        let code = if slot < 32 { slot } else { slot + 96 };
+        let Some(entry) = words.get_mut(code) else { unreachable() };
+        *entry = ((pos + 1) << 8) | len;
         pos += 1 + len;
     }
 
     let mut written = 0;
     while pos < end {
-        let run = literals(input, pos).min(end - pos);
-        copy(output, written, input, pos, 16);
+        let run = copy_literals(input, pos, output, written);
         written += run;
         pos += run;
-        if run == 16 || pos == end {
+        if pos >= end {
+            // Clip only the last vector. The raw tail replaces any overrun.
+            written -= pos - end;
+            break;
+        }
+        if run == 16 {
             continue;
         }
 
@@ -75,21 +84,18 @@ pub unsafe extern "C" fn expand(start: *mut u8, length: usize, size: usize) {
             pos += 1;
             continue;
         }
-        let index = if code <= 2 {
-            pos += 1;
-            code * 256 + byte(input, pos - 1)
-        } else {
-            code
-        };
+        // Input padding lets us read ahead even for a final single-byte code.
+        let pair = code * 256 + byte(input, pos);
+        let index = if code <= prefixes { pair } else { code };
+        pos += (code <= prefixes) as usize;
 
-        let entry = words[index];
+        let Some(&entry) = words.get(index) else { unreachable() };
         let offset = entry >> 8;
         let len = entry & 255;
-        // The next token or the raw tail overwrites any extra bytes.
-        let mut i = 0;
-        while i < len {
-            copy(output, written + i, input, offset + i, 16);
-            i += 16;
+        // Most words fit in one vector. The next token or raw tail overwrites any extra bytes.
+        copy(output, written, input, offset, 16);
+        if len > 16 {
+            copy(output, written + 16, input, offset + 16, len - 16);
         }
         written += len;
     }

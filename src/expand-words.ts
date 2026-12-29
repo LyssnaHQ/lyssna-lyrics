@@ -1,9 +1,18 @@
-// Reserve 0 for escapes and 1..2 for two-byte codes. Fill 3..31, then
-// skip the 96 ASCII bytes 32..127 so normal text passes through unchanged.
-export const singleWords = 29 + 128;
+// Reserve 0 for escapes. A second byte after each prefix addresses 256
+// words at the cost of one single-byte code.
+// Keep the two-prefix layout for smaller streams and cached panels.
+export const tokenSlots = 31 + 128;
+export const regularLimit = tokenSlots + 2 * 255;
+export const entryLimit = tokenSlots + 6 * 255;
 
-export function wordCode(index: number) {
-  return index < 29 ? index + 3 : index + 99;
+export function pairPrefixes(count: number) {
+  return count > regularLimit ? 6 : 2;
+}
+
+// Skip ASCII literals at 32..127.
+export function wordCode(index: number, prefixes: number) {
+  const code = index + 1 + prefixes;
+  return code < 32 ? code : code + 96;
 }
 
 // A literal is 32..127. Mark a byte's top bit if it was set already
@@ -16,25 +25,25 @@ export function expandWords(bytes: Uint8Array) {
   const { clz32 } = Math;
   let input = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
   const size = input.getUint32(0, true);
-  // A word can write up to 3 extra bytes. Later tokens and the untouched
+  // A word can write up to 7 extra bytes. Later tokens and the untouched
   // tail overwrite them, and the returned view stops at the original size.
-  const output = new Uint8Array(new ArrayBuffer(size + 3), 0, size);
-  let payloadEnd = input.getUint32(4, true);
+  const output = new Uint8Array(new ArrayBuffer(size + 7), 0, size);
+  const payloadEnd = input.getUint32(4, true);
   const count = input.getUint16(8, true);
-  // Store the offset and length together. At most 669 words of up to
+  // Store the offset and length together. At most 1,689 words of up to
   // 255 bytes each means offsets fit comfortably in 24 bits.
-  const words = new Uint32Array(wordCode(count));
+  const prefixes = pairPrefixes(count);
+  const words = new Uint32Array(wordCode(count, prefixes));
   let pos = 10;
   for (let i = 0; i < count; i++) {
-    words[wordCode(i)] = ((pos + 1) << 8) | bytes[pos];
+    words[wordCode(i, prefixes)] = ((pos + 1) << 8) | bytes[pos];
     pos += 1 + bytes[pos];
   }
 
-  // Four literal bytes at the end guarantee the last three are standalone.
-  // Leave them in the unencoded tail so a four-byte read always fits.
-  if (payloadEnd - pos >= 4 && !tokenMask(input.getInt32(payloadEnd - 4))) payloadEnd -= 3;
-  if (bytes.length - payloadEnd < 3) {
-    const padded = new Uint8Array(payloadEnd + 3);
+  // Both literal and dictionary reads can cross the end of the stream.
+  // Use the raw tail as padding when it is long enough.
+  if (bytes.length - payloadEnd < 7) {
+    const padded = new Uint8Array(payloadEnd + 7);
     padded.set(bytes);
     input = new DataView(padded.buffer);
   }
@@ -45,24 +54,27 @@ export function expandWords(bytes: Uint8Array) {
     const chunk = input.getInt32(pos);
     const mask = tokenMask(chunk);
     view.setInt32(written, chunk);
-    if (!mask) {
-      pos += 4;
-      written += 4;
-      continue;
-    }
-    // A full run has no token. A partial run ends at the first marked byte.
     const run = clz32(mask) >>> 3;
     written += run;
     pos += run;
-    if (pos >= payloadEnd) break;
-    const b = bytes[pos++];
+    if (!mask || pos >= payloadEnd) continue;
+    // Read both possible code bytes together. A short code uses only
+    // the high byte, leaving the next byte for the next iteration.
+    const pair = input.getUint16(pos++);
+    const b = pair >>> 8;
     if (!b) output[written++] = bytes[pos++];
     else {
-      const word = b > 2 ? b : b * 256 + bytes[pos++];
+      // The sign bit is 1 exactly when b is a two-byte prefix.
+      const extra = (b - prefixes - 1) >>> 31;
+      const word = pair >>> (8 - extra * 8);
+      pos += extra;
       const entry = words[word];
       const start = entry >>> 8;
       const length = entry & 255;
-      for (let i = 0; i < length; i += 4) {
+      // The first eight bytes cover most words.
+      view.setUint32(written, input.getUint32(start, true), true);
+      view.setUint32(written + 4, input.getUint32(start + 4, true), true);
+      for (let i = 8; i < length; i += 4) {
         view.setUint32(written + i, input.getUint32(start + i, true), true);
       }
       written += length;

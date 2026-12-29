@@ -1,3 +1,4 @@
+import { entryLimit } from "../src/expand-words.ts";
 import { bundleScript } from "./inline-assets.mjs";
 import { splitEntry } from "./split-entry.mjs";
 import { packAsset } from "./pack-asset.mjs";
@@ -18,7 +19,7 @@ export async function packEntry(context, { data, source }, bindings) {
     splitEntry(context, source, names, header, bindings),
   ]);
   const scripts = parts.map(part => Buffer.from(part.script));
-  const stream = await packAsset(packWords([Buffer.concat(scripts)], { script: true }));
+  const stream = await packAsset(packWords([Buffer.concat(scripts)], { script: true, limit: entryLimit }));
   let end = 0;
   const fields = {
     __LYSSNA_SCRIPT__: literal(stream),
