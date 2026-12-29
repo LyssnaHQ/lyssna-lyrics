@@ -1,17 +1,28 @@
 // Keep these values in sync with crates/expand-words/entry.rs. Each
 // literal table has byte values 0..255 and match lengths 2..33. The
 // distance table gives the number of bits below the leading one.
-export const contextCount = 12;
+// Matches are at least two bytes apart, so zero reuses the last distance.
+export const contextCount = 16;
+export const distanceCount = 24;
 export const tableBits = 10;
+export const distanceBits = 7;
+const distanceSlots = 1 << distanceBits;
 const slots = 1 << tableBits;
+
+// Code match distances by 32 KiB of output. Early sections have fewer
+// possible back references. Very large inputs share the final group.
+export function distanceGroup(at: number) {
+  return Math.min(at >>> 15, distanceCount - 1);
+}
 
 // Reconstruct the canonical lookup tables. Codes come in low bit first.
 // Each slot holds the symbol above the four bits consumed by the lookup.
 function readTables(source: Uint8Array) {
-  const tables = new Uint16Array((contextCount + 1) * slots);
-  let pos = 264;
-  for (let table = 0; table <= contextCount; table++) {
-    const count = table ? 288 : 32;
+  const tables = new Uint16Array(contextCount * slots + distanceCount * distanceSlots);
+  let pos = 264, base = 0;
+  for (let table = 0; table < contextCount + distanceCount; table++) {
+    const size = table < distanceCount ? distanceSlots : slots;
+    const count = table < distanceCount ? 32 : 288;
     const lengths = new Uint8Array(count);
     const next = new Uint16Array(tableBits + 1);
     for (let j = 0; j < count; j++) {
@@ -32,9 +43,10 @@ function readTables(source: Uint8Array) {
       const value = next[width]++;
       let index = 0;
       for (let bit = 0; bit < width; bit++) index = (index << 1) | ((value >>> bit) & 1);
-      for (; index < slots; index += 1 << width)
-        tables[table * slots + index] = (j << 4) | width;
+      for (; index < size; index += 1 << width)
+        tables[base + index] = (j << 4) | width;
     }
+    base += size;
   }
   return { tables, pos };
 }
@@ -48,23 +60,24 @@ export function scriptBytes(source: Uint8Array) {
   const bytes = new Uint8Array(size + 16);
   const view = new DataView(bytes.buffer);
   let bits = pos * 8, offset = data.getUint32(4, true) * 8;
-  let written = 0, last = 0;
+  let written = 0, last = 0, distance = 0;
   return (end: number) => {
     while (written < end) {
-      const table = 1 + source[8 + last];
+      const base = distanceCount * distanceSlots + source[8 + last] * slots;
       const look = data.getUint32(bits >>> 3, true) >>> (bits & 7);
-      const token = tables[(table << tableBits) | (look & (slots - 1))];
+      const token = tables[base + (look & (slots - 1))];
       bits += token & 15;
       const symbol = token >>> 4;
       if (symbol < 256) {
         bytes[written++] = last = symbol;
       } else {
         const prefix = data.getUint32(offset >>> 3, true) >>> (offset & 7);
-        const code = tables[prefix & (slots - 1)];
+        const group = distanceGroup(written);
+        const code = tables[(group << distanceBits) | (prefix & (distanceSlots - 1))];
         offset += code & 15;
         const extra = code >>> 4;
         const low = data.getUint32(offset >>> 3, true) >>> (offset & 7);
-        const distance = (1 << extra) | (low & ((1 << extra) - 1));
+        if (extra) distance = (1 << extra) | (low & ((1 << extra) - 1));
         offset += extra;
         // Matches never overlap. Any extra bytes from the final word
         // are overwritten by the next token or fall in the padding.

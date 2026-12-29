@@ -4,19 +4,23 @@ use super::{byte, copy, expand_words, unreachable};
 use core::{mem, slice};
 
 const BITS: usize = 10;
+const DISTANCE_SLOTS: usize = 1 << 7;
 const SLOTS: usize = 1 << BITS;
-const CONTEXTS: usize = 12;
+const CONTEXTS: usize = 16;
+const DISTANCES: usize = 24;
 
 struct State {
-    tables: [[u16; SLOTS]; CONTEXTS + 1],
+    tables: [[u16; SLOTS]; CONTEXTS],
+    distances: [[u16; DISTANCE_SLOTS]; DISTANCES],
     bits: usize,
     offset: usize,
     written: usize,
+    distance: usize,
 }
 
 // Decode a canonical tree once. Each slot packs the symbol and the
 // number of bits consumed. The input stores the first bit at the low end.
-fn table(entries: &mut [u16; SLOTS], widths: &[u8]) {
+fn table(entries: &mut [u16], widths: &[u8]) {
     let mut lengths = [0; 288];
     let mut next = [0usize; BITS + 1];
     for (i, len) in lengths.iter_mut().take(widths.len() * 2).enumerate() {
@@ -37,7 +41,7 @@ fn table(entries: &mut [u16; SLOTS], widths: &[u8]) {
         let Some(code) = next.get_mut(width) else { unreachable() };
         let mut index = code.reverse_bits() >> (32 - width);
         *code += 1;
-        while index < SLOTS {
+        while index < entries.len() {
             entries[index] = ((symbol << 4) | width) as u16;
             index += 1 << width;
         }
@@ -52,8 +56,13 @@ fn look(input: &[u8], pos: usize) -> usize {
 impl State {
     fn initialize(&mut self, input: &[u8]) {
         let mut pos = 264;
-        for (i, entries) in self.tables.iter_mut().enumerate() {
-            let stop = pos + if i == 0 { 16 } else { 144 };
+        for i in 0..DISTANCES + CONTEXTS {
+            let entries: &mut [u16] = if i < DISTANCES {
+                &mut self.distances[i]
+            } else {
+                &mut self.tables[i - DISTANCES]
+            };
+            let stop = pos + if i < DISTANCES { 16 } else { 144 };
             let Some(widths) = input.get(pos..stop) else { unreachable() };
             table(entries, widths);
             pos = stop;
@@ -71,16 +80,18 @@ impl State {
         let mut last = if written == 0 { 0 } else { byte(words, written - 1) };
         let mut bits = self.bits;
         let mut offset = self.offset;
+        let mut distance = self.distance;
         while written < end {
-            // Look ahead in both streams independently. The distance is
-            // consumed only for a match. The trailing padding covers a
-            // final literal even when the distance stream is exhausted.
-            let code = self.tables[0][look(input, offset) & (SLOTS - 1)] as usize;
+            // Look up the distance in parallel with the literal or length.
+            // Only a match advances this stream. Both streams have padding.
+            let prefix = look(input, offset);
+            let group = (written >> 15).min(DISTANCES - 1);
+            let code = self.distances[group][prefix & (DISTANCE_SLOTS - 1)] as usize;
             let pos = offset + (code & 15);
             let extra = code >> 4;
-            let distance = (1 << extra) | (look(input, pos) & ((1 << extra) - 1));
+            let delta = (1 << extra) | (look(input, pos) & ((1 << extra) - 1));
             let taken = (code & 15) + extra;
-            let Some(entries) = self.tables.get(1 + byte(context, last)) else { unreachable() };
+            let Some(entries) = self.tables.get(byte(context, last)) else { unreachable() };
             let entry = entries[look(input, bits) & (SLOTS - 1)] as usize;
             bits += entry & 15;
             let symbol = entry >> 4;
@@ -91,6 +102,10 @@ impl State {
                 written += 1;
             } else {
                 offset += taken;
+                // Width zero repeats the last match distance.
+                if extra != 0 {
+                    distance = delta;
+                }
                 let len = symbol - 254;
                 // Matches never overlap. Copy one full vector for common
                 // short matches, allowing for the 16 bytes of padding.
@@ -109,6 +124,7 @@ impl State {
         self.written = written;
         self.bits = bits;
         self.offset = offset;
+        self.distance = distance;
     }
 }
 

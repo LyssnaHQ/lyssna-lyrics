@@ -1,4 +1,4 @@
-import { contextCount, tableBits } from "../src/script-stream.ts";
+import { contextCount, distanceCount, distanceGroup, distanceBits, tableBits } from "../src/script-stream.ts";
 import { prices, tree } from "./prefix-codes.mjs";
 import { groupContexts } from "./script-models.mjs";
 
@@ -35,7 +35,7 @@ function matches(input) {
     const hash = Math.imul(pair | input[i + 2] << 16, 0x9e3779b1) >>> 14;
     const first = Math.max(0, i - distanceMask);
     const max = Math.min(33, input.length - i);
-    let best = 2, remaining = 256;
+    let best = 2, remaining = 1024;
     for (let j = heads[hash] - 1; j >= first && remaining-- && best < max; j = previous[j] - 1) {
       const stop = Math.min(max, i - j);
       if (stop <= best || input[j + best] !== input[i + best] || input.readUInt16LE(j) !== pair) continue;
@@ -52,59 +52,96 @@ function matches(input) {
   return { pairs, starts };
 }
 
-// Price each suffix from right to left. A 64-slot ring holds every
-// suffix reachable by the longest match, including wraparound.
-function choose(input, matches, model, plan, exact) {
+// Price the best prefix ending at each byte. A 64-slot ring covers the
+// longest match. Keep its incoming edge to trace back the chosen path.
+function choose(input, matches, model, plan, path, exact) {
   const { pairs, starts } = matches;
   const { contexts, symbols, offsets } = model;
   const literal = symbols.map(row => prices(row, 8, exact, tableBits));
-  const distance = prices(offsets, 5, exact, tableBits);
-  for (let i = 0; i < distance.length; i++) distance[i] += i;
-  const best = new Float64Array(64);
-  for (let i = input.length - 1; i >= 0; i--) {
+  const distance = offsets.map(row => {
+    const costs = prices(row, 5, exact, distanceBits);
+    for (let width = 0; width < costs.length; width++) costs[width] += width;
+    return costs;
+  });
+  const best = new Float64Array(64).fill(Infinity);
+  const recent = new Uint32Array(64);
+  function offer(end, cost, back, edge) {
+    const slot = end & 63;
+    if (cost >= best[slot]) return;
+    best[slot] = cost;
+    recent[slot] = back;
+    path[end] = edge;
+  }
+
+  best[0] = 0;
+  for (let i = 0; i < input.length; i++) {
     const row = literal[contexts[i ? input[i - 1] : 0]];
-    let cost = row[input[i]] + best[(i + 1) & 63];
-    let pick = 0, tried = 1;
+    const widths = distance[distanceGroup(i)];
+    const cost = best[i & 63], previous = recent[i & 63];
+    best[i & 63] = Infinity;
+    // A small premium on literals favors fewer decoder iterations.
+    offer(i + 1, cost + row[input[i]] + 0.375, previous, 0);
+
+    let tried = 1;
     for (let j = starts[i]; j < starts[i + 1]; j++) {
       const pair = pairs[j], length = pair >>> 24, back = pair & distanceMask;
-      const price = distance[31 - Math.clz32(back)];
+      const price = cost + widths[distanceWidth(back, previous)];
       while (tried < length) {
         tried++;
-        const candidate = row[254 + tried] + price + best[(i + tried) & 63];
-        if (candidate < cost) {
-          cost = candidate;
-          pick = tried << 24 | back;
-        }
+        offer(i + tried, price + row[254 + tried], back, tried << 24 | back);
       }
     }
-    best[i & 63] = cost;
-    plan[i] = pick;
+    // A repeated distance may beat a closer match even for short runs.
+    const stop = Math.min(33, input.length - i, previous);
+    for (let size = 1; size <= stop; size++) {
+      if (input[i + size - 1] !== input[i + size - 1 - previous]) break;
+      if (size >= 2) offer(i + size, cost + row[254 + size] + widths[0], previous, size << 24 | previous);
+    }
+  }
+  for (let i = input.length; i;) {
+    const edge = path[i];
+    i -= (edge >>> 24) || 1;
+    plan[i] = edge;
   }
 }
 
-function frequencies(input, plan, contexts, count) {
+function distanceWidth(back, previous) {
+  return back === previous ? 0 : 31 - Math.clz32(back);
+}
+
+function emptyModel(contexts, count) {
   const symbols = Array.from({ length: count }, () => new Uint32Array(288));
-  const offsets = new Uint32Array(32);
+  const offsets = Array.from({ length: distanceCount }, () => new Uint32Array(32));
+  return { symbols, offsets, contexts };
+}
+
+function frequencies(input, plan, contexts, count) {
+  const model = emptyModel(contexts, count);
+  const { symbols, offsets } = model;
+  let previous = 0;
   for (let i = 0; i < input.length;) {
     const row = symbols[contexts[i ? input[i - 1] : 0]];
     if (!plan[i]) row[input[i++]]++;
     else {
       const length = plan[i] >>> 24;
       row[254 + length]++;
-      offsets[31 - Math.clz32(plan[i] & distanceMask)]++;
+      const distance = plan[i] & distanceMask;
+      offsets[distanceGroup(i)][distanceWidth(distance, previous)]++;
+      previous = distance;
       i += length;
     }
   }
-  return { symbols, offsets, contexts };
+  return model;
 }
 
 function planScript(input) {
   const links = matches(input);
   const plan = new Uint32Array(input.length);
   let contexts = new Uint8Array(256);
-  let model = { symbols: [new Uint32Array(288)], offsets: new Uint32Array(32), contexts };
+  const path = new Uint32Array(input.length + 1);
+  let model = emptyModel(contexts, 1);
   for (let pass = 0; pass < 5; pass++) {
-    choose(input, links, model, plan, pass === 4);
+    choose(input, links, model, plan, path, pass === 4);
     if (!pass) {
       const all = frequencies(input, plan, Uint8Array.from(contexts.keys()), 256);
       contexts = groupContexts(all.symbols, contextCount);
@@ -114,8 +151,7 @@ function planScript(input) {
   return { ...model, plan };
 }
 
-// Two independent bit streams let readers look up the next distance
-// without waiting for a literal or length. Both use low bits first.
+// Literal/length and distance streams both use the low bits first.
 function writer() {
   const bytes = [];
   let word = 0, bits = 0;
@@ -137,30 +173,33 @@ function writer() {
 export function packScript(input) {
   const { plan, symbols, contexts, offsets } = planScript(input);
   const codes = symbols.map(row => tree(row, tableBits));
-  const distances = tree(offsets, tableBits);
+  const distances = offsets.map(row => tree(row, distanceBits));
   // Size of word stream, start of distances, context for each preceding
   // byte, then four-bit widths for distances and each literal table.
-  const header = Buffer.alloc(8 + 256 + 16 + 144 * contextCount);
+  const header = Buffer.alloc(8 + 256 + 16 * distanceCount + 144 * contextCount);
   header.writeUInt32LE(input.length);
   header.set(contexts, 8);
   let pos = 264;
-  for (const table of [distances, ...codes]) {
-    const size = table === distances ? 32 : 288;
+  function writeWidths(table, size) {
     for (let i = 0; i < size; i += 2)
       header[pos++] = (table.widths[i] ?? 0) | (table.widths[i + 1] ?? 0) << 4;
   }
+  for (const table of distances) writeWidths(table, 32);
+  for (const table of codes) writeWidths(table, 288);
 
   const body = writer(), extra = writer();
+  let previous = 0;
   for (let i = 0; i < input.length;) {
     const code = codes[contexts[i ? input[i - 1] : 0]];
     if (!plan[i]) code.write(body.put, input[i++]);
     else {
       const length = plan[i] >>> 24;
       const distance = plan[i] & distanceMask;
-      const width = 31 - Math.clz32(distance);
+      const width = distanceWidth(distance, previous);
+      previous = distance;
       code.write(body.put, 254 + length);
-      distances.write(extra.put, width);
-      extra.put(distance - (1 << width), width);
+      distances[distanceGroup(i)].write(extra.put, width);
+      if (width) extra.put(distance - (1 << width), width);
       i += length;
     }
   }
