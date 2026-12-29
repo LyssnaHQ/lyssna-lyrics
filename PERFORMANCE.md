@@ -753,6 +753,8 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | cf9e81ea | Suspend playlist observers outside active views | 1,351,838 | 691.27 |
 | 3d68ac37 | Track CSS conditions across DOM changes | 1,352,809 | 691.62 |
 | 5e973927 | Reuse playlist listen labels across updates | 1,353,510 | 691.87 |
+| baf6e9a8 | Expand packed assets with WebAssembly SIMD | 1,355,121 | 692.97 |
+| cde6bafc | Share recurring property names in the plugin build | 1,338,027 | 692.10 |
 
 ## Clean builds at 6761838c
 
@@ -2666,6 +2668,14 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - Across nine compiled LinkeDOM workloads, all 5,499 label snapshots agreed, including order, notes, colours, moved labels, duplicate tracks, recycled rows and edits to native counts. Both scheduled 5,490 frames. Label lookups went from 144,834 to 17,380 and artist lookups from 114,455 to 15,756. All 104 route states matched across 52 loads cancelled or restarted at different times. No pending frames, labels or observers remained after cleanup.
 - With 48 rows, medians across 23 alternating batches went from 36.242 to 11.280 ms for 180 unrelated updates, 11.478 to 4.306 ms for 54 scroll steps and 2.032 to 1.099 ms for ten full remounts. Dispatching 1,200 text-only events took 0.028 vs 0.106 ms, including filtering. In 15 alternating batches with nested content, six other links and five artists per row, scrolling took 31.182 vs 15.874 ms. These synthetic costs exclude browser layout. An earlier version missed changes while rows were detached. Another skipped repairs to duplicate labels and modified titles.
 - Private file 1,062,560 to 1,063,265 bytes, Node gzip 482,826 to 483,053 and Brotli quality 4 from 482,138 to 482,255. The three hosted panels stayed unchanged. Across 113 alternating Node VM imports, median startup took 23.776 to 23.623 ms and startup plus all panels 42.257 to 42.288 ms. Clean archive matched, both companion builds completed and the five hosted reading assets matched.
+
+## Faster startup and shorter property access
+
+- At baf6e9a8 compile a 763-byte embedded SIMD decoder once during the first gzip stream. Each invocation receives fresh memory so loading a second panel cannot change a pending import. Fall back to JavaScript if WebAssembly is missing, blocked or fails. Rebuild the checked-in module with `npm run build:expand-words` using rustc and the wasm32-unknown-unknown target. The normal build checks both decoders against each original stream.
+- Compared 11,133 expansions totaling 10,956,528 bytes. Included both builds, varying dictionary sizes through 669 entries, escapes, binary tails and nonzero input offsets. Rebuilding the module gave the same SHA-256. In 98 full imports with local responses, all four panels opened across both builds with native decoding, atob, no WebAssembly, rejected compilation, failed instantiation, failed memory growth and a runtime trap. A failed decoder was tried once. Copying one byte at a time slowed warm expansion and skipping zero-length literal runs also lost.
+- At cde6bafc share the 45 long property names used at least 15 times in the minified entry. Keep the receiver, optional chaining and actual property names. Reversing 1,735 private and 1,734 regular replacements, including 188 optional accesses in each, restored baf6e9a8 byte for byte. Sharing 345 names in an earlier prototype saved 33,543 private bytes but added 0.83 ms to median startup. Escaping Unicode in the source did not reduce retained heap in full-file Node profiles.
+- Across 125 rotating Node VM imports with React, LinkeDOM, full notices, panel probes and local responses, private startup took 23.426, 21.900 and 22.081 ms at 5e973927, baf6e9a8 and cde6bafc. Startup plus all panels took 41.783, 40.272 and 40.497 ms. In 105 regular rounds startup went from 24.651 to 23.286 ms and the total from 41.848 to 40.295 ms. With WebAssembly absent, 125 private rounds measured 23.118 vs 23.243 ms at startup. These are local module timings and exclude Spotify, network latency and first paint.
+- Private file 1,063,265 to 1,047,732 bytes. Node gzip 483,053 to 483,199, Brotli quality 4 from 482,255 to 478,748 and quality 5 from 457,934 to 459,725. All three hosted panels stayed unchanged. A full Git archive reproduced the regular build, both companion builds completed and all five reading assets matched.
 
 ## Follow-up measurements
 
