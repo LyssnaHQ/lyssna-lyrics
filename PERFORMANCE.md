@@ -739,6 +739,7 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | ed754f96 | Share one motion frame clock across mirrored covers | 1,350,562 | 689.82 |
 | 7239b809 | Retain backdrop drawing state and share video scheduling | 1,350,628 | 689.86 |
 | 3c5bf0c4 | Reuse lyric scrollbar observers and attach drag handlers on demand | 1,349,999 | 689.81 |
+| 02332a2f | Limit timing repairs to affected lines and append word spans directly | 1,350,239 | 689.91 |
 
 ## Clean builds at 6761838c
 
@@ -2548,6 +2549,13 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - Matched 14,543 pointer, scroll, focus, font and teardown snapshots, 3,480 updates each for lyrics and Settings and 6,099 additional snapshots with simulated timers and resize notifications. No listeners, captures, observers or timers left after teardown. Across 24 lyrics rails with 72 content changes each, observer creations fell from 1,752 to 24, listener registrations from 19,344 to 772 and CSS writes from 4,608 to 1,584. Unchanged geometry read count. Idle listeners fell from 12-14 to 8-10.
 - Median of 111 alternating rounds using synthetic hook and DOM builds with Node EventTarget. For 1,371 content changes, lyrics took 3.495 vs 0.552 ms and Settings 0.484 vs 0.472 ms. Mount and teardown took 3.707 vs 3.185 ms. For 1,248 sets of 12 pointer moves, hover took 0.733 vs 0.569 ms and a drag every set took 1.140 vs 1.956 ms (about 0.65 microseconds more per drag). A drag every 25 sets of 32 moves took 1.885 vs 1.486 ms. Browser event dispatch, layout, React and Spotify costs excluded.
 - Private bytes 1,060,504 to 1,059,875, local gzip 481,046 to 480,986 and Brotli 4 480,612 to 480,745. Same three panel files. Clean installation reproduced the standard bundle, five hosted reading files matched and both companion builds completed.
+
+## Selective timing repairs
+
+- Mark only lines with possible combined words or backing phrases during the existing scan. Preserve the grouping and normalization of the entire song when repairs change it. Keep split words in the destination array and align readings only within their original span. Preallocate syllable and word arrays. Keep flat joined text since concatenation retained about 1,953 vs 1,544 bytes per ten-word line in a 12,500-line retained heap profile with readings.
+- Matching Vite output profiles for 22,710 synthetic inputs with 231,458 lines, 297,906 input words and 112,499,937 serialized bytes. Included repeated references, mixed readings, malformed and nested brackets, case changes, partial-word joins, backing vocals, timing metadata, input reuse and original object preservation.
+- Median ms per 17 conversions across 77 alternating rounds in Node. For 150 ten-word lines, a combined span near the end took 3.155 vs 2.446, one near the start 2.499 vs 2.419 and bracket repairs 3.004 vs 2.939. For 135 lines, all combined spans took 8.973 vs 8.113 and repeated spans 5.980 vs 5.380. Full readings took 6.134 vs 6.224 and mismatched readings 6.511 vs 6.646. A reverse-order build with identical modules gave 2.793 vs 2.154 on the late span and 6.394 vs 5.941 on full readings per 15 conversions. Results for ordinary estimated lyrics varied in both directions across runs. No general speedup assumed.
+- Private bytes 1,059,875 to 1,060,111, local gzip 480,986 to 481,094 and Brotli 4 480,745 to 480,833. Unchanged panels. A clean install reproduced the standard build, five hosted reading files matched and both companion builds completed.
 
 ## Follow-up measurements
 
