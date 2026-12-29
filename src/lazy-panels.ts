@@ -2,7 +2,8 @@ import { createElement, useLayoutEffect, useState, type ComponentType } from "re
 import type { Host } from "./host";
 import { preloadHiddenPanel } from "./hidden-panel";
 import { panelSource } from "./panel-source";
-import { importModule, unpackText } from "./inline-assets";
+import { importModule } from "./inline-assets";
+import { unpackText } from "./unpack-words";
 
 type PanelProps = { host: Host } & ({ close(): void } | { active: boolean; onClose(): void });
 

@@ -1,12 +1,6 @@
-import { expandWords } from "./expand-words";
-
 /** Decode embedded gzip data without fetching a data URL under Spotify's CSP. */
 export function inflate(base64: string): Response {
   return decompress(decodeBase64(base64));
-}
-
-export async function unpackText(base64: string) {
-  return expandWords(new Uint8Array(await inflate(base64).arrayBuffer()));
 }
 
 export function decodeBase64(base64: string) {

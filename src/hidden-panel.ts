@@ -1,8 +1,7 @@
-import { expandWords } from "./expand-words";
 import { bytesToHex } from "./hex";
 import { hiddenBuildAsset } from "./hidden-builds";
-import { decompress } from "./inline-assets";
 import { panelFilename, panelImports } from "./panel-source";
+import { unpackText } from "./unpack-words";
 
 async function download(sha256: string, cache: RequestCache) {
   const url = hiddenBuildAsset(panelFilename(sha256));
@@ -31,7 +30,7 @@ export function preloadHiddenPanel(source: unknown) {
     // across failed Blob imports until the panel has opened successfully.
     const bytes = await pending ?? await download(sha256, "reload");
     pending = Promise.resolve(bytes);
-    const body = expandWords(new Uint8Array(await decompress(bytes).arrayBuffer()));
+    const body = await unpackText(bytes);
     const imports = panelImports(source.slice(65));
     return { body, imports };
   };

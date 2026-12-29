@@ -1,4 +1,7 @@
-import { expandWords, singleWords, wordCode } from "../src/expand-words.ts";
+import { readFileSync } from "node:fs";
+import { expandNative, expandWords, singleWords, wordCode } from "../src/expand-words.ts";
+
+const decoder = new WebAssembly.Module(readFileSync(new URL("../crates/expand-words/expand-words.wasm", import.meta.url)));
 
 // Short codes let repeated identifiers span more of DEFLATE's 32 KiB
 // window. Share camelCase and CSS name pieces, and match RGB digits
@@ -98,7 +101,8 @@ export function packWords(sections, { end = sections.length, limit = singleWords
   header.writeUInt32LE(header.length + table.length + body.reduce((size, chunk) => size + chunk.length, 0), 4);
   header.writeUInt16LE(codes.size, 8);
   const packed = [Buffer.concat([header, table]), ...body, ...input.slice(end)];
-  if (!original.equals(expandWords(Buffer.concat(packed))))
+  const stream = Buffer.concat(packed);
+  if (!original.equals(expandWords(stream)) || !original.equals(expandNative(decoder, stream)))
     throw new Error("Word compression changed the source");
   return packed;
 }

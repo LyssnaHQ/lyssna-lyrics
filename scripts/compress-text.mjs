@@ -154,7 +154,7 @@ export function compressText() {
     },
     load(id) {
       if (id !== "\0" + moduleId) return;
-      if (main) return `import { unpackText } from "/src/inline-assets.ts";
+      if (main) return `import { unpackText } from "/src/unpack-words.ts";
         export default JSON.parse(new TextDecoder().decode(await unpackText("${placeholder}")));`;
       return `import { inflate } from "/src/inline-assets.ts";
         export default await inflate("${placeholder}").json();`;

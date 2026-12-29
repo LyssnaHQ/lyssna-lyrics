@@ -73,3 +73,24 @@ export function expandWords(bytes: Uint8Array) {
   output.set(tail, size - tail.length);
   return output;
 }
+
+interface WordDecoder extends WebAssembly.Exports {
+  memory: WebAssembly.Memory;
+  expand(start: number, length: number, size: number): void;
+}
+
+// Use a fresh memory for each stream so concurrent panel opens cannot
+// overwrite an earlier result. The module owns the pages before start.
+export function expandNative(module: WebAssembly.Module, bytes: Uint8Array) {
+  const { memory, expand } = new WebAssembly.Instance(module).exports as WordDecoder;
+  const size = new DataView(bytes.buffer, bytes.byteOffset, bytes.length).getUint32(0, true);
+  // Each region needs one extra vector. The entire allocation must
+  // fit in a single Rust slice on wasm32.
+  const capacity = bytes.length + size + 32;
+  if (capacity >= 0x80000000) throw new RangeError("Word stream too large");
+  const page = 65536;
+  const start = memory.grow(Math.ceil(capacity / page)) * page;
+  new Uint8Array(memory.buffer, start, bytes.length).set(bytes);
+  expand(start, bytes.length, size);
+  return new Uint8Array(memory.buffer, start + bytes.length + 16, size);
+}

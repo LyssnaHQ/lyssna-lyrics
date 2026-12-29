@@ -9,6 +9,7 @@
     "build:beatsaber": "node scripts/build-beatsaber.mjs",
     "build:marketplace-catalog": "node scripts/build-marketplace-catalog.mjs",
     "build:romanization": "node scripts/build-romanization.mjs",
+    "build:expand-words": "node scripts/build-expand-words.mjs",
     "build:wrapped-audio": "node scripts/build-wrapped-audio.mjs",
     "sync:app": "node scripts/sync-app.mjs"
   },
