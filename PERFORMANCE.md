@@ -717,6 +717,7 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 8cf9fd30 | Mix artwork fades in the warp shader | 1,352,879 | 688.42 |
 | b6ad21bd | Mix video samples in the output shader | 1,352,568 | 688.42 |
 | 2e898b3c | Reuse the unwarped UV for grain | 1,352,582 | 688.43 |
+| 0fd37947 | Reuse Highlighter positions and order nearby ink stops | 1,352,896 | 688.56 |
 
 ## Clean builds at 6761838c
 
@@ -2392,6 +2393,13 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - 2e898b3c. Recover integer pixel positions from the unwarped UV and viewport size. Preserve the hash, 60 Hz clock, amplitude and pixel alignment. Use the sign of the nonzero width for the grid flag to fit time, dimensions and weight in one four-component uniform. A separate resolution uniform added a lookup and one write per resize. Six indexed mesh variants required more buffer storage and showed no consistent speedup. Dropped them.
 - RX 9070 XT desktop GLSL ES 1.00 replay. Median GPU query microseconds per draw over 103 alternating pairs of 201 frames with textures already bound. For RGBA8 textures and output, a steady 640 x 640 frame went from 3.660 to 2.553, a blended frame from 3.899 to 3.044. At 640 x 360, steady went from 2.330 to 1.610 and blended from 2.444 to 1.983. With half-float textures and output at 640 x 640, steady went from 3.989 to 4.013, blended from 4.181 to 3.891. At 384 x 216 and below, all medians changed by at most 0.011 microseconds. These figures exclude uploads, compositing and Spotify.
 - Matched every channel in 6,864 replayed frames over five sequences and two inputs at two intermediate precisions. Separately matched 80,513,859 output pixels in each of RGBA8 and half-float over 800 viewports per format, covering every width and height from 1 to 640, both sides of the grid cutoff and near 24 hours of elapsed time. Private file 1,062,710 to 1,062,724 bytes, local gzip 481,461 to 481,467.
+
+## Highlighter gradients
+
+- 0fd37947. Keep a row's stop positions and opacities in one flat array. Insert out-of-order marks after any ties. Use the native stable sort on indices above 64 stops when needed. Skip the exponential for zero depth. Reuse up to 512 position strings, checking each unrounded coordinate. Allocate each motion formatter table on its first cacheable value. A 6,144-entry position table was quicker when the origin moved, but added 152 KB in a dense sweep. Keeping a previous sort order added code without consistent gains.
+- Built Vite modules matched 161,401,459 CSS characters across 91,383 generated frames and another 106,353,620 over 9,231 long-row frames. Covered pauses, overlapping marks, changing origins, seeks and reversed positions. In 51 rotating pairs of 3,200 updates, median ms for 1, 6, 12 and 24 pieces went from 0.694 to 0.556, 2.479 to 1.416, 4.274 to 2.438 and 8.177 to 4.778. Twelve pieces with long rests took 10.870 vs 5.895. Repeated timestamps held at 0.059. In 29 pairs of 618 updates, 193 randomly placed pieces took 45.059 vs 45.155 and 384 reversed pieces 46.896 vs 45.921.
+- Across seven forced-GC rounds of 48 module instances, median heap per copy went from 6,470 to 6,774 bytes unused, 72,800 to 90,618 on 36 rows, and 89,274 to 110,510 in the dense sweep. In 39 paired React and LinkeDOM runs with simulated layout and clocks, one marker over 2,400 frames took 14.530 vs 13.758 ms, 12 over 220 frames took 18.404 vs 17.912, 30 resizing over 65 frames took 16.269 vs 15.871. Five markers with progress every 16 frames over 1,080 ticks took 5.794 vs 6.091. Matched 1,791 snapshots with floating words, two font swaps, right-to-left text and seeks. Excludes browser layout, painting and Spotify.
+- Private file 1,062,724 to 1,063,038 bytes. Local gzip 481,467 to 481,601. All three private panel bodies stayed the same.
 
 ## Follow-up measurements
 
