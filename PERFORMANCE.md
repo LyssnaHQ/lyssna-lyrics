@@ -726,6 +726,8 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 38545b74 | Encode panel imports as fixed-width names | 1,352,846 | 689.06 |
 | b4dc12df | Decode compact reading pages and trim unused slots | 1,352,812 | 688.99 |
 | fed72bcf | Combine Kawarp's two noise permutations | 1,352,816 | 689.01 |
+| edaa6900 | Pack device drawings and reuse unchanged icons | 1,349,688 | 688.97 |
+| f38d829f | Reuse Connect rows and ignore stale polls | 1,350,307 | 689.20 |
 
 ## Clean builds at 6761838c
 
@@ -2469,6 +2471,13 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - At fed72bcf, combine the two nested noise permutations in the shared vertex and fragment shader. Terms containing 34 squared are multiples of 289. Centering the cell coordinates before squaring keeps the polynomial under 2^22. Matched an integer reference for 3,507,882 lattice values across seven offsets and both triangle directions. All channels matched in 7,792 synthetic replay frames, plus 80,513,859 pixels at 800 viewport sizes in each of RGBA8 and half-float. This includes transitions and timestamps near 24 hours.
 - Desktop GLSL ES 1.00 on RX 9070 XT, median microseconds per output draw over 109 rotating rounds of 233 frames, excluding uploads, compositing and Spotify. With half-float textures steady draws went from 2.795 to 2.525 at 243 x 188, 1.521 to 1.365 at 150 x 100 and 0.996 to 0.893 at 96 x 96. At 150 x 100 blended RGBA8 went from 1.566 to 1.383. The larger grid path changed little, for example 6.195 to 6.172 for steady half-float at 640 x 640. The uncentered polynomial performed similarly but required larger intermediate values.
 - Private size held at 1,062,616 bytes and 480,044 with Node gzip. Relative to an empty Kawarp class the renderer costs 13,162 bytes in this build, 5,688 with gzip or 5,440 with Brotli quality 4. The six minified shader strings total 3,357 bytes before shared compression. The regular build grew four bytes. A fresh install matched its SHA-256, all three optional panel files stayed identical, the five hosted reading files matched and the companion and event builds completed.
+
+## Connect device picker
+
+- At edaa6900 store the device shapes with the other SVG paths and reuse icons when their inputs match. All 3,185 rendered icons matched across device types, platforms, sizes and rotations. With 30 icons and 51 rotating local React runs, 100 unchanged renders went from 6.746 to 1.064 ms and 20,200 internal element creations to zero. Mounting cost 0.236 vs 0.257 ms and 23 fully rotated renders took 4.781 vs 4.955 ms. A cache for every drawing improved rotation but retained extra elements and cost roughly 100 gzip bytes.
+- At f38d829f retain only the currently displayed rows. Snapshot the display and playback fields so reused objects from Connect cannot silently change a transfer target. Earlier builds let a delayed response replace a newer device list or close a reopened picker. The delayed reply profiles now keep the newest list, allow reopening during the initial request and preserve local and remote transfers. For ordinary polls 411 rendered states and 394 transfer and notification calls matched.
+- Across 71 rotating runs in Node, React and LinkeDOM, 80 simulated polls of 24 devices took 6.668 ms before both changes, 2.773 with just the icon change and 0.216 with both. For one renamed device per poll the medians were 6.605, 2.717 and 0.712 ms. With every type rotating they were 21.784, 21.109 and 21.140 ms. Six unchanged devices took 2.221, 1.225 and 0.231 ms. These are aggregate wall times with synchronous React commits, excluding the Spotify API, host layout and the 2.5 second interval. Serializing the whole list skipped stable renders but repeated work on every row after a single change.
+- Combined private size fell from 1,062,616 to 1,060,063 bytes. Node gzip rose from 480,044 to 480,259 bytes. The three cached panels stayed byte-identical. A clean install reproduced the regular module, the companion and event builds completed and the five hosted reading assets matched.
 
 ## Follow-up measurements
 
