@@ -3,7 +3,7 @@ import { Visitor } from "vite";
 import { packAsset, packBytes } from "./pack-asset.mjs";
 import { alphabet, bindingName, panelFilename, panelImports } from "../src/panel-source.ts";
 import { packWords } from "./pack-words.mjs";
-import { shareProperties } from "./share-properties.mjs";
+import { packEntry } from "./pack-entry.mjs";
 
 // Keep static imports and modules shared by several lazy panels in the
 // plugin. Each panel then imports from one stable module URL.
@@ -156,8 +156,10 @@ function staticText(node) {
 
 // Group the embedded payloads and keep panel imports near their exports.
 function inlinePayloads(code, ast, end, panels) {
+  if (code.includes("__panel")) throw new Error("Reserved panel name in entry");
   const data = [];
   const edits = [];
+  let linked = false;
 
   function replace({ start, end }, value) {
     edits.push({ start, end, value });
@@ -167,7 +169,7 @@ function inlinePayloads(code, ast, end, panels) {
     // Both the declaration and each reference must be free of shadowing.
     let name = "_$" + data.length;
     while (code.includes(name)) name += "$";
-    const binding = name + "=" + JSON.stringify(value);
+    const binding = [name, value];
     if (value.startsWith("~")) data.unshift(binding);
     else data.push(binding);
     replace(node, name);
@@ -186,6 +188,15 @@ function inlinePayloads(code, ast, end, panels) {
     CallExpression(node) {
       if (node.arguments.length === 1) asset(node.arguments[0]);
     },
+    // Lazy panels must import from the final module, which re-exports
+    // shared bindings from all parts. The loader fills in its URL.
+    MetaProperty(node) {
+      if (node.meta.name !== "import") return;
+      if (linked || code.slice(node.start, node.end + 4) !== "import.meta.url")
+        throw new Error("Unexpected import.meta in entry");
+      linked = true;
+      replace(node, "__panel");
+    },
     ImportExpression(node) {
       const path = staticText(node.source);
       if (path === undefined) return; // Runtime Blob import.
@@ -196,9 +207,10 @@ function inlinePayloads(code, ast, end, panels) {
     },
   }).visit(ast);
   if (panels.size) throw new Error("Missing panel import for " + panels.keys().next().value);
-  data.push(...shareProperties(code, ast, replace));
+  if (!linked) throw new Error("Missing panel URL");
+  data.push(["__panel", {}]);
 
-  // Nested members are visited outside-in. Apply all edits in source order.
+  // Apply edits in source order, preserving the code between payloads.
   const script = [];
   let start = 0;
   for (const edit of edits.sort((a, b) => a.start - b.start)) {
@@ -207,7 +219,7 @@ function inlinePayloads(code, ast, end, panels) {
     start = edit.end;
   }
   script.push(code.slice(start, end));
-  return (data.length ? "const " + data.join(",") + ";" : "") + script.join("");
+  return { data, source: script.join("") };
 }
 
 // Standard builds ship one file. Each panel stays compressed until it opens.
@@ -244,8 +256,7 @@ export function inlinePanels() {
       const imports = new Map(panels.map((panel, i) => ["./" + panel.fileName, packed[i]]));
       const body = inlinePayloads(main.code, ast, exports.start, imports);
       for (const panel of panels) delete bundle[panel.fileName];
-      const shared = [...bindings.shared, bindings.start + " as default"];
-      entry.code = "export{" + shared.join(",") + "};" + body;
+      entry.code = await packEntry(this, body, bindings);
       entry.imports = [];
       entry.dynamicImports = [];
       delete bundle[main.fileName];

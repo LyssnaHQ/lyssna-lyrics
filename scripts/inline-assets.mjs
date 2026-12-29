@@ -19,9 +19,9 @@ function hostedFonts(css) {
   return result;
 }
 
-// Compile the worker independently so it stays out of the main execution
-// context. The plugin loader only downloads a single file.
-async function bundleWorker(entry, format = "es", define) {
+// Compile the bootstrap and each worker as independent scripts to embed
+// in the single plugin download.
+export async function bundleScript(entry, format = "es", define) {
   const [result] = await build({
     configFile: false,
     define,
@@ -36,7 +36,7 @@ async function bundleWorker(entry, format = "es", define) {
   const [chunk] = result.output;
   if (result.output.length !== 1 || chunk.type !== "chunk" || chunk.imports.length ||
       chunk.dynamicImports.some(path => path !== chunk.fileName))
-    throw new Error(`Expected a standalone worker for ${entry}`);
+    throw new Error(`Expected a standalone script for ${entry}`);
   return chunk.code;
 }
 
@@ -66,7 +66,7 @@ export function inlineAssets() {
       if (query === "inline-script" && path.endsWith(".ts")) {
         const define = engine && path.endsWith("/romanization-worker.ts")
           ? { "import.meta.env.LYSSNA_PRIVATE_ENGINE": engine } : undefined;
-        return "export default " + JSON.stringify(await bundleWorker(path, "iife", define)) + ";";
+        return "export default " + JSON.stringify(await bundleScript(path, "iife", define)) + ";";
       }
       // Plain worklets and workers already run standalone. Keep runtime
       // imports intact and minify the script before embedding it as text.
@@ -86,7 +86,7 @@ export function inlineAssets() {
       }
       // Module workers share the main or panel text stream.
       if (query === "panel-worker" || query === "module-worker")
-        return "export default " + JSON.stringify(await bundleWorker(path)) + ";";
+        return "export default " + JSON.stringify(await bundleScript(path)) + ";";
     },
   };
 }

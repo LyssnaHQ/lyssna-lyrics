@@ -435,7 +435,7 @@ export function learnFrom(text: string, offsets: number[]) {
 // would render in their isolated forms.
 const RUN_CHARS = String.raw`\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Greek}\p{Script=Arabic}\p{Script=Syriac}\p{Script=Nko}\p{Script=Mongolian}\d`;
 const WORDLIKE = new RegExp("[" + RUN_CHARS + "]", "u");
-const SIMPLE_CHARS = RUN_CHARS + String.raw`\p{M}.,!?;:'’"`;
+const SIMPLE_CHARS = RUN_CHARS + "\\p{M}.,!?;:'’\"";
 const SINGLE_RUN = new RegExp("^[" + SIMPLE_CHARS + "-]+$", "u");
 // Exclude hyphens here. They can trigger repetition splits or join two words.
 export const plainDraftWords = new RegExp("^[" + SIMPLE_CHARS + "\\s]+$", "u");
