@@ -249,7 +249,8 @@ export class VideoSampler {
     #downsample() {
         const engine = this.#engine;
         const gl = engine.gl;
-        let source = this.#uploadTexture;
+        // upload() left the video bound for the first downsample.
+        let source;
         gl.useProgram(engine.programs.blur);
         for (const target of this.#stages) {
             gl.viewport(0, 0, target.width, target.height);

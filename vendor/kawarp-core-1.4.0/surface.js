@@ -128,7 +128,7 @@ export class Surface {
         this.#screenTexture = null;
         const gl = this.gl;
         gl.bindFramebuffer(GL.FRAMEBUFFER, target.framebuffer);
-        gl.bindTexture(GL.TEXTURE_2D, texture);
+        if (texture) gl.bindTexture(GL.TEXTURE_2D, texture);
         gl.drawArrays(GL.TRIANGLE_STRIP, 0, 4);
     }
     // createTexture already bound the new cover. Video frames reuse
