@@ -9,9 +9,9 @@ const RADIUS = BLUR_PASSES * (BLUR_PASSES + 1) / 2;
 // Each lookup texel holds two bilinear reads, covering four samples.
 // A blur reaches 1 + 2 + ... + 8 pixels in each direction. Resizing
 // can add one neighbor on either side. Mirror the second half in GLSL.
-// Map each source dimension to [first table row, number of rows].
-// The shader uses the same 44-row height and 19-row loop bound.
-export const FILTER_ROWS = { 72: [0, 11], 96: [11, 14], 128: [25, 19] };
+// First row for each source dimension. The shader reads up to
+// 11, 14 and 19 rows respectively, stopping earlier near the edges.
+export const FILTER_ROWS = { 72: 0, 96: 11, 128: 25 };
 export const FILTER_HEIGHT = 44;
 
 // Start at the output pixel and distribute its contribution backwards
@@ -64,7 +64,7 @@ export function videoFilter() {
             }
             // Pair adjacent texels. Interpolation at b / (a + b) with
             // weight a + b gives the two contributions in one read.
-            const start = FILTER_ROWS[size][0] * HALF + y;
+            const start = FILTER_ROWS[size] * HALF + y;
             let x = 0;
             while (x < size && !row[x]) x++;
             for (let pair = 0; x < size; pair++, x += 2) {

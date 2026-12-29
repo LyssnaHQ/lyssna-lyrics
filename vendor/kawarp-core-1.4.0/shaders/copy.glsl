@@ -1,6 +1,6 @@
 // XY selects a sampling grid. ZW gives the tap offsets.
 // With offsets, use a four-tap blur or two reductions on the grid.
-// Zero copies a still. The remaining cases use the video shader.
+// Zero copies a still. WebGL1 also resizes video on this path.
 uniform vec4 u_resize;
 
 vec4 row(vec3 u, float y, vec3 w) {

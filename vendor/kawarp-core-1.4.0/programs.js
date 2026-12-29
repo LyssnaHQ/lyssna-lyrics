@@ -19,11 +19,14 @@ export function linkPrograms(gl, programs, gl2) {
     // Only the output stage reads the interpolated warp coordinates.
     const fragments = {
         blend: BLEND_SHADER,
-        copy: KAWASE_BLUR_SHADER + (gl2 ? FILTER_SHADER : RESIZE_SHADER) + COPY_SHADER,
+        copy: KAWASE_BLUR_SHADER + RESIZE_SHADER + COPY_SHADER,
         output: WARP_SHADER + OUTPUT_SHADER,
     };
-    // Copy reads unit zero. The blend and output programs keep the
-    // current endpoint on unit one so only their previous input changes.
+    // Keep reductions and copies independent of the longer video filter.
+    // WebGL1 uses the resize and conventional blur in the copy program.
+    if (gl2) fragments.filter = FILTER_SHADER;
+    // Copy and filter read unit zero. The blend and output programs keep
+    // the current endpoint on unit one so only their previous input changes.
     const sampler = (gl2 ? "precision highp sampler2D;" : "") + "uniform sampler2D u_texture;";
     const createShader = (type, source) => {
         const shader = gl.createShader(type) ?? creationFailed("shader");

@@ -11,6 +11,7 @@ const CROSSFADE_MS = 500;
 export default class Kawarp extends Surface {
     #fade = null;
     #resizeUniform;
+    #filterUniform;
     #blendUniform;
     #motionUniform;
     // Animation state
@@ -34,7 +35,7 @@ export default class Kawarp extends Surface {
     #initialize() {
         const gl = this.gl;
         this.createPrograms();
-        const { blend, copy, output } = this.programs;
+        const { blend, copy, filter, output } = this.programs;
         const uniform = (program, name) => gl.getUniformLocation(program, name);
         // Easing swaps its starting texture on each sample. Keep the
         // destination on unit one and use unit zero for changing inputs.
@@ -44,6 +45,11 @@ export default class Kawarp extends Surface {
         }
         // Offscreen passes share the quad, with a separate sampling footprint.
         this.#resizeUniform = uniform(copy, "u_resize");
+        if (filter) {
+            gl.useProgram(filter);
+            gl.uniform1i(uniform(filter, "u_kernel"), 2);
+            this.#filterUniform = uniform(filter, "u_axis");
+        }
         this.#blendUniform = uniform(blend, "u_blend");
         this.#motionUniform = uniform(output, "u_motion");
         // Use high precision where available to avoid banding.
@@ -152,16 +158,18 @@ export default class Kawarp extends Surface {
     }
     // The first pass transposes while filtering horizontally, so the
     // same shader can filter the other axis and restore orientation.
-    // Use texel centers for the table. Row zero then starts at 0.5,
-    // distinct from a plain copy.
     #filterVideo(input, scratch, target) {
         const x = FILTER_ROWS[input.width];
         const y = FILTER_ROWS[input.height];
-        if (!x || !y || !this.prepareFilter()) return false;
+        if (x == null || y == null || !this.prepareFilter()) return false;
+        const gl = this.gl;
+        gl.useProgram(this.programs.filter);
         const height = input.height / BLUR_SIZE;
-        this.gl.uniform4f(this.#resizeUniform, x[0] + 0.5, x[1], -1, 1 / height);
+        // Sample the table at texel centers. The transposed image
+        // occupies only the first input.height columns of scratch.
+        gl.uniform4f(this.#filterUniform, x + 0.5, input.width / BLUR_SIZE, 1, 1 / height);
         this.drawInto(input.texture, scratch);
-        this.gl.uniform4f(this.#resizeUniform, y[0] + 0.5, y[1], -height, 1);
+        gl.uniform4f(this.#filterUniform, y + 0.5, height, height, 1);
         this.drawInto(scratch.texture, target);
         return true;
     }
@@ -173,11 +181,11 @@ export default class Kawarp extends Surface {
             ? (this.sampler.from ??= this.createAlbumTarget())
             : this.createAlbumTarget();
         const { width, height } = input;
-        // Video reduction already selected copy. A following history mix
-        // switches programs and sets the same viewport as the blur.
-        if (mixed || !width) gl.useProgram(this.programs.copy);
+        // A history mix already set the viewport. Otherwise a video
+        // reduction left the copy program selected for the fallback.
         if (!mixed) gl.viewport(0, 0, BLUR_SIZE, BLUR_SIZE);
         if (this.gl2 && width && this.sampler && this.#filterVideo(input, scratch, targetFBO)) return;
+        if (mixed || !width) gl.useProgram(this.programs.copy);
 
         // WebGL1 can combine a small video resize and the first blur.
         // Stills and unsupported grids use the ordinary copy and all

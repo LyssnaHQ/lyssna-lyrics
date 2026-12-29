@@ -131,7 +131,6 @@ export class Surface {
     }
     // A WebGL2 video uses one read-only lookup texture for both grids.
     // Create it on the first sample and keep it on its own texture unit.
-    // Before this point the copy shader's two samplers both use unit zero.
     prepareFilter() {
         if (this.#filter !== undefined) return !!this.#filter;
         // If allocation fails, keep the copy path for this context.
@@ -147,7 +146,6 @@ export class Surface {
             gl.texParameteri(GL.TEXTURE_2D, GL.TEXTURE_MAG_FILTER, GL.NEAREST);
             gl.texImage2D(GL.TEXTURE_2D, 0, GL.RGBA32F, BLUR_SIZE / 2, FILTER_HEIGHT,
                 0, GL.RGBA, GL.FLOAT, videoFilter());
-            gl.uniform1i(gl.getUniformLocation(this.programs.copy, "u_kernel"), 2);
             this.#filter = texture;
         } catch {
             gl.deleteTexture(texture);
