@@ -9,7 +9,7 @@ import BLEND_SHADER from "./shaders/blend.glsl?raw";
 import COPY_SHADER from "./shaders/copy.glsl?raw";
 import OUTPUT_SHADER from "./shaders/output.glsl?raw";
 
-const BLUR_SIZE = 128;
+const BLUR_SIZE = 128; // Destination grid in copy.glsl.
 const BLUR_PASSES = 8;
 const CROSSFADE_MS = 500;
 
@@ -38,6 +38,8 @@ function positions() {
 export default class Kawarp extends Surface {
     #fade = null;
     #blurOffset;
+    #copySize;
+    #resizeSource;
     #blendUniform;
     #motionUniform;
     // Animation state
@@ -76,6 +78,7 @@ export default class Kawarp extends Surface {
             gl.uniform1i(uniform(program, "u_previous"), 1);
         }
         // Video downsizing uses the same blur shader and offset.
+        this.#copySize = uniform(this.programs.copy, "u_size");
         this.#blurOffset = uniform(blur, "u_offset");
         this.#blendUniform = uniform(blend, "u_blend");
         this.#motionUniform = uniform(output, "u_motion");
@@ -140,7 +143,7 @@ export default class Kawarp extends Surface {
         try {
             this.upload(source);
             if (!poster) this.unloadVideo();
-            this.processNewImage(texture);
+            this.processNewImage({ texture });
         } finally {
             gl.deleteTexture(texture);
         }
@@ -157,6 +160,7 @@ export default class Kawarp extends Surface {
     unloadVideo() {
         this.sampler?.dispose(!this.#disposed);
         this.sampler = null;
+        this.#resizeSource = undefined;
     }
     blendInto(from, to, target, amount, step) {
         const gl = this.gl;
@@ -167,12 +171,12 @@ export default class Kawarp extends Surface {
         this.drawInto(to.texture, target);
     }
     // Keep the previous album as the starting point for a crossfade.
-    processNewImage(texture, fade = true) {
+    processNewImage(source, fade = true) {
         if (this.hasImage && fade) {
             // Keep the displayed album intact if scratch allocation fails.
             const next = this.#fade?.from ?? this.createAlbumTarget();
             try {
-                this.blurSourceInto(texture, next);
+                this.blurSourceInto(source, next);
             } catch (error) {
                 if (!this.#fade) this.deleteFramebuffer(next);
                 throw error;
@@ -181,7 +185,7 @@ export default class Kawarp extends Surface {
             this.album = next;
         } else {
             this.#endTransition();
-            this.blurSourceInto(texture, this.album);
+            this.blurSourceInto(source, this.album);
         }
         this.hasImage = true;
     }
@@ -195,8 +199,9 @@ export default class Kawarp extends Surface {
         this.gl.uniform2f(this.#blurOffset, x, y);
         this.drawInto(texture, target);
     }
-    // Resample once to a square before applying the eight Kawase passes.
-    blurSourceInto(texture, targetFBO) {
+    // Video arrives on a grid no larger than the blur buffer, so the
+    // resize shader can apply the first pass at the same time.
+    blurSourceInto(input, targetFBO) {
         const gl = this.gl;
         // Alternate between the destination and one scratch texture. Pick
         // the first write so the last blur always lands in the destination.
@@ -207,13 +212,23 @@ export default class Kawarp extends Surface {
             scratch = this.sampler.from ??= this.createAlbumTarget();
         else
             scratch = this.createAlbumTarget();
-        let source = BLUR_PASSES % 2 ? scratch : targetFBO;
+        // Stills have no sample grid. Keep the ordinary copy path for
+        // those and for any video dimensions above the shader's limit.
+        const { width, height } = input;
+        const frame = width && width <= BLUR_SIZE && height <= BLUR_SIZE ? input : null;
+        const start = frame ? 1 : 0;
+        let source = (BLUR_PASSES - start) % 2 ? scratch : targetFBO;
         gl.useProgram(this.programs.copy);
+        // The last downsampling stage is reused until the video resizes.
+        if (this.#resizeSource !== frame) {
+            gl.uniform2f(this.#copySize, frame?.width ?? 0, frame?.height ?? 0);
+            this.#resizeSource = frame;
+        }
         gl.viewport(0, 0, BLUR_SIZE, BLUR_SIZE);
-        this.drawInto(texture, source);
+        this.drawInto(input.texture, source);
 
         gl.useProgram(this.programs.blur);
-        for (let i = 0; i < BLUR_PASSES; i++) {
+        for (let i = start; i < BLUR_PASSES; i++) {
             const target = source === targetFBO ? scratch : targetFBO;
             const offset = (i + 0.5) / BLUR_SIZE;
             this.blurPass(source.texture, target, offset, offset);

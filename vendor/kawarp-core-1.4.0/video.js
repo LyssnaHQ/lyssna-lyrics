@@ -23,8 +23,8 @@ export class VideoSampler {
     weight = null;
     #blendStart = 0;
     #step = 0;
-    // A fresh sample starts as the last downsampled texture. Once shown
-    // it points to the blur texture until a new sample arrives or easing settles.
+    // A fresh sample points to the last downsample stage. Once shown
+    // it points to the blur target until the next sample or settling.
     #smoothingTarget = null;
     #smoothedAt = 0;
     // Ideal time of the last sample on the fixed cadence
@@ -129,7 +129,7 @@ export class VideoSampler {
         }
     }
     #acceptFrame(now, mediaTime, snap) {
-        const frameTexture = this.#downsample();
+        const frame = this.#downsample();
         // Advance on a fixed cadence. Restart after falling behind.
         this.#sampleSlot = now - this.#sampleSlot > VIDEO_INTERVAL_MS * 2
             ? now
@@ -139,11 +139,11 @@ export class VideoSampler {
         if (snap) {
             this.weight = null;
             this.#smoothingTarget = null;
-            this.#showFrame(frameTexture);
+            this.#showFrame(frame);
         } else {
             if (!this.#smoothingTarget)
                 this.#smoothedAt = now;
-            this.#smoothingTarget = frameTexture;
+            this.#smoothingTarget = frame;
         }
     }
     // Easing per animation frame keeps a low frame rate source from stepping
@@ -156,10 +156,10 @@ export class VideoSampler {
         // so blend the blurred endpoints using the total elapsed time.
         // Keep the last shown color as the fixed start to avoid rounding
         // the result back into the history on every animation frame.
-        if (target !== this.to.texture) {
+        if (target !== this.to) {
             this.#storeMix();
             engine.blurSourceInto(target, this.to);
-            this.#smoothingTarget = this.to.texture;
+            this.#smoothingTarget = this.to;
             const from = engine.album;
             engine.album = this.from;
             this.from = from;
@@ -189,15 +189,15 @@ export class VideoSampler {
         engine.blendInto(this.from, this.to, engine.album, 1 - this.weight, this.#step);
         this.weight = null;
     }
-    #showFrame(texture) {
+    #showFrame(frame) {
         const engine = this.#engine;
         if (this.#frameShown) {
-            engine.blurSourceInto(texture, engine.album);
+            engine.blurSourceInto(frame, engine.album);
         } else {
             this.#frameShown = true;
             engine.cancelImage();
             // A stopped instance cannot animate a crossfade.
-            engine.processNewImage(texture, engine.isPlaying);
+            engine.processNewImage(frame, engine.isPlaying);
         }
     }
     // A new source or shape has no color history to blend from.
@@ -256,6 +256,6 @@ export class VideoSampler {
             engine.blurPass(source, target, 0.25 / target.width, 0.25 / target.height);
             source = target.texture;
         }
-        return source;
+        return this.#stages.at(-1);
     }
 }
