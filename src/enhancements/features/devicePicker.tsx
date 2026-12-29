@@ -3,9 +3,8 @@ import { cancelEvent } from "../../listen";
 import { ignoredRoot } from "../dom";
 import { Spicetify } from "../compat";
 import type { Host, Root } from "../../host";
-import { getConnectDevicesApi, isLocalDevice, transferPlayback, type ConnectDevice } from "../../spotify-connect";
-import { DeviceIcon, deviceKind } from "../device-icons";
-
+import { getConnectDevicesApi } from "../../spotify-connect";
+import { createDeviceList } from "./device-list";
 import { SETTINGS_CHANGED_EVENT, getSettings } from "../config";
 
 const CONNECT_BUTTON_SELECTOR =
@@ -19,14 +18,16 @@ const CONNECT_PROXY_SELECTOR = 'button[data-spotify-plus-device-picker-proxy="tr
 const CONNECT_TARGET_SELECTOR = CONNECT_PROXY_SELECTOR + ", " + CONNECT_BAR_TEXT_SELECTOR;
 
 let watching = false;
-let popupRoot: HTMLDivElement | null = null;
-let popupContents: Root | null = null;
-let popupButton: HTMLElement | null = null;
+type Popup = {
+  root: HTMLDivElement;
+  button: HTMLElement;
+  contents: Root;
+  timer?: number;
+};
+
+let popup: Popup | undefined;
 let managedTooltipRoot: HTMLDivElement | null = null;
 let managedTooltipButton: HTMLElement | null = null;
-let openRefreshHandle = 0;
-let isOpening = false;
-let transferPending = false;
 
 function isEnabled() {
   return getSettings().restoreOldDevicePicker;
@@ -68,25 +69,6 @@ function hideConnectTooltips() {
       tooltipRoot.remove();
     }, 0);
   }
-}
-
-function PickerIcon({ device, fallback }: { device?: ConnectDevice | null; fallback?: SVGElement | null }) {
-  const type = device?.type?.toLowerCase().replace(/[\s_-]/g, "") ?? "";
-  const name = device?.name ?? "";
-  const kind = device?.isGroup ? "group"
-    : /\b(echo|alexa)\b/i.test(name) ? "alexa" : deviceKind(type);
-  if (kind && device?.id !== "local_device") {
-    return <DeviceIcon kind={kind} platform={device?.platform?.toLowerCase()} size={24} />;
-  }
-  return <span className="SpotifyPlusDevicePickerDefaultIcon" aria-hidden="true" ref={(node) => {
-    if (node && fallback) node.replaceChildren(fallback.cloneNode(true));
-  }} />;
-}
-
-function getDeviceLabel(device: ConnectDevice | null | undefined) {
-  if (!device) return "No active device";
-  if (isLocalDevice(device)) return "This computer";
-  return device.name ?? "Unknown device";
 }
 
 function setButtonOpenState(button: HTMLElement, open: boolean) {
@@ -226,9 +208,6 @@ function restoreManagedButtons() {
   for (const sourceButton of sourceButtons) {
     const proxyButton = sourceButton.previousElementSibling;
     if (proxyButton instanceof HTMLElement && proxyButton.matches(CONNECT_PROXY_SELECTOR)) {
-      if (popupButton === proxyButton) {
-        popupButton = null;
-      }
       if (managedTooltipButton === proxyButton) {
         hideManagedTooltip();
       }
@@ -243,32 +222,29 @@ function restoreManagedButtons() {
 }
 
 function positionPopup() {
-  if (!popupRoot || !popupButton?.isConnected) return;
+  if (!popup?.button.isConnected) return;
 
-  const rect = popupButton.getBoundingClientRect();
+  const rect = popup.button.getBoundingClientRect();
   const width = 336;
-  const popupHeight = popupRoot.getBoundingClientRect().height || 320;
+  const popupHeight = popup.root.getBoundingClientRect().height || 320;
   const left = Math.min(
     window.innerWidth - width - 16,
     Math.max(16, rect.left + rect.width / 2 - width / 2)
   );
   const top = Math.max(16, rect.top - popupHeight - 14);
 
-  popupRoot.style.left = `${left}px`;
-  popupRoot.style.top = `${top}px`;
+  popup.root.style.left = `${left}px`;
+  popup.root.style.top = `${top}px`;
 }
 
 export function closeDevicePicker() {
-  window.clearInterval(openRefreshHandle);
-  openRefreshHandle = 0;
-  popupContents?.unmount();
-  popupContents = null;
-  popupRoot?.remove();
-  popupRoot = null;
-  if (popupButton?.isConnected) {
-    setButtonOpenState(popupButton, false);
-  }
-  popupButton = null;
+  if (!popup) return;
+  const { root, contents, timer, button } = popup;
+  popup = undefined;
+  window.clearInterval(timer);
+  contents.unmount();
+  root.remove();
+  if (button.isConnected) setButtonOpenState(button, false);
 }
 
 function syncDevicePickerMode(host: Host, observer: MutationObserver) {
@@ -295,92 +271,48 @@ function createPopupRoot() {
   return root;
 }
 
-async function renderPopupContents(root: HTMLDivElement) {
-  const devicesApi = getConnectDevicesApi();
-  if (!devicesApi || !popupContents) return;
-  const [devicesRaw, activeDevice] = await Promise.all([
-    devicesApi.getDevices?.() ?? Promise.resolve([]),
-    devicesApi.getActiveDevice?.() ?? Promise.resolve(null),
-  ]);
-  if (popupRoot !== root || !popupContents) return;
-
-  const devices = Array.isArray(devicesRaw) ? devicesRaw : [];
-  const others = devices.filter(device => device?.id && device.id !== activeDevice?.id &&
-    (isLocalDevice(device) || device.name));
-  const fallback = popupButton?.querySelector("svg");
-  popupContents.render(<>
-    <div className="SpotifyPlusDevicePickerCurrent">
-      <div className="SpotifyPlusDevicePickerHeading">
-        <PickerIcon device={activeDevice} fallback={fallback} />
-        <div className="SpotifyPlusDevicePickerHeadingContent">
-          <div className="SpotifyPlusDevicePickerHeadingTitle">Current device</div>
-          <div className="SpotifyPlusDevicePickerHeadingSubtitle">{getDeviceLabel(activeDevice)}</div>
-        </div>
-      </div>
-    </div>
-    <div className="SpotifyPlusDevicePickerSection">
-      <div className="SpotifyPlusDevicePickerSectionHeading">Select another device</div>
-      <div className="SpotifyPlusDevicePickerList lyssna-device-scroll">
-        {others.length ? others.map(device =>
-          <button className="SpotifyPlusDevicePickerRow" type="button" key={device.id} disabled={device.isDisabled} onClick={async event => {
-            if (transferPending) return;
-            const button = event.currentTarget;
-            transferPending = true;
-            button.setAttribute("aria-busy", "true");
-            try {
-              await transferPlayback(device);
-              if (popupRoot === root) closeDevicePicker();
-            } catch {
-              Spicetify.showNotification?.("Lyssna Lyrics: failed to transfer playback", true);
-            } finally {
-              transferPending = false;
-              button.removeAttribute("aria-busy");
-            }
-          }}>
-            <PickerIcon device={device} fallback={fallback} />
-            <span>{getDeviceLabel(device)}</span>
-          </button>
-        ) : <div className="SpotifyPlusDevicePickerEmpty">No other available devices right now.</div>}
-      </div>
-    </div>
-  </>);
-}
-
 async function openDevicePicker(button: HTMLElement, host: Host) {
-  if (isOpening) return;
-  if (popupRoot && popupButton === button) {
-    closeDevicePicker();
-    return;
-  }
+  if (popup && popup.timer === undefined) return;
+  if (popup?.button === button) return closeDevicePicker();
 
-  isOpening = true;
   closeDevicePicker();
   hideConnectSidebar();
   hideConnectTooltips();
-
-  popupButton = button;
   setButtonOpenState(button, true);
   const root = createPopupRoot();
-  popupRoot = root;
   document.body.appendChild(root);
-  popupContents = host.mount(root.querySelector<HTMLElement>("[data-device-picker-contents]")!);
+  const contents = host.mount(root.querySelector<HTMLElement>("[data-device-picker-contents]")!);
+  const view: Popup = { root, button, contents };
+  popup = view;
   positionPopup();
 
-  try {
-    await renderPopupContents(root);
-    requestAnimationFrame(positionPopup);
-  } catch {
-    closeDevicePicker();
-    Spicetify.showNotification?.("Lyssna Lyrics: failed to open device picker", true);
-  } finally {
-    isOpening = false;
+  // Slow polls can complete out of order, even after a new picker opens.
+  let requested = 0;
+  let completed = 0;
+  const render = createDeviceList(contents, button, () => {
+    if (popup === view) closeDevicePicker();
+  });
+
+  async function refresh() {
+    if (popup !== view) return;
+    const request = ++requested;
+    try {
+      const api = getConnectDevicesApi();
+      const result = api && await Promise.all([api.getDevices?.(), api.getActiveDevice?.()]);
+      if (popup !== view || request < completed) return;
+      completed = request;
+      if (result) render(...result);
+      if (view.timer === undefined) requestAnimationFrame(positionPopup);
+      else positionPopup();
+    } catch {
+      if (popup !== view || request < completed) return;
+      closeDevicePicker();
+      if (view.timer === undefined) Spicetify.showNotification?.("Lyssna Lyrics: failed to open device picker", true);
+    }
   }
 
-  if (popupRoot !== root) return;
-  openRefreshHandle = window.setInterval(() => {
-    if (!popupRoot) return;
-    void renderPopupContents(popupRoot).then(positionPopup).catch(() => closeDevicePicker());
-  }, 2500);
+  await refresh();
+  if (popup === view) view.timer = window.setInterval(refresh, 2500);
 }
 
 function onDocumentClick(event: MouseEvent, host: Host) {
@@ -390,20 +322,20 @@ function onDocumentClick(event: MouseEvent, host: Host) {
   const target = event.target;
   if (!(target instanceof Node)) return;
   const hit = target instanceof Element && target.closest(CONNECT_TARGET_SELECTOR);
-  if (!hit && !popupRoot) return;
+  if (!hit && !popup) return;
   if (watching && !isEnabled()) return;
 
   const button = hit && (hit.closest<HTMLElement>(CONNECT_PROXY_SELECTOR) ?? document.querySelector<HTMLElement>(CONNECT_PROXY_SELECTOR));
   if (button) {
     cancelEvent(event);
     void openDevicePicker(button, host);
-  } else if (popupRoot && !popupRoot.contains(target)) {
+  } else if (popup && !popup.root.contains(target)) {
     closeDevicePicker();
   }
 }
 
 function onDocumentKeydown(event: KeyboardEvent) {
-  if (event.key === "Escape" && popupRoot) {
+  if (event.key === "Escape" && popup) {
     closeDevicePicker();
   }
 }
@@ -436,12 +368,12 @@ export function startDevicePickerController(host: Host) {
         if (!node.firstElementChild) continue;
         sidebarAdded ||= !!node.querySelector(CONNECT_SIDEBAR_SELECTOR);
         installManagedButtons(node, host);
-        if (popupRoot) tooltipAdded ||= isConnectTooltipRoot(node) || !!node.querySelector("[data-tippy-root]");
+        if (popup) tooltipAdded ||= isConnectTooltipRoot(node) || !!node.querySelector("[data-tippy-root]");
       }
     }
     if (sidebarAdded) hideConnectSidebar();
     if (tooltipAdded) hideConnectTooltips();
-    if (popupRoot && popupButton && !popupButton.isConnected) {
+    if (popup && !popup.button.isConnected) {
       closeDevicePicker();
     }
   });
