@@ -1,7 +1,7 @@
 import { focusWithoutScroll } from "../../focus";
 import { cancelImmediateEvent } from "../../listen";
 import { playbarSelectors } from "../../playbar-controls";
-import { changedTreeMatches, elementsChanged, findElement, ignoredRoot, lyricsSelector } from "../dom";
+import { changedTreeMatches, elementsChanged, findElement, findMatch, ignoredRoot, lyricsSelector } from "../dom";
 import { Spicetify, type PlaybarButton } from "../compat";
 import { SETTINGS_CHANGED_EVENT, getSettings } from "../config";
 
@@ -55,8 +55,11 @@ function setAttribute(element: Element, name: string, value: string) {
   if (element.getAttribute(name) !== value) element.setAttribute(name, value);
 }
 
-function findSidebar() {
-  const panel = document.querySelector<HTMLElement>(PANEL_SELECTOR);
+function findPanel(root: ParentNode = document) {
+  return root.querySelector<HTMLElement>(PANEL_SELECTOR);
+}
+
+function findSidebar(panel = findPanel()) {
   if (!panel) return null;
 
   const mappedSidebar = panel.closest<HTMLElement>('.Root__right-sidebar');
@@ -80,22 +83,16 @@ function findSidebar() {
     : null;
 }
 
-function findPeekContent(sidebar: HTMLElement) {
-  const panel = sidebar.querySelector<HTMLElement>(PANEL_SELECTOR);
-  const content = panel?.closest<HTMLElement>(sidebarSelectors.content);
-  return content && sidebar.contains(content) && content !== sidebar ? content : null;
+function findPanelAncestor(sidebar: HTMLElement, selector: string, panel: HTMLElement | null = null) {
+  // On older layouts the sidebar itself can be the outer panel.
+  if (!panel || panel === sidebar) panel = findPanel(sidebar);
+  const ancestor = panel?.closest<HTMLElement>(selector);
+  return ancestor && ancestor !== sidebar && sidebar.contains(ancestor) ? ancestor : null;
 }
 
-function isPeekHidden(sidebar: HTMLElement) {
-  let ancestor = sidebar.querySelector<HTMLElement>(PANEL_SELECTOR);
-  while (ancestor && ancestor !== sidebar) {
-    if (ancestor.matches('[aria-hidden="true"], [inert], [hidden]')) return true;
-    ancestor = ancestor.parentElement;
-  }
-  return Boolean(
-    sidebar.matches('.Root__right-sidebar-peek.Root__right-sidebar-collapsed') ||
-    sidebar.querySelector('.Root__right-sidebar-peek.Root__right-sidebar-collapsed')
-  );
+function isPeekHidden(sidebar: HTMLElement, panel: HTMLElement) {
+  return !!(findPanelAncestor(sidebar, '[aria-hidden="true"], [inert], [hidden]', panel) ||
+    findMatch(sidebar, ".Root__right-sidebar-peek.Root__right-sidebar-collapsed"));
 }
 
 function isQueueOpen() {
@@ -148,7 +145,7 @@ function findNativePlaybarNowPlayingToggle() {
 
 // Spotify localizes the overlay label. Only use the unique button outside the panel.
 function findOverlay(sidebar: HTMLElement) {
-  const content = findPeekContent(sidebar);
+  const content = findPanelAncestor(sidebar, sidebarSelectors.content);
   if (!content) return;
   let overlay: HTMLButtonElement | undefined;
   for (const button of sidebar.querySelectorAll("button")) {
@@ -401,6 +398,7 @@ function observeControls(container: HTMLElement | null) {
   controlsObserver = null;
   if (!container) return;
   controlsObserver = new MutationObserver((mutations) => {
+    if (syncScheduled) return;
     if (mutations.some(({ target }) => target instanceof Element && target.matches(PLAYBAR_ANCHOR_SELECTOR))) {
       scheduleSync();
     }
@@ -415,9 +413,8 @@ function observeControls(container: HTMLElement | null) {
 function syncProxyButton() {
   if (!proxyButton) return;
 
-  const playbar = document.querySelector<HTMLElement>(playbarSelectors.bar);
   const mappedControls = document.querySelector<HTMLElement>(playbarSelectors.extra);
-  const root = mappedControls ?? playbar ?? document;
+  const root = mappedControls ?? document.querySelector<HTMLElement>(playbarSelectors.bar) ?? document;
   const nativeButton = root.querySelector<HTMLButtonElement>(playbarSelectors.lyrics) ??
     root.querySelector<HTMLButtonElement>(PLAYBAR_ANCHOR_SELECTOR);
   if (!nativeButton?.parentElement) {
@@ -429,7 +426,7 @@ function syncProxyButton() {
   if (!mappedControls && !nativeButton.matches(playbarSelectors.lyrics)) {
     // Queue can have a drop-target wrapper. Find its shared control group.
     let parent: HTMLElement | null = extraControls;
-    while (parent && parent !== playbar && parent !== document.body) {
+    while (parent && parent !== root && parent !== document.body) {
       if (parent.querySelectorAll(PLAYBAR_ANCHOR_SELECTOR).length > 1) {
         extraControls = parent;
         break;
@@ -453,6 +450,8 @@ function removeProxyButton() {
   proxyButton = null;
 }
 
+// The frame reads the latest DOM state. Once queued, all three observers
+// can skip inspecting further mutations until the frame runs.
 function scheduleSync() {
   if (syncScheduled) return;
 
@@ -470,6 +469,7 @@ function affectsPeek(records: MutationRecord[], sidebar?: HTMLElement) {
   const selector = sidebar ? PANEL_SELECTOR : STRUCTURAL_SELECTOR;
   const ignoreRoot = sidebar ? undefined : sidebarSelectors.proxy;
   let previous: Node | undefined;
+  let previousAttribute: Node | undefined;
   let ignored: Element | null = null;
   for (const record of records) {
     if (record.type === "childList" && !elementsChanged(record)) continue;
@@ -481,17 +481,20 @@ function affectsPeek(records: MutationRecord[], sidebar?: HTMLElement) {
     if (ignored) continue;
 
     if (record.type === "attributes") {
-      if (target === sidebar || (target instanceof Element &&
-          (target.matches(PANEL_SELECTOR) || target.querySelector(PANEL_SELECTOR)))) return true;
+      // A render can toggle class, aria-hidden and inert on the same node.
+      if (previousAttribute === target) continue;
+      previousAttribute = target;
+      if (target === sidebar || (target instanceof Element && findMatch(target, PANEL_SELECTOR))) return true;
     } else if (changedTreeMatches(record, selector, ignoreRoot)) return true;
   }
   return false;
 }
 
 function observeSidebar() {
-  const sidebar = findSidebar();
-  if (sidebar) {
-    const hidden = isPeekHidden(sidebar);
+  const panel = findPanel();
+  const sidebar = findSidebar(panel);
+  if (sidebar && panel) {
+    const hidden = isPeekHidden(sidebar, panel);
     if (sidebar.dataset.spotifyPlusPeekHidden !== String(hidden)) {
       sidebar.dataset.spotifyPlusPeekHidden = String(hidden);
     }
@@ -506,7 +509,7 @@ function observeSidebar() {
   if (!sidebar) return;
 
   sidebarObserver = new MutationObserver((mutations) => {
-    if (affectsPeek(mutations, sidebar)) scheduleSync();
+    if (!syncScheduled && affectsPeek(mutations, sidebar)) scheduleSync();
   });
   sidebarObserver.observe(sidebar, {
     attributes: true,
@@ -520,6 +523,7 @@ function startBodyObserver() {
   if (bodyObserver) return;
 
   bodyObserver = new MutationObserver((mutations) => {
+    if (syncScheduled) return;
     if ((observedSidebar && !observedSidebar.isConnected) ||
         (observedControls && !observedControls.isConnected) ||
         (proxyButton && !proxyButton.element.isConnected) ||

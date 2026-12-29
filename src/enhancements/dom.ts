@@ -33,8 +33,8 @@ export function findMatch(el: Element, selector: string, deep = true) {
 function containsMatch(nodes: NodeList, selector: string, ignoreRoot?: string) {
   for (let i = 0; i < nodes.length; i++) {
     const node = nodes[i];
-    if (!(node instanceof Element) || (ignoreRoot && node.matches(ignoreRoot))) continue;
-    if (findMatch(node, selector)) return true;
+    if (!(node instanceof Element) || !findMatch(node, selector)) continue;
+    if (!ignoreRoot || !node.matches(ignoreRoot)) return true;
   }
   return false;
 }
