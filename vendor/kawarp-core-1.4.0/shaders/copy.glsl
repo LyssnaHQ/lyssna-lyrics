@@ -1,6 +1,6 @@
-// XY gives the size of the sampling grid, or zero for a still image.
-// ZW gives the tap offsets for the second of two video reductions.
-// Zero offsets select the resize and first half-pixel Kawase pass.
+// XY selects a sampling grid. ZW gives the tap offsets.
+// With offsets, use a four-tap blur or two reductions on the grid.
+// Without offsets, copy a still or resize and blur the video grid.
 uniform vec4 u_resize;
 
 vec4 row(vec3 u, float y, vec3 w) {
@@ -34,7 +34,7 @@ vec4 downsample(vec2 size, vec2 offset) {
 void main() {
   vec2 size = u_resize.xy;
   if (u_resize.z > 0.0) {
-    gl_FragColor = downsample(size, u_resize.zw);
+    gl_FragColor = size.x == 0.0 ? blur(u_resize.zw) : downsample(size, u_resize.zw);
     return;
   }
   if (size.x == 0.0) {

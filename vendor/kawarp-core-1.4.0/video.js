@@ -271,17 +271,10 @@ export class VideoSampler {
         const engine = this.#engine;
         const gl = engine.gl;
         let source = this.#uploadTexture;
-        let blurring = false;
+        gl.useProgram(engine.programs.copy);
         for (const target of this.#stages) {
             gl.viewport(0, 0, target.width, target.height);
-            if (target.halfWidth) {
-                engine.downsamplePair(source, target);
-                blurring = false;
-            } else {
-                if (!blurring) gl.useProgram(engine.programs.blur);
-                blurring = true;
-                engine.blurPass(source, target, 0.25 / target.width, 0.25 / target.height);
-            }
+            engine.blurPass(source, target, 0.25 / target.width, 0.25 / target.height);
             source = target.texture;
         }
         return this.#stages.at(-1);

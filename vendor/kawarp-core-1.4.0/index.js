@@ -38,9 +38,7 @@ function positions() {
 
 export default class Kawarp extends Surface {
     #fade = null;
-    #blurOffset;
     #resizeUniform;
-    #resizeSource;
     #blendUniform;
     #motionUniform;
     // Animation state
@@ -65,12 +63,11 @@ export default class Kawarp extends Surface {
         const gl = this.gl;
         // Only the output stage reads the interpolated warp coordinates.
         this.createPrograms(WARP_SHADER + VERTEX_SHADER, {
-            blur: KAWASE_BLUR_SHADER,
             blend: BLEND_SHADER,
-            copy: COPY_SHADER,
+            copy: KAWASE_BLUR_SHADER + COPY_SHADER,
             output: WARP_SHADER + OUTPUT_SHADER,
         }, positions);
-        const { blur, blend, output } = this.programs;
+        const { blend, output } = this.programs;
         const uniform = (program, name) => gl.getUniformLocation(program, name);
         // The two blend stages share a texture layout. A visible pair
         // keeps its previous frame bound when it becomes video history.
@@ -80,7 +77,6 @@ export default class Kawarp extends Surface {
         }
         // Offscreen passes share the quad, with a separate sampling footprint.
         this.#resizeUniform = uniform(this.programs.copy, "u_resize");
-        this.#blurOffset = uniform(blur, "u_offset");
         this.#blendUniform = uniform(blend, "u_blend");
         this.#motionUniform = uniform(output, "u_motion");
         // Use high precision where available to avoid banding.
@@ -137,7 +133,6 @@ export default class Kawarp extends Surface {
     unloadVideo() {
         this.sampler?.dispose(!this.#disposed);
         this.sampler = null;
-        this.#resizeSource = undefined;
     }
     blendInto(from, to, target, amount, step) {
         const gl = this.gl;
@@ -171,18 +166,10 @@ export default class Kawarp extends Surface {
         this.deleteFramebuffer(this.#fade.from);
         this.#fade = null;
     }
-    // Reconstruct an omitted half-resolution stage in the resize shader.
-    downsamplePair(texture, target) {
-        const gl = this.gl;
-        gl.useProgram(this.programs.copy);
-        gl.uniform4f(this.#resizeUniform, target.halfWidth, target.halfHeight,
-            0.25 / target.width, 0.25 / target.height);
-        this.#resizeSource = undefined;
-        this.drawInto(texture, target);
-    }
-    // Select the blur program and viewport once for a chain of passes.
+    // A nonzero half-size grid combines two reductions. The other
+    // passes use only the four tap offsets on the current texture.
     blurPass(texture, target, x, y) {
-        this.gl.uniform2f(this.#blurOffset, x, y);
+        this.gl.uniform4f(this.#resizeUniform, target.halfWidth ?? 0, target.halfHeight ?? 0, x, y);
         this.drawInto(texture, target);
     }
     // Video arrives on a grid no larger than the blur buffer, so the
@@ -205,15 +192,10 @@ export default class Kawarp extends Surface {
         const start = frame ? 1 : 0;
         let source = (BLUR_PASSES - start) % 2 ? scratch : targetFBO;
         gl.useProgram(this.programs.copy);
-        // Reuse these dimensions until a paired draw or a resize changes them.
-        if (this.#resizeSource !== frame) {
-            gl.uniform4f(this.#resizeUniform, frame?.width ?? 0, frame?.height ?? 0, 0, 0);
-            this.#resizeSource = frame;
-        }
+        gl.uniform4f(this.#resizeUniform, frame?.width ?? 0, frame?.height ?? 0, 0, 0);
         gl.viewport(0, 0, BLUR_SIZE, BLUR_SIZE);
         this.drawInto(input.texture, source);
 
-        gl.useProgram(this.programs.blur);
         for (let i = start; i < BLUR_PASSES; i++) {
             const target = source === targetFBO ? scratch : targetFBO;
             const offset = (i + 0.5) / BLUR_SIZE;
