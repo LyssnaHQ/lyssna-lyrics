@@ -732,6 +732,8 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 94f5f6be | Reuse CJK word boundaries per conversion | 1,350,391 | 689.64 |
 | 84985d90 | Bound beat searches and reuse nearby segments | 1,350,380 | 689.69 |
 | e6f369df | Share word weights across lyric timing and readings | 1,350,544 | 689.76 |
+| 806a1422 | Streamline static timing and pause searches | 1,350,109 | 689.58 |
+| 1a7d5c47 | Skip extra vocal parsing on plain and adjacent rows | 1,349,900 | 689.62 |
 
 ## Clean builds at 6761838c
 
@@ -2498,6 +2500,13 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - Four conversions of 80 synthetic nine-token rows, 29 rotating runs, median ms. Korean 20.950 to 0.775, Japanese spaced readings 9.127 to 2.905, Chinese spaced 8.396 to 2.458, mixed backing readings 9.497 to 2.424, continuous Japanese 4.617 to 3.431, long unbroken timed Latin 0.154 to 0.174. Native segmentation calls per conversion changed from 720 to 0, 720 to 143, 720 to 146, 499 to 88 and 80 to 80 respectively for the first five. Token caching alone took about 6 ms on Korean.
 - Twelve conversions of 90 ten-word rows, 51 rotations, median ms. Timed 1.559 to 1.263, timed readings 2.463 to 2.055, static 2.216 to 1.649, static with analysis 3.192 to 1.937, repeated static 1.414 to 0.946, repeated with analysis 2.236 to 1.168. Over 27 rotations of nine provider conversions of 150 rows each, Apple plain 0.295 to 0.304, dense combined 3.051 to 2.794, brackets 1.720 to 1.696, lrc.red plain 0.157 to 0.154 and brackets 1.458 to 1.448. These are local Node timings. Splitting Latin on literal spaces and skipping single weights gave no consistent gain.
 - The private file grew from 1,059,970 to 1,060,416 bytes (+446), local gzip from 480,728 to 480,943, Brotli 4 from 480,330 to 480,508. All three panel filenames stayed unchanged. A clean install reproduced the standard build byte for byte. Beat Saber and events built, and all five hosted language assets matched.
+
+## Static line timing and backing phrases
+
+- Separate line timing from vocal conversion. Calculate static line and gap weights together, retaining separate sums for beat ties. At eight seconds or longer the intro and outro caps leave at least 5.28 seconds before snapping. Remove the unreachable shorter-window branch. Only search for comma pauses if a line could exceed the minimum duration threshold. Move the original vocal syllables into a dictionary.
+- Plain leads use the word splitter directly. Bracketed readings, nested vocals and cross-line phrases keep separate handling. Reuse the preceding backing row's status where safe. Keeping temporary fields on the final timestamps slowed timed conversions in the first comparison (1.326 to 1.481 ms). Kept one uniform timestamp shape for both input paths.
+- Local Vite profiles from e6f369df to 1a7d5c47 matched 15,510 inputs, 184,477 lines and 88,937,200 output bytes including adjacent rows around 50 ms, empty rows, short tracks, punctuation, full-width brackets, nested voices and mixed scripts. Twelve conversions per sample, 51 rotating rounds, Node median ms. Across 90 ten-word rows, timed 1.289 to 1.148, timed with readings 1.997 to 1.939, static 1.686 to 1.462, static with audio 1.966 to 1.791, repeated static with audio 1.144 to 0.992, too short 0.006 to 0.007. For adjacent timed rows, plain 1.590 to 1.223, commas with audio 2.247 to 1.280 and short phrases with audio 1.252 to 1.184.
+- With 110 five-word rows, intermittent backing vocals changed from 1.229 to 1.073 ms, all backing from 2.990 to 2.524, static all backing from 4.048 to 3.437 and multiline from 1.469 to 1.441. The private file fell from 1,060,416 to 1,059,772 bytes, Node gzip from 480,943 to 480,800 and Brotli 4 from 480,508 to 480,378. The three panel files stayed identical. A clean install recreated the standard build byte for byte. Beat Saber and events built, and all five hosted reading files matched.
 
 ## Follow-up measurements
 
