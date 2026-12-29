@@ -743,6 +743,7 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | aac43c47 | Share one Kawarp shader program for video reduction and blur | 1,349,935 | 689.86 |
 | b0c0b674 | Size ambience before creating WebGL | 1,349,903 | 689.89 |
 | 1a37bf07 | Defer the full warp grid on small surfaces | 1,349,881 | 689.91 |
+| 6090cf6d | Reuse video texture bindings and blur state | 1,349,852 | 689.91 |
 
 ## Clean builds at 6761838c
 
@@ -2573,6 +2574,15 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - Small outputs evaluate warp per pixel. Start these with just the 8-byte quad. Grow the same bound buffer to 16,904 bytes on first need for the interpolation grid. Mount geometry uploads fell from 3,245,568 to 1,893,888 bytes. All 18,928 draws matched when small outputs stayed small. With 80 small outputs later enlarged, all 19,032 draws matched and the extra upload cost was 640 bytes total. No additional calls for surfaces that stayed small.
 - Separate geometry generation and shader compilation from GL state. The new alternating strip loop generated the same 16,904 bytes in 12.299 vs 15.703 microseconds per grid in the minified build (median of 115 rotating batches of 192). Skipped larger paired loops for this once per context cost. In 76 initialization profiles all three link requests preceded status checks, all 69 simulated failures retained diagnostics, and no tracked resources or bound programs remained.
 - Across 38 additional GL recordings the same 7,614 uploads and 89,694 draws produced identical texture histories for 13,900 displayed frames. All 7,460 desktop GPU frame comparisons matched for RGBA8 and half-float. The private plugin went from 1,059,807 to 1,059,745 bytes, gzip 481,038 to 481,101 and Brotli 4 480,702 to 480,474. Replacing the renderer with an empty class saved 12,937 raw bytes and 5,841 gzip. The clean build reproduced the standard file, all five hosted reading assets matched and both companion outputs built.
+
+## Video texture bindings
+
+- Keep the current blurred sample on texture unit one. Only the previous sample changes when advancing the blend. Let the blur reuse the viewport set by that mix or the program selected by the preceding reduction. The renderer now owns all WebGL drawing and the sampler owns video callbacks and timing.
+- At 720 x 1280, 24 fps, 60 Hz display and 15 fps output cap, 243 frames needed 9,967 WebGL calls vs 10,604. Texture unit switches fell from 352 to 38, viewport calls from 837 to 678 and reads of the two video dimensions from 964 to 482. Reads of paused fell from 624 to 384. At 30 fps input the same 243 displayed frames needed 13,987 calls vs 14,915. Across 192 simulated mounts all 19,032 draws matched, with 104,608 calls vs 108,800.
+- Two longer event streams with and without poster replacement in four context modes matched all 126,904 displayed texture histories and 78,800 uploads. Both issued 923,832 draws. Calls dropped from 4,593,802 to 4,485,278. Another 38 recordings matched 13,900 displayed frames, including failures. All 7,460 desktop GPU frames matched using independent programs per build. An initial replay shared programs across builds, carrying over sampler state. Discarded that run. All 69 initialization failures preserved diagnostics and left no tracked resources.
+- RX 9070 XT desktop GLSL ES 1.00 replay, median GPU microseconds over 61 alternating rounds of two 200-frame batches. Half-float at 24 fps and 60 Hz went from 36.678 to 36.644, at 30 fps from 51.576 to 51.756. RGBA8 went from 35.898 to 35.897 and 50.456 to 50.347. No consistent GPU speed change. Timed recordings were byte identical to the final 38.
+- Rejected blending before the upload. It changed the result when a cover arrived before presentation. Keeping only two programs by merging history with blur added 73 bytes and took 38.446 vs 36.793 microseconds at 24 fps. Sharing the actual texture reads in the output shader saved 41 bytes but raised both mixed video medians. Kept the three existing shaders and draw order.
+- Private bundle 1,059,745 to 1,059,716 bytes, gzip 481,101 to 481,099 and Brotli 4 480,474 to 480,522. Marginal cost over an empty renderer 12,908 bytes, 5,839 gzip. The clean archive matched, both companions built and all five hosted reading files matched.
 
 ## Follow-up measurements
 
