@@ -2,6 +2,7 @@
 // All buffers and shader programs belong to this one WebGL context.
 export class Surface {
     #gl2;
+    #flipY;
     #positionBuffer;
     programs = {};
 
@@ -41,7 +42,7 @@ export class Surface {
         gl.compileShader(shader);
         return shader;
     }
-    createPrograms(vertexSource, fragmentSources) {
+    createPrograms(vertexSource, fragmentSources, makePositions) {
         const gl = this.gl;
         const vertex = this.#createShader(gl.VERTEX_SHADER, vertexSource);
         try {
@@ -59,10 +60,9 @@ export class Surface {
         } finally {
             gl.deleteShader(vertex);
         }
-    }
-    // Only query results after every shader has been submitted.
-    checkPrograms() {
-        const gl = this.gl;
+        // Upload the mesh while every shader is in flight. Querying link
+        // status earlier can block compilation of the remaining programs.
+        this.#bindPositions(makePositions());
         for (const program of Object.values(this.programs)) {
             if (gl.getProgramParameter(program, gl.LINK_STATUS)) continue;
             // A failed compile also fails the link. Fetch logs only here.
@@ -78,7 +78,7 @@ export class Surface {
         for (const program of Object.values(this.programs)) gl.deleteProgram(program);
         if (this.#positionBuffer) gl.deleteBuffer(this.#positionBuffer);
     }
-    bindPositions(data) {
+    #bindPositions(data) {
         const gl = this.gl;
         this.#positionBuffer = gl.createBuffer();
         if (!this.#positionBuffer) throw new Error("Failed to create buffer");
@@ -94,6 +94,16 @@ export class Surface {
         gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
         gl.bindTexture(gl.TEXTURE_2D, texture);
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    }
+    // The context is private. Set the orientation on the first upload
+    // and when switching between cover artwork and video.
+    upload(source, flipY) {
+        const gl = this.gl;
+        if (this.#flipY !== flipY) {
+            gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, flipY);
+            this.#flipY = flipY;
+        }
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
     }
     createTexture() {
         const gl = this.gl;

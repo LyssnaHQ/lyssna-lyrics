@@ -1,8 +1,8 @@
 // Shared by the vertex and output stages. Keep displacement unclamped
 // until the final sample so interpolation works at the image edges.
 precision highp float;
-uniform vec2 u_motion; // elapsed seconds, use grid
-varying vec2 v_texCoord;
+uniform vec3 u_motion; // elapsed seconds, use grid, previous album weight
+varying vec2 v_uv;
 varying vec2 v_warp;
 
 vec3 mod289(vec3 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
@@ -23,20 +23,16 @@ float snoise(vec2 v) {
   m = m*m; m = m*m;
   vec3 x = 2.0 * fract(p * C.www) - 1.0;
   vec3 h = abs(x) - 0.5;
-  vec3 ox = floor(x + 0.5);
-  vec3 a0 = x - ox;
-  m *= 1.79284291400159 - 0.85373472095314 * (a0*a0 + h*h);
-  vec3 g;
-  g.x = a0.x * x0.x + h.x * x0.y;
-  g.yz = a0.yz * x12.xz + h.yz * x12.yw;
+  vec3 a = x - floor(x + 0.5);
+  m *= 1.79284291400159 - 0.85373472095314 * (a*a + h*h);
+  vec3 g = a * vec3(x0.x, x12.xz) + h * vec3(x0.y, x12.yw);
   return 130.0 * dot(m, g);
 }
 
 vec2 warpUV(vec2 uv) {
   float t = u_motion.x * 0.05;
 
-  vec2 center = uv - 0.5;
-  float centerWeight = 1.0 - smoothstep(0.0, 0.7, length(center));
+  float weight = 1.0 - smoothstep(0.0, 0.7, length(uv - 0.5));
 
   // Large-scale movement (slow, big blobs)
   float n1 = snoise(uv * 0.35 + vec2(t, t * 0.7));
@@ -47,10 +43,8 @@ vec2 warpUV(vec2 uv) {
   float n4 = snoise(uv * 0.9 + vec2(-t, t * 1.1) + vec2(0.0, 100.0));
 
   // Combine two octaves
-  vec2 warp = vec2(
+  return uv + vec2(
     n1 * 0.65 + n3 * 0.35,
     n2 * 0.65 + n4 * 0.35
-  ) * centerWeight;
-
-  return uv + warp;
+  ) * weight;
 }

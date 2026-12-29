@@ -35,11 +35,15 @@ function positions() {
 }
 
 export default class Kawarp extends Surface {
-    // The output doubles as blur scratch space while a fade is active.
+    #previousUniform;
     #fade = null;
     #blurOffset;
     #blendUniform;
     #motionUniform;
+    // As long as the same cover owns the context only time changes.
+    // A zero width forces the next draw to restore all output bindings.
+    #coverWidth = 0;
+    #coverHeight = 0;
     // Animation state
     #lastFrameTime = 0;
     #accumulatedTime = 0;
@@ -66,10 +70,7 @@ export default class Kawarp extends Surface {
             blend: BLEND_SHADER,
             copy: COPY_SHADER,
             output: WARP_SHADER + OUTPUT_SHADER,
-        });
-        // Build the mesh while the shaders are in flight.
-        this.bindPositions(positions());
-        this.checkPrograms();
+        }, positions);
         const { blur, blend, output } = this.programs;
         // This context belongs to the renderer. Keep unit zero active
         // except when binding a second input for blending.
@@ -79,6 +80,7 @@ export default class Kawarp extends Surface {
         this.#blurOffset = gl.getUniformLocation(blur, "u_offset");
         this.#blendUniform = gl.getUniformLocation(blend, "u_blend");
         this.#motionUniform = gl.getUniformLocation(output, "u_motion");
+        this.#previousUniform = gl.getUniformLocation(output, "u_previous");
         // Use high precision where available to avoid banding.
         this.album = this.createAlbumTarget();
         this.applyFloatDrawingBuffer();
@@ -133,13 +135,13 @@ export default class Kawarp extends Surface {
         }
     }
     loadImageElement(source, poster = false) {
+        this.#coverWidth = 0;
         // The two album textures hold the complete crossfade. No later
         // draw needs the full-size source once its fixed blur is submitted.
         const gl = this.gl;
         const texture = this.createTexture();
         try {
-            gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0);
-            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
+            this.upload(source, false);
             if (!poster) this.unloadVideo();
             this.processNewImage(texture);
         } finally {
@@ -148,6 +150,7 @@ export default class Kawarp extends Surface {
     }
     loadVideo(video, options) {
         if (this.#disposed) return;
+        this.#coverWidth = 0;
         if (this.sampler?.video !== video) {
             const sampler = new VideoSampler(this, video);
             this.unloadVideo();
@@ -159,45 +162,51 @@ export default class Kawarp extends Surface {
         this.sampler?.dispose();
         this.sampler = null;
     }
-    blendInto(from, to, target, amount, step = 0) {
+    #bindSecond(texture) {
+        const gl = this.gl;
+        gl.activeTexture(gl.TEXTURE1);
+        gl.bindTexture(gl.TEXTURE_2D, texture);
+        gl.activeTexture(gl.TEXTURE0);
+    }
+    blendInto(from, to, target, amount, step) {
         const gl = this.gl;
         gl.useProgram(this.programs.blend);
         gl.viewport(0, 0, BLUR_SIZE, BLUR_SIZE);
-        gl.activeTexture(gl.TEXTURE1);
-        gl.bindTexture(gl.TEXTURE_2D, to.texture);
-        gl.activeTexture(gl.TEXTURE0);
+        this.#bindSecond(to.texture);
         gl.uniform2f(this.#blendUniform, amount, step);
         this.drawInto(from.texture, target);
+    }
+    // Both samplers must be complete even if the shader skips the mix.
+    // Point both at the album outside a crossfade.
+    #setFade(fade) {
+        const gl = this.gl;
+        gl.useProgram(this.programs.output);
+        gl.uniform1i(this.#previousUniform, fade ? 1 : 0);
+        this.#fade = fade;
     }
     // Keep the previous album as the starting point for a crossfade.
     processNewImage(texture, fade = true) {
         if (this.hasImage && fade) {
-            // An interrupted fade can reuse both textures.
-            if (!this.#fade) {
-                const from = this.createAlbumTarget();
-                try {
-                    this.#fade = { from, output: this.createAlbumTarget() };
-                } catch (error) {
-                    this.deleteFramebuffer(from);
-                    throw error;
-                }
+            // Keep the displayed album intact if scratch allocation fails.
+            const next = this.#fade?.from ?? this.createAlbumTarget();
+            try {
+                this.blurSourceInto(texture, next);
+            } catch (error) {
+                if (!this.#fade) this.deleteFramebuffer(next);
+                throw error;
             }
-            const transition = this.#fade;
-            const next = transition.from;
-            transition.from = this.album;
+            this.#setFade({ from: this.album, start: performance.now() });
             this.album = next;
-            transition.start = performance.now();
         } else {
             this.#endTransition();
+            this.blurSourceInto(texture, this.album);
         }
-        this.blurSourceInto(texture, this.album);
         this.hasImage = true;
     }
     #endTransition() {
         if (!this.#fade) return;
         this.deleteFramebuffer(this.#fade.from);
-        this.deleteFramebuffer(this.#fade.output);
-        this.#fade = null;
+        this.#setFade(null);
     }
     // Set the viewport and select the blur program once for a chain of passes.
     blurPass(texture, target, x, y) {
@@ -212,9 +221,7 @@ export default class Kawarp extends Surface {
         // A new video sample replaces the old easing start, so the
         // previous start is safe to reuse until the next swap.
         let scratch;
-        if (this.#fade)
-            scratch = this.#fade.output;
-        else if (this.sampler)
+        if (this.sampler)
             scratch = this.sampler.from ??= this.createAlbumTarget();
         else
             scratch = this.createAlbumTarget();
@@ -230,7 +237,7 @@ export default class Kawarp extends Surface {
             this.blurPass(source.texture, target, offset, offset);
             source = target;
         }
-        if (!this.#fade && !this.sampler) this.deleteFramebuffer(scratch);
+        if (!this.sampler) this.deleteFramebuffer(scratch);
     }
     pause() {
         this.isPlaying = false;
@@ -275,7 +282,7 @@ export default class Kawarp extends Surface {
         const gl = this.gl;
         const width = Math.max(1, this.canvas.width);
         const height = Math.max(1, this.canvas.height);
-        let currentTexture = this.album.texture;
+        let previous = 0;
         const fade = this.#fade;
         if (fade) {
             // A video callback may have delivered a new source after the frame timestamp.
@@ -283,20 +290,25 @@ export default class Kawarp extends Surface {
             if (elapsed >= CROSSFADE_MS) {
                 this.#endTransition();
             } else {
-                const easedBlend = 0.5 - 0.5 * Math.cos(elapsed / CROSSFADE_MS * Math.PI);
-                this.blendInto(fade.from, this.album, fade.output, easedBlend);
-                currentTexture = fade.output.texture;
+                previous = 0.5 + 0.5 * Math.cos(elapsed / CROSSFADE_MS * Math.PI);
             }
         }
-        // Warp, color and dither in one pass. The output uses the same
-        // pixel grid, so no full-resolution intermediate texture is needed.
-        gl.useProgram(this.programs.output);
-        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-        gl.viewport(0, 0, width, height);
-        gl.bindTexture(gl.TEXTURE_2D, currentTexture);
+        // The output shader also handles crossfades. Until the cover or
+        // viewport changes, the next frame only needs a new motion uniform.
+        if (this.#coverWidth !== width || this.#coverHeight !== height) {
+            gl.useProgram(this.programs.output);
+            gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+            gl.viewport(0, 0, width, height);
+            gl.bindTexture(gl.TEXTURE_2D, this.album.texture);
+            if (this.#fade) this.#bindSecond(this.#fade.from.texture);
+            if (!this.sampler) {
+                this.#coverWidth = width;
+                this.#coverHeight = height;
+            }
+        }
         // Below this size, drawing the grid can cost more than the noise.
         const grid = width * height >= 256 * 192;
-        gl.uniform2f(this.#motionUniform, this.#accumulatedTime, grid ? 1 : 0);
+        gl.uniform3f(this.#motionUniform, this.#accumulatedTime, grid ? 1 : 0, previous);
         gl.drawArrays(gl.TRIANGLE_STRIP, grid ? 4 : 0, grid ? GRID_VERTICES : 4);
     }
 }

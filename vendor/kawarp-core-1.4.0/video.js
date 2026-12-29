@@ -116,8 +116,7 @@ export class VideoSampler {
             if (!snap && !this.#blur)
                 this.#prepareSmoothing();
             gl.bindTexture(gl.TEXTURE_2D, this.#uploadTexture);
-            gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
-            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, video);
+            engine.upload(video, true);
             this.#acceptFrame(now, mediaTime, snap);
             // Paused seeks have no animation loop to display the new frame.
             if (drawIfStopped && !engine.isPlaying) engine.render();
@@ -125,8 +124,6 @@ export class VideoSampler {
             const { onError } = this.#options;
             engine.unloadVideo();
             onError?.(error);
-        } finally {
-            gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
         }
     }
     #acceptFrame(now, mediaTime, snap) {
