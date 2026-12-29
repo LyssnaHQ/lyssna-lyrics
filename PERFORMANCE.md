@@ -767,6 +767,7 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 58af0152 | Unpack styles and scripts together | 885,902 | 633.84 |
 | 73266de0 | Reuse recent distances in the startup stream | 877,356 | 627.30 |
 | d0f28cbf | Speed up startup compression | 874,796 | 625.39 |
+| 74bb667b | Share adjacent video filter weights | 874,840 | 625.42 |
 
 ## Clean builds at 6761838c
 
@@ -2777,6 +2778,13 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - Private 586,681 to 584,065 bytes. Gzip 420,775 to 418,898, Brotli quality 4 from 419,662 to 417,695 and quality 5 from 418,891 to 417,027. Regular 877,356 to 874,796 bytes. The intermediate word streams shrank by 8,011 and 8,523 bytes. All 1,210,334 private and 1,385,837 regular script and asset bytes matched after expansion. The three cached panel hashes held. Replacing Kawarp with a placeholder saved 7,688 bytes, 5,869 gzip.
 - Median time to pack the startup words and compress them in Node over 13 alternating pairs after one warmup. Private 594.1 to 477.1 ms, regular 704.0 to 561.1 ms. Includes both word readers and excludes Vite, packaging and final module validation. Every compressed stream matched the corresponding build. The extra triple index uses about 3.3 MiB private during compilation. One to four recent positions per bucket and a chain of two-byte matches gave up compression or speed. Caching each context's closest partner saved about 5 to 6 ms but added invalidation and tie handling. Kept the ordered scan.
 - Chromium 161.0.8219.4, median ms. Expanding from a compiled Wasm module took 2.625 vs 2.605 private and 2.915 vs 2.905 regular over 129 rounds. Fresh frame startup was 13.030 vs 12.960 private in 95 rounds and 13.680 vs 13.835 regular in 51. The private fallback took 18.995 vs 18.820 in 61 rounds. No consistent startup change. Median JS heap plus backing storage after GC fell by the file size difference for each build over 17 rounds. All four panels opened with restricted globals and with a simulated failure on each Wasm read. A clean archive reproduced the regular build.
+
+## Video filter weights
+
+- At 74bb667b combine neighboring contributions before scattering each pair to both sides of the blur. The resize steps are exact binary fractions. Reuse the first coordinate when pairing samples, and reuse the spare blur buffer for each resize. No change to the eight shaders, 44 KiB lookup, frame loop or WebGL1 path.
+- In Chromium 161.0.8219.4 median table generation fell from 0.535 to 0.445 ms in 199 fresh functions and 73.5 to 60.0 microseconds warm. On an existing RX 9070 XT WebGL2 context with cached shaders, 113 rotating rounds per case, median first setup including upload fell from 0.635 to 0.580 ms for portrait video and 0.630 to 0.570 for square artwork. First sample through readback took 2.650 to 2.595 ms and 2.545 to 2.455 ms. No steady frame rate claim.
+- All 11,264 lookup values matched bit for bit. Unchanged raw readbacks across 2,336 frames (32,313,888 pixels), including all nine supported width and height combinations, arbitrary sizes, repeated switches, a simulated upload failure, WebGL1, half float, RGBA8 and SwiftShader. Building a 30 KiB portrait or 14 KiB square table saved memory on single-format surfaces but added 422 bytes to the private build and needed 22 uploads instead of 13 over 13 switching surfaces. Kept the single upload. Reusing partial kernels improved warm generation but slowed first use.
+- Standalone Kawarp fell from 22,835 to 22,717 bytes, gzip 8,104 to 8,052. Replacing it with a placeholder removed 7,676 bytes private, 5,789 gzip. Private build 584,065 to 584,053 bytes, gzip 418,898 to 418,818, Brotli quality 4 from 417,695 to 417,654 and quality 5 from 417,027 to 416,911. The regular file grew 44 bytes. The three private panels kept their hashes. Both builds opened all four panels with restricted globals. Startup medians varied with CPU affinity, with no consistent improvement.
 
 ## Follow-up measurements
 
