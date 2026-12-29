@@ -5,6 +5,8 @@ import VERTEX_SHADER from "./shaders/vertex.glsl?raw";
 import KAWASE_BLUR_SHADER from "./shaders/kawase-blur.glsl?raw";
 import BLEND_SHADER from "./shaders/blend.glsl?raw";
 import COPY_SHADER from "./shaders/copy.glsl?raw";
+import FILTER_SHADER from "./shaders/video-filter.glsl?raw";
+import RESIZE_SHADER from "./shaders/resize.glsl?raw";
 import OUTPUT_SHADER from "./shaders/output.glsl?raw";
 
 export function creationFailed(type) {
@@ -17,7 +19,7 @@ export function linkPrograms(gl, programs, gl2) {
     // Only the output stage reads the interpolated warp coordinates.
     const fragments = {
         blend: BLEND_SHADER,
-        copy: KAWASE_BLUR_SHADER + COPY_SHADER,
+        copy: KAWASE_BLUR_SHADER + (gl2 ? FILTER_SHADER : RESIZE_SHADER) + COPY_SHADER,
         output: WARP_SHADER + OUTPUT_SHADER,
     };
     // Copy reads unit zero. The blend and output programs keep the

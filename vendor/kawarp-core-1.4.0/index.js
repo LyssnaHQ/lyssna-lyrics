@@ -1,12 +1,11 @@
 // Adapted from @kawarp/core 1.4.0 by Better Lyrics. See LICENSE.
 import * as GL from "./constants.js";
+import { BLUR_SIZE, BLUR_PASSES, FILTER_ROWS } from "./filter.js";
 import { requestCover } from "./cover.js";
 import { VideoSampler } from "./video.js";
 import { Surface } from "./surface.js";
 import { GRID_VERTICES } from "./mesh.js";
 
-const BLUR_SIZE = 128; // Destination grid in copy.glsl.
-const BLUR_PASSES = 8;
 const CROSSFADE_MS = 500;
 
 export default class Kawarp extends Surface {
@@ -151,27 +150,42 @@ export default class Kawarp extends Surface {
         this.gl.uniform4f(this.#resizeUniform, target.halfWidth ?? 0, target.halfHeight ?? 0, x, y);
         this.drawInto(texture, target);
     }
-    // Video arrives on a grid no larger than the blur buffer, so the
-    // resize shader can apply the first pass at the same time.
+    // The first pass transposes while filtering horizontally, so the
+    // same shader can filter the other axis and restore orientation.
+    // Use texel centers for the table. Row zero then starts at 0.5,
+    // distinct from a plain copy.
+    #filterVideo(input, scratch, target) {
+        const x = FILTER_ROWS[input.width];
+        const y = FILTER_ROWS[input.height];
+        if (!x || !y || !this.prepareFilter()) return false;
+        const height = input.height / BLUR_SIZE;
+        this.gl.uniform4f(this.#resizeUniform, x[0] + 0.5, x[1], -1, 1 / height);
+        this.drawInto(input.texture, scratch);
+        this.gl.uniform4f(this.#resizeUniform, y[0] + 0.5, y[1], -height, 1);
+        this.drawInto(scratch.texture, target);
+        return true;
+    }
     blurSourceInto(input, targetFBO, mixed) {
         const gl = this.gl;
-        // Alternate between the destination and one scratch texture. Pick
-        // the first write so the last blur always lands in the destination.
         // A new video sample replaces the old easing start, so the
         // previous start is safe to reuse until the next swap.
         const scratch = this.sampler
             ? (this.sampler.from ??= this.createAlbumTarget())
             : this.createAlbumTarget();
-        // Stills have no sample grid. Keep the ordinary copy path for
-        // those and for any video dimensions above the shader's limit.
         const { width, height } = input;
-        const frame = width && width <= BLUR_SIZE && height <= BLUR_SIZE ? input : null;
-        const start = frame ? 1 : 0;
-        let source = (BLUR_PASSES - start) % 2 ? scratch : targetFBO;
         // Video reduction already selected copy. A following history mix
         // switches programs and sets the same viewport as the blur.
         if (mixed || !width) gl.useProgram(this.programs.copy);
         if (!mixed) gl.viewport(0, 0, BLUR_SIZE, BLUR_SIZE);
+        if (this.gl2 && width && this.sampler && this.#filterVideo(input, scratch, targetFBO)) return;
+
+        // WebGL1 can combine a small video resize and the first blur.
+        // Stills and unsupported grids use the ordinary copy and all
+        // eight passes. Pick the first target so the last write lands
+        // in the destination in either case.
+        const frame = !this.gl2 && width && width <= BLUR_SIZE && height <= BLUR_SIZE ? input : null;
+        const start = frame ? 1 : 0;
+        let source = (BLUR_PASSES - start) % 2 ? scratch : targetFBO;
         gl.uniform4f(this.#resizeUniform, frame?.width ?? 0, frame?.height ?? 0, 0, 0);
         this.drawInto(input.texture, source);
 

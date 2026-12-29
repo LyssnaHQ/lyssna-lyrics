@@ -1,11 +1,12 @@
 // Adapted from @kawarp/core 1.4.0 by Better Lyrics. See LICENSE.
 import * as GL from "./constants.js";
+import { BLUR_SIZE, FILTER_HEIGHT, videoFilter } from "./filter.js";
 import { needsGrid, positions } from "./mesh.js";
 import { creationFailed, linkPrograms } from "./programs.js";
 
 // All buffers and shader programs belong to this one WebGL context.
 export class Surface {
-    #gl2;
+    #filter;
     #flipY;
     #positionBuffer;
     #hasGrid;
@@ -30,7 +31,7 @@ export class Surface {
         if (!gl)
             throw new Error("WebGL not supported");
         this.gl = gl;
-        this.#gl2 = gl2;
+        this.gl2 = gl2;
         if (gl2) {
             this.halfFloatType = (gl.getExtension("EXT_color_buffer_float") ||
                 gl.getExtension("EXT_color_buffer_half_float")) && GL.HALF_FLOAT;
@@ -42,7 +43,7 @@ export class Surface {
     }
     createPrograms() {
         const gl = this.gl;
-        linkPrograms(gl, this.programs, this.#gl2);
+        linkPrograms(gl, this.programs, this.gl2);
         // Use the time while the driver links to prepare the vertex buffer.
         this.#positionBuffer = gl.createBuffer() ?? creationFailed("buffer");
         gl.bindBuffer(GL.ARRAY_BUFFER, this.#positionBuffer);
@@ -63,6 +64,7 @@ export class Surface {
         const gl = this.gl;
         gl.useProgram(null);
         for (const program of Object.values(this.programs)) gl.deleteProgram(program);
+        if (this.#filter) gl.deleteTexture(this.#filter);
         if (this.#positionBuffer) gl.deleteBuffer(this.#positionBuffer);
     }
     // This is the only array buffer bound in the context. A small surface
@@ -71,7 +73,7 @@ export class Surface {
         this.gl.bufferData(GL.ARRAY_BUFFER, positions(grid), GL.STATIC_DRAW);
         this.#hasGrid = grid;
     }
-    // The active unit is always zero outside bindSecond. A new video
+    // The active unit is always zero between operations. A new video
     // sample can replace a pending one without rebinding its upload.
     #bindPrimary(texture) {
         if (this.#primary === texture) return;
@@ -117,14 +119,43 @@ export class Surface {
     // createTexture already bound the new cover. Video frames reuse
     // a dedicated texture and upload with the opposite orientation.
     upload(source, videoTexture) {
-        const gl = this.gl;
-        const flipY = !!videoTexture;
         if (videoTexture) this.#bindPrimary(videoTexture);
+        this.#setFlip(!!videoTexture);
+        this.gl.texImage2D(GL.TEXTURE_2D, 0, GL.RGBA, GL.RGBA, GL.UNSIGNED_BYTE, source);
+    }
+    #setFlip(flipY) {
         if (this.#flipY !== flipY) {
-            gl.pixelStorei(GL.UNPACK_FLIP_Y_WEBGL, flipY);
+            this.gl.pixelStorei(GL.UNPACK_FLIP_Y_WEBGL, flipY);
             this.#flipY = flipY;
         }
-        gl.texImage2D(GL.TEXTURE_2D, 0, GL.RGBA, GL.RGBA, GL.UNSIGNED_BYTE, source);
+    }
+    // A WebGL2 video uses one read-only lookup texture for both grids.
+    // Create it on the first sample and keep it on its own texture unit.
+    // Before this point the copy shader's two samplers both use unit zero.
+    prepareFilter() {
+        if (this.#filter !== undefined) return !!this.#filter;
+        // If allocation fails, keep the copy path for this context.
+        this.#filter = null;
+        const gl = this.gl;
+        const texture = gl.createTexture();
+        if (!texture) return false;
+        try {
+            this.#setFlip(false);
+            gl.activeTexture(GL.TEXTURE2);
+            gl.bindTexture(GL.TEXTURE_2D, texture);
+            gl.texParameteri(GL.TEXTURE_2D, GL.TEXTURE_MIN_FILTER, GL.NEAREST);
+            gl.texParameteri(GL.TEXTURE_2D, GL.TEXTURE_MAG_FILTER, GL.NEAREST);
+            gl.texImage2D(GL.TEXTURE_2D, 0, GL.RGBA32F, BLUR_SIZE / 2, FILTER_HEIGHT,
+                0, GL.RGBA, GL.FLOAT, videoFilter());
+            gl.uniform1i(gl.getUniformLocation(this.programs.copy, "u_kernel"), 2);
+            this.#filter = texture;
+        } catch {
+            gl.deleteTexture(texture);
+            return false;
+        } finally {
+            gl.activeTexture(GL.TEXTURE0);
+        }
+        return true;
     }
     createTexture() {
         const gl = this.gl;
@@ -147,8 +178,8 @@ export class Surface {
         }
         // WebGL1 uses RGBA for both formats. WebGL2 uses sized formats.
         const half = this.halfFloatType;
-        const rgba8 = this.#gl2 ? GL.RGBA8 : GL.RGBA;
-        const format = half && this.#gl2 ? GL.RGBA16F : rgba8;
+        const rgba8 = this.gl2 ? GL.RGBA8 : GL.RGBA;
+        const format = half && this.gl2 ? GL.RGBA16F : rgba8;
         gl.texImage2D(GL.TEXTURE_2D, 0, format, width, height, 0, GL.RGBA, half || GL.UNSIGNED_BYTE, null);
         gl.bindFramebuffer(GL.FRAMEBUFFER, framebuffer);
         gl.framebufferTexture2D(GL.FRAMEBUFFER, GL.COLOR_ATTACHMENT0, GL.TEXTURE_2D, texture, 0);
@@ -160,7 +191,7 @@ export class Surface {
         return { framebuffer, texture, width, height };
     }
     applyFloatDrawingBuffer() {
-        const gl = this.#gl2;
+        const gl = this.gl2;
         if (!gl?.drawingBufferStorage || !this.halfFloatType)
             return;
         gl.drawingBufferStorage(GL.RGBA16F, Math.max(1, this.canvas.width), Math.max(1, this.canvas.height));
