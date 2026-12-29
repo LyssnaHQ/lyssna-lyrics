@@ -765,6 +765,7 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | e03a6648 | Unpack startup modules as they load | 890,870 | 637.96 |
 | afa04cc0 | Speed up Kawarp video setup and small draws | 890,499 | 637.59 |
 | 58af0152 | Unpack styles and scripts together | 885,902 | 633.84 |
+| 73266de0 | Reuse recent distances in the startup stream | 877,356 | 627.30 |
 
 ## Clean builds at 6761838c
 
@@ -2761,6 +2762,13 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - The private entry fell from 599,624 to 594,671 bytes. Gzip fell from 431,017 to 426,924 bytes, Brotli quality 4 from 429,790 to 425,986 and quality 5 from 429,167 to 425,173. All three cached panel files kept their hashes. Regular fell from 890,499 to 885,902 bytes. The decoded tables matched exactly at 388,920 bytes (51 private assets) and 565,258 bytes (59 regular). In this layout replacing Kawarp with a placeholder removes 8,124 bytes, 6,072 gzip. Compression shares matches across modules so this estimate varies by build.
 - Chromium 161.0.8219.4, alternating fresh frames, median milliseconds from Blob creation to import with React available. Private 12.585 to 12.120 (95 rounds), regular 13.495 to 12.435 (51). Without Wasm, function source or native Base64, private 19.705 to 17.455 (61). Pinned to one core, 29.280 to 28.725 (45). Four cores initially rose from 12.820 to 13.465 (45), then 12.830 to 12.875 (103). Two cores 17.655 to 17.650 (81). No consistent multi-core gain under affinity limits. Median post-GC heap plus backing store increased by about 1.6 KB private and 1.2 KB regular (17 rounds).
 - Decoding the table first cost about 1.4 ms private in a 55-round comparison. Deferring it until first access also slowed startup. Five modules showed some gains without CPU pinning but took 19.790 vs 17.430 ms with four modules on two cores. Kept four. Both builds opened all four panels during concurrent imports, including restricted windows and simulated failures at each Wasm read. The regular build reproduced byte for byte from a clean archive.
+
+## Repeated distances in startup data
+
+- At 73266de0 a zero-width offset reuses the last match distance, including across module boundaries. The build prices prefixes in order and considers repeating the previous distance even when a nearer match exists. Compact offset tables cover 32 KiB each. The last also covers larger inputs. Both readers can still look up a distance independently of the next literal or match length.
+- Private 594,671 to 586,681 bytes. Gzip 426,924 to 420,775, Brotli quality 4 from 425,986 to 419,662 and quality 5 from 425,173 to 418,891. The regular build went from 885,902 to 877,356 bytes. All 1,210,334 private and 1,385,837 regular script and asset bytes matched. The three cached panel files kept their hashes. Replacing Kawarp with a placeholder removed 8,032 bytes, 6,042 gzip. The Wasm decoder grew from 2,132 to 2,210 bytes.
+- A repeated offset alone saved 1,855 bytes of compressed private data. Accounting for the last distance while choosing matches saved 3,881. Four offset tables selected by match length saved 6,239 but raised median expansion from 2.420 to 2.750 ms in 109 Chromium rounds. Packing those four lookups into one still left an extra dependency. Instead select by position and limit offset codes to seven bits. A shared initialization loop avoids emitting the table builder twice.
+- Chromium 161.0.8219.4, median ms. Across 129 rotating rounds, initializing an instance from compiled Wasm and expanding all sections took 2.600 vs 2.615 private and 2.880 vs 2.900 regular. Fresh frame startup took 13.410 vs 13.475 private (95 rounds) and 13.700 vs 13.655 regular (51). Without Wasm, function source or native Base64 the private build took 22.495 vs 22.450 in 55 rounds. No consistent speed change. After GC, median used JS heap plus backing storage fell by 7,738 bytes private and 8,294 regular over 17 rounds. Both builds loaded all four panels with restricted globals and during simulated Wasm failures on each read. A clean archive reproduced the regular file.
 
 ## Follow-up measurements
 
