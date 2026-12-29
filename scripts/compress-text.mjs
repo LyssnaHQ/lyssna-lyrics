@@ -1,5 +1,4 @@
 import { readFile } from "node:fs/promises";
-import { packWords } from "./pack-words.mjs";
 import { packAsset } from "./pack-asset.mjs";
 
 // Store a common start as a single digit. A zero escapes literal digits.
@@ -120,9 +119,11 @@ function isScript(id) {
   return id.endsWith("?inline-script") || id.endsWith("?module-worker");
 }
 
-// The plugin ships as one ES module. Pack its large text assets together
-// so the browser needs only one decompression stream during module import.
+// The main entry and its text assets share a dictionary and a decoder.
+// Pass the table directly to inlinePanels. The other builds load their
+// own compressed text without the plugin's startup module.
 export function compressText() {
+  const entry = { name: "__lyssnaAssets", bytes: null };
   const assets = new Map();
   const icons = [];
   let sourceRoot, assetRoot, main, split;
@@ -141,6 +142,7 @@ export function compressText() {
 
   return {
     name: "lyssna-compressed-text",
+    api: entry,
     apply: "build",
     enforce: "post",
     configResolved(config) {
@@ -154,8 +156,7 @@ export function compressText() {
     },
     load(id) {
       if (id !== "\0" + moduleId) return;
-      if (main) return `import { unpackText } from "/src/unpack-words.ts";
-        export default JSON.parse(new TextDecoder().decode(await unpackText("${placeholder}")));`;
+      if (main) return "export default " + entry.name + ";";
       return `import { inflate } from "/src/inline-assets.ts";
         export default await inflate("${placeholder}").json();`;
     },
@@ -202,12 +203,12 @@ export function compressText() {
       return embed(id.slice(svg ? assetRoot.length : sourceRoot.length), text);
     },
     async renderChunk(code, chunk) {
-      const table = code.includes(placeholder);
+      const table = code.includes(main ? entry.name : placeholder);
       if (!table && !code.includes("__LYSSNA_SLOT_")) return;
       // The seasonal module also has styles, but uses its own SVGs.
       const shapes = main || chunk.moduleIds.includes(sourceRoot + "icons.ts") ? icons : {};
       // Transform order depends on worker scheduling. Keep builds reproducible.
-      // Group sheets sharing the lyrics view selectors within gzip's window.
+      // Keep styles with common selectors near one another.
       // The slots only control storage. Imports determine CSS cascade order.
       const keys = [...assets.keys()].sort();
       const sheets = keys.filter(key => key.endsWith(".css?inline"));
@@ -233,7 +234,11 @@ export function compressText() {
       });
       if (!table) return { code, map: null };
       // The icon section comes first, followed by scripts, styles and HTML.
-      const packed = await packAsset(main ? packWords(sections, { end: 1 + text.length }) : sections);
+      if (main) {
+        entry.bytes = Buffer.from(sections.join(""));
+        return { code, map: null };
+      }
+      const packed = await packAsset(sections);
       return { code: code.replace(placeholder, packed), map: null };
     },
   };

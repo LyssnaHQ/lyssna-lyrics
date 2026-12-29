@@ -223,7 +223,7 @@ function inlinePayloads(code, ast, end, panels) {
 }
 
 // Standard builds ship one file. Each panel stays compressed until it opens.
-export function inlinePanels() {
+export function inlinePanels(table) {
   let split = false;
   return {
     name: "lyssna-inline-panels",
@@ -256,7 +256,7 @@ export function inlinePanels() {
       const imports = new Map(panels.map((panel, i) => ["./" + panel.fileName, packed[i]]));
       const body = inlinePayloads(main.code, ast, exports.start, imports);
       for (const panel of panels) delete bundle[panel.fileName];
-      entry.code = await packEntry(this, body, bindings);
+      entry.code = await packEntry(this, body, bindings, table);
       entry.imports = [];
       entry.dynamicImports = [];
       delete bundle[main.fileName];

@@ -85,14 +85,13 @@ function references(nodes, names) {
   return { uses, boundaries };
 }
 
-// The first module also parses the asset literals and starts the reading
-// table decoder. Give it less script work than the remaining three.
+// Aim for equal script lengths. This also balances the two halves
+// when the loader joins adjacent modules on a two-core machine.
 function partition(nodes, boundaries) {
-  const bias = 96 * 1024;
   const size = nodes.at(-1).end;
   const starts = [0];
   for (let i = 1; i < 4; i++) {
-    const target = (size + bias) * i / 4 - bias;
+    const target = size * i / 4;
     const distance = j => Math.abs(nodes[j].start - target);
     const best = boundaries.reduce((a, b) => distance(a) < distance(b) ? a : b, 0);
     if (best > starts.at(-1)) starts.push(best);

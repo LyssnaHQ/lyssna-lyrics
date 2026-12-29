@@ -8,8 +8,10 @@ import { compressText } from "./scripts/compress-text.mjs";
 
 const source = (file: string) => fileURLToPath(new URL(file, import.meta.url));
 
+const text = compressText();
+
 export default defineConfig({
-  plugins: [compressText(), inlineAssets(), shareBuiltins(), shareElements(), inlinePanels()],
+  plugins: [text, inlineAssets(), shareBuiltins(), shareElements(), inlinePanels(text.api)],
   // Spotify exposes React.createElement and Fragment directly. Restrict
   // the injected import to JSX so standalone workers stay independent.
   oxc: {

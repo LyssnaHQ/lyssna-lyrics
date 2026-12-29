@@ -9,7 +9,7 @@ import { packWords } from "./pack-words.mjs";
 const decoder = new WebAssembly.Module(readFileSync(new URL("../crates/expand-words/entry.wasm", import.meta.url)));
 
 // Compare each import before the next call reuses the native output.
-// Also check a single combined import, as used on a one-core host.
+// Also check that reading all sections at once matches the source.
 function verify(source, modules, parts) {
   const original = Buffer.concat(modules);
   const native = nativeScript(decoder, source, original.length);
@@ -34,17 +34,21 @@ function literal(value) {
   return "()=>'" + value + "'";
 }
 
-export async function packEntry(context, { data, source }, bindings) {
-  const names = data.map(([name]) => name);
+export async function packEntry(context, { data, source }, bindings, table) {
+  if (!table.bytes || !source.includes(table.name)) throw new Error("Missing entry asset table");
+  const names = [...data.map(([name]) => name), table.name];
   const prefix = "const [" + names.join(",") + "]=";
   const assets = JSON.stringify(data.map(([, value]) => value));
-  const header = prefix + assets + ";";
+  const header = prefix + "globalThis[import.meta.url];";
   const [loader, parts] = await Promise.all([
     bundleScript("src/packed-entry.ts"),
     splitEntry(context, source, names, header, bindings),
   ]);
   const scripts = parts.map(part => Buffer.from(part.script));
-  const words = packWords(scripts, { script: true, limit: entryLimit });
+  // Start compiling all modules before decoding the text table. Keep
+  // its byte range separate so it never becomes part of a script.
+  const chunks = [...scripts, table.bytes];
+  const words = packWords(chunks, { script: true, limit: entryLimit });
   const stream = packScript(Buffer.concat(words));
   let end = 0, packedEnd = words[0].length;
   const layout = parts.map(({ imports }, i) => {
@@ -52,8 +56,10 @@ export async function packEntry(context, { data, source }, bindings) {
     packedEnd += words[i + 1].length;
     return [end, packedEnd, ...imports];
   });
-  verify(stream, scripts, layout);
+  const tableEnd = packedEnd + words.at(-1).length;
+  verify(stream, chunks, [...layout, [end + table.bytes.length, tableEnd]]);
   const fields = {
+    __LYSSNA_TABLE__: JSON.stringify([packedEnd, tableEnd, table.bytes.length]),
     __LYSSNA_SCRIPT__: literal(stream.toString("base64")),
     __LYSSNA_BINDINGS__: JSON.stringify(prefix),
     __LYSSNA_ASSETS__: literal(assets),
