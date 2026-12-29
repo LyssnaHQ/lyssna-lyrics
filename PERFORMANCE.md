@@ -735,6 +735,7 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 806a1422 | Streamline static timing and pause searches | 1,350,109 | 689.58 |
 | 1a7d5c47 | Skip extra vocal parsing on plain and adjacent rows | 1,349,900 | 689.62 |
 | 9931d75b | Skip superseded Kawarp video reductions | 1,349,993 | 689.66 |
+| e668eb24 | Share the motion decoder and scope sidebar video selection | 1,349,976 | 689.61 |
 
 ## Clean builds at 6761838c
 
@@ -2516,6 +2517,13 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - RX 9070 XT desktop GLSL ES 1.00 replay. Median GPU microseconds per displayed frame over 49 alternating rounds of two 200-frame batches, including the final warp, excluding uploads and Spotify. At 720 x 1280 input, 157 x 92 output, 24 fps video and a 15 fps cap on 60 Hz, half-float went from 40.854 to 37.041 and RGBA8 from 39.900 to 36.237. On 144 Hz, 36.954 to 31.254 and 36.104 to 30.599. With 30 fps video on 60 Hz, 52.267 to 52.247 and 51.187 to 51.187. A mixed 384 x 216 sequence stayed near 15 microseconds.
 - Rejected encoding blur offsets in the quad vertices. It cut 813 WebGL calls per 423-frame sequence but added 143 private bytes and moved the median half-float time from 12.043 to 12.094 microseconds in shorter eight-frame groups. Interpolating the corners also changed pixels.
 - Private size 1,059,772 to 1,059,865 (+93), local gzip 480,800 to 480,840 and Brotli 4 480,378 to 480,214. Compared with an empty class the full renderer contributes 13,267 bytes or 5,867 with gzip. All three panel files held steady. A clean install matched the standard build, five hosted reading files matched, and Beat Saber and events built.
+
+## Ambience sources and motion preferences
+
+- At e668eb24 read the motion preference when the clock restarts, including on preference changes. Simulated main windows and popouts matched across 576 combinations of playback, motion, frame cap and refresh rate with native video, and again with animated covers. Each series reduced media query reads from 41,172 to 3,744. The lyrics view now supplies its own decoder through a ref. In local React renders 480 markup states, 3,530 draw records and playback events matched, including source changes, loading, pauses and mirrors.
+- The sidebar decoder sits alongside the background container. Looking inside that container previously missed it. Search the panel's live video collection, giving native Canvas priority and limiting Apple artwork to the sidebar slot. Across 1,800 generated layouts with motion on and off, 120 enabled lookups gained the intended decoder. Other results held, including hidden, loading and expanded Canvas states. Following a visible sidebar cover adds video work where that fallback used to stay still.
+- LinkeDOM does not model browser invalidation of a live collection. Supplied updated membership for switching and measured creation and reuse separately. For Canvas before 110 nodes the original selector took 7.120 microseconds per repeat and lookup on a retained collection took 3.431. Including construction, 7.129 vs 8.431. Before 2,400 nodes, repeats took 7.320 vs 3.455 but construction plus first read took 7.182 vs 124.180. These are medians over 43 rotating rounds of 65 calls. Rebuilding the list per poll lost the repeat benefit. Check actual mutation costs in Spotify.
+- Private bytes 1,059,865 to 1,059,848, local gzip 480,840 to 480,788, Brotli 4 480,214 to 480,395. All three panel assets remained identical. Clean standard output matched byte for byte, five hosted reading files matched and both companion builds completed.
 
 ## Follow-up measurements
 
