@@ -1,10 +1,14 @@
 // Adapted from @kawarp/core 1.4.0 by Better Lyrics. See LICENSE.
 import * as GL from "./constants.js";
+import { needsGrid, positions } from "./mesh.js";
+import { creationFailed, linkPrograms } from "./programs.js";
+
 // All buffers and shader programs belong to this one WebGL context.
 export class Surface {
     #gl2;
     #flipY;
     #positionBuffer;
+    #hasGrid;
     #primary;
     #secondTexture;
     #screenWidth;
@@ -36,43 +40,16 @@ export class Surface {
                 half.HALF_FLOAT_OES;
         }
     }
-    #createShader(type, source) {
+    createPrograms() {
         const gl = this.gl;
-        const shader = gl.createShader(type);
-        if (!shader)
-            throw new Error("Failed to create shader");
-        // The quad and grid share the same UV varying. Every fragment
-        // program samples its primary texture on unit zero.
-        let header = "precision highp float;varying vec2 v_uv;";
-        if (type === GL.FRAGMENT_SHADER) {
-            if (this.#gl2) header += "precision highp sampler2D;";
-            header += "uniform sampler2D u_texture;";
-        }
-        gl.shaderSource(shader, header + source);
-        gl.compileShader(shader);
-        return shader;
-    }
-    createPrograms(vertexSource, fragmentSources, makePositions) {
-        const gl = this.gl;
-        const vertex = this.#createShader(GL.VERTEX_SHADER, vertexSource);
-        try {
-            for (const name of Object.keys(fragmentSources)) {
-                const program = gl.createProgram();
-                if (!program) throw new Error("Failed to create program");
-                this.programs[name] = program;
-                const fragment = this.#createShader(GL.FRAGMENT_SHADER, fragmentSources[name]);
-                gl.attachShader(program, vertex);
-                gl.attachShader(program, fragment);
-                gl.deleteShader(fragment);
-                gl.bindAttribLocation(program, 0, "a_position");
-                gl.linkProgram(program);
-            }
-        } finally {
-            gl.deleteShader(vertex);
-        }
-        // Upload the mesh while every shader is in flight. Querying link
-        // status earlier can block compilation of the remaining programs.
-        this.#bindPositions(makePositions());
+        linkPrograms(gl, this.programs, this.#gl2);
+        // Use the time while the driver links to prepare the vertex buffer.
+        this.#positionBuffer = gl.createBuffer() ?? creationFailed("buffer");
+        gl.bindBuffer(GL.ARRAY_BUFFER, this.#positionBuffer);
+        this.#uploadPositions(needsGrid(this.canvas.width, this.canvas.height));
+        gl.enableVertexAttribArray(0);
+        gl.vertexAttribPointer(0, 2, GL.UNSIGNED_BYTE, false, 0, 0);
+
         for (const program of Object.values(this.programs)) {
             if (gl.getProgramParameter(program, GL.LINK_STATUS)) continue;
             // A failed compile also fails the link. Fetch logs only here.
@@ -88,14 +65,11 @@ export class Surface {
         for (const program of Object.values(this.programs)) gl.deleteProgram(program);
         if (this.#positionBuffer) gl.deleteBuffer(this.#positionBuffer);
     }
-    #bindPositions(data) {
-        const gl = this.gl;
-        this.#positionBuffer = gl.createBuffer();
-        if (!this.#positionBuffer) throw new Error("Failed to create buffer");
-        gl.bindBuffer(GL.ARRAY_BUFFER, this.#positionBuffer);
-        gl.bufferData(GL.ARRAY_BUFFER, data, GL.STATIC_DRAW);
-        gl.enableVertexAttribArray(0);
-        gl.vertexAttribPointer(0, 2, GL.UNSIGNED_BYTE, false, 0, 0);
+    // This is the only array buffer bound in the context. A small surface
+    // starts with just the quad, then grows the same buffer at most once.
+    #uploadPositions(grid) {
+        this.gl.bufferData(GL.ARRAY_BUFFER, positions(grid), GL.STATIC_DRAW);
+        this.#hasGrid = grid;
     }
     // The active unit is always zero outside bindSecond. A new video
     // sample can replace a pending one without rebinding its upload.
@@ -115,8 +89,10 @@ export class Surface {
     // Between uploads the output program, viewport and both inputs can
     // stay bound. Any offscreen draw invalidates the screen viewport.
     bindOutput(texture, width, height, second = texture) {
+        const grid = needsGrid(width, height);
         if (this.#primary === texture && this.#secondTexture === second &&
-            this.#screenWidth === width && this.#screenHeight === height) return;
+            this.#screenWidth === width && this.#screenHeight === height) return grid;
+        if (grid && !this.#hasGrid) this.#uploadPositions(true);
         const gl = this.gl;
         gl.useProgram(this.programs.output);
         gl.bindFramebuffer(GL.FRAMEBUFFER, null);
@@ -127,6 +103,7 @@ export class Surface {
         this.bindSecond(second);
         this.#screenWidth = width;
         this.#screenHeight = height;
+        return grid;
     }
     // The caller selects the program, uniforms and viewport. Consecutive
     // passes at the same size can keep the viewport and change only the target.
@@ -140,7 +117,6 @@ export class Surface {
     // createTexture already bound the new cover. Video frames reuse
     // a dedicated texture and upload with the opposite orientation.
     upload(source, videoTexture) {
-        this.#screenWidth = 0;
         const gl = this.gl;
         const flipY = !!videoTexture;
         if (videoTexture) this.#bindPrimary(videoTexture);
@@ -151,11 +127,8 @@ export class Surface {
         gl.texImage2D(GL.TEXTURE_2D, 0, GL.RGBA, GL.RGBA, GL.UNSIGNED_BYTE, source);
     }
     createTexture() {
-        this.#screenWidth = 0;
         const gl = this.gl;
-        const texture = gl.createTexture();
-        if (!texture)
-            throw new Error("Failed to create texture");
+        const texture = gl.createTexture() ?? creationFailed("texture");
         this.#bindPrimary(texture);
         gl.texParameteri(GL.TEXTURE_2D, GL.TEXTURE_WRAP_S, GL.CLAMP_TO_EDGE);
         gl.texParameteri(GL.TEXTURE_2D, GL.TEXTURE_WRAP_T, GL.CLAMP_TO_EDGE);
@@ -164,12 +137,13 @@ export class Surface {
         return texture;
     }
     createFramebuffer(width, height) {
+        this.#screenWidth = 0;
         const gl = this.gl;
         const texture = this.createTexture();
         const framebuffer = gl.createFramebuffer();
         if (!framebuffer) {
             this.deleteTexture(texture);
-            throw new Error("Failed to create framebuffer");
+            creationFailed("framebuffer");
         }
         // WebGL1 uses RGBA for both formats. WebGL2 uses sized formats.
         const half = this.halfFloatType;

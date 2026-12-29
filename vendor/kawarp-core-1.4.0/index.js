@@ -3,38 +3,11 @@ import * as GL from "./constants.js";
 import { requestCover } from "./cover.js";
 import { VideoSampler } from "./video.js";
 import { Surface } from "./surface.js";
-import WARP_SHADER from "./shaders/warp.glsl?raw";
-import VERTEX_SHADER from "./shaders/vertex.glsl?raw";
-import KAWASE_BLUR_SHADER from "./shaders/kawase-blur.glsl?raw";
-import BLEND_SHADER from "./shaders/blend.glsl?raw";
-import COPY_SHADER from "./shaders/copy.glsl?raw";
-import OUTPUT_SHADER from "./shaders/output.glsl?raw";
+import { GRID_VERTICES } from "./mesh.js";
 
 const BLUR_SIZE = 128; // Destination grid in copy.glsl.
 const BLUR_PASSES = 8;
 const CROSSFADE_MS = 500;
-
-// A quad for small draws and a 64 x 64 grid for the full-size warp.
-// Two coordinate units per cell keep half-cell offsets exact in bytes.
-const GRID = 64; // vertex.glsl divides by twice this value.
-const GRID_VERTICES = 2 * GRID * (GRID + 2);
-function positions() {
-    const data = new Uint8Array(8 + GRID_VERTICES * 2);
-    data.set([0, 0, 128, 0, 0, 128, 128, 128]);
-    let offset = 8;
-    // Alternate direction so adjacent strips meet at the same corner.
-    // Stagger alternate rows and clip the extra column at each edge.
-    for (let y = 0; y < GRID; y++) {
-        for (let i = 0; i <= GRID + 1; i++) {
-            const x = y % 2 ? GRID + 1 - i : i;
-            for (let row = y; row <= y + 1; row++) {
-                data[offset++] = Math.max(0, Math.min(2 * GRID, 2 * x - 1 + row % 2));
-                data[offset++] = row * 2;
-            }
-        }
-    }
-    return data;
-}
 
 export default class Kawarp extends Surface {
     #fade = null;
@@ -61,13 +34,8 @@ export default class Kawarp extends Surface {
     }
     #initialize() {
         const gl = this.gl;
-        // Only the output stage reads the interpolated warp coordinates.
-        this.createPrograms(WARP_SHADER + VERTEX_SHADER, {
-            blend: BLEND_SHADER,
-            copy: KAWASE_BLUR_SHADER + COPY_SHADER,
-            output: WARP_SHADER + OUTPUT_SHADER,
-        }, positions);
-        const { blend, output } = this.programs;
+        this.createPrograms();
+        const { blend, copy, output } = this.programs;
         const uniform = (program, name) => gl.getUniformLocation(program, name);
         // The two blend stages share a texture layout. A visible pair
         // keeps its previous frame bound when it becomes video history.
@@ -76,7 +44,7 @@ export default class Kawarp extends Surface {
             gl.uniform1i(uniform(program, "u_previous"), 1);
         }
         // Offscreen passes share the quad, with a separate sampling footprint.
-        this.#resizeUniform = uniform(this.programs.copy, "u_resize");
+        this.#resizeUniform = uniform(copy, "u_resize");
         this.#blendUniform = uniform(blend, "u_blend");
         this.#motionUniform = uniform(output, "u_motion");
         // Use high precision where available to avoid banding.
@@ -262,9 +230,7 @@ export default class Kawarp extends Surface {
         // a cover fade the sampler has already blended them into the album.
         const from = (easing ?? this.#fade)?.from;
         const to = easing?.to ?? this.album;
-        this.bindOutput(to.texture, width, height, from?.texture);
-        // Below this size, drawing the grid can cost more than the noise.
-        const grid = width * height >= 256 * 192;
+        const grid = this.bindOutput(to.texture, width, height, from?.texture);
         // Width is always positive. Its sign carries the grid flag, so
         // time, size and fade weight fit in one uniform update.
         const signedWidth = grid ? width : -width;

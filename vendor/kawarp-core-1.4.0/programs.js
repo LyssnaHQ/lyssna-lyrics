@@ -1,0 +1,46 @@
+// Adapted from @kawarp/core 1.4.0 by Better Lyrics. See LICENSE.
+import * as GL from "./constants.js";
+import WARP_SHADER from "./shaders/warp.glsl?raw";
+import VERTEX_SHADER from "./shaders/vertex.glsl?raw";
+import KAWASE_BLUR_SHADER from "./shaders/kawase-blur.glsl?raw";
+import BLEND_SHADER from "./shaders/blend.glsl?raw";
+import COPY_SHADER from "./shaders/copy.glsl?raw";
+import OUTPUT_SHADER from "./shaders/output.glsl?raw";
+
+export function creationFailed(type) {
+    throw new Error("Failed to create " + type);
+}
+
+// Schedule all links before checking status. The caller can finish buffer
+// setup while the driver compiles and release partially built programs on error.
+export function linkPrograms(gl, programs, gl2) {
+    // Only the output stage reads the interpolated warp coordinates.
+    const fragments = {
+        blend: BLEND_SHADER,
+        copy: KAWASE_BLUR_SHADER + COPY_SHADER,
+        output: WARP_SHADER + OUTPUT_SHADER,
+    };
+    // Unit zero is the primary texture for every fragment program.
+    const sampler = (gl2 ? "precision highp sampler2D;" : "") + "uniform sampler2D u_texture;";
+    const createShader = (type, source) => {
+        const shader = gl.createShader(type) ?? creationFailed("shader");
+        gl.shaderSource(shader, "precision highp float;varying vec2 v_uv;" + source);
+        gl.compileShader(shader);
+        return shader;
+    };
+    const vertex = createShader(GL.VERTEX_SHADER, WARP_SHADER + VERTEX_SHADER);
+    try {
+        for (const name of Object.keys(fragments)) {
+            const program = gl.createProgram() ?? creationFailed("program");
+            programs[name] = program;
+            const fragment = createShader(GL.FRAGMENT_SHADER, sampler + fragments[name]);
+            gl.attachShader(program, vertex);
+            gl.attachShader(program, fragment);
+            gl.deleteShader(fragment);
+            gl.bindAttribLocation(program, 0, "a_position");
+            gl.linkProgram(program);
+        }
+    } finally {
+        gl.deleteShader(vertex);
+    }
+}
