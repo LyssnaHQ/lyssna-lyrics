@@ -729,6 +729,9 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | edaa6900 | Pack device drawings and reuse unchanged icons | 1,349,688 | 688.97 |
 | f38d829f | Reuse Connect rows and ignore stale polls | 1,350,307 | 689.20 |
 | 4eb13d8d | Scope Connect scans and overlay listeners | 1,350,098 | 689.53 |
+| 94f5f6be | Reuse CJK word boundaries per conversion | 1,350,391 | 689.64 |
+| 84985d90 | Bound beat searches and reuse nearby segments | 1,350,380 | 689.69 |
+| e6f369df | Share word weights across lyric timing and readings | 1,350,544 | 689.76 |
 
 ## Clean builds at 6761838c
 
@@ -2486,6 +2489,15 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - In 63 rotating local React and LinkeDOM runs, 64 mixed observer deliveries took a median 0.577 vs 0.215 ms closed and 0.623 vs 0.240 ms open. For 72 queue insertions the medians were 0.770 vs 0.529 ms closed and 1.115 vs 0.673 ms open. Checking for detached buttons raised 3,000 removal-only deliveries from 0.020 to 0.106 ms closed. For 72 lyrics batches the change was 0.205 to 0.213 ms.
 - Reuse the tooltip and attach scroll and resize listeners only while visible. In 61 local runs, 100 hover cycles took 2.055 vs 0.363 ms. For 320 unrelated scrolls, the open picker made zero geometry reads, previously 640. All 99 modeled tooltip positions and 54 full-width picker positions matched. The 45 narrower cases now respect the existing 16 px margin on both sides. These figures use simulated geometry and exclude browser layout, style recalculation and Spotify.
 - The private module fell 93 bytes to 1,059,970. Local gzip rose by 469 bytes and Brotli quality 5 by 124. The three cached panels stayed identical. A fresh install reproduced the regular output, companion and event builds completed and all five hosted reading assets matched.
+
+## Word segmentation and audio-assisted timing
+
+- Reuse multilingual word boundaries and weights for one conversion. Each occurrence keeps its own timestamps. Count ignored punctuation in place. Readings, static timing and provider word repairs use the same weights. Keep single-token Hangul splitting, native mixed-script boundaries, and the fallback for clients without Intl.Segmenter.
+- Extract the audio boundary search. Narrow the beat range with binary searches, then advance the nearest segment as beat time increases. Matched 606,000 cutoff comparisons and 10,240 mixed queries including ties, duplicates, non-finite inputs and distances around 0.42 seconds. Over 31 rotating runs of 4,096 queries the medians in ms changed from 3.120 to 1.105 for ordinary beats, 13.206 to 2.273 dense, 2.134 to 0.744 duplicate, 3.927 to 1.335 jumping and 0.086 to 0.092 empty. An extra empty guard cost 40 bytes with negligible benefit.
+- Local Vite output profiles compare 4eb13d8d with e6f369df. All 74,469 generated strings matched with native segmentation (573,759 units) and disabled segmentation (848,083 units), including all 11,172 modern Hangul syllables. All 3,310 timing inputs matched across 53,639 lines and 156,842 supplied words, including 1,579 unchanged references and 35,883,964 serialized bytes. Inputs included backing vocals, readings, short tracks, metadata and varied audio analysis.
+- Four conversions of 80 synthetic nine-token rows, 29 rotating runs, median ms. Korean 20.950 to 0.775, Japanese spaced readings 9.127 to 2.905, Chinese spaced 8.396 to 2.458, mixed backing readings 9.497 to 2.424, continuous Japanese 4.617 to 3.431, long unbroken timed Latin 0.154 to 0.174. Native segmentation calls per conversion changed from 720 to 0, 720 to 143, 720 to 146, 499 to 88 and 80 to 80 respectively for the first five. Token caching alone took about 6 ms on Korean.
+- Twelve conversions of 90 ten-word rows, 51 rotations, median ms. Timed 1.559 to 1.263, timed readings 2.463 to 2.055, static 2.216 to 1.649, static with analysis 3.192 to 1.937, repeated static 1.414 to 0.946, repeated with analysis 2.236 to 1.168. Over 27 rotations of nine provider conversions of 150 rows each, Apple plain 0.295 to 0.304, dense combined 3.051 to 2.794, brackets 1.720 to 1.696, lrc.red plain 0.157 to 0.154 and brackets 1.458 to 1.448. These are local Node timings. Splitting Latin on literal spaces and skipping single weights gave no consistent gain.
+- The private file grew from 1,059,970 to 1,060,416 bytes (+446), local gzip from 480,728 to 480,943, Brotli 4 from 480,330 to 480,508. All three panel filenames stayed unchanged. A clean install reproduced the standard build byte for byte. Beat Saber and events built, and all five hosted language assets matched.
 
 ## Follow-up measurements
 
