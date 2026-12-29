@@ -4,6 +4,36 @@ import { cancelEvent } from "../listen";
 
 export const lyricsSelector = ".lyssna-lyrics-view, #LyssnaLyricsPage, #SpicyLyricsPage";
 
+// Only reuse this lookup within a read-only batch of mutations. If a target
+// has no matching ancestor, any path shared with the next target is clear.
+export function createScopeLookup(selector: string) {
+  let outside: Element | null = null;
+  let nearby = true;
+  return (target: Element) => {
+    if (outside === target) return null;
+    let current: Element = target;
+    if (nearby && outside) {
+      // Track list rows usually have the same depth. Check for uneven nesting
+      // near the end of the walk, then let closest() handle distant branches.
+      let other: Element | null = outside;
+      for (let depth = 0; depth < 6; depth++) {
+        if (current.matches(selector)) return current;
+        const parent = current.parentElement;
+        other = other?.parentElement ?? null;
+        if (!parent || other === parent || (depth >= 4 && parent.contains(outside))) {
+          outside = target;
+          return null;
+        }
+        current = parent;
+      }
+      nearby = false;
+    }
+    const scope = current.closest(selector);
+    if (!scope) outside = target;
+    return scope;
+  };
+}
+
 // Reuse an ignored subtree only within one observer delivery. A render
 // may update dozens of descendants of the same lyrics surface.
 export function ignoredRoot(target: Node, root: Element | null, selector = lyricsSelector) {
@@ -12,13 +42,13 @@ export function ignoredRoot(target: Node, root: Element | null, selector = lyric
 }
 
 export function someNode(nodes: NodeList, accept: (node: Node) => boolean) {
-  for (let i = 0; i < nodes.length; i++) {
+  for (let i = 0, count = nodes.length; i < count; i++) {
     if (accept(nodes[i])) return true;
   }
   return false;
 }
 
-export const isElement = (node: Node) => node.nodeType === Node.ELEMENT_NODE;
+export const isElement = (node: Node): node is Element => node.nodeType === Node.ELEMENT_NODE;
 
 export function elementsChanged(record: MutationRecord) {
   return someNode(record.addedNodes, isElement) || someNode(record.removedNodes, isElement);
@@ -28,12 +58,12 @@ export function findMatch(el: Element, selector: string, deep = true) {
   return el.matches(selector) ? el : deep && el.firstElementChild ? el.querySelector(selector) : null;
 }
 
-// Mutation records already contain two live lists. Check each directly
+// Check the added and removed nodes in place
 // so document observers can stop at the first relevant subtree.
 function containsMatch(nodes: NodeList, selector: string, ignoreRoot?: string) {
-  for (let i = 0; i < nodes.length; i++) {
+  for (let i = 0, count = nodes.length; i < count; i++) {
     const node = nodes[i];
-    if (!(node instanceof Element) || !findMatch(node, selector)) continue;
+    if (!isElement(node) || !findMatch(node, selector)) continue;
     if (!ignoreRoot || !node.matches(ignoreRoot)) return true;
   }
   return false;

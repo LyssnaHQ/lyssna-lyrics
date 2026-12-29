@@ -1,7 +1,7 @@
 import { focusWithoutScroll } from "../../focus";
 import { cancelImmediateEvent } from "../../listen";
 import { playbarSelectors } from "../../playbar-controls";
-import { changedTreeMatches, elementsChanged, findElement, findMatch, ignoredRoot, lyricsSelector } from "../dom";
+import { changedTreeMatches, createScopeLookup, elementsChanged, findElement, findMatch, lyricsSelector } from "../dom";
 import { Spicetify, type PlaybarButton } from "../compat";
 import { SETTINGS_CHANGED_EVENT, getSettings } from "../config";
 
@@ -465,26 +465,24 @@ function scheduleSync() {
 // Both observers ignore the plugin's own lyrics. Only the sidebar observer
 // watches attributes. The body observer also ignores the replacement button.
 function affectsPeek(records: MutationRecord[], sidebar?: HTMLElement) {
-  const ignore = sidebar ? lyricsSelector : IGNORED_SELECTOR;
+  const findScope = createScopeLookup(sidebar ? lyricsSelector : IGNORED_SELECTOR);
   const selector = sidebar ? PANEL_SELECTOR : STRUCTURAL_SELECTOR;
   const ignoreRoot = sidebar ? undefined : sidebarSelectors.proxy;
-  let previous: Node | undefined;
-  let previousAttribute: Node | undefined;
+  let previousAttribute: Element | undefined;
   let ignored: Element | null = null;
   for (const record of records) {
     if (record.type === "childList" && !elementsChanged(record)) continue;
-    const target = record.target;
-    if (previous !== target) {
-      previous = target;
-      ignored = ignoredRoot(target, ignored, ignore);
-    }
+    // Both observers receive only element child lists or attributes.
+    const target = record.target as Element;
+    if (ignored?.contains(target)) continue;
+    ignored = findScope(target);
     if (ignored) continue;
 
     if (record.type === "attributes") {
       // A render can toggle class, aria-hidden and inert on the same node.
       if (previousAttribute === target) continue;
       previousAttribute = target;
-      if (target === sidebar || (target instanceof Element && findMatch(target, PANEL_SELECTOR))) return true;
+      if (target === sidebar || findMatch(target, PANEL_SELECTOR)) return true;
     } else if (changedTreeMatches(record, selector, ignoreRoot)) return true;
   }
   return false;

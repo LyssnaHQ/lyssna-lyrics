@@ -1,4 +1,4 @@
-import { changedTreeMatches, lyricsSelector } from "./dom";
+import { changedTreeMatches, createScopeLookup, elementsChanged, lyricsSelector } from "./dom";
 
 const MENU = "#context-menu, [role='menu']";
 const SCOPE = MENU + ", " + lyricsSelector;
@@ -6,20 +6,26 @@ const listeners = new Set<() => void>();
 let observer: MutationObserver | undefined;
 
 function affectsMenu(records: MutationRecord[]) {
-  // A single render can replace many children of the same parent.
-  let previous: Element | null = null;
+  // Only child lists below body are observed, so every target is an element.
+  // A text-only replacement matters only inside an existing Spotify menu.
+  if (records.length === 1 && !elementsChanged(records[0])) {
+    const target = records[0].target as Element;
+    return !!target.closest(MENU) && !target.closest(lyricsSelector);
+  }
+
+  const findScope = createScopeLookup(SCOPE);
   let lyrics: Element | null = null;
   for (const record of records) {
-    const target = record.target instanceof Element ? record.target : record.target.parentElement;
-    if (target !== previous) {
-      previous = target;
-      if (lyrics?.contains(target)) continue;
-      const scope = target?.closest(SCOPE);
-      // Menus nested inside the lyrics view also belong to the plugin.
-      lyrics = scope?.closest(lyricsSelector) ?? null;
-      if (scope && !lyrics) return true;
+    const target = record.target as Element;
+    if (lyrics?.contains(target)) continue;
+    const scope = findScope(target);
+    if (scope) {
+      // The plugin's own menus are nested inside the lyrics view.
+      lyrics = scope.closest(lyricsSelector);
+      if (!lyrics) return true;
+      continue;
     }
-    if (!lyrics && changedTreeMatches(record, MENU)) return true;
+    if (changedTreeMatches(record, MENU)) return true;
   }
   return false;
 }
