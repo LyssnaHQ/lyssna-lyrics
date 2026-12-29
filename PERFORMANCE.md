@@ -740,6 +740,7 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 7239b809 | Retain backdrop drawing state and share video scheduling | 1,350,628 | 689.86 |
 | 3c5bf0c4 | Reuse lyric scrollbar observers and attach drag handlers on demand | 1,349,999 | 689.81 |
 | 02332a2f | Limit timing repairs to affected lines and append word spans directly | 1,350,239 | 689.91 |
+| aac43c47 | Share one Kawarp shader program for video reduction and blur | 1,349,935 | 689.86 |
 
 ## Clean builds at 6761838c
 
@@ -2556,6 +2557,13 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - Matching Vite output profiles for 22,710 synthetic inputs with 231,458 lines, 297,906 input words and 112,499,937 serialized bytes. Included repeated references, mixed readings, malformed and nested brackets, case changes, partial-word joins, backing vocals, timing metadata, input reuse and original object preservation.
 - Median ms per 17 conversions across 77 alternating rounds in Node. For 150 ten-word lines, a combined span near the end took 3.155 vs 2.446, one near the start 2.499 vs 2.419 and bracket repairs 3.004 vs 2.939. For 135 lines, all combined spans took 8.973 vs 8.113 and repeated spans 5.980 vs 5.380. Full readings took 6.134 vs 6.224 and mismatched readings 6.511 vs 6.646. A reverse-order build with identical modules gave 2.793 vs 2.154 on the late span and 6.394 vs 5.941 on full readings per 15 conversions. Results for ordinary estimated lyrics varied in both directions across runs. No general speedup assumed.
 - Private bytes 1,059,875 to 1,060,111, local gzip 480,986 to 481,094 and Brotli 4 480,745 to 480,833. Unchanged panels. A clean install reproduced the standard build, five hosted reading files matched and both companion builds completed.
+
+## Shared video reduction and blur shader
+
+- At aac43c47, one program handles still copies, resize, ordinary four-tap blur and paired reductions. It uses the same sampling grid and tap offsets throughout the chain. Removed one of four program links, one fragment compilation, two fields and a separate paired draw path. Relative to an empty renderer class the private bundle includes 12,967 bytes of Kawarp (5,788 gzip), with 3,361 bytes of compact GLSL in six source files.
+- Across 38 generated sequences with resizing, seeking, playback, replacement and simulated failures, the same 7,614 uploads and 89,694 draws fed 13,900 displayed frames. All channels matched in 11,356 desktop GPU frame comparisons. At 720 x 1280 input, 157 x 92 output, 24 fps video and a 15 fps cap on 60 Hz, WebGL calls fell from 10,949 to 10,604 over 243 displayed frames. On 144 Hz, 9,686 to 9,383.
+- RX 9070 XT desktop GLSL ES 1.00 replay. Median GPU microseconds per displayed frame over 55 alternating rounds of two 200-frame batches, including the final warp and excluding uploads and Spotify. At 60 Hz, half-float 36.948 to 36.746 and RGBA8 36.179 to 35.986. At 144 Hz, half-float 31.569 to 31.418 and RGBA8 30.874 to 30.711. Mixed video runs remained near 14-15 microseconds. Rejected merging video history into the output shader as well. It saved only 17 more bytes and slowed both mixed sequences in a three-way run (half-float 14.511 to 14.597 and 15.138 to 15.186).
+- Private bytes 1,060,111 to 1,059,807, local gzip 481,094 to 481,038 and Brotli 4 480,833 to 480,702. Same three panels. Clean installation reproduced the standard build. All five reading files matched the host and Beat Saber and events built.
 
 ## Follow-up measurements
 
