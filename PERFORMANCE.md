@@ -722,6 +722,7 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | ce8f7f90 | Pack shader sources with worker scripts | 1,352,250 | 688.50 |
 | be84e3e6 | Reuse the bound video upload for the first downsample | 1,352,245 | 688.50 |
 | 9060f9d6 | Combine consecutive video reductions in the resize shader | 1,352,879 | 688.88 |
+| 0365745c | Share pending cover decodes across Kawarp surfaces | 1,353,229 | 689.01 |
 
 ## Clean builds at 6761838c
 
@@ -2431,6 +2432,14 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - At 640 x 640 output the RX 9070 XT desktop GLSL ES 1.00 replay with half-float textures took 16.469 to 15.889 microseconds per displayed frame at 720 x 1280, 16.859 to 16.734 at 1080 x 1920, and 16.278 to 15.957 at 480 x 854. At 255 x 297 the original path stayed close, 15.222 to 15.196. Medians over 149 alternating pairs, 39 groups of eight draws to screen with two video updates per group. Excludes web APIs, uploads and Spotify. The first three cases removed 115,200, 259,200 and 819,840 temporary texture bytes respectively. The 423-frame capture fell from 1,709 to 1,621 draws and 8,228 to 7,850 calls.
 - Across 11,637 frames per format on nine synthetic inputs, the maximum output change was 1/255 in half-float mode and 6/255 with RGBA8. Mean absolute RGB error against the full-precision reference fell from 0.14231 to 0.13886 and 0.30345 to 0.28466 levels. Some sequences got worse. Another 2,400 frames per format across 20 video shapes changed by at most 1 and 5 levels. Kept the paired reduction in the resize shader because adding it to the shared blur slowed ordinary sizes.
 - Private size rose 618 bytes to 1,062,993, or 481,830 with Node gzip. Relative to an empty renderer, Kawarp accounts for 12,808 bytes and 5,247 gzip. The three cached panel files remain identical.
+
+## Sharing cover decodes
+
+- At 0365745c, simultaneous Kawarp surfaces loading the same remote artwork share the pending fetch, decode and fallback. Each surface retains its own cancellation and upload result. The last cancellation aborts the fetch. The bitmap closes after synchronous uploads or a late cancelled decode. There is no persistent album cache and Spotify local files still use their own path.
+- For 96 simultaneous changes of 640 by 640 cover art, three views went from 288 fetches and decodes to 96, with peak live bitmaps down from three to one. Five views went from 480 to 96. A mixed schedule also included replacements, cancellation between promise jobs, network and decode failures, failed uploads and disposal. Three views took 287 fetches, 189 successful bitmap decodes and 93 fallback image loads, down from 807, 489 and 273. One view kept 302 fetches and 182 successful decodes. All bitmaps closed.
+- Across four simulated WebGL configurations at one, two, three and five views, all 13,300 request outcomes and 9,064 uploads matched. All 20 separate frame command recordings matched byte for byte. With fetch, decode and drawing simulated, 125 rotating paired runs of 1,280 changes each measured median coordination per change of 0.404 to 0.401 microseconds for one view, 1.024 to 0.797 for two, 1.299 to 0.872 for three and 1.923 to 1.128 for five. These measurements exclude Chromium, network and image decoding time.
+- A shared promise shifted two uploads across a cancellation boundary. The first dispatcher lost 48 fallback errors when cancellation ran between the error event and the next promise job. Kept synchronous delivery and captured errors at the event. A class variant cost more bytes.
+- Private bundle 1,063,347 bytes, up 354 raw and 60 with local gzip. Replacing Kawarp with an empty class in a comparison build removed 13,162 bytes raw and 5,307 with gzip. All three private panel payloads stayed unchanged. The clean install reproduced the regular bundle byte for byte. Beat Saber built to 60,641 bytes and seasonal effects to 32,244. All five reading assets matched the hosted files.
 
 ## Follow-up measurements
 
