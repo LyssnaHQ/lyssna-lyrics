@@ -8,13 +8,19 @@ import { groupContexts } from "./script-models.mjs";
 const distanceMask = 0xffffff;
 
 function matches(input) {
-  const heads = new Uint32Array(1 << 18);
+  // Only the nearest pair and triple matter. Search for longer runs
+  // in a separate four-byte chain to skip common short prefixes.
   const recent = new Uint32Array(65536);
-  const previous = new Uint32Array(input.length);
+  const triples = new Uint32Array(1 << 17);
+  const previousTriple = new Uint32Array(input.length);
+  const quads = new Uint32Array(1 << 18);
+  const previousQuad = new Uint32Array(input.length);
   const starts = new Uint32Array(input.length + 1);
   let pairs = new Uint32Array(input.length * 2);
   let used = 0;
-  function add(distance, length) {
+  function add(i, distance, length) {
+    // A longer match at the same distance already covers the shorter one.
+    if (used !== starts[i] && (pairs[used - 1] & distanceMask) === distance) used--;
     if (used === pairs.length) {
       const next = new Uint32Array(used * 2);
       next.set(pairs);
@@ -28,25 +34,41 @@ function matches(input) {
     if (i + 1 === input.length) break;
     const pair = input.readUInt16LE(i);
     const near = recent[pair] - 1;
-    recent[pair] = i + 1;
-    if (near >= 0 && i - near >= 2 && i - near < 4096) add(i - near, 2);
+    // Insert one step late so a distance of one can't hide a valid pair.
+    if (i) recent[input.readUInt16LE(i - 1)] = i;
+    if (near >= 0 && i - near < 65536) add(i, i - near, 2);
     if (i + 2 === input.length) continue;
 
-    const hash = Math.imul(pair | input[i + 2] << 16, 0x9e3779b1) >>> 14;
+    const third = input[i + 2];
+    const key = Math.imul(pair | third << 16, 0x9e3779b1) >>> 15;
     const first = Math.max(0, i - distanceMask);
+    let remaining = 1024;
+    for (let j = triples[key] - 1; j >= first && remaining--; j = previousTriple[j] - 1) {
+      if (i - j >= 3 && input[j + 2] === third && input.readUInt16LE(j) === pair) {
+        add(i, i - j, 3);
+        break;
+      }
+    }
+    previousTriple[i] = triples[key];
+    triples[key] = i + 1;
+    if (i + 3 === input.length) continue;
+
+    const quad = input.readUInt32LE(i);
+    const hash = Math.imul(quad, 0x9e3779b1) >>> 14;
     const max = Math.min(33, input.length - i);
-    let best = 2, remaining = 1024;
-    for (let j = heads[hash] - 1; j >= first && remaining-- && best < max; j = previous[j] - 1) {
+    let best = 3;
+    remaining = 1024;
+    for (let j = quads[hash] - 1; j >= first && remaining-- && best < max; j = previousQuad[j] - 1) {
       const stop = Math.min(max, i - j);
-      if (stop <= best || input[j + best] !== input[i + best] || input.readUInt16LE(j) !== pair) continue;
-      let length = 2;
+      if (stop <= best || input[j + best] !== input[i + best] || input.readUInt32LE(j) !== quad) continue;
+      let length = 4;
       while (length < stop && input[i + length] === input[j + length]) length++;
       if (length <= best) continue;
-      add(i - j, length);
+      add(i, i - j, length);
       best = length;
     }
-    previous[i] = heads[hash];
-    heads[hash] = i + 1;
+    previousQuad[i] = quads[hash];
+    quads[hash] = i + 1;
   }
   starts[input.length] = used;
   return { pairs, starts };
@@ -92,10 +114,11 @@ function choose(input, matches, model, plan, path, exact) {
       }
     }
     // A repeated distance may beat a closer match even for short runs.
+    if (!previous || input[i] !== input[i - previous]) continue;
     const stop = Math.min(33, input.length - i, previous);
-    for (let size = 1; size <= stop; size++) {
+    for (let size = 2; size <= stop; size++) {
       if (input[i + size - 1] !== input[i + size - 1 - previous]) break;
-      if (size >= 2) offer(i + size, cost + row[254 + size] + widths[0], previous, size << 24 | previous);
+      offer(i + size, cost + row[254 + size] + widths[0], previous, size << 24 | previous);
     }
   }
   for (let i = input.length; i;) {

@@ -136,7 +136,7 @@ async function packPanel(chunk, [imports, first], bindings, emit, data) {
   // Add one tier for long scripts and another for a large stylesheet.
   const tiers = Number(sections.at(-1).length > 100 * 1024) + sections.length - 1;
   const limit = [157, 416, 669][tiers];
-  const options = { end: sections.length, limit, script: true };
+  const options = { end: sections.length, limit };
   sections.push(...data);
   // Keep Settings and build selection in the main download. A panel's
   // import table can change with every build even when its body is identical.

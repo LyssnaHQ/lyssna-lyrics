@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { entryLimit, expandWords } from "../src/expand-words.ts";
+import { expandWords } from "../src/expand-words.ts";
 import { nativeScript, scriptBytes } from "../src/script-stream.ts";
 import { bundleScript } from "./inline-assets.mjs";
 import { splitEntry } from "./split-entry.mjs";
@@ -48,7 +48,7 @@ export async function packEntry(context, { data, source }, bindings, table) {
   // Start compiling all modules before decoding the text table. Keep
   // its byte range separate so it never becomes part of a script.
   const chunks = [...scripts, table.bytes];
-  const words = packWords(chunks, { script: true, limit: entryLimit });
+  const words = packWords(chunks);
   const stream = packScript(Buffer.concat(words));
   let end = 0, packedEnd = words[0].length;
   const layout = parts.map(({ imports }, i) => {
