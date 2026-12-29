@@ -6,7 +6,10 @@ const maxPauseRollbackMs = 350;
 // Player samples can briefly report an older position after a transport
 // change. Keep the editor on one timeline while that sample catches up.
 export function createCreatorPlaybackClock() {
-  let last: { source: string | undefined; position: number; raw: number; time: number; rate: number } | undefined;
+  // All readers finish using the previous sample before the next one is
+  // stored. The source can be undefined even after a successful read.
+  const last = { source: undefined as string | undefined, position: 0, raw: 0, time: 0, rate: 0 };
+  let sampled = false;
   let settleUntil = 0;
   let seek: { source: string | undefined; position: number; time: number; expected: number; sampled: number; rate?: number } | undefined;
   let seekRevision = 0;
@@ -14,16 +17,25 @@ export function createCreatorPlaybackClock() {
   let resuming = false;
   let resumeFrame: number | undefined;
 
+  function remember(source: string | undefined, position: number, raw: number, time: number, rate: number) {
+    last.source = source;
+    last.position = position;
+    last.raw = raw;
+    last.time = time;
+    last.rate = rate;
+    sampled = true;
+  }
+
   const clock = {
     seekRevision: () => seekRevision,
-    canSharePausedSample: () => !seek && last?.rate === 0 &&
+    canSharePausedSample: () => sampled && !seek && last.rate === 0 &&
       (pause ? pause.confirmed !== undefined : last.position === last.raw),
     smoothingResume: () => resuming && !seek && !pause,
     holdingLatePause: () => !!pause?.inferred,
     holdPause(source: string, position: number, nativeUntil?: number) {
       // The marker can still be catching up from the previous resume. Compare
       // Spotify samples to each other when deciding whether the user sought.
-      const raw = last?.source === source && seek?.source !== source ? last.raw : position;
+      const raw = sampled && last.source === source && seek?.source !== source ? last.raw : position;
       pause = { source, position, raw, nativeUntil };
     },
     cancelNativePause() {
@@ -40,7 +52,7 @@ export function createCreatorPlaybackClock() {
     },
     read(source: string | undefined, raw: number, now: number, rate: number, paused: boolean, at = now,
       transport?: "spotify" | "pausing", frame?: number) {
-      let previous = last?.source === source ? last : undefined;
+      let previous = sampled && last.source === source ? last : undefined;
       if (!previous || paused) resuming = false;
       if (!Number.isFinite(raw)) raw = previous?.raw ?? 0;
       const pending = seek?.source === source ? seek : undefined;
@@ -71,7 +83,7 @@ export function createCreatorPlaybackClock() {
             pending.sampled = now;
             pending.rate = 0;
           }
-          last = { source, position: pause.position, raw, time: now, rate: 0 };
+          remember(source, pause.position, raw, now, 0);
           return pause.position;
         }
         // The first playing sample includes time spent waiting for Spotify
@@ -112,10 +124,10 @@ export function createCreatorPlaybackClock() {
           (elapsed > (resuming ? seekTimeoutMs : settleMs) && Math.abs(raw - position) > 250)) {
           position = raw;
           resuming = false;
-        } else {
-          // A delayed first paint should not consume the entire resume gap.
-          // Several components read the clock between paints. Give them a
-          // single shared movement budget during Spotify's first frames.
+        } else if (elapsed || resuming) {
+          // Multiple views can read at the same time. Only resume smoothing
+          // can still advance then. Use the frame clock to share one movement
+          // budget during Spotify's first frames after a delayed paint.
           const startup = resuming && now < settleUntil && frame !== undefined && resumeFrame !== undefined;
           const frameElapsed = startup ? Math.max(0, frame - resumeFrame!) : elapsed;
           if (startup) resumeFrame = frame;
@@ -137,7 +149,7 @@ export function createCreatorPlaybackClock() {
         if (seek && now - seek.time >= seekTimeoutMs) seek = undefined;
         settleUntil = 0;
       }
-      last = { source, position, raw, time: now, rate };
+      remember(source, position, raw, now, rate);
       return position + (at - now) * rate;
     },
     readMedia(audio: HTMLMediaElement, startMs: number, now: number, at?: number): number {
