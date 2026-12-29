@@ -20,7 +20,8 @@ export function linkPrograms(gl, programs, gl2) {
         copy: KAWASE_BLUR_SHADER + COPY_SHADER,
         output: WARP_SHADER + OUTPUT_SHADER,
     };
-    // Unit zero is the primary texture for every fragment program.
+    // Copy reads unit zero. The blend and output programs keep the
+    // current endpoint on unit one so only their previous input changes.
     const sampler = (gl2 ? "precision highp sampler2D;" : "") + "uniform sampler2D u_texture;";
     const createShader = (type, source) => {
         const shader = gl.createShader(type) ?? creationFailed("shader");

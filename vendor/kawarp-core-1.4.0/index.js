@@ -37,11 +37,11 @@ export default class Kawarp extends Surface {
         this.createPrograms();
         const { blend, copy, output } = this.programs;
         const uniform = (program, name) => gl.getUniformLocation(program, name);
-        // The two blend stages share a texture layout. A visible pair
-        // keeps its previous frame bound when it becomes video history.
+        // Easing swaps its starting texture on each sample. Keep the
+        // destination on unit one and use unit zero for changing inputs.
         for (const program of [blend, output]) {
             gl.useProgram(program);
-            gl.uniform1i(uniform(program, "u_previous"), 1);
+            gl.uniform1i(uniform(program, "u_texture"), 1);
         }
         // Offscreen passes share the quad, with a separate sampling footprint.
         this.#resizeUniform = uniform(copy, "u_resize");
@@ -106,9 +106,9 @@ export default class Kawarp extends Surface {
         const gl = this.gl;
         gl.useProgram(this.programs.blend);
         gl.viewport(0, 0, BLUR_SIZE, BLUR_SIZE);
-        this.bindSecond(from.texture);
+        this.bindSecond(to.texture);
         gl.uniform2f(this.#blendUniform, amount, step);
-        this.drawInto(to.texture, target);
+        this.drawInto(from.texture, target);
     }
     // Keep the previous album as the starting point for a crossfade.
     processNewImage(source, fade = true) {
@@ -134,40 +134,51 @@ export default class Kawarp extends Surface {
         this.deleteFramebuffer(this.#fade.from);
         this.#fade = null;
     }
+    // Select copy once for all reductions leading into the video blur.
+    downsample(source, stages) {
+        const gl = this.gl;
+        gl.useProgram(this.programs.copy);
+        for (const target of stages) {
+            gl.viewport(0, 0, target.width, target.height);
+            this.#blurPass(source, target, 0.25 / target.width, 0.25 / target.height);
+            source = target.texture;
+        }
+        return stages.at(-1);
+    }
     // A nonzero half-size grid combines two reductions. The other
     // passes use only the four tap offsets on the current texture.
-    blurPass(texture, target, x, y) {
+    #blurPass(texture, target, x, y) {
         this.gl.uniform4f(this.#resizeUniform, target.halfWidth ?? 0, target.halfHeight ?? 0, x, y);
         this.drawInto(texture, target);
     }
     // Video arrives on a grid no larger than the blur buffer, so the
     // resize shader can apply the first pass at the same time.
-    blurSourceInto(input, targetFBO) {
+    blurSourceInto(input, targetFBO, mixed) {
         const gl = this.gl;
         // Alternate between the destination and one scratch texture. Pick
         // the first write so the last blur always lands in the destination.
         // A new video sample replaces the old easing start, so the
         // previous start is safe to reuse until the next swap.
-        let scratch;
-        if (this.sampler)
-            scratch = this.sampler.from ??= this.createAlbumTarget();
-        else
-            scratch = this.createAlbumTarget();
+        const scratch = this.sampler
+            ? (this.sampler.from ??= this.createAlbumTarget())
+            : this.createAlbumTarget();
         // Stills have no sample grid. Keep the ordinary copy path for
         // those and for any video dimensions above the shader's limit.
         const { width, height } = input;
         const frame = width && width <= BLUR_SIZE && height <= BLUR_SIZE ? input : null;
         const start = frame ? 1 : 0;
         let source = (BLUR_PASSES - start) % 2 ? scratch : targetFBO;
-        gl.useProgram(this.programs.copy);
+        // Video reduction already selected copy. A following history mix
+        // switches programs and sets the same viewport as the blur.
+        if (mixed || !width) gl.useProgram(this.programs.copy);
+        if (!mixed) gl.viewport(0, 0, BLUR_SIZE, BLUR_SIZE);
         gl.uniform4f(this.#resizeUniform, frame?.width ?? 0, frame?.height ?? 0, 0, 0);
-        gl.viewport(0, 0, BLUR_SIZE, BLUR_SIZE);
         this.drawInto(input.texture, source);
 
         for (let i = start; i < BLUR_PASSES; i++) {
             const target = source === targetFBO ? scratch : targetFBO;
             const offset = (i + 0.5) / BLUR_SIZE;
-            this.blurPass(source.texture, target, offset, offset);
+            this.#blurPass(source.texture, target, offset, offset);
             source = target;
         }
         if (!this.sampler) this.deleteFramebuffer(scratch);

@@ -31,9 +31,9 @@ export class VideoSampler {
     #sampleSlot = Number.NEGATIVE_INFINITY;
     // Width zero invalidates all stages until the next nonempty frame.
     #sourceWidth = 0;
-    #sourceHeight = 0;
-    #frameTime = 0;
-    #mediaTime = 0;
+    #sourceHeight;
+    #frameTime;
+    #mediaTime;
     #frameShown = false;
     #framePending = false;
 
@@ -45,18 +45,17 @@ export class VideoSampler {
         this.video = video;
     }
     configure(options) {
-        const first = !this.#options;
-        if (first || options.sampleWidth !== this.#options.sampleWidth ||
-            options.sampleHeight !== this.#options.sampleHeight) {
+        const previous = this.#options;
+        const first = !previous;
+        if (first || options.sampleWidth !== previous.sampleWidth ||
+            options.sampleHeight !== previous.sampleHeight) {
             this.#sourceWidth = 0;
         }
         this.#options = options;
         this.#requestFrame();
-        const video = this.video;
-        if (video.readyState >= video.HAVE_CURRENT_DATA &&
-            (first || (video.paused && !this.#sourceWidth))) {
+        if (first || (!this.#sourceWidth && this.video.paused)) {
             // The clock presents new sources immediately after attaching.
-            this.#processFrame(performance.now(), video.currentTime, !first);
+            this.#processFrame(performance.now(), this.video.currentTime, !first);
         }
     }
     suspend() {
@@ -89,8 +88,9 @@ export class VideoSampler {
         if (this.#callbackId === null) return;
         this.#callbackId = null;
         const video = this.video;
+        const paused = video.paused;
         // While stopped, wake on pause so a paused seek still redraws.
-        if (!this.#engine.isPlaying && !video.paused) {
+        if (!this.#engine.isPlaying && !paused) {
             this.#framePending = true;
             video.addEventListener("pause", this.#requestFrame, {
                 once: true,
@@ -99,27 +99,39 @@ export class VideoSampler {
         }
         this.#requestFrame();
         // Allow some jitter without halving the rate. Paused seeks draw immediately.
-        if (!video.paused && now < this.#sampleSlot + VIDEO_INTERVAL_MS * 0.75)
+        if (!paused && now < this.#sampleSlot + VIDEO_INTERVAL_MS * 0.75)
             return;
-        this.#processFrame(now, metadata.mediaTime, true);
+        this.#processFrame(now, metadata.mediaTime, true, paused);
     };
-    #processFrame(now, mediaTime, drawIfStopped = false) {
+    #seeked(now, mediaTime) {
+        const expected = (now - this.#frameTime) / 1000 * this.video.playbackRate;
+        return Math.abs(mediaTime - this.#mediaTime - expected) > VIDEO_SEEK_THRESHOLD_SECONDS;
+    }
+    #processFrame(now, mediaTime, drawIfStopped, paused) {
         const engine = this.#engine;
         const video = this.video;
-        if (video.readyState < video.HAVE_CURRENT_DATA ||
-            video.videoWidth === 0 ||
-            video.videoHeight === 0) {
-            return;
-        }
-        const expectedAdvance = (now - this.#frameTime) / 1000 * video.playbackRate;
-        const seeked = Math.abs(mediaTime - this.#mediaTime - expectedAdvance) > VIDEO_SEEK_THRESHOLD_SECONDS;
+        if (video.readyState < video.HAVE_CURRENT_DATA) return;
+        const { videoWidth, videoHeight } = video;
+        if (!videoWidth || !videoHeight) return;
         try {
-            const reset = this.#prepareTargets(video.videoWidth, video.videoHeight);
-            const snap = reset || !engine.isPlaying || video.paused || seeked;
+            const reset = this.#prepareTargets(videoWidth, videoHeight);
+            const snap = reset || !engine.isPlaying || (paused ?? video.paused) || this.#seeked(now, mediaTime);
             if (!snap && !this.to)
                 this.#prepareSmoothing();
             engine.upload(video, this.#uploadTexture);
-            this.#acceptFrame(now, mediaTime, snap);
+            // Advance on a fixed cadence. Restart after falling behind.
+            this.#sampleSlot = now - this.#sampleSlot > VIDEO_INTERVAL_MS * 2
+                ? now
+                : this.#sampleSlot + VIDEO_INTERVAL_MS;
+            this.#frameTime = now;
+            this.#mediaTime = mediaTime;
+            if (snap) {
+                this.#showFrame();
+            } else {
+                if (!this.#smoothingTarget)
+                    this.#smoothedAt = now;
+                this.#smoothingTarget = this.#uploadTexture;
+            }
             // Paused seeks have no animation loop to display the new frame.
             if (drawIfStopped && !engine.isPlaying) engine.render();
         } catch (error) {
@@ -131,29 +143,11 @@ export class VideoSampler {
         this.#engine.unloadVideo();
         onError?.(error);
     }
-    #acceptFrame(now, mediaTime, snap) {
-        // Advance on a fixed cadence. Restart after falling behind.
-        this.#sampleSlot = now - this.#sampleSlot > VIDEO_INTERVAL_MS * 2
-            ? now
-            : this.#sampleSlot + VIDEO_INTERVAL_MS;
-        this.#frameTime = now;
-        this.#mediaTime = mediaTime;
-        if (snap) {
-            this.weight = null;
-            this.#smoothingTarget = null;
-            this.#showFrame(this.#downsample());
-        } else {
-            if (!this.#smoothingTarget)
-                this.#smoothedAt = now;
-            this.#smoothingTarget = this.#uploadTexture;
-        }
-    }
     // Easing per animation frame keeps a low frame rate source from stepping
     advance(timestamp) {
         const engine = this.#engine;
         const target = this.#smoothingTarget;
-        if (!target)
-            return;
+        if (!target) return;
         // Blur once per visible sample. Between samples the blur is linear,
         // so blend the blurred endpoints using the total elapsed time.
         // Keep the last shown color as the fixed start to avoid rounding
@@ -161,14 +155,13 @@ export class VideoSampler {
         if (target !== this.to) {
             // A newer upload can replace a sample before this draw.
             // Reduce only the one that will reach the screen.
-            let frame;
             try {
-                frame = this.#downsample();
+                const frame = engine.downsample(target, this.#stages);
+                const mixed = this.#storeMix();
+                engine.blurSourceInto(frame, this.to, mixed);
             } catch (error) {
                 return this.#fail(error);
             }
-            this.#storeMix();
-            engine.blurSourceInto(frame, this.to);
             this.#smoothingTarget = this.to;
             const from = engine.album;
             engine.album = this.from;
@@ -192,15 +185,20 @@ export class VideoSampler {
         else return this;
     }
     // Between samples the output shader can mix the two endpoints directly.
-    // Store the last shown color once before replacing or releasing them.
+    // Tell the blur whether this pass set its viewport and changed programs.
     #storeMix() {
-        if (this.weight === null) return;
+        if (this.weight === null) return false;
         const engine = this.#engine;
         engine.blendInto(this.from, this.to, engine.album, 1 - this.weight, this.#step);
         this.weight = null;
+        return true;
     }
-    #showFrame(frame) {
+    // Seeks and replacements draw immediately without easing.
+    #showFrame() {
+        this.weight = null;
+        this.#smoothingTarget = null;
         const engine = this.#engine;
+        const frame = engine.downsample(this.#uploadTexture, this.#stages);
         if (this.#frameShown) {
             engine.blurSourceInto(frame, engine.album);
         } else {
@@ -266,17 +264,5 @@ export class VideoSampler {
         this.#stages.length = 0;
         this.to = null;
         this.#smoothingTarget = null;
-    }
-    #downsample() {
-        const engine = this.#engine;
-        const gl = engine.gl;
-        let source = this.#uploadTexture;
-        gl.useProgram(engine.programs.copy);
-        for (const target of this.#stages) {
-            gl.viewport(0, 0, target.width, target.height);
-            engine.blurPass(source, target, 0.25 / target.width, 0.25 / target.height);
-            source = target.texture;
-        }
-        return this.#stages.at(-1);
     }
 }

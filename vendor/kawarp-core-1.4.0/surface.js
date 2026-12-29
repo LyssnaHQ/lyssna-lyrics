@@ -88,19 +88,19 @@ export class Surface {
     }
     // Between uploads the output program, viewport and both inputs can
     // stay bound. Any offscreen draw invalidates the screen viewport.
-    bindOutput(texture, width, height, second = texture) {
+    bindOutput(current, width, height, previous = current) {
         const grid = needsGrid(width, height);
-        if (this.#primary === texture && this.#secondTexture === second &&
+        if (this.#primary === previous && this.#secondTexture === current &&
             this.#screenWidth === width && this.#screenHeight === height) return grid;
         if (grid && !this.#hasGrid) this.#uploadPositions(true);
         const gl = this.gl;
         gl.useProgram(this.programs.output);
         gl.bindFramebuffer(GL.FRAMEBUFFER, null);
         gl.viewport(0, 0, width, height);
-        this.#bindPrimary(texture);
+        this.#bindPrimary(previous);
         // WebGL requires a complete texture for both samplers, even
         // when a single cover skips the second sample in the shader.
-        this.bindSecond(second);
+        this.bindSecond(current);
         this.#screenWidth = width;
         this.#screenHeight = height;
         return grid;
