@@ -26,36 +26,23 @@ export type TimedGroup = {
   background?: TimedVocal[];
 };
 
-function capitalizeLeadingLetter(text: string | undefined): string | undefined {
-  if (!text) return text;
-
-  for (let index = 0; index < text.length; index += 1) {
-    const char = text[index];
-    const isAlphabetic = char.toLowerCase() !== char.toUpperCase();
-    if (!isAlphabetic) {
-      continue;
-    }
-
-    if (char === char.toLowerCase()) {
-      return `${text.slice(0, index)}${char.toUpperCase()}${text.slice(index + 1)}`;
-    }
-
-    if (char === char.toUpperCase()) {
-      return text;
-    }
+function capitalizeLeadingLetter(text: string) {
+  for (let i = 0; i < text.length; i++) {
+    const char = text[i];
+    const upper = char.toUpperCase();
+    const lower = char.toLowerCase();
+    if (lower === upper) continue;
+    if (char === lower) return text.slice(0, i) + upper + text.slice(i + 1);
+    if (char === upper) break;
   }
-
   return text;
 }
 
 export function capitalizeFirstGeneratedWord(words: TimedSyllable[]) {
-  if (!words.length) return;
-
-  words[0].text = capitalizeLeadingLetter(words[0].text) ?? words[0].text;
-
-  if (words[0].romanization !== undefined) {
-    words[0].romanization = capitalizeLeadingLetter(words[0].romanization);
-  }
+  const first = words[0];
+  if (!first) return;
+  first.text = capitalizeLeadingLetter(first.text);
+  if (first.romanization) first.romanization = capitalizeLeadingLetter(first.romanization);
 }
 
 export function distributeRanges<T extends { text: string }>(

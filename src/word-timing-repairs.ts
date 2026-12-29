@@ -1,9 +1,9 @@
 import type { Line } from "./lyssna/types";
 import { joinedWords, joinText } from "./lyssna/word-groups";
 import { bracketRanges, OPEN_BRACKET_TEST, stripBracketCharacters } from "./lyric-brackets";
-import { buildWords, capitalizeFirstGeneratedWord,
+import { assignTransliteration, capitalizeFirstGeneratedWord, distributeRanges,
   type TimedSyllable, type TimedVocal, type TimedGroup } from "./vocal-timing";
-import { splitWords, weightWords } from "./word-segmentation";
+import { cumulativeWeights, splitWords, type WordUnit } from "./word-segmentation";
 
 // splitWords(text, false) splits on internal whitespace and hyphens.
 // Leading and trailing separators alone cannot create a second unit.
@@ -12,26 +12,36 @@ const APPLE_REPAIR_TEST = new RegExp(OPEN_BRACKET_TEST.source + "|" + APPLE_SPLI
 
 // Use the same groups as wordTimedInput. Only lead vocals are examined
 // for brackets, but Apple Music can combine words in either voice.
-function needsTimingRepair(lines: Line[], apple: boolean) {
+function repairCandidates(lines: Line[], apple: boolean) {
   const lead = apple ? APPLE_REPAIR_TEST : OPEN_BRACKET_TEST;
+  let candidates: Set<Line> | undefined;
   let previous: Line | undefined;
   for (const line of lines) {
     const backing = line.background && previous && line.opposite === previous.opposite;
     previous = line;
     if (backing && !apple) continue;
     const pattern = backing ? APPLE_SPLIT_TEST : lead;
-    for (const word of line.words) if (pattern.test(word.text)) return true;
+    for (const word of line.words) {
+      if (!pattern.test(word.text)) continue;
+      (candidates ??= new Set()).add(line);
+      break;
+    }
   }
-  return false;
+  return candidates;
 }
 
 function wordTimedInput(lines: Line[]) {
   const groups: TimedGroup[] = [];
   for (const line of lines) {
-    const vocal: TimedVocal = { start: line.start_ms / 1_000, end: line.end_ms / 1_000, original: line,
-      syllables: line.words.map((word, index) => ({ text: word.text.trim(), start: word.start_ms / 1_000,
-        end: word.end_ms / 1_000, isPartOfWord: index + 1 < line.words.length && joinedWords(word, line.words[index + 1]),
-        romanization: word.romanization?.trim(), estimated: word.estimated, sung_by: word.sung_by })) };
+    const { words } = line;
+    const syllables = new Array<TimedSyllable>(words.length);
+    for (let i = 0; i < words.length; i++) {
+      const word = words[i];
+      syllables[i] = { text: word.text.trim(), start: word.start_ms / 1_000, end: word.end_ms / 1_000,
+        isPartOfWord: i + 1 < words.length && joinedWords(word, words[i + 1]),
+        romanization: word.romanization?.trim(), estimated: word.estimated, sung_by: word.sung_by };
+    }
+    const vocal: TimedVocal = { start: line.start_ms / 1_000, end: line.end_ms / 1_000, original: line, syllables };
     const last = groups[groups.length - 1];
     if (line.background && last && last.opposite === line.opposite) (last.background ??= []).push(vocal);
     else groups.push({ lead: vocal, opposite: line.opposite });
@@ -39,7 +49,23 @@ function wordTimedInput(lines: Line[]) {
   return groups;
 }
 
-function splitAppleSyllables(vocal: TimedVocal) {
+// New backing phrases can need their own split after brackets are removed.
+function needsRepair(vocal: TimedVocal, candidates: Set<Line>) {
+  return !vocal.original || candidates.has(vocal.original);
+}
+
+function appendTimedWords(output: TimedSyllable[], units: WordUnit[], source: TimedSyllable) {
+  const offset = output.length;
+  const weights = cumulativeWeights(units);
+  distributeRanges(units, source.start, source.end, (part, _, start, end) => {
+    output.push({ text: part.text, start, end, isPartOfWord: part.isPartOfWord, sung_by: source.sung_by });
+  }, weights);
+  // Align just the words from this span. The slice shares the new words.
+  if (source.romanization) assignTransliteration(output.slice(offset), source.romanization, weights);
+}
+
+function splitAppleSyllables(vocal: TimedVocal, candidates: Set<Line>) {
+  if (!needsRepair(vocal, candidates)) return false;
   const { syllables } = vocal;
   let splitSyllables: TimedSyllable[] | null = null;
 
@@ -50,13 +76,11 @@ function splitAppleSyllables(vocal: TimedVocal) {
       continue;
     }
 
-    const parts = weightWords(splitWords(syllable.text, false));
-    const generatedWords = buildWords(parts, syllable.start, syllable.end, syllable.romanization);
-    // A span can end mid-word, such as "know to" followed by "gether".
-    generatedWords[generatedWords.length - 1].isPartOfWord = syllable.isPartOfWord;
-    for (const word of generatedWords) word.sung_by = syllable.sung_by;
+    const parts = splitWords(syllable.text, false);
     splitSyllables ??= syllables.slice(0, index);
-    splitSyllables.push(...generatedWords);
+    appendTimedWords(splitSyllables, parts, syllable);
+    // A span can end mid-word. Keep its boundary with the next span.
+    splitSyllables[splitSyllables.length - 1].isPartOfWord = syllable.isPartOfWord;
   }
 
   if (splitSyllables) vocal.syllables = splitSyllables;
@@ -114,12 +138,12 @@ function separateBracketedSyllables(words: TimedSyllable[]) {
 
 // The groups are fresh copies of the source timings. Edit those groups
 // in place and keep each original line available for metadata and readings.
-function extractBackground(groups: TimedGroup[], preserveStandalone: boolean) {
+function extractBackground(groups: TimedGroup[], preserveStandalone: boolean, candidates: Set<Line>) {
   const output: TimedGroup[] = [];
   let pending: TimedVocal[] = [];
   let changed = false;
   for (const group of groups) {
-    const separated = separateBracketedSyllables(group.lead.syllables);
+    const separated = needsRepair(group.lead, candidates) ? separateBracketedSyllables(group.lead.syllables) : null;
     if (separated && (separated.lead.length || !preserveStandalone)) {
       changed = true;
       if (!separated.lead.length) {
@@ -148,16 +172,17 @@ function extractBackground(groups: TimedGroup[], preserveStandalone: boolean) {
 }
 
 export function repairTimedLines(lines: Line[], apple: boolean) {
-  if (!needsTimingRepair(lines, apple)) return;
+  const candidates = repairCandidates(lines, apple);
+  if (!candidates) return;
   const groups = wordTimedInput(lines);
-  const separated = extractBackground(groups, !apple);
+  const separated = extractBackground(groups, !apple, candidates);
   if (!apple) return separated;
   const result = separated ?? groups;
   let changed = !!separated;
   for (const group of result) {
-    if (splitAppleSyllables(group.lead)) changed = true;
+    if (splitAppleSyllables(group.lead, candidates)) changed = true;
     if (!group.background) continue;
-    for (const vocal of group.background) if (splitAppleSyllables(vocal)) changed = true;
+    for (const vocal of group.background) if (splitAppleSyllables(vocal, candidates)) changed = true;
   }
   return changed ? result : undefined;
 }
