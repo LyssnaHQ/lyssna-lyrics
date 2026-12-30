@@ -540,7 +540,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
       flag("lyrics_snow_glow", "Icy lyric glow", "Give the words being sung a cool blue glow.", "winter snowfall frost"),
     ]],
     ["Seasonal effects", "New Year", Firework, newYear || admin ? [
-      flag("lyrics_new_year_countdown", "New Year countdown", "Count down to local midnight and follow the next cities until every time zone reaches New Year.", "seasonal clock"),
+      flag("lyrics_new_year_countdown", "New Year countdown", "Count down the last 24 hours to local midnight, then follow the next cities until every time zone reaches New Year.", "seasonal clock"),
       flag("lyrics_new_year_fireworks", "New Year fireworks", "Celebrate midnight in each time zone, including half-hour and quarter-hour offsets. Reduce motion turns off fireworks.", "seasonal"),
       range("lyrics_new_year_firework_volume", "New Year sound volume",
         "Adjust the crowd countdown, cheers and fireworks. Set to 0% for silence. Muted during Lyssna recording.",

@@ -24,9 +24,10 @@ export function parseSongGimmicks(value: unknown): SongGimmicks | undefined {
 
 const hour = 3_600_000;
 
-/** When a season is on anywhere on Earth, from UTC+14 to UTC-12. */
-export function seasonSpan({ starts, ends }: { starts: string; ends: string }) {
-  return { from: Date.parse(starts + "Z") - 14 * hour, until: Date.parse(ends + "Z") + 12 * hour };
+/** The countdown opens with the listener's own last day of the year, a full
+ *  24 hours out, and runs until the season is over everywhere on Earth. */
+export function countdownSpan(ends: string, midnight: number) {
+  return { from: midnight - 24 * hour, until: Date.parse(ends + "Z") + 12 * hour };
 }
 
 const calendarKey = "lyssna-seasonal-calendar";
