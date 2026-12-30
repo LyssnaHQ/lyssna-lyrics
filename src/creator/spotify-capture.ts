@@ -1,7 +1,9 @@
+import { listen } from "../listen";
 import { within } from "../request-timeout";
 import { ignoreFailure } from "../ignore-failure";
 import { createChangeListeners } from "../change-listeners";
 import { encodeCapture, queueCaptureBatch, type ReplayBatch } from "./capture-batches";
+import { drainCapture } from "./capture-drain";
 import { dropoutLimits } from "./recording-alignment";
 import { checkLocalPlayback, localPlaybackMessage, playbackIsLocal, watchLocalPlayback } from "../spotify-connect";
 import type { Host } from "../host";
@@ -320,7 +322,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
     let worklet: AudioWorkletNode | undefined;
     let stopWatching: (() => void) | undefined;
     let stopVolume: (() => void) | undefined;
-    let flushReceivedAudio: (() => void) | undefined;
+    let flushReceivedAudio: ((drain: boolean) => Promise<void>) | undefined;
     let stopping: Promise<void> | undefined;
     let untrack: (() => void) | undefined;
     const recordingCleared = (event: Event) => {
@@ -340,8 +342,8 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
       recordingTrack = undefined;
       syncRecordingTrack();
     };
-    const leaving = () => { void stop(); };
-    const stop = (notice = "") => {
+    const leaving = () => { void stop("", false); };
+    const stop = (notice = "", drain = !notice) => {
       if (stopping) return stopping;
       if (session !== active) return Promise.resolve();
       session = undefined;
@@ -359,19 +361,21 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
       stopVolume?.();
       syncProcessing = undefined;
       resetTrackCapture = undefined;
-      flushReceivedAudio?.();
+      const finishing = flushReceivedAudio?.(drain);
       playlist.stop();
       recovery.cancel();
       recordingTrack = undefined;
       deletedTrack = undefined;
       skippedRecordings.clear();
-      if (worklet) {
-        worklet.port.close();
-        worklet.disconnect();
-      }
       stream?.getTracks().forEach((track) => track.stop());
-      if (context) void context.close().catch(ignoreFailure);
-      stopping = stoppingSession = Promise.all([flushReplay(), restoring]).then(() => {}).finally(() => {
+      const finish = () => {
+        worklet?.port.close();
+        worklet?.disconnect();
+        if (context) void context.close().catch(ignoreFailure);
+        return flushReplay();
+      };
+      const saved = finishing ? finishing.then(finish, finish) : finish();
+      stopping = stoppingSession = Promise.all([saved, restoring]).then(() => {}).finally(() => {
         recordings.resetRepairs();
         untrack?.();
         stoppingSession = undefined;
@@ -458,7 +462,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
         }
       }
 
-      const stopped = () => stop("Spotify audio sharing ended.");
+      const stopped = () => stop("Spotify audio sharing ended.", true);
       video.addEventListener("ended", stopped, { once: true });
       audio.addEventListener("ended", stopped, { once: true });
       // Only connect audio from the picker. No video frames are read or stored.
@@ -600,10 +604,28 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
           appendReplay(packet);
         }
       }
-      flushReceivedAudio = () => {
-        for (const window of replayWindows.values()) {
-          if (window.uri !== deletedTrack?.uri && !(recordingTrack?.uri === window.uri && recordingTrack.complete)) writeReplay(window, true);
+      flushReceivedAudio = async drain => {
+        const cutoff = toFrame(audioContext.currentTime * 1000);
+        for (const [id, window] of replayWindows) {
+          if (window.uri === deletedTrack?.uri || (recordingTrack?.uri === window.uri && recordingTrack.complete)) replayWindows.delete(id);
+          else window.until = Math.min(window.until ?? Infinity, cutoff);
         }
+        if (drain && worklet && !audio.muted && audioContext.state === "running" && replayWindows.size &&
+            (video.readyState === "ended" || validSource())) {
+          // A deletion while the port is draining also wins over late packets.
+          const stopListening = listen(view, savedAudioCleared, event => {
+            const uri = (event as CustomEvent<string | undefined>).detail;
+            for (const [id, window] of replayWindows) if (!uri || window.uri === uri) replayWindows.delete(id);
+          });
+          try {
+            await drainCapture(worklet.port, view, cutoff, batch => {
+              const window = replayWindows.get(batch.id);
+              if (window) queueCaptureBatch(window.pending, batch, dropoutBounds);
+            });
+          } finally { stopListening(); }
+        }
+        for (const window of replayWindows.values()) writeReplay(window, true);
+        replayWindows.clear();
       };
 
       function closeReplay(cutoff?: number) {
@@ -821,6 +843,8 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
         };
         node.onprocessorerror = () => {
           if (session !== active) return;
+          void flushReceivedAudio?.(false);
+          void flushReplay();
           stopWatching?.();
           stopWatching = undefined;
           syncProcessing = undefined;
