@@ -1,12 +1,13 @@
-import { ignoreFailure } from "../ignore-failure";
+import { within } from "../request-timeout";
 import { catalogueTrack } from "../spotify-song";
 import { upperBound } from "../timeline";
 import type { Host } from "../host";
 import type { RecordingCode } from "./recording-store";
 import { normalizeIsrc } from "../spotify-track-metadata";
 import {
-  hasRecordingCode, indexSongCodes, lookupBatchSize, missingRecordingCodes as unindexed, recordingKey,
-  remember, restoreRecordings, saveCodes, setRecordingWriter, storedRecordings as stored, type Stored,
+  deferRecordingCodes, hasRecordingCode, indexSongCodes, lookupBatchSize, missingRecordingCodes as unindexed,
+  needsRecordingCode, recordingKey, remember, restoreRecordings, saveCodes, setRecordingWriter,
+  storedRecordings as stored, type Stored,
 } from "./recording-index";
 
 export {
@@ -32,36 +33,46 @@ export function configureRecordingMatches(
 }
 
 async function ready() {
-  if (load) await (loaded ??= load().then(restoreRecordings).catch(() => { loaded = undefined; }));
+  if (load) await (loaded ??= restoreRecordings(load).catch(() => { loaded = undefined; }));
 }
 
 // Only the primary recording code counts. Alternate IDs on a Spotify track
 // can point at different audio, including clean and explicit versions.
+async function lookupBatch(source: Host, ids: string[], uris: string[]) {
+  const tracks = await source.lookupTracks(ids);
+  if (!tracks) return false;
+  const changes: RecordingCode[] = [];
+  tracks.forEach((track, i) => {
+    const code = normalizeIsrc(track?.external_ids?.isrc);
+    if (code && track?.uri === uris[i] && !hasRecordingCode(uris[i])) remember(uris[i], code, changes);
+  });
+  saveCodes(changes);
+  return true;
+}
+
+async function lookupSingle(source: Host, id: string, uri: string) {
+  const code = normalizeIsrc(await source.lookupIsrc(id));
+  if (code && !hasRecordingCode(uri)) remember(uri, code);
+}
+
+// Late answers can fill in missing codes, but never supersede new ones
+// supplied by playback or a playlist while the lookup was pending.
 async function lookup(source: Host, uris: string[]) {
   const ids = uris.map(uri => uri.slice("spotify:track:".length));
   if (uris.length > 1 && Date.now() >= singlesUntil) {
-    const tracks = await source.lookupTracks(ids).catch(ignoreFailure);
-    if (!tracks) singlesUntil = Date.now() + 60_000;
-    const changes: RecordingCode[] = [];
-    tracks?.forEach((track, i) => {
-      const code = normalizeIsrc(track?.external_ids?.isrc);
-      if (code && track?.uri === uris[i]) remember(uris[i], code, changes);
-    });
-    saveCodes(changes);
-    if (tracks && uris.every(uri => hasRecordingCode(uri))) return;
+    if (!await within(lookupBatch(source, ids, uris), 4_000)) singlesUntil = Date.now() + 60_000;
+    if (uris.every(hasRecordingCode)) return;
   }
   for (let i = 0; i < uris.length; i += 4) {
-    await Promise.all(uris.slice(i, i + 4).map(async (uri, j) => {
-      if (hasRecordingCode(uri)) return;
-      const code = normalizeIsrc(await source.lookupIsrc(ids[i + j]).catch(ignoreFailure));
-      if (code) remember(uri, code);
+    await Promise.all(uris.slice(i, i + 4).map((uri, j) => {
+      if (!hasRecordingCode(uri)) return within(lookupSingle(source, ids[i + j], uri), 8_000);
     }));
   }
 }
 
 async function identify(keys: string[], signal?: AbortSignal) {
   if (!host) return;
-  const missing = [...new Set(keys)].filter(uri => catalogueTrack.test(uri) && !hasRecordingCode(uri));
+  const missing = [...new Set(keys)].filter(uri => catalogueTrack.test(uri) && needsRecordingCode(uri));
   for (let start = 0; start < missing.length && !signal?.aborted;) {
     const batch = missing.slice(start, start + (Date.now() < singlesUntil ? 4 : lookupBatchSize));
     start += batch.length;
@@ -71,16 +82,18 @@ async function identify(keys: string[], signal?: AbortSignal) {
     const tasks = new Set<Promise<void> | undefined>();
     for (const uri of batch) {
       const active = pending.get(uri);
-      if (!active && !hasRecordingCode(uri)) fresh.push(uri);
+      if (!active && needsRecordingCode(uri)) fresh.push(uri);
       else tasks.add(active);
     }
     if (fresh.length) {
       // A new view can join this batch before the previous one closes.
       const task = lookup(host, fresh).finally(() => {
+        const missed: string[] = [];
         for (const uri of fresh) {
-          if (hasRecordingCode(uri)) pending.delete(uri);
-          else setTimeout(() => pending.delete(uri), 60_000);
+          pending.delete(uri);
+          if (!hasRecordingCode(uri)) missed.push(uri);
         }
+        deferRecordingCodes(missed);
       });
       for (const uri of fresh) pending.set(uri, task);
       tasks.add(task);
@@ -156,20 +169,9 @@ export async function matchRecordingRows(songs: Song[], signal?: AbortSignal) {
   await identify([...titles, ...first, ...rest], signal);
 }
 
-export async function resolveRecording(uri: string, duration?: number) {
-  if (!host || !catalogueTrack.test(uri)) return uri;
-  await ready();
-  const key = recordingKey(uri);
-  if (stored.get(key)?.coverage.sealed) {
-    if (!hasRecordingCode(uri)) void identify([uri]);
-    return key;
-  }
-  const playing = host.track();
-  const current = playing && uri === "spotify:track:" + playing.id;
-  const song = { uri, duration: duration || (current ? host.duration() : undefined), title: current ? playing.title : undefined };
-  const known = current && normalizeIsrc(playing.isrc);
-  if (known) remember(uri, known);
-  else if (!hasRecordingCode(uri)) await identify([uri]);
+async function matchRecording(song: Song) {
+  const { uri } = song;
+  if (!hasRecordingCode(uri)) await identify([uri]);
   if (unindexed.size && hasRecordingCode(uri) && !stored.get(recordingKey(uri))?.coverage.sealed) {
     // Join pending lookups for likely matches before starting a second copy.
     await identify([...unindexed].filter(key => candidate(song, stored.get(key)!)));
@@ -177,6 +179,46 @@ export async function resolveRecording(uri: string, duration?: number) {
       const remaining = [...unindexed].filter(key => !pending.has(key));
       if (remaining.length) backfill = identify(remaining).finally(() => { backfill = undefined; });
     }
+  }
+}
+
+// Check coverage promptly so the volume lock can start capturing. Give a
+// first write more time to find a sibling before committing a second copy.
+// All batches share the same wait, even if a playlist lookup is still busy.
+type Match = { request: Promise<void>; started: number; live?: Promise<void>; save?: Promise<void> };
+const matching = new Map<string, Match>();
+
+export async function resolveRecording(uri: string, duration?: number, wait?: "live" | "save" | "background") {
+  if (!host || !catalogueTrack.test(uri)) return uri;
+  await ready();
+  if (stored.get(uri)?.coverage.sealed && hasRecordingCode(uri)) return uri;
+  const playing = host.track();
+  const current = playing && uri === "spotify:track:" + playing.id;
+  const known = current && normalizeIsrc(playing.isrc);
+  if (known) remember(uri, known);
+  // Verify a cached alias against the current track before skipping it.
+  const key = recordingKey(uri);
+  if (stored.get(key)?.coverage.sealed || !stored.size || (stored.size === 1 && stored.has(uri))) {
+    if (needsRecordingCode(uri) && !pending.has(uri)) void identify([uri]);
+    return key;
+  }
+  if (hasRecordingCode(uri)) {
+    if (!unindexed.size) return key;
+  } else if (!needsRecordingCode(uri)) return key;
+  let match = matching.get(uri);
+  if (!match) {
+    const song = { uri, duration: duration || (current ? host.duration() : undefined), title: current ? playing.title : undefined };
+    const done = () => { matching.delete(uri); };
+    const request = matchRecording(song).then(done, done);
+    match = { request, started: performance.now() };
+    matching.set(uri, match);
+  }
+  if (wait === "background") return key;
+  if (!wait) await match.request;
+  else {
+    // Time in the share picker and behind earlier packets counts too.
+    const left = match.started + (wait === "live" ? 1_000 : 5_000) - performance.now();
+    if (left > 0) await (match[wait] ??= within(match.request, left));
   }
   return recordingKey(uri);
 }

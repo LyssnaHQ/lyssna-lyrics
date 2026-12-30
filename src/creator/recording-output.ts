@@ -273,6 +273,7 @@ export function recordingRoute(host: Host, id: string | undefined, fail: (messag
   return {
     setActive,
     locked: () => locked && wanted,
+    canLockUnchanged: () => !id && host.volume() === recordingVolume,
     stop() {
       setActive(false);
       stopped = true;

@@ -1,3 +1,4 @@
+import { within } from "./request-timeout";
 import { isString } from "./value-types";
 import { createRequestCache } from "./request-cache";
 import { catalogueId, catalogueTrack } from "./spotify-song";
@@ -22,7 +23,9 @@ function isTtmlTrack(value: unknown): value is TtmlTrack {
     isString(track.name) && Array.isArray(track.artists);
 }
 
-const webTracks = createRequestCache<TtmlTrack | undefined>(128, track => track ? 30 : 5);
+// Keep a normal miss for five minutes. A timed-out host request should
+// be eligible again when recording retries its metadata lookup.
+const webTracks = createRequestCache<TtmlTrack | null | undefined>(128, track => track ? 30 : track === null ? 5 : 0.5);
 let trackRetryAt = 0;
 
 function trackRequests(spotifyWeb: SpotifyHttp | undefined) {
@@ -54,7 +57,7 @@ function trackRequests(spotifyWeb: SpotifyHttp | undefined) {
     const cached = webTracks.get(id);
     if (cached) return cached;
     if (!catalogueId.test(id) || Date.now() < trackRetryAt) return;
-    return webTracks.set(id, requestTracks(id));
+    return webTracks.set(id, within(requestTracks(id).then(track => track ?? null), 8_000));
   }
   return { requestTracks, lookupWebTrack };
 }
@@ -115,7 +118,7 @@ export function createCatalogue(spotifyWeb: SpotifyHttp | undefined, graph: Spot
     lookupTrack,
     async lookupTracks(ids: string[]) {
       if (!spotifyWeb || !ids.length || ids.length > 50 || ids.some(id => !catalogueId.test(id))) return;
-      const tracks = await requests.requestTracks(ids);
+      const tracks = await within(requests.requestTracks(ids), 8_000);
       if (tracks?.length === ids.length)
         return tracks.map(track => isTtmlTrack(track) ? track : undefined);
     },

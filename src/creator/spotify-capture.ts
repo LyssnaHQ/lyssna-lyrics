@@ -15,7 +15,7 @@ import { createLiveSampler, signalFloor } from "./live-visualiser";
 import { SPECTRUM_WINDOW_SIZE } from "./spectrum-analysis";
 import { cacheRecordingCodes } from "./recording-store";
 import { createCapturedReplay, listRecordedTracks, recordedCoverage, savedAudioCleared, type RecordingPass, type ReplayPacket } from "./captured-replay";
-import { configureRecordingMatches, recordingAliases, recordingKey } from "./recording-identity";
+import { configureRecordingMatches, recordingAliases, recordingKey, resolveRecording } from "./recording-identity";
 import { openingConfirmationMs, recordingOrigin } from "./recording-origin";
 import { autoRecordPlaylist } from "./auto-record-playlist";
 import { creatorOwnsRepeat } from "./repeat";
@@ -78,6 +78,7 @@ function captureError(error: unknown) {
 }
 
 type CaptureState = { status: CaptureStatus; message: string; skipComplete: boolean; retryMissing: boolean; scope?: string; volumeLocked?: boolean };
+type CaptureTrack = RecordingTrack & { key: string };
 type DeletedTrack = { uri: string; position: number; paused: boolean; restartRequestedUntil?: number };
 
 export function createSpotifyCapture(host: Host, view: Window & typeof globalThis = window) {
@@ -98,9 +99,9 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
   const skippedRecordings = new Set<string>();
   let recordingRevision = 0;
   let usingLocalAudio = false;
-  let syncProcessing: (() => void) | undefined;
+  let syncProcessing: ((checkVolume?: boolean) => void) | undefined;
   let resetTrackCapture: ((uri: string) => void) | undefined;
-  let recordingTrack: RecordingTrack | undefined;
+  let recordingTrack: CaptureTrack | undefined;
   let deletedTrack: DeletedTrack | undefined;
   let route: ReturnType<typeof recordingRoute> | undefined;
   let cancelVolumeWarning: (() => void) | undefined;
@@ -175,13 +176,16 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
       .finally(() => { track.advancing = false; });
   }
 
-  async function checkCoverage(track: RecordingTrack) {
+  async function checkCoverage(track: CaptureTrack) {
     const { uri } = track;
     for (let attempt = 1; attempt <= 3; attempt++) {
       if (recordingTrack !== track || track.complete !== undefined) return;
-      // A successful lookup with no recording is distinct from a timeout.
-      const saved = await within(recordedCoverage(uri, true).then(value => value ?? null), 8000, view);
+      // Give a possible saved release a head start before switching the
+      // output or raising volume. An unchanged route can capture immediately.
+      const wait = route?.canLockUnchanged() ? "background" : "live";
+      const saved = await within(recordedCoverage(uri, true, wait).then(value => value ?? null), 8000, view);
       if (recordingTrack !== track || track.complete !== undefined) return;
+      if (recordingKey(uri) !== track.key) return syncRecordingTrack();
       if (saved !== undefined) {
         const complete = !!saved?.sealed;
         track.complete = complete;
@@ -220,12 +224,15 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
     const duration = canRecord && uri && uri !== deletedTrack?.uri ? host.duration() : 0;
     if (gapNotice() && (!duration || recordingTrack?.uri !== uri)) setMessage("");
     if (uri && duration > 0) {
-      if (recordingTrack?.uri === uri && recordingTrack.duration === duration) {
+      // A late release match can reveal a different partial or a finished
+      // recording. Discard gap plans tied to the previous storage key.
+      const key = recordingKey(uri);
+      if (recordingTrack?.uri === uri && recordingTrack.duration === duration && recordingTrack.key === key) {
         syncAutoRecording(recordingTrack);
         return;
       }
       recovery.cancel();
-      const target: RecordingTrack = { uri, duration, attempts: [], unavailableCount: 0, missingFrames: 0 };
+      const target: CaptureTrack = { uri, key, duration, attempts: [], unavailableCount: 0, missingFrames: 0 };
       recordingTrack = target;
       void checkCoverage(target);
     } else {
@@ -405,7 +412,10 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
         if (session === active) void stop(message);
         else if (!session) setMessage(message);
       }, () => {
-        if (session === active) publish({ ...state, volumeLocked: route?.locked() });
+        if (session === active) {
+          publish({ ...state, volumeLocked: route?.locked() });
+          syncProcessing?.(true);
+        }
       });
       context = new view.AudioContext();
       void context.resume().catch(ignoreFailure);
@@ -425,6 +435,10 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
         monitorTypeSurfaces: "exclude",
         surfaceSwitching: "exclude",
       };
+      // Resolve saved releases while the picker is open. Never delay the
+      // user gesture or open an audio route for this metadata request.
+      const initial = scope === "auto" ? recordingAllowed && host.trackUri() : scope;
+      if (initial) void resolveRecording(initial, undefined, "background").catch(ignoreFailure);
       stream = await devices.getDisplayMedia(options);
       if (session === active && !await checkLocalPlayback()) await stop(localPlaybackMessage);
       if (session !== active) {
@@ -448,7 +462,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
 
       // Keep a partial recording on one sample grid. New recordings prefer the shared stream's rate.
       await flushReplay();
-      const prior = scope === "auto" ? undefined : await within(recordedCoverage(scope, true), 8000, view);
+      const prior = scope === "auto" ? undefined : await within(recordedCoverage(scope, true, "live"), 8000, view);
       if (session !== active) return;
       const streamSettings = audio.getSettings() as MediaTrackSettings & { latency?: number };
       const preferredRate = prior?.sampleRate ?? streamSettings.sampleRate;
@@ -481,9 +495,9 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
         if (next === volume || !Number.isFinite(next) || next < 0 || next > 1) return;
         if (!next || !volume) transportRevision++;
         volume = next;
-        syncProcessing?.();
+        return true;
       };
-      stopVolume = host.watchVolume(updateCaptureVolume);
+      stopVolume = host.watchVolume(next => { if (updateCaptureVolume(next)) syncProcessing?.(); });
       let previousClock: { uri: string; ms: number; now: number; transportRevision: number } | undefined;
       let lastUri: string | undefined;
       let recordedRevision = recordingRevision;
@@ -857,17 +871,17 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
           setMessage("This client couldn't start audio recording. Live visualizer only.");
         };
         source.connect(node).connect(output).connect(audioContext.destination);
-        const syncWorklet = () => {
+        const syncWorklet = (checkVolume = false) => {
+          // The volume event can be missing even after a successful lock.
+          if (checkVolume === true) updateCaptureVolume(host.volume());
           syncRecordingTrack();
           return captureClock();
         };
         syncProcessing = syncWorklet;
         stopWatching = host.watchControls(syncWorklet);
-        syncWorklet();
+        syncWorklet(true);
         timer = view.setInterval(() => {
-          // Some clients miss the volume event after a programmatic change.
-          updateCaptureVolume(host.volume());
-          const clock = syncWorklet();
+          const clock = syncWorklet(true);
           if (!diagnosticLoggingEnabled() || queuedAudio || reportedStall) return;
           if (!recordingAllowed || usingLocalAudio || recordingTrack?.complete || !host.playing() || host.djNarrating()) {
             waitingSince = undefined;

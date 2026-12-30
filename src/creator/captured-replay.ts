@@ -235,8 +235,8 @@ async function savePackets(uri: string, packets: ReplayPacket[], evidence: Repai
   return summary && { ...summary, uri: publicUri(uri), version: 4 as const };
 }
 
-export async function recordedCoverage(requested: string, latest = false): Promise<RecordingCoverage | undefined> {
-  const uri = await resolveRecording(requested);
+export async function recordedCoverage(requested: string, latest = false, wait?: "live" | "background"): Promise<RecordingCoverage | undefined> {
+  const uri = await resolveRecording(requested, undefined, wait);
   const db = await openRecording();
   const store = db.transaction("tracks").objectStore("tracks");
   const { key, legacy, raw: stored, compact } = await recordingLocation(store, uri, latest);
@@ -346,7 +346,7 @@ export function createCapturedReplay(onSaved: (summary: RecordingUpdate) => void
         const requested = packets[0].uri;
         try {
           resolving = requested;
-          const uri = await resolveRecording(requested, packets[0].duration);
+          const uri = await resolveRecording(requested, packets[0].duration, "save");
           // Deletion can finish while an ISRC lookup is still in flight.
           if (!resolving) continue;
           resolving = undefined;
@@ -412,7 +412,7 @@ export function createCapturedReplay(onSaved: (summary: RecordingUpdate) => void
 // Read metadata and tiles from one snapshot. Pending V4 repairs need a
 // separate write transaction and can change which version we should play.
 async function recordingSnapshot(uri: string, duration: number, metadata: "raw" | "all", latest = false) {
-  const resolved = await resolveRecording(uri, duration);
+  const resolved = await resolveRecording(uri, duration, latest ? "live" : undefined);
   const db = await openRecording();
   const read = async () => {
     const { tracks, tiles } = tileReader(db);

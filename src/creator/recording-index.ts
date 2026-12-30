@@ -16,6 +16,7 @@ export type Stored = {
 
 const stored = new Map<string, Stored>();
 const unindexed = new Set<string>();
+const deferred = new Set<string>();
 export const storedRecordings: ReadonlyMap<string, Stored> = stored;
 export const missingRecordingCodes: ReadonlySet<string> = unindexed;
 
@@ -36,8 +37,17 @@ export function setRecordingWriter(save: typeof persist) {
   persist = save;
 }
 
-export function restoreRecordings(items: Stored[]) {
-  items.forEach(indexRecording);
+// A delete or a newer save can finish while the initial list is loading.
+let changedWhileLoading: Set<string> | undefined;
+
+export async function restoreRecordings(load: () => Promise<Stored[]>) {
+  const changed = changedWhileLoading = new Set<string>();
+  let items: Stored[];
+  try {
+    items = await load();
+    if (!changedWhileLoading) return;
+  } finally { changedWhileLoading = undefined; }
+  for (const item of items) if (!changed.has(item.key)) indexRecording(item);
   try {
     const aliases = readLocalJson(aliasCache, []);
     for (const [uri, code] of aliases) {
@@ -159,6 +169,7 @@ export function remember(uri: string, code: string, changes?: RecordingCode[]) {
 
 export function indexRecording(item: Stored) {
   const { key, duration, isrc, coverage } = item;
+  changedWhileLoading?.add(key);
   const previous = stored.get(key);
   const release = byUri.get(key);
   const code = normalizeIsrc(isrc) ?? release?.code;
@@ -172,7 +183,7 @@ export function indexRecording(item: Stored) {
       cacheAliases();
       matches.dispatchEvent(new Event("change"));
     }
-  } else if (catalogueTrack.test(key)) unindexed.add(key);
+  } else if (!deferred.has(key) && catalogueTrack.test(key)) unindexed.add(key);
 }
 
 export function forgetRecording(uri?: string) {
@@ -181,6 +192,7 @@ export function forgetRecording(uri?: string) {
   if (uri) {
     const release = byUri.get(uri);
     if (release?.preferred?.key === uri) release.preferred = undefined;
+    changedWhileLoading?.add(uri);
     stored.delete(uri);
     unindexed.delete(uri);
   } else {
@@ -188,6 +200,7 @@ export function forgetRecording(uri?: string) {
       const release = byUri.get(key);
       if (release) release.preferred = null;
     }
+    changedWhileLoading = undefined;
     stored.clear();
     unindexed.clear();
   }
@@ -215,6 +228,23 @@ export function indexSongCodes(songs: { uri: string; isrc?: string }[]) {
   return missing;
 }
 
+// During a failed lookup's cooldown, exclude the whole batch from the
+// candidate scan. A late code or a deletion still wins over the timer.
+export function deferRecordingCodes(uris: string[]) {
+  if (!uris.length) return;
+  for (const uri of uris) {
+    deferred.add(uri);
+    unindexed.delete(uri);
+  }
+  setTimeout(() => {
+    for (const uri of uris) {
+      deferred.delete(uri);
+      if (stored.has(uri) && !byUri.has(uri)) unindexed.add(uri);
+    }
+  }, 60_000);
+}
+
+export const needsRecordingCode = (uri: string) => !byUri.has(uri) && !deferred.has(uri);
 export const hasRecordingCode = (uri: string) => byUri.has(uri);
 export const recordingCode = (uri: string) => byUri.get(uri)?.code;
 

@@ -1,3 +1,5 @@
+import { onAbort } from "./listen";
+
 type Token = { accessToken?: string };
 type AuthorizationState = { token?: Token };
 type TokenProvider = { getToken(options?: { forceRefresh?: boolean }): Promise<Token | null> };
@@ -14,7 +16,8 @@ function spotifyPlatform() {
   return Spicetify?.Platform ?? SpotiKit?.Platform;
 }
 
-export async function spotifyAccessToken(forceRefresh = false, platform = spotifyPlatform()) {
+export async function spotifyAccessToken(forceRefresh = false, platform = spotifyPlatform(), signal?: AbortSignal) {
+  signal?.throwIfAborted();
   const authorization = platform?.AuthorizationAPI;
   if (!forceRefresh) {
     const token = authorization?.getState?.()?.token?.accessToken
@@ -26,7 +29,17 @@ export async function spotifyAccessToken(forceRefresh = false, platform = spotif
     try { provider = platform?.Registry?.resolve?.(Symbol.for("TokenProvider")); }
     catch { /* Older clients expose the token through Session. */ }
   }
-  return (await provider?.getToken(forceRefresh ? { forceRefresh: true } : undefined))?.accessToken;
+  if (!provider) return;
+  // A host token request can outlive the media deadline before fetch starts.
+  const request = provider.getToken(forceRefresh ? { forceRefresh: true } : undefined);
+  if (!signal) return (await request)?.accessToken;
+  const token = await new Promise<Token | null>((resolve, reject) => {
+    const abort = () => reject(signal.reason);
+    const done = onAbort(signal, abort);
+    if (signal.aborted) abort();
+    Promise.resolve(request).then(resolve, reject).then(done);
+  });
+  return token?.accessToken;
 }
 
 export async function fetchSpotifyMedia(path: string | ((authenticated: boolean) => string), signal: AbortSignal) {
@@ -39,10 +52,10 @@ export async function fetchSpotifyMedia(path: string | ((authenticated: boolean)
     return fetch(`https://spclient.wg.spotify.com${typeof path === "function" ? path(!!token) : path}`,
       { headers, signal, redirect: "error", credentials: "omit" });
   };
-  const token = await spotifyAccessToken(false, platform);
+  const token = await spotifyAccessToken(false, platform, signal);
   let response = await request(token);
   if (response.status === 401 && token) {
-    const refreshed = await spotifyAccessToken(true, platform);
+    const refreshed = await spotifyAccessToken(true, platform, signal);
     if (refreshed && refreshed !== token) response = await request(refreshed);
   }
   return response;
