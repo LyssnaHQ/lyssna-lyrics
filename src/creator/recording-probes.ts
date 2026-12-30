@@ -1,0 +1,160 @@
+import type { RecordingPass, ReplayPacket } from "./captured-replay";
+import { pcm24, pcm24Bytes, pcm24Scale } from "./pcm24";
+import { shoulderOffset } from "./recording-alignment";
+import { mixRecordedMono, replayMono } from "./recording-pcm";
+import { channels } from "./recording-tiles";
+import type { Range } from "./recording-timeline";
+
+export type GapCheck = {
+  leftStart: number;
+  start: number;
+  end: number;
+  rightEnd: number;
+  islands?: Range[];
+  extended?: boolean;
+  nextGap?: number;
+  probes: ReplayPacket[];
+  next: GapCheck | null;
+};
+
+export const endOf = (packet: ReplayPacket) => packet.startFrame + packet.samples.length / channels;
+
+export function pendingGaps(timeline: Range[], from: number, probe: number, radius: number) {
+  let next: GapCheck | null = null;
+  for (let i = timeline.length - 1; i > 0; i--) {
+    const right = timeline[i];
+    if (from >= right.start + radius + probe) break;
+    if (right.end - right.start < probe) continue;
+    // A short island between dropouts cannot verify either join on its
+    // own. Look for continuous shoulders outside the entire group.
+    let j = i - 1;
+    while (j && timeline[j].end - timeline[j].start < probe) j--;
+    const left = timeline[j];
+    if (right.start - left.end > radius || left.end - left.start < probe) continue;
+    // Retain alternative windows inside this contiguous saved take only.
+    next = {
+      leftStart: Math.max(left.start, left.end - 9 * probe),
+      rightEnd: Math.min(right.end, right.start + 9 * probe),
+      start: left.end, end: right.start, nextGap: timeline[i + 1] ? right.end : undefined,
+      probes: [], next, islands: j === i - 1 ? undefined : timeline.slice(j + 1, i),
+    };
+  }
+  return next;
+}
+
+export function collectProbes(check: GapCheck, incoming: ReplayPacket[], radius: number) {
+  const boundary = check.nextGap ?? Infinity;
+  for (const packet of incoming) {
+    if (packet.startFrame >= Math.min(check.rightEnd + radius, boundary)) break;
+    if (endOf(packet) <= check.leftStart - radius) continue;
+    const last = check.probes.at(-1);
+    if (last && endOf(last) !== packet.startFrame) {
+      if (endOf(last) >= check.end + radius) break;
+      check.probes.length = 0;
+    }
+    const samples = endOf(packet) <= boundary ? packet.samples :
+      packet.samples.subarray(0, (boundary - packet.startFrame) * channels);
+    check.probes.push({ ...packet, samples });
+  }
+}
+
+export type RepairEvidence = {
+  key: string; start: number; end: number; placement: RecordingPass["placement"]; samples: Int32Array;
+};
+
+// Keep identical saved audio, including silence, in place.
+export function agrees(check: GapCheck, saved: Uint8Array, from: number, to: number) {
+  let cursor = from;
+  for (const packet of check.probes) {
+    const start = Math.max(cursor, packet.startFrame), end = Math.min(to, endOf(packet));
+    if (start >= end) continue;
+    if (start !== cursor) return false;
+    for (let i = start; i < end; i++) {
+      const index = (i - packet.startFrame) * channels;
+      const offset = (i - from) * channels * pcm24Bytes;
+      if (packet.samples[index] !== pcm24(saved, offset) || packet.samples[index + 1] !== pcm24(saved, offset + pcm24Bytes)) return false;
+    }
+    cursor = end;
+  }
+  return cursor === to;
+}
+
+function sameTake(a: Int32Array, b: Int32Array) {
+  if (a.length !== b.length) return false;
+  // Compare short blocks separately so a loud passage cannot hide a
+  // disagreement over a quiet join.
+  let signal = false;
+  for (let start = 0; start < a.length; start += 64) {
+    const end = Math.min(a.length, start + 64);
+    let energy = 0, error = 0;
+    for (let i = start; i < end; i++) {
+      energy += a[i] * a[i] + b[i] * b[i];
+      error += (a[i] - b[i]) ** 2;
+    }
+    if (error > 0.04 * energy) return false;
+    if (energy) signal = true;
+  }
+  return signal;
+}
+
+// A match farther into the saved take may bypass a damaged edge. Require
+// two independently placed replays before replacing conflicting samples.
+// Keep eight-frame stereo sums for at most four pending joins per session.
+export function confirmed(history: RepairEvidence[], key: string, pass: RecordingPass, check: GapCheck,
+  first: number, last: number) {
+  const samples = new Int32Array(Math.ceil((last - first) / 8) * channels);
+  for (const packet of check.probes) {
+    const start = Math.max(first, packet.startFrame), end = Math.min(last, endOf(packet));
+    for (let i = start; i < end; i++) {
+      const index = (i - packet.startFrame) * channels;
+      const at = ((i - first) >> 3) * channels;
+      samples[at] += packet.samples[index];
+      samples[at + 1] += packet.samples[index + 1];
+    }
+  }
+  const previous = history.findIndex(item => item.key === key && item.start === check.start && item.end === check.end);
+  if (previous >= 0) {
+    const [prior] = history.splice(previous, 1);
+    if (prior.placement !== pass.placement && sameTake(prior.samples, samples)) return true;
+  }
+  if (history.length === 4) history.shift();
+  history.push({ key, start: check.start, end: check.end, placement: pass.placement, samples });
+  return false;
+}
+
+// Decode one saved window at a time. Most joins match the nearest
+// 70 ms and need neither extra windows nor a second channel mix.
+export function shoulderMatcher(check: GapCheck, probe: number, radius: number, rate: number) {
+  const first = check.probes[0].startFrame;
+  const window = new Float32Array(probe);
+  const reference = new Float32Array(endOf(check.probes.at(-1)!) - first);
+  for (const packet of check.probes)
+    replayMono(packet.samples, packet.samples.length / channels, reference, packet.startFrame - first);
+  // Opposite stereo channels can cancel to silence in the mono mix.
+  // Use their difference only for a quiet mix with real channel energy.
+  let difference: Float32Array | undefined;
+  return (bytes: Uint8Array, offset: number, position: number) => {
+    mixRecordedMono(bytes, offset, offset + probe, window, -offset);
+    const direct = shoulderOffset(window, reference, position, radius, rate);
+    if (direct !== undefined) return direct;
+    let audible = false;
+    for (let i = 0; i < probe; i++) {
+      if (Math.abs(window[i]) > 0.0001) return;
+      if (!audible && Math.abs(pcm24(bytes, (offset + i) * 6)) >= 4096) audible = true;
+    }
+    if (!audible) return;
+    if (!difference) {
+      difference = new Float32Array(reference.length);
+      for (const packet of check.probes) {
+        const values = packet.samples;
+        for (let i = 0, at = packet.startFrame - first; i < values.length; i += 2)
+          difference[at++] = (values[i] - values[i + 1]) / (2 * pcm24Scale);
+      }
+    }
+    for (let i = 0; i < probe; i++) {
+      const at = (offset + i) * 6;
+      window[i] = (pcm24(bytes, at) - pcm24(bytes, at + 3)) / (2 * pcm24Scale);
+    }
+    return shoulderOffset(window, difference, position, radius, rate);
+  };
+}

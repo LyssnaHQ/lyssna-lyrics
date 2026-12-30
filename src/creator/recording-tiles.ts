@@ -166,6 +166,9 @@ export function writeRecordingTile(packed: Uint8Array, tile: TileTiming, write: 
       startMs: tile.index * 1000 + gap.start * 1000 / sampleRate, endMs: tile.index * 1000 + gap.end * 1000 / sampleRate,
       leftConflict, rightConflict, offsetMs: write.pass.placement?.offsetMs, correlation: write.pass.placement?.correlation,
     });
+    // With no agreement on either side, keeping the middle of the
+    // incoming take would leave two small, misleading seams to repair.
+    if (leftConflict && rightConflict) return false;
     if (leftConflict) gap.start += fadeFrames;
     if (rightConflict) gap.end -= fadeFrames;
     return gap.end > gap.start;

@@ -1,7 +1,7 @@
 import { ignoreFailure } from "../ignore-failure";
 import { onAbort } from "../listen";
 import { mixRecordedMono, replayMono, resampleReplay } from "./recording-pcm";
-import { packLegacyPcm, pcm24, pcm24Bytes } from "./pcm24";
+import { packLegacyPcm, pcm24Bytes } from "./pcm24";
 import { checkV4Gaps, sealRecording, type RecordingEdges } from "./recording-seal";
 import { channels, joinTileWrites, splitTileWrites, writeRecordingTile } from "./recording-tiles";
 import {
@@ -13,7 +13,9 @@ import { requestResult } from "../indexed-db";
 import type { DiagnosticFields } from "../diagnostics";
 import { forgetRecording, indexRecording, recordingCode, recordingKey, resolveRecording } from "./recording-identity";
 import { decodeRecordingOpus, opusSampleRate } from "./recording-opus";
-import { matchRecordingSamples, recordingSearchMs, shoulderOffset, type RecordingMatch } from "./recording-alignment";
+import { matchRecordingSamples, recordingSearchMs, type RecordingMatch } from "./recording-alignment";
+import { inspectGap } from "./recording-repair";
+import type { GapCheck, RepairEvidence } from "./recording-probes";
 import { repairRecordingClicks } from "./recording-declick";
 import { pcmWavHeader } from "./pcm-wav";
 import {
@@ -118,215 +120,6 @@ async function alignReplayPass(uri: string, packets: ReplayPacket[], onAligned: 
   if (match) onAligned(match);
 }
 
-type GapCheck = { leftStart: number; start: number; end: number; nextGap?: number; probes: ReplayPacket[] };
-
-async function pcmRange(store: IDBObjectStore, key: string, start: number, end: number, rate: number) {
-  const tiles = await requestResult<Tile[]>(store.getAll(tileRange(key, Math.floor(start / rate), Math.floor((end - 1) / rate))));
-  const bytes = new Uint8Array((end - start) * 6);
-  let cursor = start;
-  for (const tile of tiles) {
-    if (!(tile.samples instanceof Uint8Array) || tile.opus) return;
-    const base = tile.index * rate;
-    for (const range of tile.ranges) {
-      const from = Math.max(base + range.start, start), to = Math.min(base + range.end, end);
-      if (to <= from) continue;
-      if (from !== cursor) return;
-      bytes.set(tile.samples.subarray((from - base) * 6, (to - base) * 6), (from - start) * 6);
-      cursor = to;
-    }
-  }
-  if (cursor === end) return bytes;
-}
-
-function mono24(bytes: Uint8Array) {
-  const mono = new Float32Array(bytes.length / 6);
-  mixRecordedMono(bytes, 0, mono.length, mono);
-  return mono;
-}
-
-// Anchor the track start. Move only the contiguous section after the gap,
-// leaving any newly exposed audio missing until the next pass supplies it.
-async function shiftSection(store: IDBObjectStore, key: string, rate: number, part: Range, shift: number,
-  boundary: number, seconds: number[]) {
-  const from = Math.max(boundary, part.start + shift), to = Math.min(part.end, part.end + shift);
-  const first = Math.floor(Math.min(from, part.start) / rate), last = Math.floor((part.end - 1) / rate);
-  // Copy against the shift direction so later reads always see the original
-  // samples. Bound memory even for gaps far from either end of a song.
-  for (let i = first; i <= last; i++) {
-    const index = shift > 0 ? last - (i - first) : i;
-    const tile = await requestResult<Tile | undefined>(store.get([key, index]));
-    if (!tile || !(tile.samples instanceof Uint8Array) || tile.opus)
-      throw new Error("Missing raw recording tile during gap repair.");
-    const base = tile.index * rate;
-    if (tile.ranges.some(r => base + r.start < part.end && base + r.end > part.start &&
-        (base + r.start < part.start || base + r.end > part.end)))
-      throw new Error("Recording duration changed during gap repair.");
-    const start = Math.max(from, base), end = Math.min(to, base + rate);
-    const pcm = tile.samples;
-    pcm.fill(0, Math.max(0, part.start - base) * 6, Math.max(0, Math.min(rate, part.end - base)) * 6);
-    tile.ranges = tile.ranges.filter(r => base + r.end <= part.start || base + r.start >= part.end);
-    if (end > start) {
-      const bytes = await pcmRange(store, key, start - shift, end - shift, rate);
-      if (!bytes) throw new Error("Incomplete source audio during gap repair.");
-      pcm.set(bytes, (start - base) * 6);
-      tile.ranges = mergeRanges([...tile.ranges, { start: start - base, end: end - base }]);
-    }
-    store.put(tile);
-    seconds.push(tile.index);
-  }
-  return (part.end - part.start) - (to - from);
-}
-
-async function inspectGap(store: IDBObjectStore, key: string, rate: number, duration: number,
-  pass: RecordingPass, packets: ReplayPacket[], seconds: number[]) {
-  const total = Math.ceil(rate * duration / 1000);
-  const probe = Math.round(rate * .07);
-  const radius = Math.round(rate * recordingSearchMs / 1000);
-  const margin = radius + probe;
-  const endOf = (packet: ReplayPacket) => packet.startFrame + packet.samples.length / channels;
-  const layout = async () => recordingTimeline(await readTileTimings(store, key), rate, total, duration, true).timeline;
-  if (pass.check === undefined) {
-    const timeline = await layout();
-    pass.check = null;
-    for (let i = 1; i < timeline.length; i++) {
-      const a = timeline[i - 1], b = timeline[i];
-      const length = b.start - a.end;
-      if (length > radius || a.end - a.start < probe || b.end - b.start < probe ||
-          packets[0].startFrame >= b.start + margin) continue;
-      // A previous join can leave the end of the saved take unusable.
-      // Retain up to eight more windows within this same contiguous take.
-      const leftStart = Math.max(a.start, a.end - 9 * probe);
-      pass.check = { leftStart, start: a.end, end: b.start, nextGap: timeline[i + 1] ? b.end : undefined, probes: [] };
-      break;
-    }
-  }
-  const check = pass.check;
-  if (!check) return 0;
-  const ready = endOf(packets[packets.length - 1]) >= Math.min(check.end + margin, total - Math.round(rate * v4TailMs / 1000));
-  // Keep enough context to inspect this gap, but never write through a
-  // second gap in the same batch, even after re-anchoring the take.
-  function limitWrites(boundary: number) {
-    while (packets.length && packets.at(-1)!.startFrame >= boundary) packets.pop();
-    const last = packets.at(-1);
-    if (last && endOf(last) > boundary) last.samples = last.samples.subarray(0, (boundary - last.startFrame) * channels);
-  }
-  if (check.nextGap !== undefined) limitWrites(check.nextGap);
-  // Withhold all packets touching this gap. A second dropout or interrupted
-  // pass must not turn the missing range into a verified recording.
-  for (let i = 0; i < packets.length;) {
-    const packet = packets[i];
-    if (endOf(packet) <= check.leftStart - radius || packet.startFrame >= check.end + margin) { i++; continue; }
-    const last = check.probes.at(-1);
-    if (last && endOf(last) !== packet.startFrame) check.probes.length = 0;
-    check.probes.push({ ...packet });
-    if (packet.startFrame < check.end && endOf(packet) > check.start) packets.splice(i, 1);
-    else i++;
-  }
-  if (!ready) return 0;
-  pass.check = undefined;
-  const first = check.probes[0]?.startFrame;
-  if (first === undefined || first > check.start - probe || endOf(check.probes.at(-1)!) < check.end + probe) return 0;
-  const left = await pcmRange(store, key, check.leftStart, check.start, rate);
-  const right = await pcmRange(store, key, check.end, check.end + probe, rate);
-  if (!left || !right) return 0;
-  const reference = new Float32Array(endOf(check.probes.at(-1)!) - first);
-  for (const packet of check.probes)
-    replayMono(packet.samples, packet.samples.length / channels, reference, packet.startFrame - first);
-  const after = shoulderOffset(mono24(right), reference, check.end - first, radius, rate);
-  const saved = mono24(left);
-  let fillStart = check.start;
-  let before: number | undefined;
-  for (let end = check.start; end - probe >= check.leftStart; end -= probe) {
-    if (end + radius < first || (end < check.start && after === undefined)) break;
-    const offset = end - probe - check.leftStart;
-    before = shoulderOffset(saved.subarray(offset, offset + probe), reference, end - probe - first, radius, rate);
-    if (before === undefined) continue;
-    // Join inside the verified window when bypassing a damaged edge.
-    if (end < check.start) fillStart = end - Math.floor(probe / 2);
-    break;
-  }
-  if (before === undefined || after === undefined || Math.abs(after - before) > radius) {
-    pass.report?.("recording-gap-unmatched", {
-      startMs: check.start * 1000 / rate, endMs: check.end * 1000 / rate,
-      leftMatched: before !== undefined, rightMatched: after !== undefined,
-    });
-    return 0;
-  }
-  // A second zero run is only a verified musical rest if both surrounding
-  // waveforms and both boundaries recur at the same relative positions.
-  const suspects = check.probes.filter(packet => packet.suspect &&
-    endOf(packet) > fillStart + before - probe && packet.startFrame < check.end + after + probe);
-  if (suspects.length && (fillStart !== check.start || suspects.length !== 1 || before !== after ||
-      Math.abs(suspects[0].startFrame - before - check.start) > 1 ||
-      Math.abs(endOf(suspects[0]) - after - check.end) > 1)) return 0;
-  const timeline = await layout();
-  const part = timeline.find((range, i) => range.start === check.end && timeline[i - 1]?.end === check.start);
-  if (!part || part.end - part.start <= Math.abs(after - before)) return 0;
-  // A backwards correction can overlap the anchored left take. Verify the
-  // full duplicate in both channels before trimming anything from the right.
-  const fillEnd = check.end + after - before;
-  if (fillStart < check.start) {
-    // Reopen only the matched interval, in the same transaction as its
-    // replacement. The probes are contiguous and cover both verified joins.
-    if (fillEnd <= fillStart || fillStart + before < first ||
-        fillEnd + before > endOf(check.probes.at(-1)!)) return 0;
-    for (let index = Math.floor(fillStart / rate); index * rate < check.start; index++) {
-      const tile = await requestResult<Tile>(store.get([key, index]));
-      const base = index * rate;
-      const cut = { start: fillStart - base, end: check.start - base };
-      tile.ranges = tile.ranges.flatMap(range => unrecordedRanges([cut], range.start, range.end));
-      store.put(tile);
-      seconds.push(index);
-    }
-    // The probes below supply the entire replacement, including any
-    // packets from this batch that were previously outside the hole.
-    const from = fillStart + before, to = fillEnd + before;
-    for (let i = packets.length - 1; i >= 0; i--) {
-      const packet = packets[i];
-      if (packet.startFrame >= to || endOf(packet) <= from) continue;
-      if (packet.startFrame < from) {
-        packet.samples = packet.samples.subarray(0, (from - packet.startFrame) * channels);
-      } else if (endOf(packet) > to) {
-        packet.samples = packet.samples.subarray((to - packet.startFrame) * channels);
-        packet.startFrame = to;
-      } else packets.splice(i, 1);
-    }
-  } else if (fillEnd < check.start) {
-    if (fillEnd < 0) return 0;
-    const original = await pcmRange(store, key, fillEnd, check.start, rate);
-    const repeat = await pcmRange(store, key, check.end, check.end + check.start - fillEnd, rate);
-    if (!original || !repeat) return 0;
-    let error = 0, energy = 0;
-    for (let at = 0; at < original.length; at += pcm24Bytes) {
-      const a = pcm24(original, at), b = pcm24(repeat, at);
-      error += (a - b) ** 2;
-      energy += a ** 2 + b ** 2;
-    }
-    if (!energy || error > 0.05 * energy) return 0;
-  }
-  const removed = after === before ? 0 :
-    await shiftSection(store, key, rate, part, after - before, fillStart, seconds);
-  pass.report?.("recording-gap-aligned", {
-    startMs: check.start * 1000 / rate, endMs: check.end * 1000 / rate,
-    shiftMs: (after - before) * 1000 / rate, removedFrames: removed, replacedMs: (check.start - fillStart) * 1000 / rate,
-  });
-  // Re-anchor this pass to the left shoulder, then fill from the uninterrupted take.
-  if (pass.placement) pass.placement.offsetMs -= before * 1000 / rate;
-  for (const packet of packets) packet.startFrame -= before;
-  if (check.nextGap !== undefined) limitWrites(check.nextGap + Math.min(0, after - before));
-  if (fillEnd > fillStart) {
-    for (const packet of check.probes) {
-      const original = packet.startFrame - before;
-      const start = Math.max(fillStart, original);
-      const end = Math.min(fillEnd, original + packet.samples.length / channels);
-      if (end > start) packets.push({ ...packet, suspect: false, startFrame: start,
-        samples: packet.samples.subarray((start - original) * channels, (end - original) * channels) });
-    }
-    packets.sort((a, b) => a.startFrame - b.startFrame);
-  }
-  return removed + check.start - fillStart;
-}
-
 async function recheckV4(db: IDBDatabase, key: string) {
   const { transaction, done, tracks, tiles } = recordingWrite(db);
   try {
@@ -349,7 +142,7 @@ async function recheckV4(db: IDBDatabase, key: string) {
   }
 }
 
-async function savePackets(uri: string, packets: ReplayPacket[]) {
+async function savePackets(uri: string, packets: ReplayPacket[], evidence: RepairEvidence[]) {
   const write = recordingWrite(await openRecording());
   const { transaction, done, tracks, tiles } = write;
   const duration = packets[0].duration;
@@ -369,7 +162,7 @@ async function savePackets(uri: string, packets: ReplayPacket[]) {
       const seconds: number[] = [];
       const pass = packets[0].pass;
       const removed = previous && pass.check !== null
-        ? await inspectGap(tiles, uri, sampleRate, duration, pass, aligned, seconds) : 0;
+        ? await inspectGap(tiles, uri, sampleRate, duration, pass, aligned, seconds, evidence) : 0;
       const changes = splitTileWrites(aligned, sampleRate);
       const next: TrackRecording = {
         uri, sampleRate, frames: (previous?.frames ?? 0) - removed, bytes: previous ? previous.bytes : 0, savedAt: Date.now(),
@@ -516,6 +309,7 @@ export async function clearV1RecordedAudio() {
 
 export function createCapturedReplay(onSaved: (summary: RecordingUpdate) => void, onError: () => void, onAligned: ReportAlignment) {
   const pending: ReplayPacket[] = [];
+  const evidence: RepairEvidence[] = [];
   const removing = new Map<string, Promise<void>>();
   let resolving: string | undefined;
   let saving: Promise<void> | undefined;
@@ -541,7 +335,9 @@ export function createCapturedReplay(onSaved: (summary: RecordingUpdate) => void
             const { key, legacy } = await latestLocation(uri);
             await alignReplayPass(key, packets, onAligned);
             if (removing.has(uri)) return;
-            const saved = await savePackets(key, packets);
+            if (evidence.length && evidence[0].key !== key) evidence.length = 0;
+            const saved = await savePackets(key, packets, evidence);
+            if (saved?.sealed) evidence.length = 0;
             if (saved && !saved.sealed) saved.legacy = legacy;
             return saved;
           });
@@ -563,6 +359,7 @@ export function createCapturedReplay(onSaved: (summary: RecordingUpdate) => void
       if (pending.length >= 10) void flush();
     },
     flush,
+    resetRepairs() { evidence.length = 0; },
     flushLive() {
       const first = pending[0];
       // Let a newly resumed pass collect a few batches for matching before committing its position.
@@ -576,6 +373,7 @@ export function createCapturedReplay(onSaved: (summary: RecordingUpdate) => void
     },
     missing: missingRecordingRanges,
     remove(uri: string, physical = false) {
+      evidence.length = 0;
       if (!physical) uri = recordingKey(uri);
       if (resolving && recordingKey(resolving) === uri) resolving = undefined;
       const existing = removing.get(uri);

@@ -325,6 +325,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
     let untrack: (() => void) | undefined;
     const recordingCleared = (event: Event) => {
       playlist.stop();
+      recordings.resetRepairs();
       const uri = (event as CustomEvent<string | undefined>).detail;
       if (!uri || host.trackUri() === uri) manualSeek?.abort();
       if (uri && host.trackUri() === uri) {
@@ -371,6 +372,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
       stream?.getTracks().forEach((track) => track.stop());
       if (context) void context.close().catch(ignoreFailure);
       stopping = stoppingSession = Promise.all([flushReplay(), restoring]).then(() => {}).finally(() => {
+        recordings.resetRepairs();
         untrack?.();
         stoppingSession = undefined;
         outputGuard?.schedule();
