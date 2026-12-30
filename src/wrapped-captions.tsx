@@ -7,7 +7,7 @@ import type { Lyrics } from "./lyssna/types";
 import type { Settings } from "./settings";
 import { appFontStyles } from "./font-settings";
 import { LyricCredits } from "./credits";
-import { usePlayback, usePosition } from "./playback";
+import { usePlayback, usePosition, type PositionFrame } from "./playback";
 import type { WrappedLyricCache } from "./wrapped-lyrics";
 import { useLiveSettings } from "./use-live-settings";
 import { useRenderedLyrics } from "./use-rendered-lyrics";
@@ -33,7 +33,7 @@ export function WrappedCaptions({ host, uri, preloadedLyrics }: { host: Host; ur
 function WrappedLyricLines({ host, lyrics, playing, offset, settings }: {
   host: Host; lyrics: Lyrics; playing: boolean; offset: number; settings: Settings;
 }) {
-  const frameConsumer = useRef<((position: number) => boolean) | undefined>(undefined);
+  const frameConsumer = useRef<PositionFrame["current"]>(undefined);
   const time = usePosition(host, playing, window, host.position, 0, frameConsumer) + offset;
   return <LyricsDisplay lyrics={lyrics} positionMs={time} playing={playing} settings={settings}
     frameConsumer={frameConsumer} offset={offset} compact captions />;

@@ -1,6 +1,7 @@
 import { joinText } from "./word-groups";
 import { useLatest } from "../component-refs";
 import type { PositionFrame } from "../playback";
+import { followLyricFrames, SEEK_JUMP_MS } from "./lyric-frames";
 import { upperBound } from "../timeline";
 import { lyricDirection, rightToLeftSong } from "./text-direction";
 import {
@@ -108,7 +109,7 @@ function GravityAnnotation({ line, time }: { line: Line; time: number }) {
 /** Space Gravity: sung words float in zero gravity around the artwork. */
 export function SpaceGravityLyrics({
   lyrics,
-  time,
+  time: renderedTime,
   frameConsumer,
   offset,
   reduceMotion,
@@ -147,6 +148,9 @@ export function SpaceGravityLyrics({
   onSeek: (position: number) => void;
   credits: ReactNode;
 }) {
+  const clock = frameConsumer?.current;
+  // Fade timers can change the mounted words between player ticks.
+  const time = clock ? clock.position + offset : renderedTime;
   // The same lyrics can arrive again (cached, then fetched) when a song
   // comes back; only new words start the field over.
   const rightToLeft = useMemo(() => rightToLeftSong(lyrics.lines), [lyrics.lines]);
@@ -250,35 +254,26 @@ export function SpaceGravityLyrics({
   const countdown = useRef<((position: number) => void) | undefined>(undefined);
   const [inkFrames] = useState<InkFrames>(() => new Set());
   const paint = useCallback((position: number) => {
-    if (Math.abs(position - lastTime.current) > 1500) animator.current?.reset();
+    if (Math.abs(position - lastTime.current) > SEEK_JUMP_MS) animator.current?.reset();
     lastTime.current = position;
     animator.current?.update(position);
     countdown.current?.(position);
     for (const draw of inkFrames) draw(position);
+    return true;
   }, [inkFrames]);
 
-  const committedTime = useRef(time);
   useLayoutEffect(() => {
-    // Fade timers can change the mounted words between player ticks.
-    // Keep the live position when the parent clock has not advanced.
-    paint(committedTime.current === time ? lastTime.current : time);
-    committedTime.current = time;
+    paint(time);
   }, [paint, time, lyrics, reduceMotion, activeTuning.key, highlighter, shownLines]);
 
-  // Physics reads the live clock independently. React handles visibility
-  // changes and seeks, plus a periodic update for the queue and credits.
+  // Physics reads the live clock independently. React handles changes
+  // to the visible words when the next boundary is crossed.
   useLayoutEffect(() => {
-    if (!frameConsumer) return;
+    if (!clock) return;
     const { boundaries } = prepared;
-    const limit = Math.min(time + 100, boundaries[upperBound(boundaries, time)] ?? Infinity);
-    frameConsumer.current = position => {
-      const next = position + offset;
-      if (next < time || next >= limit) return false;
-      paint(next);
-      return true;
-    };
-    return () => { frameConsumer.current = undefined; };
-  }, [frameConsumer, prepared, time, offset, paint]);
+    const next = boundaries[upperBound(boundaries, time)] ?? Infinity;
+    return followLyricFrames(clock, animator, offset, time, next, paint);
+  }, [clock, prepared, time, offset, paint]);
 
   return (
     <div

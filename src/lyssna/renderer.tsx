@@ -19,6 +19,7 @@ import type { Line, Lyrics } from "./types";
 import { defaults, type Settings } from "../settings";
 import { LyricCredits } from "../credits";
 import type { PositionFrame } from "../playback";
+import { followLyricFrames, SEEK_JUMP_MS } from "./lyric-frames";
 import { resolveSongVoices } from "./voice-colors";
 import { createLyricRows } from "./lyric-rows";
 import { useDistantRows } from "./use-distant-rows";
@@ -35,7 +36,6 @@ export function WriterCredits({ names }: { names: string[] }) {
 
 /** Spicy Lyrics resumes following this long after the last scroll. */
 const BROWSE_COOLDOWN_MS = 750;
-const SEEK_JUMP_MS = 1_500;
 const LINE_SEEK_SETTLE_MS = 750;
 // Register in the owning document so the transition also works in Spotify's
 // shadow root and in the separate lyrics popout.
@@ -66,7 +66,7 @@ export function InstrumentalMessage({ lyrics, settings }: { lyrics: Lyrics; sett
 
 export function LyricsDisplay({
   lyrics,
-  positionMs,
+  positionMs: renderedPosition,
   frameConsumer,
   offset = 0,
   provisional = false,
@@ -98,6 +98,10 @@ export function LyricsDisplay({
   reviewQuotes?: boolean;
   followCue?: object;
 }) {
+  // Layout and hover can rerender this display between lyric boundaries.
+  // Use the position already painted on the last playback frame.
+  const clock = frameConsumer?.current;
+  const positionMs = clock ? clock.position + offset : renderedPosition;
   const scroll = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     if (scroll.current) return watchLyricRows(scroll.current, settings.lyrics_rainbow);
@@ -356,7 +360,6 @@ export function LyricsDisplay({
     return instance.attachClock(scroll.current);
   }, [lyrics, settings.reduce_motion, settings.lyrics_simple, settings.lyrics_highlighter, settings.lyrics_rainbow, songVoices, tuning.key, appleStyle]);
   useLayoutEffect(() => {
-    if (!lyrics.synced) return animator.current?.syncWordVisibility(lyricTime);
     if (positionJumped || cueLine) animator.current?.reset();
     animator.current?.update(lyricTime, playing);
   }, [lyricTime, playing, cueLine, lyrics, settings.reduce_motion, settings.lyrics_simple, settings.lyrics_highlighter, settings.lyrics_rainbow, songVoices, tuning.key, appleStyle]);
@@ -655,9 +658,9 @@ export function LyricsDisplay({
   useLayoutEffect(() => {
     if (gap) countdown.current?.(followPosition);
   }, [gap, followPosition, settings.reduce_motion, gaps]);
-  // Keep a periodic React tick for the queue, credits and transport.
+  // Queue changes are handled by the playback clock.
   useLayoutEffect(() => {
-    if (!frameConsumer || !playing || !lyrics.synced || !following ||
+    if (!clock || !playing || (lyrics.synced && !following) ||
       holdScroll || placingCue || cueLine) return;
     // Forward frames only need the next crossing. Rewinds and jumps go
     // through React, which resolves the new position by binary search.
@@ -665,18 +668,18 @@ export function LyricsDisplay({
     const nextScroll = scrollLead
       ? boundaries[upperBound(boundaries, lyricTime + scrollLead)] ?? Infinity : nextLine;
     const nextVoice = voiceBoundaries[upperBound(voiceBoundaries, lyricTime)] ?? Infinity;
-    const limit = Math.min(lyricTime + 100, nextLine, nextVoice);
-    frameConsumer.current = position => {
-      const time = position + offset;
-      if (time < lyricTime || time >= limit || time + scrollLead >= nextScroll) return false;
+    return followLyricFrames(clock, animator, offset, lyricTime, Math.min(nextLine, nextVoice), time => {
+      if (time + scrollLead >= nextScroll) return false;
+      lastPosition.current = time;
+      scrollClock.current.position = time;
+      scrollClock.current.time = time + scrollLead;
       animator.current?.update(time, playing);
       if (inkFrames) for (const draw of inkFrames) draw(time);
       paintFade(time);
       if (gap) countdown.current?.(time);
       return true;
-    };
-    return () => { frameConsumer.current = undefined; };
-  }, [frameConsumer, playing, lyrics, inkFrames, gap, following, holdScroll, placingCue, cueLine, offset,
+    });
+  }, [clock, playing, lyrics, inkFrames, gap, following, holdScroll, placingCue, cueLine, offset,
     lyricTime, boundaries, scrollLead, voiceBoundaries, paintFade]);
   const rowTime = !holdScroll && !cueLine ? followBoundary : lineClock(boundaries, lyricTime);
   const gapStart = gap?.start;

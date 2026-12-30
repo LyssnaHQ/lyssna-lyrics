@@ -63,19 +63,21 @@ export function LyricPlayback({ options, rendered, render }: {
   render: RenderLyrics;
 }) {
   const { track, host, playing, settings, view = window, fullView = !options.compact, duration, localPlayback, wrappedCue } = options;
-  const frameConsumer = useRef<((position: number) => boolean) | undefined>(undefined);
+  const frameConsumer = useRef<PositionFrame["current"]>(undefined);
   const timed = wrappedCue || (rendered?.synced && !rendered.instrumental && rendered.lines.length);
   // Loading, missing and instrumental screens only need the preload window.
   const queueOnly = !wrappedCue && (!rendered || rendered.instrumental);
   const canPreload = playing && !localPlayback && !wrappedCue && duration > 0;
   const nearFinish = (position: number) => canPreload && position >= duration - 10_000 && position < duration;
+  const showQueue = !queueOnly && fullView && settings.lyrics_up_next && duration > 0;
+  const queueSecond = (position: number) => showQueue && position >= duration - 30_000
+    ? Math.floor(position / 1000) : undefined;
   const position = usePosition(host, playing, view, localPlayback?.read, timed ? 0 : 250, frameConsumer,
-    queueOnly ? nearFinish : undefined);
+    queueOnly ? nearFinish : undefined,
+    (from, to) => nearFinish(from) !== nearFinish(to) || queueSecond(from) !== queueSecond(to));
   useQueuePreload(options, nearFinish(position));
 
-  const queueSecond = !queueOnly && fullView && settings.lyrics_up_next && duration > 0 && position >= duration - 30_000
-    ? Math.floor(position / 1000) : undefined;
-  const upNext = useUpNext(host, track.id, queueSecond);
+  const upNext = useUpNext(host, track.id, queueSecond(position));
   // Spotify's progress can still report the previous position while a preview seek settles.
   const pendingCue = wrappedCue && performance.now() - wrappedCue.requestedAt < 750 &&
     (position < wrappedCue.positionMs || position > wrappedCue.positionMs + 1000);

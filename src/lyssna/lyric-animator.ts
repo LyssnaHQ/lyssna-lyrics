@@ -82,11 +82,6 @@ export class LyricAnimator {
     return true;
   }
 
-  syncWordVisibility(time: number) {
-    if (this.#missing.size) this.revealWords(time);
-    this.#time = time;
-  }
-
   // A click can replay the active line without a detectable clock jump.
   // Leave later words hidden until their own lead-in, even after a rewind.
   revealWords(time: number, clickedLine?: HTMLElement) {
@@ -169,7 +164,7 @@ export class LyricAnimator {
     this.#motionStrength = motionStrength;
     this.#animateEstimatedWords = animateEstimatedWords;
     this.#appleStyle = appleStyle;
-    const { lines } = lyrics;
+    const lines = lyrics.synced ? lyrics.lines : [];
     const words: number[] = [];
     const wipes: number[] = [];
     this.#ends = lines.map((line, index) => {
@@ -189,7 +184,10 @@ export class LyricAnimator {
   /** Sets song time and steps. Keeps stepping on its own while springs
    * settle, such as after a pause or a seek. */
   update(time: number, playing = false) {
-    this.syncWordVisibility(time);
+    // Static lyrics only need the clock for launched words.
+    if (this.#missing.size) this.revealWords(time);
+    this.#time = time;
+    if (!this.#lyrics.synced) return;
     this.#playing = playing;
     if (!this.#frame) this.#run();
   }

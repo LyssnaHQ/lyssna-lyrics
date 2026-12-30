@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { useCommittedRef } from "./component-refs";
 import type { Host } from "./host";
 import { watchPlaybackFrames } from "./playback-frames";
@@ -90,47 +90,60 @@ export function usePlayback(host: Host, watchNarration = false) {
   return { track: narrating ? null : displayTrack, playing, narrating };
 }
 
-export type PositionFrame = { current: ((position: number) => boolean) | undefined };
+export type PlaybackClock = {
+  position: number;
+  paint?: (position: number) => boolean;
+  afterStart?: () => void;
+};
+
+export type PositionFrame = { current: PlaybackClock | undefined };
 
 const exactPosition = (position: number) => position;
 const advance = (revision: number) => revision + 1;
 
 export function usePosition(host: Host, playing: boolean, view: Window = window, read = host.position, minIntervalMs = 0,
-  frameConsumer?: PositionFrame, select: (position: number) => number | boolean = exactPosition) {
+  frameConsumer: PositionFrame, select: (position: number) => number | boolean = exactPosition,
+  crossesBoundary?: (from: number, to: number) => boolean) {
   // Keep the raw sample so timed lyrics start at the right position even
   // when the loading screen skipped every frame since the last seek.
-  const latest = useRef<number>(undefined);
-  const position = latest.current ??= read();
+  const clock: PlaybackClock = frameConsumer.current ??= { position: read() };
+  const position = clock.position;
   const [, refresh] = useState(0);
-  const receive = useCommittedRef((next: number) => {
-    const previous = latest.current ?? position;
-    latest.current = next;
+  const receive = useCommittedRef((next: number, tick = false) => {
+    const previous = clock.position;
+    clock.position = next;
+    // The host and frame clock can both advance playback. Keep the raw
+    // sample for the next render even when the row paints it directly.
+    if (tick && clock.paint &&
+      !crossesBoundary?.(position, next) && clock.paint(next)) return;
     // A seek can arrive before React commits the last update, or undo it.
     const value = select(next);
     if (!Object.is(value, select(position)) || !Object.is(value, select(previous))) refresh(advance);
   });
   useLayoutEffect(() => { receive.current(read()); }, [read, receive]);
-  useEffect(() => watchPosition(host, playing, view, read, minIntervalMs, next => receive.current(next), frameConsumer),
-    [host, playing, view, read, minIntervalMs, frameConsumer, receive]);
+  useEffect(() => {
+    const stop = watchPosition(host, playing, view, read, minIntervalMs, (next, tick) => receive.current(next, tick));
+    // The first paint can start springs before the playback clock exists.
+    // Sample song time before stepping those springs on the next frame.
+    if (playing) clock.afterStart?.();
+    return stop;
+  }, [host, playing, view, read, minIntervalMs, receive, clock]);
   return position;
 }
 
 export function watchPosition(host: Host, playing: boolean, view: Window, read: () => number,
-  interval: number, receive: (position: number) => void, frameConsumer?: PositionFrame) {
-  const update = () => receive(read());
+  interval: number, receive: (position: number, tick?: boolean) => void) {
+  const update = () => receive(read(), playing);
   // Spicetify's progress event only ticks during playback. A paused seek
   // still changes the underlying player state.
   const unwatch = playing ? host.watch(update, true) : host.watchControls(update);
-  update();
+  receive(read());
   if (!playing) {
     if (read === host.position) return unwatch;
     const timer = view.setInterval(update, 100);
     return () => { view.clearInterval(timer); unwatch(); };
   }
-  const stop = watchPlaybackFrames(view, interval, () => {
-    const next = read();
-    if (!frameConsumer?.current?.(next)) receive(next);
-  });
+  const stop = watchPlaybackFrames(view, interval, update);
   return () => { stop(); unwatch(); };
 }
 
