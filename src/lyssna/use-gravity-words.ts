@@ -13,7 +13,7 @@ export function useGravityWords(
   currentLineOnly: boolean,
   waitKey: string,
 ) {
-  const previous = useRef<{ prepared: Prepared; visible: Entity[] }>(undefined);
+  const previous = useRef<{ prepared: Prepared; visible: Entity[]; shownKeys: Set<string> }>(undefined);
   const anchor = useMemo(() => gravityAnchor(prepared, boundary), [prepared, boundary]);
   const anchorLine = anchor.line;
   const visible = useMemo(() => {
@@ -30,43 +30,38 @@ export function useGravityWords(
     return keys;
   }, [visible, waitKey]);
   // Each departing batch keeps its own fade, even when more words leave.
-  const [leaving, setLeaving] = useState(() => new Map<Entity, number>());
+  const [leaving] = useState(() => new Map<Entity, number>());
+  const [expired, setExpired] = useState(0);
   const [fadeTimers] = useState(() => new Set<number>());
   useEffect(() => {
     return () => {
       for (const timer of fadeTimers) window.clearTimeout(timer);
       fadeTimers.clear();
+      leaving.clear();
     };
-  }, [prepared]);
+  }, [prepared, fadeTimers, leaving]);
   useEffect(() => {
     const before = previous.current;
-    previous.current = { prepared, visible };
-    if (before?.prepared !== prepared) {
-      setLeaving((current) => current.size ? new Map() : current);
-      return;
-    }
+    previous.current = { prepared, visible, shownKeys };
+    if (before?.prepared !== prepared || before.visible === visible) return;
     const gone = before.visible.filter(entity => !shownKeys.has(entity.key));
     if (!gone.length) return;
     const timer = window.setTimeout(() => {
       fadeTimers.delete(timer);
-      setLeaving((current) => {
-        // A word that leaves again after a seek belongs to its newer batch.
-        let remaining = current;
-        for (const entity of gone) {
-          if (current.get(entity) !== timer) continue;
-          if (remaining === current) remaining = new Map(current);
-          remaining.delete(entity);
-        }
-        return remaining;
-      });
+      // A word can return and start a new fade before this one finishes.
+      let changed = false;
+      for (const entity of gone) {
+        if (leaving.get(entity) !== timer) continue;
+        leaving.delete(entity);
+        if (!previous.current?.shownKeys.has(entity.key)) changed = true;
+      }
+      if (changed) setExpired(count => count + 1);
     }, GRAVITY.presenceFadeMs + 40);
     fadeTimers.add(timer);
-    setLeaving((current) => {
-      const fading = new Map(current);
-      for (const entity of gone) fading.set(entity, timer);
-      return fading;
-    });
-  }, [prepared, visible, shownKeys]);
+    // The committing render already included the departing words.
+    // Only expiration needs to schedule another render.
+    for (const entity of gone) leaving.set(entity, timer);
+  }, [prepared, visible, shownKeys, leaving, fadeTimers]);
   // Keep departing nodes mounted until the fade timer takes ownership.
   const shownLines = useMemo(() => {
     const groups = new Map<number, Entity[]>();
@@ -78,11 +73,13 @@ export function useGravityWords(
     for (const entity of visible) add(entity);
     if (previous.current?.prepared === prepared) {
       for (const entity of leaving.keys()) if (!shownKeys.has(entity.key)) add(entity);
-      if (currentLineOnly) for (const entity of previous.current.visible)
-        if (!leaving.has(entity) && !shownKeys.has(entity.key)) add(entity);
+      if (visible !== previous.current.visible) {
+        for (const entity of previous.current.visible)
+          if (!shownKeys.has(entity.key) && !leaving.has(entity)) add(entity);
+      }
     }
     return [...groups];
-  }, [visible, prepared, leaving, shownKeys, currentLineOnly]);
+  }, [visible, prepared, leaving, shownKeys, expired]);
 
   return { anchorLine, shownKeys, shownLines };
 }
