@@ -783,6 +783,7 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | e49d99b0 | Isolate Creator row inputs and actions | 831,337 | 591.68 |
 | df9c7d1f | Limit Creator line edits to the affected range | 831,553 | 591.81 |
 | 5b781b46 | Share startup compression with private panels | 831,531 | 591.80 |
+| a0952766 | Recover stalled recording retries | 832,291 | 592.38 |
 
 ## Clean builds at 6761838c
 
@@ -2914,6 +2915,14 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - Private 574,852 to 574,500 bytes, gzip 411,758 to 411,648 and Brotli quality 5 from 409,585 to 409,438. With all three panel files, raw 798,874 to 787,877. Regular 831,553 to 831,531, gzip 604,388 to 604,391. The Kawarp placeholder removed 7,976 private bytes and 5,983 gzip.
 - Chromium 161.0.8219.4, local responses. In 85 rotating rounds median startup took 12.395 vs 12.325 ms private and 12.275 vs 12.390 regular. Including all four panels in 48 rounds took 27.075 vs 26.475 private and 26.170 vs 25.900 regular. With WebAssembly, native base64, weak references and the temporary window binding blocked, private startup plus opening all panels took 43.570 vs 44.565 ms. No general startup speed claim.
 - Matched four decoded bodies and the startup data table for both variants. Exercised all 24 panel orders, shared requests, simultaneous openings, damaged downloads, import retries and revoked object URLs. In 36 additional private rounds rotated a failed Wasm read among the downloaded panels with the temporary window binding blocked. Clean archive matched the regular build and built both companions. Verified all five reading assets.
+
+## Recording retry scheduling
+
+- a0952766 separates gap planning from the capture clock. Time out stuck saves, gap reads and seek requests, reject obsolete callbacks and recheck new holes during uninterrupted playback. Back off failed lookups without spending an audio attempt. Track a repeat across buffering or pause, allow repairs during playlist checks, and keep automatic jumps out of manual Skip to missing. No change to recording formats or match thresholds.
+- Compared generated Vite builds with d956e7cf in offline Chromium 161.0.8219.4. Used 63 controlled player scenarios with simulated storage, missing ranges and a 250 ms timer. A stuck first flush, gap lookup, seek guard or initial coverage read prevented every subsequent seek in the original. Each allowed three actual requests in the new build once the dependency recovered. The original manual lookup lasting 6.25 seconds jumped twice. The new one jumped once, and a transport change during lookup suppressed it entirely.
+- A persistent internal gap ending 300 ms before a 30-second track got one request before and three after when playback remained active at the end. On a real handoff the next track owns playback. Recheck the old ending on the next repeat or visit. Across 12 simulated wraps of a track with a missing ending, requests went from one to three. Eight separate gaps reached the same 12-request track limit. No outstanding timers or listeners at the end of the 63 profiles.
+- Continuous 165-second saves on a fresh recording caused no gap reads or seeks, and continuing an existing recording used one gap read. An intermediate draft kept delaying new dropouts as saves arrived. Prioritizing a confirmed hole restored the first jump at 4.25 seconds in all three affected workloads. These profiles measure scheduling, excluding real Spotify devices and waveform matching.
+- The extra recovery paths cost 792 private bytes, from 574,500 to 575,292, gzip 411,648 to 412,259 and Brotli quality 5 from 409,438 to 410,035. Regular 831,531 to 832,291, gzip 604,391 to 604,932. All three private panel files were reused. Median private startup in 85 rotating imports was 11.660 vs 11.690 ms. Including all panels in 48 rounds took 26.580 vs 26.625 ms. No startup speed claim. Both variants built with the same four decoded panel bodies and startup data tables. A clean archive matched regular output, built both companions and verified all five reading assets.
 
 ## Follow-up measurements
 
