@@ -92,12 +92,16 @@ export function useRowTiming(lines: CreatorLine[]) {
         }
       }
       spans[i] = row.span;
-      if (row.hasSplitReadings) splitRows.push(i);
       rows[i] = row;
       aligned &&= row.aligned;
       hasReadings ||= row.hasReadings;
       hasJapanese ||= row.hasJapanese;
       hasLineTiming ||= !!line.lineTiming;
+    }
+    // Aligned readings are already covered by their singing row. A
+    // partial edit can put a piece outside that row's playback span.
+    if (hasReadings && !aligned) {
+      for (let i = 0; i < rows.length; i++) if (rows[i].hasSplitReadings) splitRows.push(i);
     }
     const timeline = creatorTimeline(lines, spans);
     return {

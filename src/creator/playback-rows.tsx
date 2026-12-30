@@ -29,6 +29,22 @@ type Props = {
   children: (index: number, singing: boolean, frame: Frame) => ReactElement;
 };
 
+// Keep groups of idle rows intact across clock ticks and editor updates.
+// Only exact element matches can keep their existing event handlers.
+type RowGroup = (ReactElement | null)[];
+function groupRows(rows: RowGroup, previous: RowGroup[]) {
+  const size = 16;
+  const groups: RowGroup[] = [];
+  for (let start = 0; start < rows.length; start += size) {
+    const count = Math.min(size, rows.length - start);
+    const group = previous[groups.length];
+    let same = group?.length === count;
+    for (let i = 0; same && i < count; i++) same = group[i] === rows[start + i];
+    groups.push(same ? group : rows.slice(start, start + count));
+  }
+  return groups;
+}
+
 export function PlaybackRows({ timing, playing, offset, tapOffset, playback, onCursor, onFollow, children }: Props) {
   const { view } = useCreatorEnvironment();
   const { position, showTap } = useCreatorClockState(playing, offset, { intervalAt: timing.intervalAt, tapOffset });
@@ -62,7 +78,7 @@ export function PlaybackRows({ timing, playing, offset, tapOffset, playback, onC
 
   // Each editor render supplies a new callback with the latest event handlers.
   // Reuse idle rows only across clock ticks between those renders.
-  const idle = useMemo(() => new Array<ReactElement | null>(timing.rows.length), [children, timing]);
+  const idle = useMemo<RowGroup>(() => new Array(timing.rows.length), [children, timing]);
   const frame = { position, playingLine, liveWord };
   const rows = idle.slice();
   // Mark the rows that need a live render. Empty slots have no cached idle row.
@@ -79,5 +95,8 @@ export function PlaybackRows({ timing, playing, offset, tapOffset, playback, onC
     if (rows[index] === null) rows[index] = children(index, singing.has(index), frame);
     else rows[index] = idle[index] = children(index, false, frame);
   }
-  return rows;
+  const previousGroups = useRef<RowGroup[]>([]);
+  const groups = groupRows(rows, previousGroups.current);
+  useLayoutEffect(() => { previousGroups.current = groups; });
+  return groups;
 }
