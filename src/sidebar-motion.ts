@@ -71,7 +71,7 @@ function capturePanel(panel: HTMLElement) {
   return overlay;
 }
 
-export function animateRightSidebar(main: HTMLElement, enabled: () => boolean) {
+function animateRightSidebar(main: HTMLElement) {
   let previous = main.getBoundingClientRect();
   let closing: HTMLElement | undefined;
   let replaying = false;
@@ -83,7 +83,6 @@ export function animateRightSidebar(main: HTMLElement, enabled: () => boolean) {
   let outgoing: HTMLElement | undefined;
   let animations: Animation[] = [];
   let releaseFrame = 0;
-  const disabled = () => !enabled() || matchMedia("(prefers-reduced-motion: reduce)").matches;
   const stop = () => {
     for (const animation of animations) {
       animation.onfinish = null;
@@ -143,7 +142,7 @@ export function animateRightSidebar(main: HTMLElement, enabled: () => boolean) {
         ",button[aria-label*='close' i],button[data-testid='close-button'],button[title='Close']"));
     if (!keyboard && !button) return;
     const panel = rightPanel(main);
-    if (!panel || disabled()) return;
+    if (!panel) return;
     const willClose = button &&
         (button.matches(closeControl) ||
           (button.matches(nativeControls) && (button.matches('[aria-pressed=true],[data-active=true],.main-genericButton-buttonActive') ||
@@ -205,7 +204,7 @@ export function animateRightSidebar(main: HTMLElement, enabled: () => boolean) {
     if (resized || !bounds.width) return stop();
     if (animations.length) return;
     const space = from - bounds.right;
-    if (Math.abs(space) < 120 || disabled()) return;
+    if (Math.abs(space) < 120) return;
     const opening = space > 0;
     const panel = opening ? rightPanel(main) : pending;
     if (opening && (!panel || Math.abs(panel.offsetWidth - space) > 64)) return;
@@ -238,4 +237,36 @@ export function animateRightSidebar(main: HTMLElement, enabled: () => boolean) {
     window.clearTimeout(expiry);
     stop();
   };
+}
+
+// Only listen to Spotify input while slides can run. Host sync also covers
+// an initially missing main view and replacements during navigation.
+export function sidebarMotion(mainView: () => HTMLElement | null) {
+  let reduced: MediaQueryList | undefined;
+  let main: HTMLElement | null = null;
+  let stop: (() => void) | undefined;
+
+  function sync() {
+    if (!reduced || main?.isConnected || reduced.matches) return;
+    stop?.();
+    main = mainView();
+    stop = main ? animateRightSidebar(main) : undefined;
+  }
+
+  function reset() {
+    stop?.();
+    stop = undefined;
+    main = null;
+    sync();
+  }
+
+  function setEnabled(enabled: boolean) {
+    if (!!reduced === enabled) return;
+    reduced?.removeEventListener("change", reset);
+    reduced = enabled ? matchMedia("(prefers-reduced-motion: reduce)") : undefined;
+    reduced?.addEventListener("change", reset);
+    reset();
+  }
+
+  return { sync, setEnabled };
 }

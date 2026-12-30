@@ -1,4 +1,4 @@
-import { animateRightSidebar } from "./sidebar-motion";
+import { sidebarMotion } from "./sidebar-motion";
 import { isBoolean } from "./value-types";
 import { focusWithoutScroll } from "./focus";
 import { onAbort, cancelImmediateEvent, onVisibilityChange } from "./listen";
@@ -157,6 +157,8 @@ function startPlugin(host: Host, options: BuildOptions) {
   let showPlaybarCinema = false;
   let showSpotifyMotion = false;
   let immersiveLyrics = false;
+  const slides = sidebarMotion(host.mainView);
+  let slideSidebars = false;
   let syncSpotifyMotion: ((panel?: HTMLElement | null) => void) | undefined;
   let creatorEnabled = false;
   let creatorOpen = false;
@@ -251,6 +253,8 @@ function startPlugin(host: Host, options: BuildOptions) {
     promptAutoRecord = settings.auto_record_prompt;
     capture.setRecordingMode(creatorOpen, autoRecord, settings.recording_retry_missing);
     showPlaybarPopout = settings.cinema_lyrics;
+    slideSidebars = settings.slide_sidebars && !settings.reduce_motion;
+    slides.setEnabled(slideSidebars && !immersiveLyrics);
     showPlaybarCinema = settings.cinema_window;
     const stopCreator = creatorEnabled && !settings.ttml_creator && !sidebar;
     creatorEnabled = settings.ttml_creator;
@@ -270,6 +274,7 @@ function startPlugin(host: Host, options: BuildOptions) {
   function disposeRuntimeSettings() {
     stopPlaylistRecordings?.();
     window.removeEventListener(settingsEvent, applyRuntimeSettings);
+    slides.setEnabled(false);
     document.documentElement.removeAttribute(popupGlassAttribute);
     recorder?.root.unmount();
     recorder?.container.remove();
@@ -832,8 +837,9 @@ function startPlugin(host: Host, options: BuildOptions) {
   // The sidebar and playbar can still intersect the viewport underneath
   // cinema or native fullscreen. Release their hidden canvases and decoders.
   function setImmersiveLyrics(active: boolean) {
-    if (immersiveLyrics === active) return;
+    if (disposed || immersiveLyrics === active) return;
     immersiveLyrics = active;
+    slides.setEnabled(slideSidebars && !active);
     // This can run from a layout effect. Unmount sibling roots after commit.
     queueMicrotask(() => {
       if (disposed || unloading || immersiveLyrics !== active) return;
@@ -924,18 +930,9 @@ function startPlugin(host: Host, options: BuildOptions) {
     if (main && mainContainer.parentElement !== main) main.append(mainContainer);
     view.classList.toggle("lyssna-full-window", mainContainer.parentElement === document.body);
   }
-  let motionMain: HTMLElement | null = null;
-  let stopSlide: (() => void) | undefined;
   function syncHost() {
     if (unloading) return;
-    if (!motionMain?.isConnected) {
-      stopSlide?.();
-      motionMain = host.mainView();
-      stopSlide = motionMain ? animateRightSidebar(motionMain, () => {
-        const settings = readSettings();
-        return !immersiveLyrics && settings.slide_sidebars && !settings.reduce_motion;
-      }) : undefined;
-    }
+    slides.sync();
     wrapped.sync();
     syncPlaybar();
     uploadAs.sync();
@@ -981,7 +978,6 @@ function startPlugin(host: Host, options: BuildOptions) {
       capture.disposeOutputGuard();
       stopReleaseNotices();
       stopHostUpdates();
-      stopSlide?.();
       wrapped.dispose();
       stopPerformanceAdviser();
       stopVolumeDrag();
