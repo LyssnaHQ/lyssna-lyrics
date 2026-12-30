@@ -247,7 +247,7 @@ export function LyricsDisplay({
   // Consume only the next scroll event from a spring write. Reading scrollTop
   // there can synchronously lay out the lyrics while their styles are dirty.
   const writtenTop = useRef<number>(undefined);
-  const reflow = useRef<((shift: number) => void) | undefined>(undefined);
+  const reflow = useRef<((shift: number, refreshed?: boolean) => void) | undefined>(undefined);
   const heldEnd = useRef<{ top: number; gap: number } | null>(null);
   /** The credits are in view at the scroll's target, so they hold. */
   const holdEnd = useRef(false);
@@ -533,9 +533,13 @@ export function LyricsDisplay({
         noteHeldRest(container, true);
       }
     };
-    const retarget = (confirmCue = false) => {
+    let fitted = container.clientWidth;
+    const retarget = (confirmCue = false, refreshed = false) => {
       lastPixel = undefined;
       if (!container.clientHeight || !line.offsetHeight) return;
+      const rewrapped = refreshed || fitted !== container.clientWidth;
+      fitted = container.clientWidth;
+      const previousTarget = spring.current.target;
       const stacked = container
         .closest(".lyrics-page")
         ?.classList.contains("narrow");
@@ -652,12 +656,21 @@ export function LyricsDisplay({
         );
         return;
       }
-      if (reworded || !placed.current || placingCue || (snapSeeks && jumped.current)) {
+      // Width changes move the same line in document space. Move the scroll
+      // trajectory with it without restarting an active spring or seek glide.
+      if (rewrapped && frame && !anchored && !reworded && !placingCue) {
+        const delta = spring.current.target - previousTarget;
+        spring.current.position += delta;
+        if (glide.current) glide.current.from += delta;
+        scrollToPosition(spring.current.position, true);
+        return;
+      }
+      if (rewrapped || reworded || !placed.current || placingCue || (snapSeeks && jumped.current)) {
         reworded = false;
         view.cancelAnimationFrame(frame);
         frame = 0;
         glide.current = undefined;
-        container.scrollTop = spring.current.target;
+        scrollToPosition(spring.current.target, true);
         spring.current.position = container.scrollTop;
         spring.current.velocity = 0;
         placed.current = Math.abs(container.scrollTop - spring.current.target) <= 1;
@@ -692,7 +705,7 @@ export function LyricsDisplay({
       }
     };
     retarget();
-    reflow.current = shift => {
+    reflow.current = (shift, refreshed = false) => {
       // Expanding a previously unseen line may change its wrapping. Keep
       // the visible text anchored and recompute the exact scroll target.
       if (shift) {
@@ -702,11 +715,11 @@ export function LyricsDisplay({
         if (backingFloor.current !== undefined) backingFloor.current += shift;
         if (glide.current) glide.current.from += shift;
       }
-      retarget();
+      retarget(false, refreshed);
     };
     let resizeFrame = 0;
     const observer = new ResizeObserver(entries => {
-      if (entries.some(entry => entry.target.classList.contains("lyric-wait"))) {
+      if (container.clientWidth !== fitted || entries.some(entry => entry.target.classList.contains("lyric-wait"))) {
         view.cancelAnimationFrame(resizeFrame);
         resizeFrame = 0;
         retarget();
@@ -1054,8 +1067,9 @@ export function LyricsDisplay({
 // Every line remains a seek target. Zero means plain text with natural
 // height until the row has been near enough to measure its animated words.
 function useDistantRows(scroll: { current: HTMLDivElement | null }, lyrics: Lyrics, settings: Settings,
-  reflow: { current: ((shift: number) => void) | undefined }, provisional: boolean, enabled: boolean) {
+  reflow: { current: ((shift: number, refreshed?: boolean) => void) | undefined }, provisional: boolean, enabled: boolean) {
   const [revision, refresh] = useState(0);
+  const measuredRevision = useRef(0);
   const layout = useMemo(() => ({}), [lyrics, enabled, revision, settings.lyric_size, settings.lyric_font,
     settings.lyrics_font_enabled, settings.lyrics_wide_duet, settings.lyrics_animator, settings.lyrics_simple,
     settings.lyrics_highlighter]);
@@ -1064,6 +1078,12 @@ function useDistantRows(scroll: { current: HTMLDivElement | null }, lyrics: Lyri
     const container = scroll.current;
     const view = container?.ownerDocument.defaultView;
     if (!enabled || !container || !view) return;
+    // After resizing settles, distant rows lose their old placeholder
+    // heights. Account for that last change before the next paint.
+    if (measuredRevision.current !== revision) {
+      measuredRevision.current = revision;
+      reflow.current?.(0, true);
+    }
     const rows = container.querySelectorAll<HTMLElement>(":scope > .lyric-line");
     if (rows.length !== lyrics.lines.length) return;
     const indices = new Map<Element, number>();
