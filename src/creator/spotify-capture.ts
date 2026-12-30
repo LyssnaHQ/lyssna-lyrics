@@ -7,7 +7,7 @@ import { drainCapture } from "./capture-drain";
 import { closePause, resumeGap, type CapturePause } from "./capture-pause";
 import { minimumShoulderMs } from "./recording-alignment";
 import { captureStream } from "./capture-stream";
-import { checkLocalPlayback, localPlaybackMessage, playbackIsLocal, watchLocalPlayback } from "../spotify-connect";
+import { checkLocalPlayback, localPlaybackCheckMs, localPlaybackMessage, playbackIsLocal, watchLocalPlayback } from "../spotify-connect";
 import type { Host } from "../host";
 import { diagnosticLoggingEnabled, logDiagnostic } from "../diagnostics";
 import { readSettingFlag, readSettings, saveSettings } from "../settings";
@@ -24,7 +24,7 @@ import { autoRecordPlaylist } from "./auto-record-playlist";
 import { creatorOwnsRepeat } from "./repeat";
 import { repeatedBlocks, wholeBlocks } from "./recording-blocks";
 import { v4HeadMs } from "./recording-timeline";
-import { createRecordingRetry, retryCooldownMs, retryLeadMs, type RecordingTrack, type RecordingRewind } from "./recording-retry";
+import { createRecordingRetry, retryLeadMs, urgentTailMs, type RecordingTrack, type RecordingRewind } from "./recording-retry";
 import { trackCapture } from "./capture-sessions";
 import { recordingRoute, recoverRecordingOutput, watchOutputGuard } from "./recording-output";
 import { confirmRecordingVolume, recordingVolume } from "./recording-volume";
@@ -79,7 +79,6 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
   let recordingAllowed = false;
   let autoRecording = false;
   let retriesBlocked = false;
-  let retryAfter = 0;
   let manualSeek: AbortController | undefined;
   let skipContext: string | undefined;
   const skippedRecordings = new Set<string>();
@@ -129,7 +128,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
   function canFill(track: RecordingTrack) {
     if (track.complete !== false || !route?.locked() || session?.audio?.muted) return false;
     if (!state.retryMissing) return canAdvance(track);
-    return !retriesBlocked && view.performance.now() >= retryAfter && liveTrack(track);
+    return !retriesBlocked && recovery.ready() && liveTrack(track);
   }
 
   const gapNotice = () => [dropoutMessage, retryMessage, retryFailedMessage].includes(state.message);
@@ -291,6 +290,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
     canFill,
     sync: syncRecordingTrack,
     revision: () => transportRevision,
+    localPlaybackCheckMs,
     dispatched(retry) {
       transportRevision++;
       rewind = retry && Number.isFinite(retry.ms) ? { ...retry, revision: transportRevision } : undefined;
@@ -591,6 +591,13 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
         return toFrame(window.duration) - origin - toFrame(window.pass.placement?.offsetMs ?? 0);
       }
 
+      // A dropout can end a packet early. Measure the buffered span in
+      // render frames so alerts cannot shorten clock or opening confirmation.
+      function buffering(pending: ReplayBatch[]) {
+        const last = pending.at(-1)!;
+        return last.firstFrame + last.samples.length / 2 - pending[0].firstFrame < sampleRate;
+      }
+
       function writeReplay(window: ReplayWindow, closing = false) {
         if (!window.pending.length) return;
         if (closing && window.retryCut) {
@@ -601,7 +608,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
           if (!window.pending.length) return;
         }
         if (window.origin === undefined) {
-          if (!closing && window.pending.length < 10) return;
+          if (!closing && buffering(window.pending)) return;
           window.origin = estimateOrigin(window);
           if (window.origin === undefined) return;
         }
@@ -614,9 +621,9 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
           timing.alignOpening(window, clockOrigin, window === replay, state.retryMissing);
         }
         if (window.confirmLead && !closing) {
-          // For an ambiguous opening, keep at most the first ten packets
+          // For an ambiguous opening, keep the first second of audio
           // together until the first write or a confirmed pause.
-          if (window.paused || window.pending.length < 10) return;
+          if (window.paused || buffering(window.pending)) return;
           window.confirmLead = false;
         }
         let end = Math.min(window.until ?? Infinity, endFrame(window, window.origin));
@@ -873,7 +880,8 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
                 } : undefined,
               }, offsets: [], sampledAt: -Infinity, pending: [], leading: [], heard: false };
             replayWindows.set(replay.id, replay);
-            const alertFrom = state.retryMissing ? toFrame(audioMs + duration - ms - 350) : undefined;
+            // Watch one packet ahead of the retry window, allowing for clock skew.
+            const alertFrom = state.retryMissing ? toFrame(audioMs + duration - ms - urgentTailMs - 150) : undefined;
             const overlap = resumed?.leadFrames ? resumed.leadFrames - resumed.early + 1 : undefined;
             worklet.port.postMessage({ id: replay.id, resume: usePreroll, overlap, finishAt, alertFrom });
             if (resumeAt !== undefined) logDiagnostic?.("creator", "capture-resumed", { pausedMs: resumeAt, positionMs: ms });
@@ -1069,7 +1077,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
         view.clearTimeout(timer);
         if (manualSeek === controller) {
           manualSeek = undefined;
-          retryAfter = view.performance.now() + retryCooldownMs;
+          recovery.defer();
         }
       }
     },
@@ -1086,11 +1094,10 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
     },
     blockRetries(block: boolean) {
       retriesBlocked = block;
-      if (block && state.retryMissing) recovery.cancel();
+      if (block && state.retryMissing) recovery.suspend();
+      else if (!block) recovery.resume();
     },
-    deferRetries() {
-      retryAfter = view.performance.now() + retryCooldownMs;
-    },
+    deferRetries: recovery.defer,
     setRecordingMode(editorOpen: boolean, autoRecord: boolean, retryMissing = state.retryMissing) {
       if (retryMissing !== state.retryMissing) {
         recovery.cancel();
@@ -1129,8 +1136,8 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
     },
     transportChanged(position?: number) {
       if (state.retryMissing) {
-        retryAfter = view.performance.now() + retryCooldownMs;
         recovery.cancel();
+        recovery.defer();
       }
       transportRevision++;
       if (deletedTrack) {

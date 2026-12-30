@@ -60,8 +60,17 @@ export const localPlaybackMessage = "Select This computer in Spotify's device pi
 const listeners = new Set<() => void>();
 let local = false;
 let timer: number | undefined;
+const deviceTimeoutMs = 1500;
 let issued = 0;
 let completed = 0;
+let command = 0;
+let lastPoll = 0;
+let invalidThrough = 0;
+let pendingPoll: Promise<boolean> | undefined;
+let checkMs = 0;
+
+// Only a scheduling hint. Commands still require a fresh device check.
+export const localPlaybackCheckMs = () => checkMs;
 
 async function readLocalPlayback() {
   const api = getConnectDevicesApi();
@@ -75,11 +84,30 @@ async function readLocalPlayback() {
   return !!current?.id && (isLocalDevice(current) || current.id === here.id || current.id === here.connectStateId);
 }
 
-export async function checkLocalPlayback() {
+export function checkLocalPlayback() {
+  return checkPlayback(true);
+}
+
+async function checkPlayback(explicit = false) {
   const request = ++issued;
-  const here = await within(readLocalPlayback(), 1500) ?? false;
-  if (request < completed) return false;
+  if (explicit) command = request;
+  else lastPoll = request;
+  const start = performance.now();
+  const here = await within(readLocalPlayback(), deviceTimeoutMs) ?? false;
+  // A later poll may already be resolving a device transfer. Keep
+  // the same deadline while waiting for its answer.
+  if (explicit && here && request < lastPoll && completed < lastPoll) {
+    await within(pendingPoll, Math.max(0, start + deviceTimeoutMs - performance.now()));
+    if (completed < lastPoll) return false;
+  }
+  // An overlapping background poll can finish ahead of a command.
+  // Require two local answers and uninterrupted local playback. A
+  // newer command still supersedes the pending command.
+  if (request <= invalidThrough) return false;
+  if (!here) invalidThrough = request;
+  if (request < completed) return here && local && command === request;
   completed = request;
+  checkMs = performance.now() - start;
   if (local !== here) {
     local = here;
     listeners.forEach(listener => listener());
@@ -96,13 +124,19 @@ export const playbackIsLocal = () => local;
 export function watchLocalPlayback(listener: () => void) {
   listeners.add(listener);
   if (listeners.size === 1) {
-    void checkLocalPlayback();
-    timer = window.setInterval(checkLocalPlayback, 500);
+    const poll = () => {
+      pendingPoll = checkPlayback();
+      return pendingPoll;
+    };
+    void poll();
+    timer = window.setInterval(poll, 500);
   }
   return () => {
     listeners.delete(listener);
     if (!listeners.size) {
       window.clearInterval(timer);
+      pendingPoll = undefined;
+      invalidThrough = issued;
       local = false;
     }
   };

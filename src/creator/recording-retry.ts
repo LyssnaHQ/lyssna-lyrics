@@ -1,39 +1,21 @@
 import { logDiagnostic } from "../diagnostics";
 import type { Host } from "../host";
 import type { RecordingGap, RecordingUpdate } from "./captured-replay";
-import { captureBlockFrames } from "./recording-alignment";
+import { captureBlockFrames, recordingProbeMs } from "./recording-alignment";
+import {
+  attemptsFor, interruptedRange, maxGapRetries, maxTrackRetries, urgentTailMs, verificationPosition,
+  type Interruption, type RecordingTrack,
+} from "./recording-gaps";
 import { verificationSeek, type BlockGap } from "./recording-blocks";
 
-export const retryCooldownMs = 5000;
-export const retryLeadMs = 65;
-const maxGapRetries = 3;
-const maxTrackRetries = 12;
+export { retryLeadMs, urgentTailMs, type RecordingTrack } from "./recording-gaps";
+
+const retryCooldownMs = 5000;
 const lookupTimeoutMs = 8000;
 const seekTimeoutMs = 2000;
 const settleMs = 1500;
 
 export type RecordingRewind = { ms: number; seek: number; gaps?: BlockGap[] };
-
-export type RecordingTrack = {
-  uri: string;
-  duration: number;
-  complete?: boolean;
-  hasAudio?: boolean;
-  advancing?: boolean;
-  attempts: RecordingGap[];
-  unavailableCount: number;
-  missingFrames: number;
-  blockGaps?: BlockGap[];
-  through?: number;
-  lastPosition?: number;
-  retryAt?: number;
-  resumeCheck?: number;
-};
-
-type Interruption = {
-  start: number; end: number; suspect: boolean;
-  rate: number; latencyMs: number; blockOrigin?: number;
-};
 
 type SeekRequest = { target?: number; tolerance: number };
 
@@ -46,7 +28,8 @@ type GapPlan = {
   checkAt?: number;
   settledAt?: number;
   watchingTail?: boolean;
-  interrupted?: Interruption;
+  interrupted?: Interruption[];
+  deferred?: number;
   holdUntil?: number;
   verifyThrough?: number;
 };
@@ -57,29 +40,62 @@ type Actions = {
   canFill(track: RecordingTrack): boolean;
   sync(): void;
   revision(): number;
+  localPlaybackCheckMs(): number;
   dispatched(rewind?: RecordingRewind): void;
   notice(status: "checking" | "failed" | "clear"): void;
 };
 
-function attemptsFor(track: RecordingTrack, gap: RecordingGap) {
-  // Count a shrinking internal gap once per seek. A moving recording
-  // frontier and disjoint dropouts each get their own attempts.
-  let count = 0;
-  for (const previous of track.attempts) {
-    if (previous.start < gap.end && gap.start < previous.end &&
-        (previous.end < track.duration || Math.abs(previous.start - gap.start) < 250)) count++;
-  }
-  return count;
-}
-
 export function createRecordingRetry(host: Host, view: Window, actions: Actions) {
   let plan: GapPlan | undefined;
+  let retryAfter = 0;
 
   function cancel() {
     const old = plan;
     plan = undefined;
     if (old?.timer !== undefined) view.clearTimeout(old.timer);
     old?.controller?.abort();
+  }
+
+  // Save a late interruption until the editor releases playback. Keep
+  // the original seek target, but wait for audio after the last gap.
+  function hold(gaps: Interruption[]) {
+    const revision = actions.revision();
+    if (!plan || plan.deferred !== revision) {
+      cancel();
+      plan = { index: 0, deferred: revision, interrupted: gaps };
+    }
+    schedule(plan);
+  }
+
+  // Tapping extends the deadline. A single timer suffices even for a
+  // long series of taps. Avoid a timer unless there's a gap waiting.
+  function schedule(work: GapPlan) {
+    const wait = retryAfter - view.performance.now();
+    if (wait > 0 && work.timer === undefined) work.timer = view.setTimeout(() => {
+      work.timer = undefined;
+      if (view.performance.now() < retryAfter) schedule(work);
+      else actions.sync();
+    }, wait);
+  }
+
+  function defer() {
+    retryAfter = view.performance.now() + retryCooldownMs;
+    if (plan?.interrupted && !plan.index) hold(plan.interrupted);
+  }
+
+  function suspend() {
+    // A seek already sent to Spotify still owns the next clock change.
+    if (plan?.seeking?.target !== undefined) return;
+    if (plan?.interrupted && !plan.index) hold(plan.interrupted);
+    else cancel();
+  }
+
+  function resume() {
+    // A layout effect may immediately block again. Re-check after
+    // that update, before the next 250 ms playback poll.
+    if (plan?.deferred !== undefined) queueMicrotask(() => {
+      if (plan?.deferred !== undefined) actions.sync();
+    });
   }
 
   function suppress() {
@@ -116,10 +132,11 @@ export function createRecordingRetry(host: Host, view: Window, actions: Actions)
     actions.notice("failed");
   }
 
-  function lookup(track: RecordingTrack, retry: boolean, interruption?: Interruption) {
-    const work: GapPlan = { index: 0 };
+  function lookup(track: RecordingTrack, retry: boolean, interruptions?: Interruption[], resumeAt?: number) {
+    const work: GapPlan = { index: 0, interrupted: interruptions };
+    const started = view.performance.now();
     plan = work;
-    if (!track.hasAudio && !interruption) {
+    if (!track.hasAudio && !interruptions) {
       work.gaps = [];
       work.watchingTail = retry;
       return;
@@ -136,7 +153,7 @@ export function createRecordingRetry(host: Host, view: Window, actions: Actions)
     work.timer = view.setTimeout(failed, lookupTimeoutMs);
     // A known interruption is missing from the current take already.
     // Check prior coverage without delaying the seek for a new save.
-    void (interruption ? Promise.resolve() : actions.flush()).then(() => {
+    void (interruptions ? Promise.resolve() : actions.flush()).then(() => {
       controller.signal.throwIfAborted();
       return actions.missing(track.uri, track.duration, controller.signal);
     }).then(gaps => {
@@ -144,12 +161,24 @@ export function createRecordingRetry(host: Host, view: Window, actions: Actions)
       view.clearTimeout(work.timer);
       work.timer = undefined;
       work.controller = undefined;
-      if (interruption) gaps = interruptedRange(track, gaps, interruption);
-      work.gaps = retry ? gaps.filter(gap => attemptsFor(track, gap) < maxGapRetries) : gaps;
-      if (!work.gaps.length) track.unavailableCount = 0;
-      else if (interruption) {
-        work.interrupted = interruption;
-        if (interruption.suspect) waitForShoulder(work, track.duration, interruption);
+      const available = (gap: RecordingGap) => attemptsFor(track, gap) < maxGapRetries;
+      if (interruptions) {
+        const urgent = interruptedRange(track, gaps, interruptions, available);
+        // An old take may already cover this loss, or this gap may have
+        // spent its attempts. Confirm any other earlier gaps after a save.
+        if (!urgent.some(available) && gaps.some(gap =>
+            gap.end < track.duration && gap.end <= host.position() && available(gap)))
+          return lookup(track, retry);
+        gaps = urgent;
+      }
+      work.gaps = retry ? gaps.filter(available) : gaps;
+      if (!work.gaps.length) {
+        work.interrupted = undefined;
+        track.unavailableCount = 0;
+      } else if (interruptions) {
+        if (view.performance.now() - started >= recordingProbeMs) resumeAt = host.position();
+        if (interruptions[0].suspect || resumeAt !== undefined || interruptions.length > 1)
+          waitForShoulder(work, track, resumeAt);
       }
       if (work.gaps.length < gaps.length) {
         logDiagnostic?.("creator", "recording-retry-exhausted", {
@@ -161,20 +190,9 @@ export function createRecordingRetry(host: Host, view: Window, actions: Actions)
     }).catch(failed);
   }
 
-  // Charge only the observed interval, even when the rest of the
-  // unwritten tail still appears as one large gap in storage.
-  function interruptedRange(track: RecordingTrack, gaps: RecordingGap[], { start, end }: Interruption) {
-    if (!track.hasAudio && !gaps.length) {
-      // A short track can reach its ending before the first save.
-      return [{ start, end, ending: true, seek: Math.max(0, Math.min(start - 1000, track.duration - 3000)) }];
-    }
-    const gap = gaps.find(gap => gap.start < end && start < gap.end);
-    return gap ? [{ ...gap, start: Math.max(start, gap.start), end: Math.min(end, gap.end) }] : [];
-  }
-
-  function waitForShoulder(work: GapPlan, duration: number, { end, latencyMs }: Interruption) {
-    // Save enough after a possible rest for the next pass to verify it.
-    const wait = Math.min(end + latencyMs + 280, duration - retryLeadMs) - host.position();
+  function waitForShoulder(work: GapPlan, track: RecordingTrack, resumeAt?: number) {
+    const position = verificationPosition(track, work.interrupted!, actions.localPlaybackCheckMs(), resumeAt);
+    const wait = position - host.position();
     view.clearTimeout(work.timer);
     work.holdUntil = undefined;
     if (wait > 0) {
@@ -187,7 +205,7 @@ export function createRecordingRetry(host: Host, view: Window, actions: Actions)
   // A definite interruption is stronger evidence than a buffered tail.
   function interrupted(track: RecordingTrack, gap: Interruption) {
     const { start, end, suspect, rate, blockOrigin } = gap;
-    if (plan?.seeking || start >= end || start >= track.duration) return;
+    if (plan?.seeking?.target !== undefined || start >= end || start >= track.duration) return;
     // Earlier gaps normally wait for a save. Keep their block timing
     // as well, since one retry can cover several interruptions.
     const related = track.blockGaps?.find(item => item.start < end && start < item.end);
@@ -197,23 +215,34 @@ export function createRecordingRetry(host: Host, view: Window, actions: Actions)
       if (gaps.length >= maxTrackRetries) gaps.shift();
       gaps.push({ start, end, rate, phase: blockOrigin % captureBlockFrames });
     }
-    if (plan?.controller || (end < track.duration - 2000 && !(known && plan?.interrupted)) ||
-        !actions.canFill(track) ||
-        (track.retryAt !== undefined && view.performance.now() < track.retryAt)) return;
+    if (end < track.duration - urgentTailMs && !(known && plan?.interrupted)) return;
+    // Several losses can arrive during one lookup, editor hold or
+    // device check. A covered or exhausted gap must not hide the next.
+    if (plan?.interrupted && !plan.index) {
+      const observed = plan.interrupted;
+      if (observed.length === maxTrackRetries) observed.pop();
+      observed.push(gap);
+      if (plan.holdUntil !== undefined) {
+        waitForShoulder(plan, track);
+        if (plan.holdUntil === undefined) actions.sync();
+      }
+      return;
+    }
+    if (plan?.seeking) return;
     if (suspect) {
-      // A second gap can begin before the first has enough audio
-      // after it. Cover both shoulders with the same rewind.
-      if (plan?.holdUntil !== undefined) return waitForShoulder(plan, track.duration, gap);
       // Stable zeros can be a musical rest. A moving interval or
       // another whole-block stall still needs an independent take.
-      const previous = plan?.interrupted;
+      const previous = plan?.interrupted?.[0];
       const moved = previous?.suspect && previous.start < end && start < previous.end &&
         Math.round(Math.max(Math.abs(previous.start - start), Math.abs(previous.end - end)) * rate / 1000) > 1;
       if (!known && !moved && (end + (related ? 0 : 20) <= (plan?.verifyThrough ?? 0) ||
           track.attempts.some(gap => gap.start < end && start < gap.end))) return;
     }
+    if (!actions.canFill(track) || (track.retryAt !== undefined && view.performance.now() < track.retryAt)) {
+      return hold([gap]);
+    }
     cancel();
-    lookup(track, true, gap);
+    lookup(track, true, [gap]);
   }
 
   function arrived(work: GapPlan) {
@@ -244,8 +273,9 @@ export function createRecordingRetry(host: Host, view: Window, actions: Actions)
     work.timer = view.setTimeout(failed, seekTimeoutMs);
     void host.seek(to, () => {
       if (plan !== work || work.seeking !== request || request.target !== undefined) return false;
-      if (!actions.canFill(track) || actions.revision() !== revision) {
-        cancel();
+      if (actions.revision() !== revision || !actions.canFill(track)) {
+        if (retry && actions.revision() === revision) suspend();
+        else cancel();
         return false;
       }
       view.clearTimeout(work.timer);
@@ -291,6 +321,12 @@ export function createRecordingRetry(host: Host, view: Window, actions: Actions)
       if (retry) track.retryAt = Math.max(track.retryAt ?? 0, now + 400);
     }
     if (track.retryAt !== undefined && now < track.retryAt) return;
+    if (plan?.deferred !== undefined) {
+      const { interrupted: gaps, deferred } = plan;
+      cancel();
+      if (retry && gaps && deferred === actions.revision() && position >= gaps[0].start)
+        return lookup(track, true, gaps, position);
+    }
     // A save from the previous take can announce a gap as the player
     // resumes. Allow one pause buffer for a second gap to arrive.
     if (track.resumeCheck !== undefined) {
@@ -327,7 +363,7 @@ export function createRecordingRetry(host: Host, view: Window, actions: Actions)
       if (work.interrupted) {
         // A single rewind can verify multiple nearby rests. Do not
         // restart midway through a region the last pass already played.
-        work.verifyThrough = host.position() - work.interrupted.latencyMs;
+        work.verifyThrough = host.position() - work.interrupted[0].latencyMs;
         work.checkAt = track.duration;
         return;
       }
@@ -355,5 +391,8 @@ export function createRecordingRetry(host: Host, view: Window, actions: Actions)
     return request?.target !== undefined && Math.abs(position - request.target) >= request.tolerance;
   }
 
-  return { sync, saved, cancel, suppress, interrupted, waitingForSeek };
+  return {
+    sync, saved, cancel, suspend, resume, defer, suppress, interrupted, waitingForSeek,
+    ready: () => view.performance.now() >= retryAfter,
+  };
 }

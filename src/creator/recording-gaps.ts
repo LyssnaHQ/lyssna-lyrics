@@ -1,0 +1,91 @@
+import type { RecordingGap } from "./captured-replay";
+import { minimumShoulderMs, recordingProbeMs, recordingSearchMs } from "./recording-alignment";
+import type { BlockGap } from "./recording-blocks";
+
+export const maxGapRetries = 3;
+export const maxTrackRetries = 12;
+export const retryLeadMs = 65;
+export const urgentTailMs = 2000;
+
+export type RecordingTrack = {
+  uri: string;
+  duration: number;
+  complete?: boolean;
+  hasAudio?: boolean;
+  advancing?: boolean;
+  attempts: RecordingGap[];
+  unavailableCount: number;
+  missingFrames: number;
+  blockGaps?: BlockGap[];
+  through?: number;
+  lastPosition?: number;
+  retryAt?: number;
+  resumeCheck?: number;
+};
+
+export type Interruption = {
+  start: number; end: number; suspect: boolean;
+  rate: number; latencyMs: number; blockOrigin?: number;
+};
+
+export function attemptsFor(track: RecordingTrack, gap: RecordingGap) {
+  // Count a shrinking internal gap once per seek. A moving recording
+  // frontier and disjoint dropouts each get their own attempts.
+  let count = 0;
+  for (const previous of track.attempts) {
+    if (previous.start < gap.end && gap.start < previous.end &&
+        (previous.end < track.duration || Math.abs(previous.start - gap.start) < 250)) count++;
+  }
+  return count;
+}
+
+// Charge only the observed interval, even when the rest of the
+// unwritten tail still appears as one large gap in storage.
+export function interruptedRange(track: RecordingTrack, gaps: RecordingGap[], observed: Interruption[],
+  available: (gap: RecordingGap) => boolean) {
+  let spent: RecordingGap | undefined;
+  // A short track can reach its ending before the first save.
+  if (!track.hasAudio && !gaps.length)
+    gaps = [{ start: 0, end: track.duration, ending: true, seek: Math.max(0, track.duration - 3000) }];
+  for (const { start, end } of observed) {
+    for (const gap of gaps) {
+      if (gap.start >= end) break;
+      if (gap.end <= start) continue;
+      const lost = { ...gap, start: Math.max(start, gap.start), end: Math.min(end, gap.end) };
+      if (available(lost)) return [lost];
+      spent ??= lost;
+    }
+  }
+  return spent ? [spent] : [];
+}
+
+// Before rewinding, capture enough audio on the far side of any
+// possible rest for the next pass to compare both stereo channels.
+export function verificationPosition(track: RecordingTrack, observed: Interruption[], checkMs: number, resumeAt?: number) {
+  const first = observed[0];
+  const end = observed.reduce((latest, gap) => Math.max(latest, gap.end), first.end);
+  const signal = end + first.latencyMs;
+  const { duration } = track;
+  const quick = checkMs < 15;
+
+  // A fast local check leaves time for adjacent dropouts to arrive.
+  // A slower check needs a head start, while keeping the comparison
+  // window intact. Only a single rest near the end can use a short probe.
+  let through = signal + recordingSearchMs + recordingProbeMs;
+  if (!quick) {
+    const grouped = end > first.end || track.blockGaps?.some(block =>
+      block.end <= first.start && first.start - block.end < recordingProbeMs);
+    const shoulder = grouped ? recordingProbeMs : Math.max(minimumShoulderMs, duration - recordingSearchMs - end + 1);
+    through = Math.min(signal + 320, Math.max(signal + Math.min(shoulder, recordingProbeMs), duration - 320));
+  }
+  if (resumeAt !== undefined) {
+    const latest = duration - (quick ? 180 : 320);
+    through = Math.max(through, Math.min(resumeAt + 2 * recordingProbeMs, latest));
+  }
+  // A second dropout can finish exactly at the usual deadline. Keep
+  // a minimum right shoulder when the device can still answer in time.
+  const latest = duration - retryLeadMs;
+  if (quick && signal + minimumShoulderMs < duration - retryLeadMs / 2)
+    return Math.min(through, Math.max(latest, signal + minimumShoulderMs));
+  return Math.min(through, latest);
+}

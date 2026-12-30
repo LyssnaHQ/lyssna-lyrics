@@ -78,7 +78,7 @@ class LiveSpectrumProcessor extends AudioWorkletProcessor {
       return true;
     }
     this.blockFrames = left.length;
-    const resumed = currentFrame !== this.nextBlock;
+    const resumed = this.nextBlock !== undefined && currentFrame !== this.nextBlock;
     if (this.replayOffset && resumed) this.sendReplay();
     this.nextBlock = currentFrame + left.length;
 
@@ -108,7 +108,7 @@ class LiveSpectrumProcessor extends AudioWorkletProcessor {
       const quiet = left[last] === 0 && right[last] === 0;
       if (resumed || (take.quiet && !quiet)) {
         this.sendReplay();
-        take.alertFrom = this.nextBlock + this.replay.length / 2;
+        take.alertFrom = this.nextBlock + Math.round(sampleRate * .02);
       }
       take.quiet = quiet;
     }

@@ -5,7 +5,7 @@ import { openingConfirmationMs, recordingOrigin } from "./recording-origin";
 export type TakeClock = {
   id: number; duration: number; from: number; pending: ReplayBatch[];
   opening: boolean; confirmLead?: boolean; latencyMs?: number;
-  origin?: number; offsets: number[]; sampledAt: number;
+  earlyOffset?: number; origin?: number; offsets: number[]; sampledAt: number;
   clockStart?: number; initialSpreadMs?: number; initialOriginFrame?: number;
 };
 
@@ -49,19 +49,30 @@ export function recordingClock(context: AudioContext, reported?: number) {
   function sample(take: TakeClock, ms: number, audioMs: number, now: number) {
     // At the duration limit the player clock stops while the render
     // clock drains. Keep the last offsets from moving audio.
-    if (toFrame(ms) >= toFrame(take.duration) && take.offsets.length) {
-      take.origin = estimateOrigin(take);
+    const position = toFrame(ms);
+    const end = toFrame(take.duration);
+    if (position >= end) {
+      // A seek into the last buffer can end before sampling starts.
+      // Without a live reading, place its first frame beyond the end.
+      if (!take.offsets.length) take.opening = false;
+      take.origin = estimateOrigin(take) ?? take.earlyOffset ?? end - take.from;
       return;
     }
-    if (audioMs - take.sampledAt < 15 || toFrame(audioMs) < take.from) return;
+    if (audioMs - take.sampledAt < 15) return;
     const latencyMs = Math.min(maxLatencyMs, Math.max(0, delay(now) - correction * 1000 / sampleRate));
     take.latencyMs = latencyMs;
-    take.clockStart ??= audioMs;
-    take.sampledAt = audioMs;
     // Round latency independently. Negative half-frame ties can move
     // the whole take a frame late.
+    const audio = toFrame(audioMs);
+    const offset = position - audio - toFrame(latencyMs);
+    if (audio < take.from) {
+      take.earlyOffset = offset;
+      return;
+    }
+    take.clockStart ??= audioMs;
+    take.sampledAt = audioMs;
     const offsets = take.offsets;
-    offsets.push(toFrame(ms) - toFrame(audioMs) - toFrame(latencyMs));
+    offsets.push(offset);
     if (offsets.length < clockSamples) return;
     if (offsets.length > clockSamples) offsets.shift();
 
@@ -112,6 +123,7 @@ export function recordingClock(context: AudioContext, reported?: number) {
     lead = 0;
     if (!next) return;
     for (let i = 0; i < next.offsets.length; i++) next.offsets[i] -= change;
+    if (next.earlyOffset !== undefined) next.earlyOffset -= change;
     if (next.origin !== undefined) next.origin -= change;
     if (next.initialOriginFrame !== undefined) next.initialOriginFrame -= change;
     if (next.latencyMs !== undefined) next.latencyMs += change * 1000 / sampleRate;
