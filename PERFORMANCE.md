@@ -779,6 +779,10 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 791d047b | Schedule active fills and reuse vocal ordering | 831,053 | 591.47 |
 | 5fa4cf5e | Share playback samples across lyric views | 831,013 | 591.40 |
 | a35b2773 | Keep floating words mounted through their fade | 831,005 | 591.41 |
+| 65fe6856 | Reuse idle Creator row groups during playback | 831,145 | 591.51 |
+| e49d99b0 | Isolate Creator row inputs and actions | 831,337 | 591.68 |
+| df9c7d1f | Limit Creator line edits to the affected range | 831,553 | 591.81 |
+| 5b781b46 | Share startup compression with private panels | 831,531 | 591.80 |
 
 ## Clean builds at 6761838c
 
@@ -2888,6 +2892,28 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - Production React 19.3.1 in Chromium 161.0.8219.4 with generated words, deterministic frame steps, resize deliveries, timers and two message turns after each step. In 11 rotating rounds after two warmups, median totals for 180 half-second steps were 135.735 vs 129.170 ms, duets 190.025 vs 178.110 and single lines 59.280 vs 57.705. With repeated jumps at 85 ms intervals, 263.015 vs 208.820 ms. Keeping every expiration render took 213.925 ms on those jumps. These are synthetic elapsed times including React and layout, outside Spotify.
 - Across ten scenarios the existing transforms, controls, countdowns, roles and active syllable styles matched. The spaced sample went from 102 to 80 renders and stopped remounting 49 exiting buttons. It kept 113 previously blank transforms on fading words and 10 on returning words. Five further 326-step sequences each exercised six song replacements. No stale fading words on swap or pending timers or resize observers on close.
 - Private 575,048 to 574,856 bytes, gzip 411,906 to 411,760, Brotli quality 4 from 409,724 to 410,338 and quality 5 from 409,705 to 409,571. Regular 831,013 to 831,005, gzip 603,930 to 603,918. The private panel files and startup tables matched. The Kawarp placeholder removed 7,944 private bytes and 5,979 gzip. Fresh imports in 85 rounds took 11.895 vs 11.800 ms private and 12.530 vs 12.410 regular. With all four panels in 48 rounds, 27.315 vs 27.200 and 26.240 vs 26.175. Rebuilt from a clean archive with both companions and verified five reading assets.
+
+## TTML Creator playback and controls
+
+- At 65fe6856 group 16 consecutive row elements without adding any DOM wrappers. Reuse a group only if its length and every element match, including event handlers. Skip the separate reading scan for fully aligned drafts. At e49d99b0 keep action buttons, selection and word entry in row-controls.tsx. The controls read the latest committed commands on interaction. Reuse the context menu's row removal and cursor adjustment.
+- Chromium 161.0.8219.4, production React 19.3.1, compiled Creator row JSX with a generated draft, controlled clock, ten nearby rows when windowed, stub icons and simulated parent callbacks. Across 19 rotating rounds after warmup, the following medians cover 120 updates in ms. Original, grouped, then grouped with separate controls. A 120-line draft took 2.435, 1.920 and 1.630. For 500 lines it was 4.765, 2.235 and 1.930. For 2,100 lines, 15.100, 4.150 and 3.890. With 1,000 lines of overlapping voices and split readings, 9.090, 3.585 and 3.270. For jumps across 900 lines, 5.465, 1.255 and 1.215.
+- A refreshed parent and tap every update on 160 lines took 23.910, 23.810 and 19.640 ms. For 900 lines it was 40.940, 41.660 and 36.680. In writing mode, 28.265, 28.655 and 23.775. Groups alone could slow frequent edits. Rebuilding all idle cards before live ones also duplicated work. Compared sizes from 4 to 64, separate inputs and separate action buttons. These measurements include React commits but exclude Spotify, real scrolling and system input latency.
+- Matched markup, selection, focused input text, cursor range, follow events and fresh click handlers at 1,344 positions in eight scenarios. Five further scenarios matched 2,810 logged actions with line changes, locks, word entry, composition, Escape, Backspace, dragging, line flags and deletion. Repeated the latter with the line edit changes below.
+
+## Editing Creator rows
+
+- At df9c7d1f use one immutable splice for a single row, carry a heading to the next row or retain it as an empty section, and compact only the selected range plus one neighbour for small groups. Large selections collect the survivors in one pass. Clone each pasted word and use concatenation for large pastes to avoid argument limits. Marking a copy with temporary rows cost extra work on dense selections. Building a separate array of just the affected range slowed widely separated deletions.
+- Generated 1,300 drafts with headings, singers, partial timestamps, readings, spacing and out-of-range selections. Compared values, original inputs and reuse of line, word and array references across 18,200 operations. Also pasted 80,000 copies and checked independent word objects.
+- Chromium, median microseconds per operation in 23 alternating rounds. On 1,000 lines, inserting a blank row went from 1.291 to 0.127, duplication from 1.782 to 0.346, pasting six rows from 2.300 to 0.791 and removing a heading row from 11.336 to 0.346. Dropping three neighbours took 12.455 vs 0.246, three distant rows 10.355 vs 4.573, and half the rows 10.273 vs 5.655. On 24 lines removing three neighbours took 0.252 vs 0.114. The unchanged append operation on 1,000 lines took 0.409 vs 0.418.
+- Together the three commits moved the private plugin from 574,856 to 574,852 bytes and its Creator asset from 127,223 to 127,696. Regular went from 831,005 to 831,553. Only the subsequent compressed asset is needed for this private update.
+
+## Cached panel compression
+
+- At 5b781b46 encode each private panel as an independent script with its own vocabulary. Check SHA-256 before reading the size and compressed data. Reuse the startup decoder with fresh state per import. Keep binding tables in the plugin so an unrelated startup change can reuse a downloaded panel. This format change requires one new download of all three assets.
+- On identical inputs, Creator went from 127,696 to 118,498 bytes, Review from 46,891 to 46,656 and Wrapped from 49,435 to 48,223. Together 224,022 to 213,377. Selected a single frequency-based ranking after comparing punctuation training, dictionary sizes and table counts. A dynamic table count sometimes increased startup size. Node 26.12.1 median packing time for all three assets increased from 105.932 to 225.538 ms across 15 alternating rounds, matching both sets of production files byte for byte.
+- Private 574,852 to 574,500 bytes, gzip 411,758 to 411,648 and Brotli quality 5 from 409,585 to 409,438. With all three panel files, raw 798,874 to 787,877. Regular 831,553 to 831,531, gzip 604,388 to 604,391. The Kawarp placeholder removed 7,976 private bytes and 5,983 gzip.
+- Chromium 161.0.8219.4, local responses. In 85 rotating rounds median startup took 12.395 vs 12.325 ms private and 12.275 vs 12.390 regular. Including all four panels in 48 rounds took 27.075 vs 26.475 private and 26.170 vs 25.900 regular. With WebAssembly, native base64, weak references and the temporary window binding blocked, private startup plus opening all panels took 43.570 vs 44.565 ms. No general startup speed claim.
+- Matched four decoded bodies and the startup data table for both variants. Exercised all 24 panel orders, shared requests, simultaneous openings, damaged downloads, import retries and revoked object URLs. In 36 additional private rounds rotated a failed Wasm read among the downloaded panels with the temporary window binding blocked. Clean archive matched the regular build and built both companions. Verified all five reading assets.
 
 ## Follow-up measurements
 
