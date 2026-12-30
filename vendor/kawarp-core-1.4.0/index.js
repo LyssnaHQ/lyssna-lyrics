@@ -252,6 +252,7 @@ export default class Kawarp extends Surface {
         this.isPlaying = false;
         this.renderFrame();
         this.isPlaying = sampleVideo;
+        if (!sampleVideo) this.sampler?.releaseWhenIdle();
     }
     renderFrame() {
         const now = performance.now();

@@ -7,6 +7,8 @@ const VIDEO_SMOOTHING_MS = 100;
 const VIDEO_SEEK_THRESHOLD_SECONDS = 0.25;
 // Time constants after the last video frame before easing snaps and goes idle
 const VIDEO_SMOOTHING_SETTLE_RESPONSES = 8;
+// Avoid reallocating video input buffers on quick window switches.
+const INPUT_IDLE_MS = 30_000;
 
 // Each video owns its callbacks, sampling clock and intermediate textures.
 // The renderer keeps the last displayed album when the video is detached.
@@ -16,6 +18,7 @@ export class VideoSampler {
     #callbackId = null;
     #uploadTexture = null;
     #stages = [];
+    #idleTimer;
     // The output shader reads these two blurred colors and the weight
     // of the older one when advance() returns this sampler.
     from = null;
@@ -58,16 +61,38 @@ export class VideoSampler {
             this.#processFrame(performance.now(), this.video.currentTime, !first);
         }
     }
-    suspend() {
+    // Once a sample reaches the blur, the album and its easing endpoints
+    // are self-contained. Keep an upload that is still waiting for a draw.
+    releaseWhenIdle() {
+        if (this.#idleTimer || !this.#uploadTexture) return;
+        this.#idleTimer = setTimeout(() => {
+            this.#idleTimer = undefined;
+            if (this.#smoothingTarget === this.#uploadTexture) return;
+            this.#engine.deleteTexture(this.#uploadTexture);
+            this.#uploadTexture = null;
+            this.#engine.setStageStorage(this.#stages, false);
+        }, INPUT_IDLE_MS);
+    }
+    #cancelRelease() {
+        if (!this.#idleTimer) return;
+        clearTimeout(this.#idleTimer);
+        this.#idleTimer = undefined;
+    }
+    #stopListening() {
         if (this.#callbackId !== null) {
             this.video.cancelVideoFrameCallback(this.#callbackId);
             this.#callbackId = null;
         }
         this.video.removeEventListener("pause", this.#requestFrame);
+    }
+    suspend() {
+        this.#stopListening();
         this.#framePending = true;
+        this.releaseWhenIdle();
     }
     dispose(keepFrame) {
-        this.suspend();
+        this.#stopListening();
+        this.#cancelRelease();
         if (!keepFrame) this.weight = null;
         this.#releaseTargets();
         if (this.#uploadTexture) this.#engine.deleteTexture(this.#uploadTexture);
@@ -114,10 +139,13 @@ export class VideoSampler {
         const { videoWidth, videoHeight } = video;
         if (!videoWidth || !videoHeight) return;
         try {
+            this.#cancelRelease();
             const reset = this.#prepareTargets(videoWidth, videoHeight);
-            const snap = reset || !engine.isPlaying || (paused ?? video.paused) || this.#seeked(now, mediaTime);
+            paused ??= video.paused;
+            const snap = reset || !engine.isPlaying || paused || this.#seeked(now, mediaTime);
             if (!snap && !this.to)
                 this.#prepareSmoothing();
+            this.#uploadTexture ??= engine.createTexture();
             engine.upload(video, this.#uploadTexture);
             // Advance on a fixed cadence. Restart after falling behind.
             this.#sampleSlot = now - this.#sampleSlot > VIDEO_INTERVAL_MS * 2
@@ -134,6 +162,7 @@ export class VideoSampler {
             }
             // Paused seeks have no animation loop to display the new frame.
             if (drawIfStopped && !engine.isPlaying) engine.render();
+            if (paused) this.releaseWhenIdle();
         } catch (error) {
             this.#fail(error);
         }
@@ -208,14 +237,14 @@ export class VideoSampler {
             engine.processNewImage(frame, engine.isPlaying);
         }
     }
-    // A new source or shape has no color history to blend from.
+    // Resuming a matching source keeps its color history. A new shape resets it.
     #prepareTargets(videoWidth, videoHeight) {
         const engine = this.#engine;
         if (videoWidth === this.#sourceWidth && videoHeight === this.#sourceHeight) {
+            if (!this.#uploadTexture) engine.setStageStorage(this.#stages, true);
             return false;
         }
         this.#releaseTargets();
-        this.#uploadTexture ??= engine.createTexture();
         const { sampleWidth, sampleHeight } = this.#options;
         let width = videoWidth;
         let height = videoHeight;

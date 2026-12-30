@@ -189,6 +189,20 @@ export class Surface {
         gl.texParameteri(GL.TEXTURE_2D, GL.TEXTURE_MIN_FILTER, GL.LINEAR);
         return texture;
     }
+    // Keep the framebuffer and texture attached across long pauses.
+    // Restore each target in the format it used before going idle.
+    setStageStorage(stages, active) {
+        for (const target of stages) this.#setStorage(target, active);
+        // A hidden canvas might not submit another frame for hours.
+        if (!active) this.gl.flush();
+    }
+    #setStorage({ texture, width, height, type }, active) {
+        const gl = this.gl;
+        this.#bindPrimary(texture);
+        const format = this.gl2 ? (type === GL.UNSIGNED_BYTE ? GL.RGBA8 : GL.RGBA16F) : GL.RGBA;
+        gl.texImage2D(GL.TEXTURE_2D, 0, format, active ? width : 0, active ? height : 0,
+            0, GL.RGBA, type, null);
+    }
     createFramebuffer(width, height) {
         this.#screenWidth = 0;
         const gl = this.gl;
@@ -198,19 +212,17 @@ export class Surface {
             this.deleteTexture(texture);
             creationFailed("framebuffer");
         }
-        // WebGL1 uses RGBA for both formats. WebGL2 uses sized formats.
-        const half = this.halfFloatType;
-        const rgba8 = this.gl2 ? GL.RGBA8 : GL.RGBA;
-        const format = half && this.gl2 ? GL.RGBA16F : rgba8;
-        gl.texImage2D(GL.TEXTURE_2D, 0, format, width, height, 0, GL.RGBA, half || GL.UNSIGNED_BYTE, null);
+        const target = { framebuffer, texture, width, height, type: this.halfFloatType || GL.UNSIGNED_BYTE };
+        this.#setStorage(target, true);
         gl.bindFramebuffer(GL.FRAMEBUFFER, framebuffer);
         gl.framebufferTexture2D(GL.FRAMEBUFFER, GL.COLOR_ATTACHMENT0, GL.TEXTURE_2D, texture, 0);
         // Some drivers allow sampling half floats but cannot render to them.
-        if (half && gl.checkFramebufferStatus(GL.FRAMEBUFFER) !== GL.FRAMEBUFFER_COMPLETE) {
+        if (this.halfFloatType && gl.checkFramebufferStatus(GL.FRAMEBUFFER) !== GL.FRAMEBUFFER_COMPLETE) {
             this.halfFloatType = null;
-            gl.texImage2D(GL.TEXTURE_2D, 0, rgba8, width, height, 0, GL.RGBA, GL.UNSIGNED_BYTE, null);
+            target.type = GL.UNSIGNED_BYTE;
+            this.#setStorage(target, true);
         }
-        return { framebuffer, texture, width, height };
+        return target;
     }
     applyFloatDrawingBuffer() {
         const gl = this.gl2;
