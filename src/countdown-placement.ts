@@ -1,201 +1,139 @@
-import { useLayoutEffect, useRef, useState } from "react";
-import type { Place } from "./world-midnights";
+import { useLayoutEffect, useRef } from "react";
 
-type CityRow = { ids: number[]; scale: number };
-
-// Measure in layout pixels. The clock, timeline and city rows share the
-// outer Canvas transform, so it must not enter the fit calculation.
-function cityRows(clock: HTMLElement, places: Place[]): CityRow[] {
-  const bar = clock.querySelector<HTMLElement>(".new-year-world");
-  const row = clock.querySelector<HTMLElement>(".new-year-places");
-  if (!bar?.offsetWidth || !row) return [];
-  const width = parseFloat(getComputedStyle(bar).width);
-  const gap = parseFloat(getComputedStyle(row).columnGap);
-  const widths: number[] = [];
-  clock.querySelectorAll<HTMLElement>(".new-year-places > .new-year-place").forEach(node => {
-    widths[Number(node.dataset.place)] = parseFloat(getComputedStyle(node).width);
-  });
-
-  if (places.some((_, i) => !widths[i])) return [];
-  const rows: CityRow[] = [];
-  const shown = places.map(() => 0);
-  const ids = places.map((_, i) => i);
-  // Give long names first choice of a short companion. Allow repeated
-  // countries when a time zone has only one flag or other flags won't fit.
-  ids.sort((a, b) => widths[a] - widths[b]);
-  for (const first of [...ids].reverse()) {
-    if (shown[first]) continue;
-    const group = [first];
-    const flags = new Set([places[first].Flag]);
-    let used = widths[first];
-    while (true) {
-      const room = width / 0.82 - used - gap;
-      const candidates = ids.filter(i => !group.includes(i) && widths[i] <= room);
-      if (!candidates.length) break;
-      // Reserve space for as many shorter names as still fit. A longer
-      // companion can only replace one if it preserves that count.
-      let spare = room;
-      let count = 0;
-      for (const id of candidates) {
-        if (widths[id] > spare) break;
-        spare -= widths[id] + gap;
-        count++;
-      }
-      const limit = widths[candidates[count - 1]] + spare + gap;
-      const distance = (i: number) => Math.abs(width - used - gap - widths[i]);
-      const choices = candidates.filter((id, index) => index < count || widths[id] <= limit);
-      choices.sort((a, b) =>
-        Number(flags.has(places[a].Flag)) - Number(flags.has(places[b].Flag)) ||
-        shown[a] - shown[b] || distance(a) - distance(b));
-      const next = choices[0];
-      group.push(next);
-      flags.add(places[next].Flag);
-      used += gap + widths[next];
-    }
-    for (const id of group) shown[id]++;
-    rows.push({ ids: group, scale: Math.min(1.12, width / used) });
-  }
-  return rows;
-}
-
-// Both containers share a bottom edge. Layout offsets ignore our translations.
-function stackCanvasRows(details: HTMLElement, clock: HTMLElement, available: number) {
-  const split = available < details.offsetWidth;
-  if (split) {
-    details.style.setProperty("--canvas-song-width", (details.offsetWidth - available - 12) + "px");
-    details.dataset.besideClock = "";
-  }
-  const metadata = split ? [] : Array.from(details.querySelectorAll<HTMLElement>(".lyrics-title, .lyrics-artists"));
-  const countdown = Array.from(clock.querySelectorAll<HTMLElement>(":scope > *"));
-  function measure(node: HTMLElement, song: boolean) {
-    const parent = song ? details : clock;
-    const scale = song ? 1 : Math.min(1, available / Math.max(1, node.offsetWidth));
-    const center = parent.offsetHeight - node.offsetTop - node.offsetHeight / 2;
-    return { node, song, center, scale, width: node.offsetWidth * scale, height: node.offsetHeight * scale };
-  }
-  // Stack bottom up. Keep the cities and progress bar together as one group.
-  const timer = countdown.reverse().map(node => measure(node, false));
-  const groups = [timer, ...metadata.map(node => [measure(node, true)])];
-  const width = (group: typeof timer) => Math.max(...group.map(row => row.width));
-  const rows = groups.sort((a, b) => width(b) - width(a)).flat();
-  let bottom = 0;
-  for (const [index, row] of rows.entries()) {
-    if (index) bottom += row.song && rows[index - 1].song ? 4 : 9;
-    const shift = row.center - bottom - row.height / 2;
-    row.node.style.setProperty("--canvas-row-shift", shift + "px");
-    if (!row.song) row.node.style.setProperty("--canvas-row-scale", String(row.scale));
-    bottom += row.height;
-  }
-  return () => {
-    details.style.removeProperty("--canvas-song-width");
-    delete details.dataset.besideClock;
-    for (const { node } of rows) {
-      node.style.removeProperty("--canvas-row-shift");
-      node.style.removeProperty("--canvas-row-scale");
-    }
-  };
-}
-
-export function useCountdownPlacement(docked: boolean, trackId: string, places?: Place[]) {
+/** Seats the clock along the top of a Canvas, or at the foot of a cover. Over a
+ *  cover it also finds the spot under the title it moves to while the full
+ *  screen controls need the artwork. */
+export function useCountdownPlacement(docked: boolean, trackId: string) {
   const ref = useRef<HTMLDivElement>(null);
-  const [layout, setLayout] = useState<{ places: Place[]; rows: CityRow[] }>();
   useLayoutEffect(() => {
     const clock = ref.current;
     const page = clock?.closest<HTMLElement>(".lyrics-page");
     if (!clock || !page || !docked) return;
 
-    let clearRows: (() => void) | undefined;
-    function place() {
-      if (!clock || !page) return;
-      clearRows?.();
-      clearRows = undefined;
-      const album = page.querySelector<HTMLElement>(".lyrics-album");
-      const details = album?.querySelector<HTMLElement>(".lyrics-instrumental-details, .lyrics-details");
-      delete clock.dataset.dock;
-      delete clock.dataset.centred;
-      let available = Math.min(page.clientWidth - 56, page.clientWidth * 0.36);
-      function fitCities() {
-        if (!clock || !places) return;
-        const rows = cityRows(clock, places);
-        if (!rows.length) return;
-        setLayout(old => old?.places === places && old.rows.length === rows.length &&
-          old.rows.every((row, i) => row.scale === rows[i].scale && row.ids.join() === rows[i].ids.join()) ? old : { places, rows });
-      }
-      if (page.matches(".narrow, .no-artwork")) return;
-      if (!album?.offsetWidth) return fitCities();
-      const canvas = album.querySelector<HTMLElement>(
-        ":scope > .lyrics-canvas-cover",
-      );
-      let size: number;
-      if (page.matches(".canvas-lyrics, .instrumental-canvas") && canvas?.offsetWidth && details?.offsetWidth) {
-        const right = page.classList.contains("artwork-right");
-        const edge = right ? page.clientWidth - details.offsetLeft - details.offsetWidth : details.offsetLeft;
-        const centred = page.classList.contains("instrumental-canvas");
-        available = centred ? Math.min(details.offsetWidth, page.clientWidth * 0.9) : details.offsetWidth;
-        // Leave room for a separate song column on wide Canvas views.
-        if (!centred && available >= 560) available = Math.round(available * 0.56);
-        if (centred) clock.dataset.centred = "";
-        size = Math.min(available / 5, page.clientWidth * 0.06, page.clientHeight * 0.09, 92);
-        clock.style.setProperty("--clock-edge", (centred ? page.clientWidth / 2 : edge) + "px");
-        const bottom = page.clientHeight - details.offsetTop + (centred ? size * 0.42 : -details.offsetHeight);
-        clock.style.setProperty("--clock-bottom", bottom + "px");
-        clock.dataset.dock = "canvas";
-      } else {
-        const bottom = album.offsetTop + album.offsetHeight;
-        const room = page.clientHeight - bottom;
-        // The clock stands about two and a half digits tall, plus a gap on each side.
-        size = Math.min(album.offsetWidth / 6, room / 3.4, 76);
-        if (size < 26) return fitCities();
-        available = album.offsetWidth;
-        clock.style.setProperty("--clock-edge", album.offsetLeft + "px");
-        clock.style.setProperty("--clock-width", album.offsetWidth + "px");
-        clock.style.setProperty(
-          "--clock-top",
-          bottom + Math.min(size * 0.7, (room - size * 2.5) / 2) + "px",
-        );
-        clock.dataset.dock = "cover";
-      }
-      clock.style.setProperty("--clock-size", size + "px");
-      // On wide Canvas layouts the percentage is a ceiling.
-      const beside = clock.dataset.dock === "canvas" && !clock.hasAttribute("data-centred") && details;
-      if (beside && available < beside.offsetWidth) {
-        const time = clock.querySelector<HTMLElement>(".new-year-time");
-        if (time?.offsetWidth) available = Math.min(available, time.offsetWidth);
-      }
-      fitCities();
-      if (beside) {
-        clearRows = stackCanvasRows(beside, clock, available);
+    const shade = page.querySelector<HTMLElement>(":scope > .new-year-shade");
+    const parts = shade ? [clock, shade] : [clock];
+    // A popout keeps painting while Spotify's own window is hidden.
+    const view = page.ownerDocument.defaultView ?? window;
+    let frame = 0;
+
+    function set(values: Record<string, number>) {
+      for (const part of parts)
+        for (const [name, value] of Object.entries(values))
+          part.style.setProperty(`--clock-${name}`, value + "px");
+    }
+    function mark(name: string, value?: string) {
+      for (const part of parts) {
+        if (value === undefined) delete part.dataset[name];
+        else part.dataset[name] = value;
       }
     }
 
-    const resize = new ResizeObserver(place);
+    function place() {
+      frame = 0;
+      if (!clock || !page) return;
+      const album = page.querySelector<HTMLElement>(".lyrics-album");
+      const centred = page.classList.contains("instrumental-canvas");
+      const canvas = centred || page.classList.contains("canvas-lyrics");
+      const art = page.querySelector<HTMLElement>(
+        canvas ? ".lyrics-canvas-cover" : ".lyrics-media > .cover",
+      );
+      if (!album || !art?.offsetWidth || page.matches(".narrow, .no-artwork")) {
+        mark("dock");
+        return;
+      }
+      const pageW = page.clientWidth;
+      const pageH = page.clientHeight;
+      const outer = page.getBoundingClientRect();
+      const zoom = outer.width / page.offsetWidth || 1;
+      if (canvas) {
+        const details = album.querySelector<HTMLElement>(".lyrics-details");
+        const right = page.classList.contains("artwork-right");
+        const inset = details
+          ? (right
+              ? pageW - details.offsetLeft - details.offsetWidth
+              : details.offsetLeft) + 6.4
+          : 28;
+        const edge = centred ? 28 : inset;
+        const body = page.querySelector<HTMLElement>(".lyrics-body");
+        let room = pageW * 0.44 - edge;
+        if (centred) room = pageW * 0.5;
+        else if (body?.offsetWidth)
+          room =
+            (right
+              ? pageW - body.offsetLeft - body.offsetWidth
+              : body.offsetLeft) -
+            edge -
+            24;
+        const width = Math.max(220, Math.min(room, pageW * 0.4, pageH * 0.95));
+        // Side by side, the city names would be too small to read here.
+        const compact = width < 500;
+        set({
+          edge: centred ? (pageW - width) / 2 : edge,
+          width,
+          top: Math.min(48, Math.max(20, edge)),
+          size: centred
+            ? Math.min(pageW * 0.045, pageH * 0.055, 64)
+            : compact
+              ? Math.min(44, width / 8)
+              : width / 11,
+        });
+        mark(
+          "compact",
+          compact && !centred ? (width < 370 ? "tight" : "") : undefined,
+        );
+        mark("dock", "canvas");
+        return;
+      }
+      const cover = art.getBoundingClientRect();
+      const width = cover.width / zoom;
+      const coverBottom = (cover.bottom - outer.top) / zoom;
+      const size = Math.min(width / 8, 92);
+      set({
+        edge: (cover.left - outer.left) / zoom,
+        width,
+        cover: (cover.top - outer.top) / zoom,
+        bottom: pageH - coverBottom + width * 0.05,
+        size,
+      });
+      mark("compact");
+      mark("dock", "cover");
+      const below = album.offsetTop + album.offsetHeight;
+      const room = pageH - below;
+      const away = Math.min(size, room / 3.4);
+      const top = below + Math.min(away * 0.7, (room - away * 2.5) / 2);
+      const from = coverBottom - width * 0.05 - clock.offsetHeight;
+      clock.style.setProperty("--clock-away", top - from + "px");
+      clock.style.setProperty("--clock-away-scale", String(away / size));
+      clock.style.setProperty("--clock-away-shown", away < 24 ? "0" : "1");
+    }
+
+    const schedule = () => {
+      if (!frame) frame = view.requestAnimationFrame(place);
+    };
+    const resize = new ResizeObserver(schedule);
     function observe() {
-      if (!page || !clock) return;
+      if (!page) return;
       resize.disconnect();
       resize.observe(page);
-      for (const row of Array.from(clock.children)) resize.observe(row);
-      clock.querySelectorAll(".new-year-place").forEach(node => resize.observe(node));
-      const cities = clock.querySelector(".new-year-next");
-      if (cities) changes.observe(cities, { childList: true, subtree: true });
+      if (clock) resize.observe(clock);
       page
         .querySelectorAll(
-          ".lyrics-album, .lyrics-canvas-cover, .lyrics-instrumental-details, .lyrics-details, .lyrics-title, .lyrics-artists",
+          ".lyrics-album, .lyrics-media, .lyrics-canvas-cover, .lyrics-details, .lyrics-title, .lyrics-artists, .lyrics-body",
         )
         .forEach((node) => resize.observe(node));
-      place();
+      schedule();
     }
     const changes = new MutationObserver(observe);
-    changes.observe(clock, { childList: true });
     changes.observe(page, { attributes: true, attributeFilter: ["class"] });
     const album = page.querySelector(".lyrics-album");
     if (album) changes.observe(album, { childList: true, subtree: true });
     observe();
+    place();
     return () => {
+      view.cancelAnimationFrame(frame);
       resize.disconnect();
       changes.disconnect();
-      clearRows?.();
     };
-  }, [docked, trackId, places]);
-  const rows = layout && layout.places === places ? layout.rows : places?.map((_, i) => ({ ids: [i], scale: 1 })) ?? [];
-  return { ref, rows };
+  }, [docked, trackId]);
+  return ref;
 }

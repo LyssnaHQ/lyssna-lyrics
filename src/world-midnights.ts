@@ -74,18 +74,18 @@ const cities: [string, typeof US, ...string[]][] = [
   ["Europe/Sofia", BG, "Sofia", "Varna", "Plovdiv"],
   ["Europe/Kiev", UA, "Kyiv", "Lviv"],
   ["Africa/Johannesburg", ZA, "Cape Town", "Johannesburg", "Durban", "Pretoria", "Gqeberha"],
+  ["Europe/Prague", CZ, "Prague"],
   ["Europe/Paris", FR, "Paris", "Lyon", "Marseille", "Nice", "Toulouse", "Bordeaux"],
   ["Europe/Berlin", DE, "Berlin", "Hamburg", "Munich", "Cologne", "Frankfurt", "Stuttgart", "Dresden", "Leipzig"],
+  ["Europe/Rome", IT, "Rome", "Milan", "Venice", "Naples", "Turin", "Florence"],
+  ["Europe/Madrid", ES, "Madrid", "Barcelona", "Seville", "Valencia"],
   ["Europe/Stockholm", SE, "Stockholm", "Gothenburg", "Malmö", "Uppsala", "Linköping", "Örebro", "Kiruna"],
   ["Europe/Oslo", NO, "Oslo", "Bergen", "Trondheim", "Stavanger", "Tromsø"],
   ["Europe/Copenhagen", DK, "Copenhagen", "Aarhus", "Odense", "Aalborg"],
-  ["Europe/Madrid", ES, "Madrid", "Barcelona", "Seville", "Valencia"],
-  ["Europe/Rome", IT, "Rome", "Milan", "Venice", "Naples", "Turin", "Florence"],
   ["Europe/Amsterdam", NL, "Amsterdam", "Rotterdam"],
   ["Europe/Brussels", BE, "Brussels"],
   ["Europe/Vienna", AT, "Vienna", "Salzburg", "Innsbruck"],
   ["Europe/Zurich", CH, "Zurich", "Geneva"],
-  ["Europe/Prague", CZ, "Prague"],
   ["Europe/Warsaw", PL, "Warsaw", "Kraków"],
   ["Europe/Budapest", HU, "Budapest"],
   ["Africa/Lagos", NG, "Lagos", "Abuja", "Ibadan"],
@@ -134,7 +134,7 @@ const cities: [string, typeof US, ...string[]][] = [
 
 export function worldMidnights(year: number, utc: number) {
   if (!utc) return [];
-  const groups = new Map<number, Place[]>();
+  const groups = new Map<number, Place[][]>();
   for (const [timeZone, Flag, ...names] of cities) {
     try {
       const parts = new Intl.DateTimeFormat("en-US", { timeZone, timeZoneName: "longOffset" })
@@ -145,7 +145,7 @@ export function worldMidnights(year: number, utc: number) {
       if (!Number.isFinite(instant)) continue;
       const time = utc + (instant - Date.UTC(year, 0, 1));
       const places = groups.get(time) ?? [];
-      for (const name of names) places.push({ name, Flag });
+      places.push(names.map(name => ({ name, Flag })));
       groups.set(time, places);
     } catch {
       // Older Spotify runtimes may lack an individual IANA zone.
@@ -154,7 +154,12 @@ export function worldMidnights(year: number, utc: number) {
   // Preserve hourly celebrations even if the runtime lacks a zone.
   for (let offset = 14; offset >= -12; offset--) {
     const time = utc - offset * hour;
-    if (!groups.has(time)) groups.set(time, [{ name: "UTC" + (offset >= 0 ? "+" : "") + offset }]);
+    if (!groups.has(time)) groups.set(time, [[{ name: "UTC" + (offset >= 0 ? "+" : "") + offset }]]);
   }
-  return [...groups].sort(([a], [b]) => a - b).map(([time, places]) => ({ time, places }));
+  return [...groups].sort(([a], [b]) => a - b).map(([time, zones]) => {
+    // Each zone's best-known city comes first, then each one's second.
+    const longest = Math.max(...zones.map(zone => zone.length));
+    const places = Array.from({ length: longest }, (_, i) => zones.flatMap(zone => zone[i] ?? [])).flat();
+    return { time, places };
+  });
 }

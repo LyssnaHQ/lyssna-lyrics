@@ -53,59 +53,204 @@
 .lyssna-lyrics-view .toolbar-bottom .new-year-countdown {
   top: 24px;
 }
+/* Along the top of a Canvas: the time, then the year over the next cities,
+   and midnight's way around the world beneath both. */
 .lyssna-lyrics-view .new-year-countdown[data-dock="canvas"] {
-  top: auto;
-  bottom: var(--clock-bottom);
+  --clock-drop: 0px;
+  top: var(--clock-top);
   left: var(--clock-edge);
-  max-width: 38%;
+  grid-template-columns: max-content minmax(0, 1fr);
+  column-gap: calc(var(--clock-size) * 0.24);
+  align-items: center;
+  width: var(--clock-width);
+  max-width: none;
+  font-size: calc(var(--clock-size) * 0.267);
+  translate: 0 var(--clock-drop);
 }
-.lyssna-lyrics-view .artwork-right .new-year-countdown[data-dock="canvas"] {
+.lyssna-lyrics-view .artwork-right:not(.instrumental-canvas) > .new-year-countdown[data-dock="canvas"] {
   left: auto;
   right: var(--clock-edge);
-  justify-items: end;
 }
-.lyssna-lyrics-view .lyrics-page .new-year-countdown[data-centred] {
-  --clock-shift: -50%;
-  left: var(--clock-edge);
-  right: auto;
-  width: max-content;
-  max-width: 90%;
-  justify-items: center;
-  translate: -50% 0;
+.lyssna-lyrics-view [data-dock="canvas"] > .new-year-clock {
+  grid-area: 1 / 1;
 }
-.lyssna-lyrics-view .new-year-time {
-  --timeline-width: calc(var(--clock-size) * 4.55);
-  display: grid;
-  gap: inherit;
-  justify-items: center;
+.lyssna-lyrics-view [data-dock="canvas"] > .new-year-label {
+  grid-area: 1 / 2;
+  align-self: start;
 }
-.lyssna-lyrics-view .new-year-countdown[data-dock="canvas"]:not([data-centred]) {
-  width: max-content;
-  max-width: none;
+.lyssna-lyrics-view [data-dock="canvas"] > .new-year-next {
+  display: contents;
 }
-.lyssna-lyrics-view .new-year-countdown[data-dock="canvas"]:not([data-centred]) > * {
-  width: max-content;
-  max-width: none;
-  translate: 0 var(--canvas-row-shift, 0px);
-  scale: var(--canvas-row-scale, 1);
-  transform-origin: left center;
+.lyssna-lyrics-view [data-dock="canvas"] > .new-year-next > time {
+  grid-area: 1 / 2;
+  align-self: start;
+  justify-self: end;
 }
-.lyssna-lyrics-view .artwork-right .new-year-countdown[data-dock="canvas"] > * {
-  transform-origin: right center;
+.lyssna-lyrics-view [data-dock="canvas"] > .new-year-next > .new-year-cities {
+  grid-area: 1 / 2;
+  align-self: end;
+  align-items: end;
+  grid-template-columns: 100%;
+  width: 100%;
 }
-.lyssna-lyrics-view.immersive .lyrics-page .new-year-countdown[data-dock="canvas"] {
-  translate: var(--clock-shift, 0) calc(-1 * var(--lyrics-dock-lift, 0px));
-  transition: translate 350ms cubic-bezier(0.2, 0.7, 0.25, 1) 200ms;
+/* Flags are taller than capitals: this sets the names on the digits' line. */
+.lyssna-lyrics-view [data-dock="canvas"] .new-year-places {
+  margin-bottom: -0.086em;
 }
-.lyssna-lyrics-view.immersive .lyrics-page:is([data-tools="awake"], [data-seeking="true"], :has(:focus-visible)) .new-year-countdown[data-dock="canvas"] {
-  transition: translate 220ms cubic-bezier(0.2, 0.7, 0.25, 1);
+.lyssna-lyrics-view [data-dock="canvas"] > .new-year-world {
+  grid-area: 2 / 1 / auto / -1;
+  width: 100%;
+}
+.lyssna-lyrics-view [data-dock="canvas"][data-compact] {
+  font-size: 12px;
+}
+.lyssna-lyrics-view [data-dock="canvas"][data-compact] > .new-year-next > .new-year-cities {
+  grid-area: 3 / 1 / auto / -1;
+}
+/* Too little room beside the digits for both on one line. */
+.lyssna-lyrics-view [data-dock="canvas"][data-compact="tight"] > .new-year-next > time {
+  align-self: end;
+  justify-self: start;
+}
+/* The last cities have no time left to count to. */
+.lyssna-lyrics-view [data-dock="canvas"]:not(:has(> .new-year-clock)) > .new-year-label {
+  grid-area: 1 / 1 / auto / -1;
+}
+.lyssna-lyrics-view [data-dock="canvas"]:not(:has(> .new-year-clock)) > .new-year-next > .new-year-cities {
+  grid-area: 3 / 1 / auto / -1;
+}
+/* An instrumental's Canvas is centred, so its clock is too: the time over its
+   line, with the year and the next cities sharing one row. */
+.lyssna-lyrics-view .instrumental-canvas > .new-year-countdown[data-dock="canvas"] {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: calc(var(--clock-size) * 0.24) 1em;
+  font-size: max(12px, calc(var(--clock-size) * 0.29));
+}
+.lyssna-lyrics-view .instrumental-canvas > [data-dock="canvas"] > .new-year-clock {
+  justify-content: center;
+  width: 100%;
+  margin-left: 0;
+}
+.lyssna-lyrics-view .instrumental-canvas > [data-dock="canvas"] > .new-year-world {
+  width: calc(var(--clock-size) * 4.55);
+  margin-inline: calc(50% - var(--clock-size) * 2.275);
+}
+.lyssna-lyrics-view .instrumental-canvas > [data-dock="canvas"] > :is(.new-year-label, .new-year-next) {
+  order: 1;
+  align-self: center;
+}
+.lyssna-lyrics-view .instrumental-canvas > [data-dock="canvas"] > .new-year-next {
+  display: flex;
+}
+.lyssna-lyrics-view .instrumental-canvas > [data-dock="canvas"] > .new-year-next > * {
+  align-self: center;
+  align-items: center;
+  grid-template-columns: none;
+  width: auto;
+}
+.lyssna-lyrics-view .instrumental-canvas > [data-dock="canvas"] .new-year-places {
+  margin-bottom: 0;
+}
+/* Clear of the window's own buttons, as the toolbar is. */
+.lyssna-lyrics-view.immersive:not(:fullscreen, .lyssna-cinema-window):is(:not([data-window-buttons-hidden]), :has(> .lyrics-page > .lyrics-resume-fullscreen)) .new-year-countdown[data-dock="canvas"] {
+  --clock-drop: calc(64px - var(--clock-top));
+}
+/* The toolbar shares that corner, so the clock steps below it. */
+.lyssna-lyrics-view :is(.immersive .lyrics-page, .lyrics-page:not(.toolbar-bottom)):is([data-tools="awake"], :has(> .lyrics-toolbar:hover), :has(> .lyrics-toolbar:focus-within), :has(> .lyrics-toolbar [aria-expanded="true"])) > .new-year-countdown[data-dock="canvas"],
+.lyssna-lyrics-view.immersive .lyrics-page:is([data-seeking="true"], :has(:focus-visible)) > .new-year-countdown[data-dock="canvas"] {
+  --clock-drop: calc(76px - var(--clock-top));
+}
+.lyssna-lyrics-view.immersive:not(:fullscreen, .lyssna-cinema-window):is(:not([data-window-buttons-hidden]), :has(> .lyrics-page > .lyrics-resume-fullscreen)) .lyrics-page:is([data-tools="awake"], [data-seeking="true"], :has(:focus-visible)) > .new-year-countdown[data-dock="canvas"] {
+  --clock-drop: calc(126px - var(--clock-top));
 }
 .lyssna-lyrics-view .new-year-countdown[data-dock="cover"] {
-  top: var(--clock-top);
+  top: auto;
+  bottom: var(--clock-bottom);
   left: var(--clock-edge);
   width: var(--clock-width);
   max-width: none;
   justify-items: center;
+  font-size: max(11px, calc(var(--clock-size) * 0.29));
+  transform-origin: top;
+}
+.lyssna-lyrics-view [data-dock="cover"] > .new-year-clock {
+  margin-left: 0;
+}
+/* The year and the next city's time sit at either end of the digits. */
+.lyssna-lyrics-view [data-dock="cover"]:has(> .new-year-next > time) {
+  grid-template-columns: repeat(2, calc(var(--clock-size) * 2.275));
+  column-gap: 0;
+  justify-content: center;
+}
+.lyssna-lyrics-view [data-dock="cover"]:has(> .new-year-next > time) > .new-year-label {
+  justify-self: start;
+}
+.lyssna-lyrics-view [data-dock="cover"]:has(> .new-year-next > time) > .new-year-next {
+  display: contents;
+}
+.lyssna-lyrics-view [data-dock="cover"] > .new-year-next > time {
+  grid-area: 1 / 2;
+  align-self: center;
+  justify-self: end;
+}
+.lyssna-lyrics-view [data-dock="cover"]:has(> .new-year-next > time) > :is(.new-year-clock, .new-year-world),
+.lyssna-lyrics-view [data-dock="cover"] > .new-year-next:has(> time) > .new-year-cities {
+  grid-column: 1 / -1;
+}
+/* The full screen controls take the cover's foot, so the clock waits under
+   the title until they hide. */
+.lyssna-lyrics-view.immersive .lyrics-page:not([data-always-show="both"], .no-lyrics):is([data-tools="awake"], [data-seeking="true"], :has(:focus-visible)) > .new-year-countdown[data-dock="cover"] {
+  translate: 0 var(--clock-away);
+  scale: var(--clock-away-scale);
+  opacity: var(--clock-away-shown);
+}
+/* Here those controls sit outside the cover. Only the heart joins the
+   clock, which shrinks to fit below it. */
+.lyssna-lyrics-view.immersive .lyrics-page:is([data-always-show="both"], .no-lyrics) > .new-year-countdown[data-dock="cover"] {
+  transform-origin: bottom;
+}
+.lyssna-lyrics-view.immersive .lyrics-page:is([data-always-show="both"], .no-lyrics):is([data-tools="awake"]:has(.lyrics-media:hover):not(:has(.lyrics-fullscreen-volume:hover)), :has(.lyrics-fullscreen-like:focus-visible)) > .new-year-countdown[data-dock="cover"] {
+  scale: 0.66;
+}
+.lyssna-lyrics-view .new-year-shade {
+  position: absolute;
+  z-index: 3;
+  display: none;
+  pointer-events: none;
+}
+.lyssna-lyrics-view .new-year-shade[data-dock="canvas"] {
+  display: block;
+  top: 0;
+  left: 0;
+  width: calc(var(--clock-edge) + var(--clock-width) * 1.15);
+  height: max(33%, 200px);
+  background: linear-gradient(light-dark(#fffc, #000c), transparent);
+  mask-image: linear-gradient(to right, #000 60%, transparent);
+}
+.lyssna-lyrics-view .artwork-right:not(.instrumental-canvas) > .new-year-shade[data-dock="canvas"] {
+  left: auto;
+  right: 0;
+  mask-image: linear-gradient(to left, #000 60%, transparent);
+}
+.lyssna-lyrics-view .instrumental-canvas > .new-year-shade[data-dock="canvas"] {
+  width: 100%;
+  height: max(22%, 150px);
+  mask-image: linear-gradient(to right, transparent 15%, #000 40% 60%, transparent 85%);
+}
+.lyssna-lyrics-view .new-year-shade[data-dock="cover"] {
+  display: block;
+  top: var(--clock-cover);
+  left: var(--clock-edge);
+  width: var(--clock-width);
+  height: var(--clock-width);
+  border-radius: 8px;
+  background: linear-gradient(transparent 38%, light-dark(#fffc, #000c) 88%);
+}
+.lyssna-lyrics-view.immersive .lyrics-page:not([data-always-show="both"], .no-lyrics):is([data-tools="awake"], [data-seeking="true"], :has(:focus-visible)) > .new-year-shade[data-dock="cover"],
+.lyssna-lyrics-view .new-year-shade[data-leaving] {
+  opacity: 0;
 }
 /* No artwork to sit by: just the time, in the corner clear of the lyrics. */
 .lyssna-lyrics-view :is(.narrow, .no-artwork) .new-year-countdown {
@@ -119,18 +264,16 @@
 .lyssna-lyrics-view :is(.narrow, .no-artwork).toolbar-bottom .new-year-countdown {
   bottom: 72px;
 }
-.lyssna-lyrics-view :is(.narrow, .no-artwork) :is(.new-year-world, .new-year-next, .new-year-label > time) {
+.lyssna-lyrics-view :is(.narrow, .no-artwork) :is(.new-year-world, .new-year-next) {
   display: none;
 }
 
-.lyssna-lyrics-view .new-year-label > *,
-.lyssna-lyrics-view .new-year-place > span {
+.lyssna-lyrics-view .new-year-label,
+.lyssna-lyrics-view .new-year-place > span,
+.lyssna-lyrics-view .new-year-next > time {
   text-box: trim-both cap alphabetic;
 }
-.lyssna-lyrics-view .new-year-label {
-  display: flex;
-  align-items: center;
-  gap: 0.75em;
+.lyssna-lyrics-view :is(.new-year-label, .new-year-next > time) {
   color: light-dark(#000000b8, #ffffffc7);
 }
 .lyssna-lyrics-view .new-year-clock {
@@ -184,7 +327,7 @@
 }
 .lyssna-lyrics-view .new-year-world {
   position: relative;
-  width: var(--timeline-width);
+  width: calc(var(--clock-size) * 4.55);
   height: calc(var(--clock-size) * 0.2);
 }
 .lyssna-lyrics-view .new-year-world::before,
@@ -244,22 +387,26 @@
   inset: 0;
   opacity: 0;
 }
-/* Overlap groups in one cell so fades never reorder the Canvas rows. */
 .lyssna-lyrics-view .new-year-next {
+  display: flex;
+  align-items: center;
+  gap: 0.75em;
+  max-width: 100%;
+}
+/* Rows of cities share one cell, so a change is only a fade. */
+.lyssna-lyrics-view .new-year-cities {
   display: grid;
-  width: var(--timeline-width);
-  grid-template-columns: minmax(0, 1fr);
-  justify-items: center;
+  align-items: center;
 }
 .lyssna-lyrics-view .new-year-places {
   grid-area: 1 / 1;
   display: flex;
-  gap: 0.55em;
-  width: calc(100% / var(--city-scale));
-  scale: var(--city-scale);
+  align-items: center;
   justify-content: space-between;
+  gap: 0.7em;
 }
-.lyssna-lyrics-view .new-year-places:has(> :only-child) {
+.lyssna-lyrics-view [data-dock]:not([data-dock="canvas"]) .new-year-places:has(> :only-child),
+.lyssna-lyrics-view .instrumental-canvas .new-year-places:has(> :only-child) {
   justify-content: center;
 }
 .lyssna-lyrics-view .new-year-place {
@@ -422,9 +569,15 @@
     animation: new-year-roll-out 0.26s ease-in;
   }
   .lyssna-lyrics-view .new-year-countdown[data-motion] {
-    transition: opacity 0.6s ease;
+    transition:
+      opacity 0.6s ease,
+      translate 0.35s cubic-bezier(0.2, 0.7, 0.25, 1),
+      scale 0.35s cubic-bezier(0.2, 0.7, 0.25, 1);
   }
-  .lyssna-lyrics-view .new-year-countdown[data-motion][data-leaving] {
+  .lyssna-lyrics-view .new-year-shade[data-motion] {
+    transition: opacity 0.4s ease;
+  }
+  .lyssna-lyrics-view .lyrics-page > .new-year-countdown[data-motion][data-leaving][data-leaving] {
     opacity: 0;
   }
   .lyssna-lyrics-view [data-motion] .new-year-world > b::after {
