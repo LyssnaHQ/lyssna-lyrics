@@ -2155,6 +2155,17 @@
   height: auto;
   margin: 0;
   filter: drop-shadow(0 4px 18px #0000008c);
+  transition: opacity 250ms ease;
+}
+/* The heart covers the artwork, so it waits for the pointer to be over it.
+   The volume hangs off the cover's side and does not count. */
+:scope.immersive
+  .lyrics-page
+  .lyrics-media:is(:not(:hover), :has(.lyrics-fullscreen-volume:hover))
+  .lyrics-fullscreen-buttons
+  .lyrics-fullscreen-like:not(:focus-visible) {
+  opacity: 0;
+  pointer-events: none;
 }
 :scope.immersive
   .lyrics-media
