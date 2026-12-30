@@ -1,10 +1,11 @@
 // Reader for scripts/pack-script.mjs. Each module import resumes the
 // same two bit streams. No allocation or imports are needed in Wasm.
-use super::{byte, copy, expand_words, unreachable};
+use super::{byte, expand_words, unreachable};
 use core::{mem, slice};
 
 const BITS: usize = 10;
-const DISTANCE_SLOTS: usize = 1 << 7;
+const DISTANCE_BITS: usize = 7;
+const DISTANCE_SLOTS: usize = 1 << DISTANCE_BITS;
 const SLOTS: usize = 1 << BITS;
 const CONTEXTS: usize = 16;
 const DISTANCES: usize = 24;
@@ -53,6 +54,14 @@ fn look(input: &[u8], pos: usize) -> usize {
     (u32::from_le_bytes(*word) >> (pos & 7)) as usize
 }
 
+// Match bytes do not overlap, but the padding can. Read the entire block
+// before writing it, even when the distance is shorter than N.
+fn transfer<const N: usize>(words: &mut [u8], from: usize, to: usize) {
+    let Some(block) = words.get(from..).and_then(|s| s.first_chunk::<N>()).copied() else { unreachable() };
+    let Some(dest) = words.get_mut(to..).and_then(|s| s.first_chunk_mut::<N>()) else { unreachable() };
+    *dest = block;
+}
+
 impl State {
     fn initialize(&mut self, input: &[u8]) {
         let groups = byte(input, 264);
@@ -86,17 +95,24 @@ impl State {
         while written < end {
             // Look up the distance in parallel with the literal or length.
             // Only a match advances this stream. Both streams have padding.
-            let prefix = look(input, offset);
-            let group = (written >> 15).min(DISTANCES - 1);
-            let code = self.distances[group][prefix & (DISTANCE_SLOTS - 1)] as usize;
-            let pos = offset + (code & 15);
-            let extra = code >> 4;
-            let delta = (1 << extra) | (look(input, pos) & ((1 << extra) - 1));
-            let taken = (code & 15) + extra;
             let Some(entries) = self.tables.get(byte(context, last)) else { unreachable() };
             let entry = entries[look(input, bits) & (SLOTS - 1)] as usize;
             bits += entry & 15;
             let symbol = entry >> 4;
+            let prefix = look(input, offset);
+            let group = (written >> 15).min(DISTANCES - 1);
+            let code = self.distances[group][prefix & (DISTANCE_SLOTS - 1)] as usize;
+            let width = code & 15;
+            let extra = code >> 4;
+            // An unaligned 32-bit read gives at least 25 bits. After the
+            // distance code, only very long distances need another read.
+            let rest = if extra > 32 - 7 - DISTANCE_BITS {
+                look(input, offset + width)
+            } else {
+                prefix >> width
+            };
+            let delta = (1 << extra) | (rest & ((1 << extra) - 1));
+            let taken = width + extra;
             if symbol < 256 {
                 let Some(out) = words.get_mut(written) else { unreachable() };
                 *out = symbol as u8;
@@ -109,15 +125,12 @@ impl State {
                     distance = delta;
                 }
                 let len = symbol - 254;
-                // Matches never overlap. Copy one full vector for common
-                // short matches, allowing for the 16 bytes of padding.
+                // A match is 2..33 bytes. The second block only runs for
+                // 17..33, so it uses at most the 16 bytes of padding.
                 let start = written - distance;
-                let Some(block) = words.get(start..).and_then(|s| s.first_chunk::<16>()).copied() else { unreachable() };
-                let Some(dest) = words.get_mut(written..).and_then(|s| s.first_chunk_mut::<16>()) else { unreachable() };
-                *dest = block;
+                transfer::<16>(words, start, written);
                 if len > 16 {
-                    let Some((before, after)) = words.split_at_mut_checked(written) else { unreachable() };
-                    copy(after, 16, before, start + 16, len - 16);
+                    transfer::<17>(words, start + 16, written + 16);
                 }
                 written += len;
                 last = byte(words, start + len - 1);
