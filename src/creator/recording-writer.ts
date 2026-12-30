@@ -1,21 +1,20 @@
 import { ignoreFailure } from "../ignore-failure";
-import { mixRecordedMono, replayMono, resampleReplay } from "./recording-pcm";
+import { resampleReplay } from "./recording-pcm";
 import { packLegacyPcm, pcm24Bytes } from "./pcm24";
 import { checkV4Gaps, sealRecording, type RecordingEdges } from "./recording-seal";
 import { channels, joinTileWrites, splitTileWrites, writeRecordingTile } from "./recording-tiles";
 import {
   deleteRecordingEntries, openRecording, recordingLocation, recordingWrite, recordingWriteKey,
-  readRecordedTilesByKey, readTileTimings, tileBytes,
+  readTileTimings, tileBytes,
   upgradeUri, v3Uri, type RecordingTile as Tile,
 } from "./recording-store";
 import { requestResult } from "../indexed-db";
 import type { DiagnosticFields } from "../diagnostics";
 import { forgetRecording, indexRecording, recordingCode, recordingKey, resolveRecording } from "./recording-identity";
-import { decodeRecordingOpus } from "./recording-opus";
-import { matchRecordingSamples, recordingSearchMs, type RecordingMatch } from "./recording-alignment";
+import { matchReplayPass } from "./recording-overlap";
 import { inspectGap } from "./recording-repair";
 import type { GapCheck, RepairEvidence } from "./recording-probes";
-import { coverage, mergeRanges, partialSpans, recordingTimeline, type Range } from "./recording-timeline";
+import { coverage, mergeRanges, partialSpans, recordingTimeline } from "./recording-timeline";
 import {
   hasVerifiedSeal, publicUri, type RecordedSongInfo, type RecordingCoverage, type TrackRecording,
 } from "./recording-inventory";
@@ -46,42 +45,6 @@ export type RecordingUpdate = RecordingCoverage & {
 // Serialize writes for the same song across Spotify windows.
 function withRecordingWrite<T>(uri: string, write: () => Promise<T>): Promise<T> {
   return navigator.locks ? navigator.locks.request(`lyssna-recording:${uri}`, write) : write();
-}
-
-async function matchReplayPass(uri: string, packets: ReplayPacket[]) {
-  const firstPacket = packets[0];
-  const lastPacket = packets[packets.length - 1];
-  const first = Math.max(0, Math.floor(firstPacket.startFrame / firstPacket.sampleRate - recordingSearchMs / 1000));
-  const last = Math.floor((lastPacket.startFrame + lastPacket.samples.length / channels) / lastPacket.sampleRate + recordingSearchMs / 1000);
-  if (last < first) return;
-  const { sampleRate, tiles } = await readRecordedTilesByKey(uri, first, last);
-  if (!tiles.length) return;
-
-  const reference = new Float32Array((last - first + 1) * sampleRate);
-  const ranges: Range[] = [];
-  for (const { index, samples, opus, ranges: saved } of tiles) {
-    const offset = (index - first) * sampleRate;
-    const pcm = opus && samples instanceof Uint8Array
-      ? await decodeRecordingOpus({ ...opus, bytes: samples }, sampleRate) : samples;
-    for (const { start, end } of saved) {
-      ranges.push({ start: offset + start, end: offset + end });
-      mixRecordedMono(pcm, start, end, reference, offset);
-    }
-  }
-  const covered = mergeRanges(ranges);
-  const probeIndexes = new Set([0, Math.floor((packets.length - 1) / 2), packets.length - 1]);
-  const matches: RecordingMatch[] = [];
-  for (const index of probeIndexes) {
-    const packet = resampleReplay(packets[index], sampleRate);
-    const frames = Math.min(packet.samples.length / channels, Math.round(sampleRate * 0.085));
-    const match = matchRecordingSamples(replayMono(packet.samples, frames), reference,
-      packet.startFrame - first * sampleRate, covered, sampleRate);
-    if (match) matches.push(match);
-  }
-  const best = matches.sort((left, right) => right.correlation - left.correlation)[0];
-  if (best && matches.every(({ offset }) => Math.abs(offset - best.offset) <= sampleRate * 0.0005)) {
-    return { offsetMs: best.offset * 1000 / sampleRate, correlation: best.correlation };
-  }
 }
 
 type ReportAlignment = (match: { offsetMs: number; correlation: number }) => void;

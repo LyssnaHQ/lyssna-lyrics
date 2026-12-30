@@ -152,12 +152,32 @@ export function matchRecordingSamples(incoming: Float32Array, reference: Float32
   if (best.correlation >= 0.87) return { offset: best.start - nominalStart, correlation: Math.min(1, best.correlation) };
 }
 
+// No choice for the other samples can cancel a poor fit here.
+// Even at the best gain, this block alone must leave less squared
+// error than the weakest competing peak permits. Recompute survivors
+// in the original order to keep the same ties at full precision.
+function energyBlock(detail: Float64Array, energy: number, floor: number) {
+  const width = Math.ceil(detail.length / 6);
+  let first = 0, largest = 0;
+  for (let start = 0; start < detail.length; start += width) {
+    let total = 0;
+    const end = Math.min(start + width, detail.length);
+    for (let i = start; i < end; i++) total += detail[i] * detail[i];
+    if (total > largest) { first = start; largest = total; }
+  }
+  // Leave room for floating point rounding at the acceptance boundary.
+  const required = largest - energy * (1 - floor * floor + 1e-9);
+  return { first, end: Math.min(first + width, detail.length), required };
+}
+
 // Match the audio on each side independently. A capture stall can insert
 // silence, lose samples, or do both, so its length is not the clock shift.
 export function shoulderOffset(samples: Float32Array, reference: Float32Array, nominal: number, radius: number, rate: number) {
   const first = Math.max(0, nominal - radius);
   const last = Math.min(reference.length - samples.length, nominal + radius);
   if (first > last) return;
+  const minimum = 0.94;
+  const tolerance = 0.015;
   function scorer(stride: number): Probe | undefined {
     const detail = new Float64Array(Math.ceil((samples.length - 1) / stride));
     let energy = 0;
@@ -167,6 +187,7 @@ export function shoulderOffset(samples: Float32Array, reference: Float32Array, n
       detail[i] = value;
     }
     if (energy * stride <= samples.length * 1e-8) return;
+    const block = energyBlock(detail, energy, minimum - tolerance);
     return {
       count: detail.length,
       single(at: number) {
@@ -180,6 +201,13 @@ export function shoulderOffset(samples: Float32Array, reference: Float32Array, n
       },
       score(values: Float64Array, at: number) {
         let squares = 0, product = 0;
+        for (let i = block.first; i < block.end; i++) {
+          const value = values[at + i];
+          squares += value * value;
+          product += detail[i] * value;
+        }
+        if (product <= 0 || product * product < block.required * squares) return 0;
+        squares = product = 0;
         for (let i = 0; i < detail.length; i++) {
           const value = values[at + i];
           squares += value * value;
@@ -191,8 +219,7 @@ export function shoulderOffset(samples: Float32Array, reference: Float32Array, n
   }
   const probe = scorer(32);
   if (!probe) return;
-  const tolerance = 0.015;
-  const peak = scanOffsets(reference, [{ start: first, end: last }], 32, probe, 0.94, tolerance);
+  const peak = scanOffsets(reference, [{ start: first, end: last }], 32, probe, minimum, tolerance);
   if (!peak) return;
   const { best, possible } = peak;
   let position = peak.position;
