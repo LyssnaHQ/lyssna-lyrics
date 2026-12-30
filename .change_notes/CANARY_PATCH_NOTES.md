@@ -1,5 +1,15 @@
 # Lyssna Lyrics patch notes
 
+## v1.9.1-58caf082
+
+### ✨ Highlights
+
+- On the lyrics page, **section headings and singers** stay at the top as you scroll. The heading fades when the next section takes over, including during countdowns and overlapping vocals.
+
+### ✍️ TTML Creator
+
+- Word timing shortcuts now work while **Fix lyrics from Genius** or **Sections from Genius** stays open.
+
 ## v1.9.1-f55390fb
 
 ### ✨ Highlights
