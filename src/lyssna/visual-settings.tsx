@@ -156,6 +156,8 @@ export function visualSections(settings: Settings, onSettings: (patch: Partial<S
       ]],
       ["Appearance", "Interface", PanelsTopLeft, [
         flag("liquid_glass", "Liquid Glass", "Use translucent glass for the lyrics toolbar and dialogs.", "theme glass blur translucent"),
+        flag("slide_sidebars", "Slide sidebars", "Slide Now Playing and other right sidebars in and out across Spotify. Reduce motion turns this off.",
+          "animation transition panel queue now playing view npv"),
         flag("reduce_motion", "Reduce motion", "Turn off animated backgrounds and word animations.", "animation accessibility"),
       ], true],
       ["Appearance", "Animation performance", Gauge, [
@@ -407,6 +409,12 @@ export function visualSections(settings: Settings, onSettings: (patch: Partial<S
           "Keep overlapping lines",
           "In Minimal lyrics mode, a line sung over an earlier one stays dimmed instead of fading away.",
           "minimal overlapping lines background vocals keep",
+        ),
+        flag(
+          "lyrics_text_blur",
+          "Lyric text blur",
+          "Blur lines and section headings away from the line being sung. Off keeps all lyric text sharp.",
+          "blur blurry focus sharp clear text inactive lines",
         ),
       ], true],
       ["Effects", "Space Gravity", Orbit, [

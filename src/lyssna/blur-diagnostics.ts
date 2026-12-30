@@ -84,6 +84,7 @@ function sample(scroll: HTMLElement, lines: (HTMLElement | null)[], state: Snaps
     appleMusic: lyrics.source.startsWith("Apple Music"), estimatedLines: !!lyrics.estimated_lines,
     estimatedWords: !!lyrics.estimated_words, experimentalWordSync: settings.experimental_word_sync,
     highlighter: settings.lyrics_highlighter, reduceMotion: settings.reduce_motion,
+    textBlur: settings.lyrics_text_blur !== false,
     preset: presetOf(settings.lyrics_animator), blurStrength: animatorValues(settings.lyrics_animator).blurStrength,
   });
 }

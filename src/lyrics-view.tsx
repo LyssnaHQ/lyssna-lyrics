@@ -669,7 +669,6 @@ export function LyricsView({ host, options, close, parent, view = window, fullsc
   const pageStyle = { ...fonts, ...lyricSizeStyles,
     "--lyrics-cover-color": coverColour, "--hero": coverColour } as CSSProperties;
   const artworkDock = immersive && !!track?.cover && !displayedCanvas && !compact && !hideArtwork && !narrating;
-  const toolbarOnCover = coverOnly && artworkDock;
   const details = track && <TrackMetadata host={host} track={track} year={year} yearPosition={settings.lyrics_year_position}
     reduceMotion={settings.reduce_motion} orderByWidth={!!canvas} />;
   const instrumentalNote = <p className="lyrics-instrumental-note rainbow-text">🎵 This track is instrumental, enjoy the vibes!</p>;
@@ -741,7 +740,6 @@ export function LyricsView({ host, options, close, parent, view = window, fullsc
       onUnavailable={() => { if (trackId && trackCover) setFailedCover({ trackId, url: trackCover }); }} />
     {(appleCover || motion.state === "loading") && <MotionArtwork cover={motion} playing={playing} decoder={motionDecoder} />}
     {controls}
-    {toolbarOnCover && toolbar}
   </div>;
   const playback = immersive && (track || narrating) && <FullscreenControls host={host} capture={capture} playing={playing} settings={settings}
     view={view} trackId={trackId} narrating={narrating} localPlayback={localPlayback} coverOnly={coverOnly}
@@ -833,7 +831,7 @@ export function LyricsView({ host, options, close, parent, view = window, fullsc
       {track && !narrating && (settings.lyrics_snowfall || settings.lyrics_new_year_countdown || settings.lyrics_new_year_fireworks) &&
         <SeasonalEffects snowfall={winter} settings={settings} view={view}
           host={host} trackId={track.id} playing={playing} capture={capture} lyrics={lyrics} read={localPlayback?.read} />}
-      {!toolbarOnCover && toolbar}
+      {toolbar}
       {resumeDisplay && !leaving && !showSettings && !showTtml && !shownQuickPicker &&
         <button type="button" className="lyrics-resume-fullscreen" onClick={() => requestDisplayFullscreen(parent,
           () => host.notifyError("Spotify couldn't enter full screen."))}><FullScreenIcon />Resume full screen</button>}

@@ -1,5 +1,82 @@
 # Lyssna Lyrics patch notes
 
+## v1.9.2
+
+### Lyssna Lyrics 1.9.2 is out 🎉
+
+Look for the update notice in Spotify, or [install Lyssna Lyrics](https://github.com/LyssnaHQ/lyssna-lyrics#install).
+
+### ✨ Highlights
+
+- **Section headings and singer names** stay at the top of the lyrics page as you scroll. Overlapping vocals keep the previous heading visible until they end.
+- Turn off **Lyric text blur** under **Effects > Lyric modes** to keep every line sharp, including in Space Gravity.
+- Turn on **Slide sidebars** under **Settings > Appearance > Interface** to resize Spotify pages smoothly as Now Playing and other right sidebars slide in and out. It defaults to off and respects **Reduce motion**.
+- **Snap when seeking** lets you choose whether Now Playing lyrics jump or glide to the new line.
+- The **New Year countdown** appears on the artwork starting 24 hours before local midnight.
+
+### ✍️ TTML Creator
+
+- Spectrogram drags snap by default. Hold **Shift** to drag freely.
+- Word timing shortcuts now work while **Fix lyrics from Genius** or **Sections from Genius** is open.
+
+### 🛠️ Fixes
+
+- The current lyric stays in place when opening or closing a sidebar changes how lines wrap.
+- Fullscreen controls stay on screen and clear of the artwork during instrumentals. Song times hide with the controls, and the heart only appears over the cover.
+- Fixed an HTTP 422 error that could stop **Cloud sync** after updating. **Auto translate** in Language settings stays local to each device.
+
+## v1.9.2-3551cb76
+
+### ✨ Highlights
+
+- **Slide sidebars** now defaults to off. Saved preferences stay unchanged. Enable it under **Settings > Appearance > Interface**.
+- When enabled, Now Playing slides fully offscreen so its edge no longer lingers while Spotify closes it.
+
+## v1.9.2-f7a670a1
+
+### 🛠️ Fixes
+
+- With **Slide sidebars** enabled, lyrics and other Spotify pages resize as the right sidebar moves, filling the space throughout the animation.
+
+## v1.9.2-efe415e6
+
+### 🛠️ Fixes
+
+- **Now Playing** and other docked sidebars slide out when closed. The resize handle moves with the panel in both directions.
+
+## v1.9.2-217cd8c6
+
+### ✨ Highlights
+
+- **Now Playing** and other right sidebars slide in and out while lyrics are open. **Slide sidebars** is on by default under **Settings > Appearance > Interface**. Turn it off for instant transitions. **Reduce motion** also disables the slide.
+- The current lyric stays in place as the lyrics page changes width, even when lines wrap differently.
+
+## v1.9.1-58caf082
+
+### ✨ Highlights
+
+- On the lyrics page, **section headings and singers** stay at the top as you scroll. The heading fades when the next section takes over, including during countdowns and overlapping vocals.
+
+### ✍️ TTML Creator
+
+- Word timing shortcuts now work while **Fix lyrics from Genius** or **Sections from Genius** stays open.
+
+## v1.9.1-f55390fb
+
+### ✨ Highlights
+
+- Turn off **Lyric text blur** under **Effects > Lyric modes** to keep inactive lines sharp, including in Space Gravity.
+- Choose whether the **Now Playing** lyrics card snaps or glides after seeking.
+- The **New Year countdown** now appears on the artwork starting 24 hours before local midnight.
+
+### ✍️ TTML Creator
+
+- Spectrogram drags now snap by default. Hold **Shift** to drag freely.
+
+### 🛠️ Fixes
+
+- Fullscreen controls stay on screen and clear of the cover during instrumentals. Song times hide with the controls, and the heart only appears over the cover.
+
 ## v1.9.1-5503288d
 
 ### 🛠️ Fixes

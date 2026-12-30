@@ -181,7 +181,7 @@ export function TrackLyrics(options: TrackLyricsProps) {
       {marker}
       {rendered.instrumental ? <InstrumentalMessage lyrics={rendered} settings={settings} />
         : showGravity
-        ? <SpaceGravityLyrics lyrics={rendered} time={time} offset={offset}
+        ? <SpaceGravityLyrics textBlur={settings.lyrics_text_blur !== false} lyrics={rendered} time={time} offset={offset}
           frameConsumer={frameConsumer} reduceMotion={settings.reduce_motion}
           rainbow={settings.lyrics_rainbow}
           tuning={settings.lyrics_animator} visualiser={visualiser} onSeek={(ms) => seek(ms - (playing && settings.lyrics_seek_compensation ? 300 : 0))}
@@ -196,7 +196,7 @@ export function TrackLyrics(options: TrackLyricsProps) {
             {gravityCredits}
             {upNext}
           </div>} />
-        : <LyricsDisplay lyrics={rendered} positionMs={time} playing={playing} settings={settings}
+        : <LyricsDisplay pinSections={sizeSurface === "page"} lyrics={rendered} positionMs={time} playing={playing} settings={settings}
           frameConsumer={frameConsumer} offset={offset} provisional={waiting}
           onSeek={seek} compact={compact} writers={fallbackWriters} upNext={upNext} syncPrompt={syncPrompt}
           reviewQuotes={!!onReviewQuote} followCue={wrappedCue} />}

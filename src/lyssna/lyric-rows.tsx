@@ -15,6 +15,7 @@ interface Layout {
   waiting: RefObject<HTMLDivElement | null>;
   countdown: CountdownClock;
   rightToLeft: boolean;
+  textBlur: boolean;
   reduceMotion?: boolean;
   songVoices?: LineVoice[];
   captions: boolean;
@@ -46,12 +47,12 @@ const linesPerBlock = 32;
 /** A new renderer owns each layout. Keep just the latest fragment per line,
  * including headings and countdowns, so unchanged rows skip reconciliation. */
 export function createLyricRows({
-  lyrics, ends, gaps, waiting, countdown, rightToLeft, reduceMotion, songVoices,
+  lyrics, ends, gaps, waiting, countdown, rightToLeft, textBlur, reduceMotion, songVoices,
   captions, compact, showSections, reviewQuotes, lineActions, highlighter, inkFrames, appleStyle, markerStarts,
 }: Layout) {
   const { lines, synced } = lyrics;
   // The Now Playing card uses 1/1.6 of the page's text size.
-  const blurScale = !synced || captions ? 0 : compact ? 0.625 : 1;
+  const blurScale = !textBlur || !synced || captions ? 0 : compact ? 0.625 : 1;
   const rows: RowProps[] = [];
   const blocks: ReactElement[][] = [];
   let previous: ReactElement | undefined;

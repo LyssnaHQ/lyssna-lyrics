@@ -34,7 +34,7 @@ function countryFlag(country: string) {
 // Resolve offsets once per year, including southern summer time. Both
 // previews and detached lyrics windows use the same city groupings.
 function cityOffsets(year: number) {
-  const groups = new Map<number, Place[]>();
+  const groups = new Map<number, Place[][]>();
   const cities = JSON.parse(citySource) as CityGroup[];
   const newYear = Date.UTC(year, 0, 1);
   for (const [timeZone, country, ...names] of cities) {
@@ -48,7 +48,7 @@ function cityOffsets(year: number) {
       const time = instant - newYear;
       const places = groups.get(time) ?? [];
       const Flag = countryFlag(country);
-      for (const name of names) places.push({ name, Flag });
+      places.push(names.map(name => ({ name, Flag })));
       groups.set(time, places);
     } catch {
       // Older Spotify runtimes may lack an individual IANA zone.
@@ -57,9 +57,13 @@ function cityOffsets(year: number) {
   // Preserve hourly celebrations even if the runtime lacks a zone.
   for (let offset = 14; offset >= -12; offset--) {
     const time = -offset * hour;
-    if (!groups.has(time)) groups.set(time, [{ name: "UTC" + (offset >= 0 ? "+" : "") + offset }]);
+    if (!groups.has(time)) groups.set(time, [[{ name: "UTC" + (offset >= 0 ? "+" : "") + offset }]]);
   }
-  return [...groups].sort(([a], [b]) => a - b);
+  return [...groups].sort(([a], [b]) => a - b).map(([time, zones]) => {
+    const longest = Math.max(...zones.map(zone => zone.length));
+    const places = Array.from({ length: longest }, (_, i) => zones.flatMap(zone => zone[i] ?? [])).flat();
+    return [time, places] as const;
+  });
 }
 
 let schedule: { year: number; groups: ReturnType<typeof cityOffsets> } | undefined;

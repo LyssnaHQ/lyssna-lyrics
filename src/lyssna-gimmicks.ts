@@ -25,20 +25,15 @@ export function parseSongGimmicks(value: unknown): SongGimmicks | undefined {
 }
 
 const hour = 3_600_000;
-type SeasonDates = Readonly<Pick<GimmickState, "starts" | "ends">>;
-
-// Calendar refreshes replace the event. Only cache its global UTC window,
-// since the listener's local time zone can change between renders.
-const spans = new WeakMap<SeasonDates, { from: number; until: number }>();
-
-/** When a season is on anywhere on Earth, from UTC+14 to UTC-12. */
-export function seasonSpan(event: SeasonDates) {
-  let span = spans.get(event);
-  if (!span) {
-    span = { from: Date.parse(event.starts + "Z") - 14 * hour, until: Date.parse(event.ends + "Z") + 12 * hour };
-    spans.set(event, span);
+// Cache only the global end. The local midnight can change with the time zone.
+const seasonEnds = new WeakMap<Pick<GimmickState, "ends">, number>();
+export function countdownSpan(event: Pick<GimmickState, "ends">, midnight: number) {
+  let until = seasonEnds.get(event);
+  if (until === undefined) {
+    until = Date.parse(event.ends + "Z") + 12 * hour;
+    seasonEnds.set(event, until);
   }
-  return span;
+  return { from: midnight - 24 * hour, until };
 }
 
 const calendarKey = "lyssna-seasonal-calendar";

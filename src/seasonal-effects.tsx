@@ -13,6 +13,7 @@ import {
 import { countdownAudio, loadCountdownClip } from "./countdown-audio";
 import { loadFireworkClip } from "./firework-audio";
 import { useCountdownPlacement } from "./countdown-placement";
+import { Cities } from "./new-year-cities";
 import { NewYearFireworks } from "./new-year-fireworks";
 import { NewYearEmbers } from "./new-year-embers";
 import { NewYearPlaces } from "./new-year-places";
@@ -25,7 +26,6 @@ import { worldMidnights } from "./world-midnights";
 /** How long the fireworks run: at a full celebration, and for other cities. */
 const finaleMs = 12_000;
 const cityMs = 5000;
-const placeRotationMs = 5_000;
 
 function clockText(seconds: number) {
   return [
@@ -252,7 +252,7 @@ export function SeasonalEffects({ snowfall, view, season, ...snow }: Parameters<
   const showClock =
     countdown && !!midnight && (!!next || !!current || spotlight);
   const group = next ?? current;
-  const { ref: clockRef, rows } = useCountdownPlacement(showClock && !spotlight, trackKey, group?.places);
+  const clockRef = useCountdownPlacement(showClock && !spotlight, trackKey);
   const flakes = snowfall ? <LyricsSnowfall key={trackKey} {...snow} /> : null;
   if (!midnight) return flakes;
 
@@ -269,10 +269,8 @@ export function SeasonalEffects({ snowfall, view, season, ...snow }: Parameters<
     : current
       ? current.time + cityMs
       : 0;
-  const places = group?.places ?? [];
   // Use the countdown's existing tick so track changes don't restart the rotation.
-  const start = group ? schedule[schedule.indexOf(group) - 1]?.time ?? now : now;
-  const activeRow = rows.length ? Math.floor((now - start) / placeRotationMs) % rows.length : 0;
+  const start = (group && schedule[schedule.indexOf(group) - 1]?.time) ?? 0;
   const label = local
     ? `New Year ${year}`
     : next
@@ -331,6 +329,15 @@ export function SeasonalEffects({ snowfall, view, season, ...snow }: Parameters<
       )}
       {showClock && !spotlight && (
         <div
+          key="shade"
+          className="new-year-shade"
+          data-motion={!reduceMotion || undefined}
+          data-leaving={exiting || undefined}
+          aria-hidden="true"
+        />
+      )}
+      {showClock && !spotlight && (
+        <div
           key="clock"
           ref={clockRef}
           className="new-year-countdown"
@@ -338,36 +345,19 @@ export function SeasonalEffects({ snowfall, view, season, ...snow }: Parameters<
           data-motion={!reduceMotion || undefined}
           data-leaving={exiting || undefined}
         >
-          <span className="new-year-time">
-            <span className="new-year-label">
-              <span>{label}</span>
+          <span className="new-year-label">{label}</span>
+          {next && <Clock seconds={seconds} />}
+          <WorldLine schedule={schedule} home={midnight} now={now} />
+          {group && (
+            <span className="new-year-next">
+              <Cities places={group.places} elapsed={now - start} />
               {local && next && (
                 <time title="Time until midnight in the listed places">
                   {clockText(Math.ceil((next.time - now) / 1000))}
                 </time>
               )}
             </span>
-            {next && <Clock seconds={seconds} />}
-            <WorldLine schedule={schedule} home={midnight} now={now} />
-            {!!places.length && (
-              <span className="new-year-next">
-                {rows.map(({ ids, scale }, index) => (
-                  <span key={ids[0]} className="new-year-places" aria-hidden={index !== activeRow}
-                    style={{ "--city-scale": scale } as CSSProperties}>
-                    {ids.map(id => {
-                      const { name, Flag } = places[id];
-                      return (
-                        <span key={name} data-place={id} className="new-year-place">
-                          {Flag && <Flag aria-hidden="true" />}
-                          <span>{name}</span>
-                        </span>
-                      );
-                    })}
-                  </span>
-                ))}
-              </span>
-            )}
-          </span>
+          )}
         </div>
       )}
       {fireworks && !reduceMotion && showEnd > now && (

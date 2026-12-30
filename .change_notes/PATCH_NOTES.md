@@ -1,5 +1,30 @@
 # Lyssna Lyrics patch notes
 
+## v1.9.2
+
+### Lyssna Lyrics 1.9.2 is out 🎉
+
+Look for the update notice in Spotify, or [install Lyssna Lyrics](https://github.com/LyssnaHQ/lyssna-lyrics#install).
+
+### ✨ Highlights
+
+- **Section headings and singer names** stay at the top of the lyrics page as you scroll. Overlapping vocals keep the previous heading visible until they end.
+- Turn off **Lyric text blur** under **Effects > Lyric modes** to keep every line sharp, including in Space Gravity.
+- Turn on **Slide sidebars** under **Settings > Appearance > Interface** to resize Spotify pages smoothly as Now Playing and other right sidebars slide in and out. It defaults to off and respects **Reduce motion**.
+- **Snap when seeking** lets you choose whether Now Playing lyrics jump or glide to the new line.
+- The **New Year countdown** appears on the artwork starting 24 hours before local midnight.
+
+### ✍️ TTML Creator
+
+- Spectrogram drags snap by default. Hold **Shift** to drag freely.
+- Word timing shortcuts now work while **Fix lyrics from Genius** or **Sections from Genius** is open.
+
+### 🛠️ Fixes
+
+- The current lyric stays in place when opening or closing a sidebar changes how lines wrap.
+- Fullscreen controls stay on screen and clear of the artwork during instrumentals. Song times hide with the controls, and the heart only appears over the cover.
+- Fixed an HTTP 422 error that could stop **Cloud sync** after updating. **Auto translate** in Language settings stays local to each device.
+
 ## v1.9.1
 
 ### Lyssna Lyrics 1.9.1 is out 🎉

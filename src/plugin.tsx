@@ -1,3 +1,4 @@
+import { animateRightSidebar } from "./sidebar-motion";
 import { isBoolean } from "./value-types";
 import { focusWithoutScroll } from "./focus";
 import { onAbort, cancelImmediateEvent, onVisibilityChange } from "./listen";
@@ -923,8 +924,18 @@ function startPlugin(host: Host, options: BuildOptions) {
     if (main && mainContainer.parentElement !== main) main.append(mainContainer);
     view.classList.toggle("lyssna-full-window", mainContainer.parentElement === document.body);
   }
+  let motionMain: HTMLElement | null = null;
+  let stopSlide: (() => void) | undefined;
   function syncHost() {
     if (unloading) return;
+    if (!motionMain?.isConnected) {
+      stopSlide?.();
+      motionMain = host.mainView();
+      stopSlide = motionMain ? animateRightSidebar(motionMain, () => {
+        const settings = readSettings();
+        return !immersiveLyrics && settings.slide_sidebars && !settings.reduce_motion;
+      }) : undefined;
+    }
     wrapped.sync();
     syncPlaybar();
     uploadAs.sync();
@@ -970,6 +981,7 @@ function startPlugin(host: Host, options: BuildOptions) {
       capture.disposeOutputGuard();
       stopReleaseNotices();
       stopHostUpdates();
+      stopSlide?.();
       wrapped.dispose();
       stopPerformanceAdviser();
       stopVolumeDrag();

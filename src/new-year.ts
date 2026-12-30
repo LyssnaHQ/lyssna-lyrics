@@ -1,7 +1,7 @@
 import { onVisibilityChange } from "./listen";
 import { createChangeListeners } from "./change-listeners";
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { knownCalendar, localGimmickTime, seasonSpan, type SongGimmicks } from "./lyssna-gimmicks";
+import { countdownSpan, knownCalendar, localGimmickTime, type SongGimmicks } from "./lyssna-gimmicks";
 import { cachedLyssnaProfile, lyssnaSessionIdentity, subscribeLyssnaAccount } from "./lyssna-account";
 import { readSeasonalCalendar, seasonalRefreshTime } from "./lyssna-provider";
 
@@ -110,7 +110,7 @@ export function useNewYear(view: Window, enabled = true) {
   const event = useSeasonalCalendar(view, enabled && !simulated)?.new_year;
   const [, update] = useState(0);
   const countdown = event?.fits ? event.countdown_to : undefined;
-  const { from, until } = event && countdown ? seasonSpan(event) : { from: NaN, until: NaN };
+  const { from, until } = event && countdown ? countdownSpan(event, localGimmickTime(countdown)) : { from: NaN, until: NaN };
   const now = Date.now();
   const on = from <= now && now < until;
   const edge = now < from ? from : on ? until : undefined;

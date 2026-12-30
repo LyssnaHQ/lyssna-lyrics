@@ -1,3 +1,5 @@
+import { SectionHeading } from "./lyric-row";
+import { drawPinnedHeadings } from "./pinned-sections";
 import { useLatest } from "../component-refs";
 import { preventDefault } from "../listen";
 import { useVoiceFade } from "./use-voice-fade";
@@ -73,6 +75,7 @@ export function LyricsDisplay({
   playing,
   settings,
   onSeek,
+  pinSections = false,
   compact = false,
   captions = false,
   writers,
@@ -89,6 +92,7 @@ export function LyricsDisplay({
   playing: boolean;
   settings: Settings;
   onSeek?: (ms: number) => number;
+  pinSections?: boolean;
   compact?: boolean;
   captions?: boolean;
   writers?: string[];
@@ -226,7 +230,7 @@ export function LyricsDisplay({
   // Consume only the next scroll event from a spring write. Reading scrollTop
   // there can synchronously lay out the lyrics while their styles are dirty.
   const writtenTop = useRef<number>(undefined);
-  const reflow = useRef<((shift: number) => void) | undefined>(undefined);
+  const reflow = useRef<((shift: number, refreshed?: boolean) => void) | undefined>(undefined);
   const heldEnd = useRef<{ top: number; gap: number } | null>(null);
   /** The credits are in view at the scroll's target, so they hold. */
   const scrollBounds = useRef<ReturnType<typeof measureLyricScroll>>(undefined);
@@ -314,6 +318,36 @@ export function LyricsDisplay({
   const primary = selected ?? cueLineIndex ?? latestLead
     ?? (captions ? followActive.at(-1) : undefined)
     ?? introLead;
+  const pinnedLayer = useRef<HTMLDivElement>(null);
+  const sections = useMemo(() => pinSections && showSections
+    ? lyrics.lines.flatMap((line, index) => line.section ? [index] : [])
+    : [], [pinSections, showSections, lyrics.lines]);
+  const sungSection = useRef(-1);
+  if (sections.length && lyrics.synced) {
+    const reached = gap && lyrics.lines[gap.after + 1]?.section ? Math.max(primary, gap.after + 1) : primary;
+    // Overlapping vocals keep the earlier section active until they finish.
+    const unfinished = cueLine ? -1 : lyrics.lines.findIndex((line, i) =>
+      i < reached && line.start_ms <= lyricTime && lyricTime < ends[i]);
+    sungSection.current = sections.findLastIndex(i => i <= (unfinished < 0 ? reached : unfinished));
+  } else sungSection.current = -1;
+  const drawPinned = useCallback(() => {
+    if (scroll.current && pinnedLayer.current)
+      drawPinnedHeadings(scroll.current, pinnedLayer.current, sungSection.current);
+  }, []);
+  useLayoutEffect(drawPinned);
+  useLayoutEffect(() => {
+    const container = scroll.current;
+    const layer = pinnedLayer.current;
+    if (!container || !layer) return;
+    const observer = new ResizeObserver(drawPinned);
+    observer.observe(container);
+    for (const copy of layer.children) observer.observe(copy);
+    return () => {
+      observer.disconnect();
+      container.style.removeProperty("--section-room");
+      for (const row of container.querySelectorAll("[data-pinned]")) row.removeAttribute("data-pinned");
+    };
+  }, [sections, drawPinned]);
   const backing = useMemo(() => {
     // Active indices are in display order. Most lines have no later harmony.
     if (!followActive.length || followActive[followActive.length - 1] <= primary) return;
@@ -462,7 +496,8 @@ export function LyricsDisplay({
         noteHeldRest(container, true);
       }
     };
-    const retarget = (confirmCue = false) => {
+    let fitted = container.clientWidth;
+    const retarget = (confirmCue = false, refreshed = false) => {
       lastPixel = undefined;
       const bounds = measureLyricScroll({
         container, line, first: lines.current[0], credits: scrollingCredits.current,
@@ -470,6 +505,9 @@ export function LyricsDisplay({
         harmonies, protectedLead, floor: backingFloor.current,
       });
       if (!bounds) return;
+      const rewrapped = refreshed || fitted !== container.clientWidth;
+      fitted = container.clientWidth;
+      const previousTarget = spring.current.target;
       scrollBounds.current = bounds;
       const { height, end, beforeCredits: above, creditsTop } = bounds;
       if (captions) setAtEnd(container.scrollTop >= end - 24);
@@ -523,12 +561,21 @@ export function LyricsDisplay({
         );
         return;
       }
-      if (reworded || !placed.current || placingCue || (snapSeeks && jumped.current)) {
+      // Width changes move the same line in document space. Move the scroll
+      // trajectory with it without restarting an active spring or seek glide.
+      if (rewrapped && frame && !anchored && !reworded && !placingCue) {
+        const delta = spring.current.target - previousTarget;
+        spring.current.position += delta;
+        if (glide.current) glide.current.from += delta;
+        scrollToPosition(spring.current.position, true);
+        return;
+      }
+      if (rewrapped || reworded || !placed.current || placingCue || (snapSeeks && jumped.current)) {
         reworded = false;
         view.cancelAnimationFrame(frame);
         frame = 0;
         glide.current = undefined;
-        container.scrollTop = spring.current.target;
+        scrollToPosition(spring.current.target, true);
         spring.current.position = container.scrollTop;
         spring.current.velocity = 0;
         placed.current = Math.abs(container.scrollTop - spring.current.target) <= 1;
@@ -563,7 +610,7 @@ export function LyricsDisplay({
       }
     };
     retarget();
-    reflow.current = shift => {
+    reflow.current = (shift, refreshed = false) => {
       // Expanding a previously unseen line may change its wrapping. Keep
       // the visible text anchored and recompute the exact scroll target.
       if (shift) {
@@ -573,11 +620,11 @@ export function LyricsDisplay({
         if (backingFloor.current !== undefined) backingFloor.current += shift;
         if (glide.current) glide.current.from += shift;
       }
-      retarget();
+      retarget(false, refreshed);
     };
     let resizeFrame = 0;
     const observer = new ResizeObserver(entries => {
-      if (entries.some(entry => entry.target.classList.contains("lyric-wait"))) {
+      if (container.clientWidth !== fitted || entries.some(entry => entry.target.classList.contains("lyric-wait"))) {
         view.cancelAnimationFrame(resizeFrame);
         resizeFrame = 0;
         retarget();
@@ -685,9 +732,10 @@ export function LyricsDisplay({
   const gapStart = gap?.start;
   const renderRows = useMemo(() => createLyricRows({
     lyrics, ends, gaps, waiting, countdown, rightToLeft,
+    textBlur: settings.lyrics_text_blur !== false,
     reduceMotion: settings.reduce_motion, songVoices, captions, compact, showSections, reviewQuotes,
     lineActions, highlighter, inkFrames, appleStyle, markerStarts,
-  }), [lyrics, ends, gaps, rightToLeft, settings.reduce_motion, songVoices,
+  }), [lyrics, ends, gaps, rightToLeft, settings.lyrics_text_blur, settings.reduce_motion, songVoices,
     captions, compact, showSections, reviewQuotes, lineActions, highlighter, inkFrames, appleStyle, markerStarts]);
   const rows = useMemo(() => renderRows({
     distant, provisional, rowTime, scrollBoundary, active, primary, gapStart, voiceLead, voiceTime, fading,
@@ -718,10 +766,14 @@ export function LyricsDisplay({
         } as CSSProperties
       }
     >
+      {sections.length > 0 && <div ref={pinnedLayer} className="lyric-pinned-sections" aria-hidden="true">
+        {sections.map(i => <SectionHeading key={i} line={lyrics.lines[i]} blur={0} voices={songVoices?.[i]?.headingVoices} />)}
+      </div>}
       <div
         className="lyric-scroll"
         data-at-end={atEnd}
         onScroll={(event) => {
+          drawPinned();
           const node = event.currentTarget;
           const writersEnd = hasScrollingWriters ? scrollingCredits.current : null;
           const bounds = scrollBounds.current;

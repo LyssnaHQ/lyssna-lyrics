@@ -1,12 +1,13 @@
-import { useLayoutEffect, useMemo, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Lyrics } from "./types";
 import { type Settings } from "../settings";
 
 // Every line remains a seek target. Zero means plain text with natural
 // height until the row has been near enough to measure its animated words.
 export function useDistantRows(scroll: { current: HTMLDivElement | null }, lyrics: Lyrics, settings: Settings,
-  reflow: { current: ((shift: number) => void) | undefined }, provisional: boolean, enabled: boolean) {
+  reflow: { current: ((shift: number, refreshed?: boolean) => void) | undefined }, provisional: boolean, enabled: boolean) {
   const [revision, refresh] = useState(0);
+  const measuredRevision = useRef(0);
   const layout = useMemo(() => ({}), [lyrics, enabled, revision, settings.lyric_size, settings.lyric_font,
     settings.lyrics_font_enabled, settings.lyrics_wide_duet, settings.lyrics_animator, settings.lyrics_simple,
     settings.lyrics_highlighter]);
@@ -15,6 +16,12 @@ export function useDistantRows(scroll: { current: HTMLDivElement | null }, lyric
     const container = scroll.current;
     const view = container?.ownerDocument.defaultView;
     if (!enabled || !container || !view) return;
+    // After resizing settles, distant rows lose their old placeholder
+    // heights. Account for that last change before the next paint.
+    if (measuredRevision.current !== revision) {
+      measuredRevision.current = revision;
+      reflow.current?.(0, true);
+    }
     const rows = container.querySelectorAll<HTMLElement>(":scope > .lyric-line");
     if (rows.length !== lyrics.lines.length) return;
     const indices = new Map<Element, number>();

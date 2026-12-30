@@ -4,7 +4,7 @@ import { readLocal, writeLocal } from "../local-storage";
 import type { Host } from "../host";
 import { diagnosticLoggingEnabled, logDiagnostic } from "../diagnostics";
 
-const nativeControls = [
+export const nativeControls = [
   'button:is([data-testid="control-button-npv"], [data-testid="control-button-queue"], [data-testid="cover-art-button"])',
   'button:is([data-restore-focus-key="now_playing_view"], [data-restore-focus-key="queue"], [data-restore-focus-key="buddy_feed"])',
   'button:is([data-restore-focus-key="device_picker"], [data-restore-focus-key="dodo_device_picker"])',
@@ -118,7 +118,7 @@ export function watchNativeSidebar(readPanel: Host["rightSidebarPanel"], close: 
   };
 }
 
-function findSidebarLayout(main: HTMLElement | null) {
+export function findSidebarLayout(main: HTMLElement | null) {
   let item = main;
   while (item) {
     const parent = item.parentElement;
