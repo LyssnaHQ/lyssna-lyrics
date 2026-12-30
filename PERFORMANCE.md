@@ -798,6 +798,8 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 6184afee | Resume interrupted recording retries after editor actions | 841,223 | 599.17 |
 | a4d09c65 | Retry stalled lookups and confirm playback movement | 841,347 | 599.21 |
 | 0e0a6d96 | Match stereo overlaps and narrow the gap search | 841,727 | 599.49 |
+| dcb59035 | Merge 1.9.2 and slide settings | 844,799 | 601.89 |
+| 861617b8 | Disconnect inactive sidebar motion | 844,931 | 601.95 |
 
 ## Clean builds at 6761838c
 
@@ -3068,6 +3070,13 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - An early exit on part of a match missed a later shift. Treating an exact match as a unique peak allowed 16 ambiguous repeated passages to be marked complete. Keep the separate rest check. All 16 stayed open and 96 unambiguous repairs completed. Saved ranges and updates matched across 252 writer cases, including 180 interruptions.
 - Across 12,013 capture comparisons, no lost exact recordings or additional mismatched samples. Interruptions during unfinished saves left fewer frames in seven runs, more in five and two more seeks overall. Reran all 17 profiles with frame or seek differences eight times per build. Frame ranges overlapped between builds in all 17. Both completed 16 of 136, with no incorrect samples. The new run saved 38,592 more frames with four fewer seeks. Treat partial saves and seek counts under these timing faults as variable.
 - Private 584,300 to 584,624 bytes, gzip 419,099 to 419,318, Brotli quality 5 from 416,936 to 417,211. Regular 841,347 to 841,727, gzip 611,765 to 612,042. Median private startup over 85 fresh imports moved from 11.810 to 11.875 ms. All three cached panels unchanged. Rebuilt concurrent opens, cache failures, companions and clean archive.
+
+## Inactive sidebar slides
+
+- dcb59035 is the 1.9.2 merge baseline. Its private module is 587,720 bytes. The three on-demand panels total 213,420 bytes, including the new 118,541 byte Creator build.
+- 861617b8 attaches sidebar motion only when the setting is on, lyrics are outside immersive mode and both motion preferences permit it. Spotify can still replace the main view. The settings and system change events refresh motion without rereading storage on each Escape, button press or resize.
+- The offline Chromium 161 build used a synthetic Spotify grid with 96 lines and a 120-item sidebar. With slides off, the motion code registered zero input handlers and zero resize observers, previously three and one. A pointer press and click no longer inspected two event paths. The same idle counts held with Reduce motion and after entering immersive mode. Median time including synthetic event dispatch across 21 alternating rounds fell from 5.41 to 1.98 microseconds for a plain pointer press and click and from 3.27 to 0.91 microseconds for Escape. Enabled ordinary clicks measured 5.56 and 5.59 microseconds. No live Spotify timings.
+- Private 587,756 bytes, gzip 421,669, Brotli quality 5 at 419,455. Hosted transfer 419,803. All panel bytes and shared tables matched the merge baseline. Built regular and private modules with concurrent, uncached and interrupted panel loading profiles.
 
 ## Follow-up measurements
 
