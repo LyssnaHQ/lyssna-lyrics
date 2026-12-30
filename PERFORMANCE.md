@@ -778,6 +778,7 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 405dd21e | Share one decoder across startup and cached panels | 831,041 | 591.47 |
 | 791d047b | Schedule active fills and reuse vocal ordering | 831,053 | 591.47 |
 | 5fa4cf5e | Share playback samples across lyric views | 831,013 | 591.40 |
+| a35b2773 | Keep floating words mounted through their fade | 831,005 | 591.41 |
 
 ## Clean builds at 6761838c
 
@@ -2880,6 +2881,13 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - With Chromium scheduling 250 real animation frames and synthetic position updates, spring steps using a previous timestamp fell from 42 to 5 for spaced words and 43 to 4 for held words. Mean sample age fell from 2.800 to 0.333 ms for spaced words. Spring positions differ as a result. Matched the playback samples, row classes, tint styles, countdowns and seek bar across 16 scenarios. Seven gravity cases also matched visible words and transforms with identical resize notifications, timers and random seed. Separate window profiles included paused local playback, offsets, capped frames and cleanup.
 - Routing progress through the painter without queue checks could delay Up next. Allowing unlimited time between renders missed a seek back to the exact last rendered position. Keep the existing seek threshold as the maximum interval. A version changing the return type invalidated Wrapped's cached file. Retained its numeric return and all three private asset hashes.
 - Private 574,860 to 575,048 bytes, gzip 411,727 to 411,906, Brotli quality 4 from 410,331 to 409,724 and quality 5 from 409,562 to 409,705. Regular 831,053 to 831,013, gzip 604,009 to 603,930. Fresh imports across 85 rounds were close at 11.780 vs 11.705 ms private and 13.280 vs 13.215 regular. With all panels in 48 rounds, 27.930 vs 28.630 and 28.820 vs 29.035. Startup tables and panel bodies matched. Rebuilt cleanly with both companions and verified five reading assets. The Kawarp placeholder removed 8,248 private bytes and 6,166 gzip.
+
+## Space Gravity fades and seeks
+
+- At a35b2773 carry the preceding words into the render that starts each fade. Record timer ownership after commit, skip renders for expirations of already visible words and drop all timers on song change. A rapid return keeps the word's position. A second departure keeps its own deadline.
+- Production React 19.3.1 in Chromium 161.0.8219.4 with generated words, deterministic frame steps, resize deliveries, timers and two message turns after each step. In 11 rotating rounds after two warmups, median totals for 180 half-second steps were 135.735 vs 129.170 ms, duets 190.025 vs 178.110 and single lines 59.280 vs 57.705. With repeated jumps at 85 ms intervals, 263.015 vs 208.820 ms. Keeping every expiration render took 213.925 ms on those jumps. These are synthetic elapsed times including React and layout, outside Spotify.
+- Across ten scenarios the existing transforms, controls, countdowns, roles and active syllable styles matched. The spaced sample went from 102 to 80 renders and stopped remounting 49 exiting buttons. It kept 113 previously blank transforms on fading words and 10 on returning words. Five further 326-step sequences each exercised six song replacements. No stale fading words on swap or pending timers or resize observers on close.
+- Private 575,048 to 574,856 bytes, gzip 411,906 to 411,760, Brotli quality 4 from 409,724 to 410,338 and quality 5 from 409,705 to 409,571. Regular 831,013 to 831,005, gzip 603,930 to 603,918. The private panel files and startup tables matched. The Kawarp placeholder removed 7,944 private bytes and 5,979 gzip. Fresh imports in 85 rounds took 11.895 vs 11.800 ms private and 12.530 vs 12.410 regular. With all four panels in 48 rounds, 27.315 vs 27.200 and 26.240 vs 26.175. Rebuilt from a clean archive with both companions and verified five reading assets.
 
 ## Follow-up measurements
 
