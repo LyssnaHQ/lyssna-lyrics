@@ -797,6 +797,7 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 4e60248e | Catch recording gaps that straddle a pause | 840,087 | 598.29 |
 | 6184afee | Resume interrupted recording retries after editor actions | 841,223 | 599.17 |
 | a4d09c65 | Retry stalled lookups and confirm playback movement | 841,347 | 599.21 |
+| 0e0a6d96 | Match stereo overlaps and narrow the gap search | 841,727 | 599.49 |
 
 ## Clean builds at 6761838c
 
@@ -3057,6 +3058,16 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - Shortening the storage timeout lost 84 exact completions in the slow storage group. Keep the original request alive instead. An aggressive retry on rejection needed 253 seeks for the same 178 delayed completions that now take 212. Persistent faults, a missing response close to handoff and user interventions can still leave gaps. No live Spotify measurement.
 - In 10,721 other capture comparisons, no additional mismatched samples, lost exact completions or extra seeks. Partially buffered starts and clocks that advance in large steps still need work. In 252 writer cases, including 180 injected interruptions, the saved ranges and updates matched the baseline.
 - Private 583,824 to 584,300 bytes, gzip 418,669 to 419,099, Brotli quality 5 from 416,452 to 416,936. Regular 841,223 to 841,347, gzip 611,740 to 611,765. The median startup for 85 fresh private imports moved from 11.925 to 11.955 ms. All three cached panels unchanged. Rebuilt concurrent opens, cache failure paths, companions and clean archive.
+
+## Verifying recording overlaps faster
+
+- 0e0a6d96 moves matching out of the writer. When every overlapping stereo PCM24 sample matches at the player's position and at least 8 ms of samples have changing signal, keep that position without scanning other offsets. Flat mono probes no longer trigger an IndexedDB read. Uncertain matches, legacy formats and displaced audio still use the original search.
+- During gap repair, score the highest energy sixth of a probe first. A poor fit in this subset alone can rule out the entire offset, even at the best possible gain. Recompute possible matches in the original order to preserve close calls and ties. All offsets matched the old results for 1,344 signal variants and 784 threshold cases across 8 to 192 kHz.
+- Offline Chromium 161.0.8219.4 builds with generated stereo and IndexedDB. Median of 53 paired repairs per case. One gap went from 17.180 to 8.985 ms, a tile boundary from 22.920 to 12.325 ms, three nearby gaps from 26.310 to 15.305 ms and a 96 kHz gap from 41.725 to 19.435 ms. All four improved in 53 of 53 pairs. Two displaced cases went from 33.315 to 30.565 and 21.760 to 19.280 ms. Opposite stereo channels went from 3.575 to 1.790 ms, with no overlap reads. No incorrect frames or save errors in these pairs.
+- Isolated median matching time with exact stereo overlap fell from 11.585 to 0.078 ms at 48 kHz and 23.245 to 0.147 ms at 96 kHz. Unknown offset searches on a 70 ms shoulder went from 2.748 to 0.634 ms at 48 kHz and 10.976 to 2.052 ms at 96 kHz. Time for shifted overlap searches and legacy tiles stayed near baseline. No live Spotify measurements.
+- An early exit on part of a match missed a later shift. Treating an exact match as a unique peak allowed 16 ambiguous repeated passages to be marked complete. Keep the separate rest check. All 16 stayed open and 96 unambiguous repairs completed. Saved ranges and updates matched across 252 writer cases, including 180 interruptions.
+- Across 12,013 capture comparisons, no lost exact recordings or additional mismatched samples. Interruptions during unfinished saves left fewer frames in seven runs, more in five and two more seeks overall. Reran all 17 profiles with frame or seek differences eight times per build. Frame ranges overlapped between builds in all 17. Both completed 16 of 136, with no incorrect samples. The new run saved 38,592 more frames with four fewer seeks. Treat partial saves and seek counts under these timing faults as variable.
+- Private 584,300 to 584,624 bytes, gzip 419,099 to 419,318, Brotli quality 5 from 416,936 to 417,211. Regular 841,347 to 841,727, gzip 611,765 to 612,042. Median private startup over 85 fresh imports moved from 11.810 to 11.875 ms. All three cached panels unchanged. Rebuilt concurrent opens, cache failures, companions and clean archive.
 
 ## Follow-up measurements
 
