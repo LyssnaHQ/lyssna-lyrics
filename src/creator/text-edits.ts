@@ -9,21 +9,44 @@ export function removeLines(
   lines: CreatorLine[],
   picked: ReadonlySet<number>,
 ): CreatorLine[] {
-  const remaining: CreatorLine[] = [];
+  if (picked.size === 1) return removeLine(lines, picked.values().next().value!);
+  // For a small selection, compact just the edited range in a copy.
+  // When most rows go, collect the survivors in one pass instead.
+  const dense = picked.size * 2 > lines.length;
+  const remaining: CreatorLine[] = dense ? [] : lines.slice();
+  let write = dense ? 0 : lines.length;
+  let end = dense ? lines.length : 0;
+  if (!dense) {
+    for (const index of picked) {
+      if (!lines[index]) continue;
+      if (index < write) write = index;
+      if (index >= end) end = index + 1;
+    }
+    if (!end) return remaining;
+    // Include one surviving row in case it inherits a heading.
+    if (end < lines.length) end++;
+  }
+  // An inherited heading uses a deleted slot or shares a surviving row,
+  // so the write cursor never overtakes the read cursor.
   let heading: SongSection | undefined;
-  for (const [index, line] of lines.entries()) {
+  for (let index = write; index < end; index++) {
+    const line = lines[index];
     if (line.part && heading) {
-      remaining.push(emptySection(heading));
+      remaining[write++] = emptySection(heading);
       heading = undefined;
     }
     if (picked.has(index)) {
-      heading = sectionFrom(line) ?? heading;
+      if (line.part) heading = sectionFrom(line);
       continue;
     }
-    remaining.push(heading ? { ...withoutSection(line), ...heading } : line);
+    remaining[write++] = heading ? { ...withoutSection(line), ...heading } : line;
     heading = undefined;
   }
-  if (heading) remaining.push(emptySection(heading));
+  if (heading) remaining[write++] = emptySection(heading);
+  if (!dense) {
+    if (end < lines.length) remaining.copyWithin(write, end);
+    remaining.length -= end - write;
+  }
   return remaining;
 }
 
@@ -151,11 +174,15 @@ export function appendWords(
 
 // Picked words are found by identity, so the copy needs its own words or
 // an edit to either line would land on both.
-export const insertLineCopies = (lines: CreatorLine[], after: number, copies: readonly CreatorLine[], keepSections = true) => [
-  ...lines.slice(0, after + 1),
-  ...copies.map((line) => ({ ...(keepSections ? line : withoutSection(line)), units: line.units.map((unit) => ({ ...unit })) })),
-  ...lines.slice(after + 1),
-];
+export const insertLineCopies = (lines: CreatorLine[], after: number, copies: readonly CreatorLine[], keepSections = true) => {
+  const added = copies.map(line => ({
+    ...(keepSections ? line : withoutSection(line)),
+    units: line.units.map(unit => ({ ...unit })),
+  }));
+  // Large pastes can exceed the engine's call argument limit.
+  if (added.length <= 1024) return lines.toSpliced(after + 1, 0, ...added);
+  return lines.slice(0, after + 1).concat(added, lines.slice(after + 1));
+};
 
 export const duplicateLine = (lines: CreatorLine[], index: number) =>
   lines[index] ? insertLineCopies(lines, index, [lines[index]], false) : lines;
@@ -191,11 +218,15 @@ export function deletePicked(
   return removed.size ? removeLines(edited, removed) : edited;
 }
 
-export const insertBlankLine = (lines: CreatorLine[], after: number) => [
-  ...lines.slice(0, after + 1),
-  { units: [], background: false, opposite: false },
-  ...lines.slice(after + 1),
-];
+export const insertBlankLine = (lines: CreatorLine[], after: number) =>
+  lines.toSpliced(after + 1, 0, { units: [], background: false, opposite: false });
 
-export const removeLine = (lines: CreatorLine[], index: number) =>
-  removeLines(lines, new Set([index]));
+export function removeLine(lines: CreatorLine[], index: number) {
+  const line = lines[index];
+  if (!line) return lines.slice();
+  const heading = sectionFrom(line);
+  if (!heading) return lines.toSpliced(index, 1);
+  const next = lines[index + 1];
+  if (!next || next.part) return lines.with(index, emptySection(heading));
+  return lines.toSpliced(index, 2, { ...withoutSection(next), ...heading });
+}
