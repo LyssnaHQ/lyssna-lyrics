@@ -1,9 +1,11 @@
+import type { Range } from "./recording-timeline";
+
 export const legacySampleRate = 48_000;
 export const recordingSealVersion = 2;
 
 export type RecordedSongInfo = { uri: string; title: string; artists: string; album?: string; cover?: string; duration?: number };
 export type TrackRecording = { track?: RecordedSongInfo; uri: string; isrc?: string; frames: number; sampleRate?: number; bytes?: number; savedAt?: number; duration?: number;
-  sealed?: boolean; sealVersion?: number; checkedGaps?: boolean; version?: 2 | 3 | 4 };
+  sealed?: boolean; sealVersion?: number; checkedGaps?: boolean; spans?: Range[]; version?: 2 | 3 | 4 };
 export type RecordingVersion = 1 | 2 | 3 | 4;
 export type RecordingCoverage = { legacy?: RecordingCoverage; version?: RecordingVersion; uri: string; frames: number; sampleRate: number; sealed?: boolean };
 

@@ -5,9 +5,9 @@ import { recordingSearchMs } from "./recording-alignment";
 import {
   agrees, collectProbes, confirmed, endOf, pendingGaps, shoulderMatcher, type GapCheck, type RepairEvidence,
 } from "./recording-probes";
-import { readTileTimings, tileRange, type RecordingTile as Tile } from "./recording-store";
+import { tileRange, type RecordingTile as Tile } from "./recording-store";
 import { channels } from "./recording-tiles";
-import { mergeRanges, recordingTimeline, unrecordedRanges, v4TailMs, type Range } from "./recording-timeline";
+import { mergeRanges, unrecordedRanges, v4TailMs, type Range } from "./recording-timeline";
 
 function readTiles(store: IDBObjectStore, key: string, start: number, end: number, rate: number) {
   return requestResult<Tile[]>(store.getAll(tileRange(key, Math.floor(start / rate), Math.floor((end - 1) / rate))));
@@ -92,13 +92,12 @@ function limitWrites(packets: ReplayPacket[], boundary: number) {
 }
 
 export async function inspectGap(store: IDBObjectStore, key: string, rate: number, duration: number,
-  pass: RecordingPass, packets: ReplayPacket[], seconds: number[], history: RepairEvidence[]) {
+  pass: RecordingPass, packets: ReplayPacket[], seconds: number[], history: RepairEvidence[],
+  layout: (verify?: boolean) => Promise<Range[]>) {
   const total = Math.ceil(rate * duration / 1000);
   const probe = Math.round(rate * .07);
   const radius = Math.round(rate * recordingSearchMs / 1000);
-  let ranges: Range[] | undefined;
   let neighbors: Tile[] | undefined;
-  const layout = async () => ranges ??= recordingTimeline(await readTileTimings(store, key), rate, total, duration, true).timeline;
   if (pass.check === undefined) pass.check = pendingGaps(await layout(), packets[0].startFrame, probe, radius);
   if (!pass.check) return 0;
 
@@ -194,7 +193,9 @@ export async function inspectGap(store: IDBObjectStore, key: string, rate: numbe
     if (suspects.length && (check.islands || join !== check.end || fillStart !== check.start || suspects.length !== 1 || before !== after ||
         Math.abs(suspects[0].startFrame - before - check.start) > 1 ||
         Math.abs(endOf(suspects[0]) - after - check.end) > 1)) return 0;
-    const timeline = await layout();
+    // Confirm the stored layout from the audio tiles before moving or
+    // replacing any saved samples, even when the timing index is present.
+    const timeline = await layout(after !== before || !!check.islands || join !== check.end || fillStart !== check.start);
     const index = timeline.findIndex(range => range.start === check.end);
     const part = timeline[index];
     const islands = check.islands;

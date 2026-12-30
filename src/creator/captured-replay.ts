@@ -20,7 +20,7 @@ import { repairRecordingClicks } from "./recording-declick";
 import { pcmWavHeader } from "./pcm-wav";
 import {
   combineTiles, couldBeComplete, coverage, indexTiles, mergeRanges,
-  nearestRecordingRange, recordingTimeline, unrecordedRanges, v4HeadMs, v4TailMs, type Range,
+  nearestRecordingRange, partialSpans, recordingTimeline, unrecordedRanges, v4HeadMs, v4TailMs, type Range,
 } from "./recording-timeline";
 import {
   hasVerifiedSeal, legacySampleRate, publicUri, recordingInventory, recordingUri, recordingVersions,
@@ -161,8 +161,18 @@ async function savePackets(uri: string, packets: ReplayPacket[], evidence: Repai
       });
       const seconds: number[] = [];
       const pass = packets[0].pass;
-      const removed = previous && pass.check !== null
-        ? await inspectGap(tiles, uri, sampleRate, duration, pass, aligned, seconds, evidence) : 0;
+      // A new take must not try to repair holes from its own first batch.
+      if (!previous) pass.check = null;
+      let spans = previous ? partialSpans(previous, duration) : [];
+      const layout = async (verify = false) => {
+        if (verify && spans === previous?.spans) spans = undefined;
+        return spans ??= recordingTimeline(await readTileTimings(tiles, uri),
+          sampleRate, Math.ceil(duration * sampleRate / 1000), duration, true).timeline;
+      };
+      const removed = pass.check !== null
+        ? await inspectGap(tiles, uri, sampleRate, duration, pass, aligned, seconds, evidence, layout) : 0;
+      // Reopening or shifting samples invalidates the old boundaries.
+      if (seconds.length) spans = undefined;
       const changes = splitTileWrites(aligned, sampleRate);
       const next: TrackRecording = {
         uri, sampleRate, frames: (previous?.frames ?? 0) - removed, bytes: previous ? previous.bytes : 0, savedAt: Date.now(),
@@ -187,7 +197,9 @@ async function savePackets(uri: string, packets: ReplayPacket[], evidence: Repai
         if (!changed) return;
         tile.samples = packed;
         const frames = coverage(tile.ranges);
-        writtenThrough = Math.max(writtenThrough, index * sampleRate + tile.ranges.at(-1)!.end);
+        const base = index * sampleRate;
+        writtenThrough = Math.max(writtenThrough, base + tile.ranges.at(-1)!.end);
+        if (spans) for (const { start, end } of tile.ranges) spans.push({ start: base + start, end: base + end });
         next.frames += frames - before;
         if (next.bytes !== undefined) next.bytes += tileBytes(tile) - previousBytes;
         tiles.put(tile);
@@ -195,12 +207,20 @@ async function savePackets(uri: string, packets: ReplayPacket[], evidence: Repai
       }));
       if (seconds.length) {
         // A successful seal already writes the final record in this transaction.
-        const edges = await sealRecording(write, next, duration);
+        const partial = spans && partialSpans(next, duration, mergeRanges(spans));
+        const edges = partial ? undefined : await sealRecording(write, next, duration);
+        if (partial) {
+          next.spans = partial;
+          writtenThrough = partial.at(-1)!.end;
+        }
         if (!edges) tracks.put(next);
         // A contiguous take covers every frame up to its last write. Only
         // re-read the timeline when a hole opens behind the recording head.
         const missingFrames = Math.max(0, writtenThrough - next.frames);
         summary = { uri, sampleRate, frames: next.frames, sealed: !!edges, edges, seconds, duration, missingFrames };
+      } else if (previous && spans && !previous.spans && partialSpans(previous, duration, spans)) {
+        // Index an older take on its first repair scan even if the join failed.
+        tracks.put({ ...previous, spans });
       }
     }
   } catch (error) {
@@ -435,6 +455,9 @@ async function readRecordingTiming(uri: string, duration: number, signal?: Abort
   try {
     if (hasVerifiedSeal(raw) || hasVerifiedSeal(compact)) return { full: true } as const;
     const sampleRate = raw?.frames ? raw.sampleRate ?? legacySampleRate : compact?.sampleRate ?? raw?.sampleRate ?? legacySampleRate;
+    const total = Math.ceil(duration * sampleRate / 1000);
+    const timeline = !compact && raw && partialSpans(raw, duration);
+    if (timeline) return { timeline, total, sampleRate, full: false } as const;
     // Scan one tile at a time and retain only timing ranges, never the audio buffers.
     const [rawTiles, encodedTiles] = await Promise.all([
       readTileTimings(tileStore, key),
@@ -442,7 +465,6 @@ async function readRecordingTiming(uri: string, duration: number, signal?: Abort
     ]);
     const tiles = combineTiles(rawTiles, encodedTiles, sampleRate);
     if (!tiles.length) return;
-    const total = Math.ceil(duration * sampleRate / 1000);
     return { ...recordingTimeline(tiles, sampleRate, total, duration, key.startsWith("v4:")), total, sampleRate };
   } finally {
     removeAbort();

@@ -1,3 +1,4 @@
+import type { TrackRecording } from "./recording-inventory";
 import { opusSampleRate } from "./recording-opus";
 
 export const recordingEdgeToleranceMs = 250;
@@ -67,7 +68,6 @@ export function unrecordedRanges(ranges: Range[], start: number, end: number) {
 }
 
 export function recordingTimeline(tiles: TileTiming[], sampleRate: number, total: number, duration: number, v4: boolean) {
-  const edgeTolerance = Math.round(sampleRate * recordingEdgeToleranceMs / 1000);
   // Cursors normally yield consecutive tiles. Compact those while reading.
   // Mixed legacy and Opus tiles can arrive out of order, so merge again if needed.
   const spans: Range[] = [];
@@ -85,11 +85,31 @@ export function recordingTimeline(tiles: TileTiming[], sampleRate: number, total
     }
   }
   const timeline = ordered ? spans : mergeRanges(spans);
+  return { timeline, full: timelineFull(timeline, sampleRate, total, duration, v4) };
+}
+
+function timelineFull(timeline: Range[], sampleRate: number, total: number, duration: number, v4: boolean) {
+  const edgeTolerance = Math.round(sampleRate * recordingEdgeToleranceMs / 1000);
   const head = v4 ? Math.round(sampleRate * v4HeadMs / 1000) : edgeTolerance;
   const tail = v4 ? Math.round(sampleRate * v4TailMs / 1000) : edgeTolerance;
-  const full = timeline.length === 1 && timeline[0].start <= head && timeline[0].end >= total - tail &&
+  return timeline.length === 1 && timeline[0].start <= head && timeline[0].end >= total - tail &&
     couldBeComplete(timeline[0].end - timeline[0].start, duration, sampleRate);
-  return { timeline, full };
+}
+
+// Only unsealed V4 takes carry a bounded timing index. It can rule out a
+// complete take, but never certify one. Fall back to the tiles on any mismatch.
+export function partialSpans(record: TrackRecording, duration: number, spans = record.spans) {
+  if (record.version !== 4 || !record.uri.startsWith("v4:") || !record.checkedGaps || record.sealed ||
+      !record.sampleRate || !duration || record.duration !== duration ||
+      !Array.isArray(spans) || !spans.length || spans.length > 128) return;
+  const total = Math.ceil(duration * record.sampleRate / 1000);
+  let last = -1;
+  for (const span of spans) {
+    if (!span || !Number.isSafeInteger(span.start) || !Number.isSafeInteger(span.end) ||
+        span.start <= last || span.end <= span.start || span.end > total) return;
+    last = span.end;
+  }
+  if (coverage(spans) === record.frames && !timelineFull(spans, record.sampleRate, total, duration, true)) return spans;
 }
 
 // A store is unique by [uri, index]. For legacy 48 kHz recordings the

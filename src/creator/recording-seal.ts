@@ -121,6 +121,7 @@ export async function checkV4Gaps(tiles: IDBObjectStore, tracks: IDBObjectStore,
   record.frames -= coverage(gaps);
   record.sealed = hasVerifiedSeal(record) && !gaps.length && !!duration &&
     recordingTimeline(timings, rate, Math.ceil(rate * duration / 1000), duration, true).full;
+  delete record.spans;
   record.checkedGaps = true;
   tracks.put(record);
   return [...affected.keys()];
