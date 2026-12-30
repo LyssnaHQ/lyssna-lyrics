@@ -3570,11 +3570,6 @@ body:has(> .lyssna-lyrics-host) :is(.Root__main-view, .main-view-panel, #main-vi
   max-width: calc(100% - 100px);
 }
 
-.lyssna-lyrics-view.immersive .lyrics-media > .lyrics-toolbar {
-  flex-wrap: nowrap;
-  justify-content: flex-start;
-}
-
 .lyssna-lyrics-view .lyric-scroll > .lyric-spacer:last-child {
   height: 60%;
 }
