@@ -104,9 +104,10 @@ interface ScriptDecoder extends WebAssembly.Exports {
 
 // One instance owns the tables, compressed input, word stream and a
 // reusable output buffer. Blob construction copies each part before reuse.
-function nativeReader(
-  module: WebAssembly.Module, source: Uint8Array, size: number, capacity: number, dictionary?: Uint8Array,
+export function nativeScript(
+  module: WebAssembly.Module, source: Uint8Array, capacity: number, dictionary?: Uint8Array,
 ) {
+  const size = new DataView(source.buffer, source.byteOffset, source.length).getUint32(0, true);
   const { memory, read } = new WebAssembly.Instance(module).exports as ScriptDecoder;
   const total = source.length + size + capacity + 48;
   if (total >= 0x80000000) throw new RangeError("Script too large");
@@ -122,19 +123,4 @@ function nativeReader(
     return new Uint8Array(memory.buffer, output, length);
   }
   return { read: part, words };
-}
-
-export function nativeScript(module: WebAssembly.Module, source: Uint8Array, capacity: number, dictionary?: Uint8Array) {
-  const size = new DataView(source.buffer, source.byteOffset, source.length).getUint32(0, true);
-  return nativeReader(module, source, size, capacity, dictionary);
-}
-
-// A cached panel supplies the whole word stream as history. Use a fresh
-// instance for every open, so simultaneous panels never share output.
-export function nativePanel(module: WebAssembly.Module) {
-  return (words: Uint8Array, size: number, bodySize: number) => {
-    const reader = nativeReader(module, new Uint8Array(), words.length, size, words);
-    const body = reader.read(0, words.length, bodySize);
-    return new Uint8Array(body.buffer, body.byteOffset, size);
-  };
 }

@@ -1,6 +1,6 @@
 // Reserve 0 for escapes. A second byte after each prefix addresses 256
 // words at the cost of one single-byte code.
-// Keep the two-prefix layout for smaller streams and cached panels.
+// Smaller streams can use two prefixes and keep four more short codes.
 export const tokenSlots = 31 + 128;
 export const regularLimit = tokenSlots + 2 * 255;
 export const entryLimit = tokenSlots + 6 * 255;
@@ -85,18 +85,15 @@ export function expandSection(bytes: Uint8Array, from: number, payloadEnd: numbe
   return output;
 }
 
-type WordReader = (words: Uint8Array, size: number, bodySize: number) => Uint8Array<ArrayBuffer>;
-
-// Standalone streams store the decoded size and the end of the dictionary
-// payload. Restore any raw tail in the same buffer after either reader.
-export function expandWords(bytes: Uint8Array, read?: WordReader) {
+// Read a standalone word stream in the build, including any raw tail.
+export function expandWords(bytes: Uint8Array) {
   const input = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
   const size = input.getUint32(0, true);
   const end = input.getUint32(4, true);
   const tail = bytes.subarray(end);
   const bodySize = size - tail.length;
   if (end < 10 || end > bytes.length || bodySize < 0) throw new RangeError("Invalid panel size");
-  const output = read ? read(bytes.subarray(0, end), size, bodySize) : expandSection(bytes, 0, end, size);
+  const output = expandSection(bytes, 0, end, size);
   output.set(tail, bodySize);
   return output;
 }

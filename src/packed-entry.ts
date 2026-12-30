@@ -1,7 +1,7 @@
 import decoderUrl from "../crates/expand-words/entry.wasm?url&inline";
-import { expandSection, expandWords } from "./expand-words";
+import { expandSection } from "./expand-words";
 import { decodeBase64, scriptUrl } from "./inline-assets";
-import { nativePanel, nativeScript, scriptBytes } from "./script-stream";
+import { nativeScript, scriptBytes } from "./script-stream";
 
 // The build injects separate startup and lazy streams. The last startup
 // section is a JSON table. Each end offset is exclusive.
@@ -49,20 +49,15 @@ function layout(parts: Part[]) {
 
 let decoder: WebAssembly.Module | undefined;
 
-// Opening a downloaded panel can reuse the decoder compiled for startup.
+// A download has the decoded length followed by a full script stream.
+// Each simultaneous open gets its own history and output buffer.
 function expandPanel(bytes: Uint8Array) {
-  if (decoder) {
-    try {
-      return expandWords(bytes, nativePanel(decoder));
-    } catch {
-      // A restricted host can still read the panel in JavaScript.
-    }
-  }
-  return expandWords(bytes);
+  const header = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
+  const size = header.getUint32(0, true);
+  return reader(bytes.subarray(4), size).read(0, header.getUint32(4, true), size);
 }
 
-function reader(script: string, capacity: number, dictionary?: Uint8Array) {
-  const source = decodeBase64(script);
+function reader(source: Uint8Array, capacity: number, dictionary?: Uint8Array) {
   let native: ReturnType<typeof nativeScript> | undefined;
   let fallback: ReturnType<typeof scriptBytes> | undefined;
   function read(from: number, end: number, size: number) {
@@ -122,7 +117,7 @@ function panelReader(dictionary: Uint8Array) {
     let panels = cached?.deref();
     if (!panels) {
       const size = Math.max(...parts.map(part => part[2]));
-      panels = reader(literal(__LYSSNA_PANEL_SCRIPT__), size, dictionary);
+      panels = reader(decodeBase64(literal(__LYSSNA_PANEL_SCRIPT__)), size, dictionary);
       if (typeof WeakRef === "function") cached = new WeakRef(panels);
     }
     return panels.read(...parts[index]);
@@ -163,7 +158,7 @@ async function load(assets: string, script: string) {
   const ends = groups.map(group => group.at(-1)!);
   const [from, stop, size] = __LYSSNA_TABLE__;
   const largest = Math.max(size, ...ends.map(([end], i) => end - (ends[i - 1]?.[0] ?? 0)));
-  const { read, vocabulary } = reader(script, largest);
+  const { read, vocabulary } = reader(decodeBase64(script), largest);
   // A host that blocks the temporary property needs the table early.
   // Both readers keep their history for the remaining script reads.
   let values: unknown[] | undefined;

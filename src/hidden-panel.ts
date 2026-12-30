@@ -1,6 +1,5 @@
 import { bytesToHex } from "./hex";
 import { hiddenBuildAsset } from "./hidden-builds";
-import { decompress } from "./inline-assets";
 import { panelFilename } from "./panel-source";
 
 interface PanelReader {
@@ -35,8 +34,7 @@ export function preloadHiddenPanel(descriptor: unknown) {
     // across failed Blob imports until the panel has opened successfully.
     const bytes = await pending ?? await download(sha256, "reload");
     pending = Promise.resolve(bytes);
-    const data = await decompress(bytes).arrayBuffer();
-    const body = reader.expand(new Uint8Array(data));
+    const body = reader.expand(new Uint8Array(bytes));
     return { body, table: source.slice(65) };
   };
 }

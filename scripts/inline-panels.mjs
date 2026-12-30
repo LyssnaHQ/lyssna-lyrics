@@ -1,10 +1,8 @@
 import { createHash } from "node:crypto";
 import { Visitor } from "vite";
-import { packBytes } from "./pack-asset.mjs";
 import { alphabet, bindingName, panelFilename, panelImports } from "../src/panel-source.ts";
-import { packWords } from "./pack-words.mjs";
 import { splitPanel } from "./split-entry.mjs";
-import { packEntry } from "./pack-entry.mjs";
+import { packDownload, packEntry } from "./pack-entry.mjs";
 
 // Keep static imports and modules shared by several lazy panels in the
 // plugin. Each panel then imports from one stable module URL.
@@ -100,20 +98,7 @@ export function hiddenPanels(output, bundle) {
   });
 }
 
-// Group a large leading stylesheet with its smaller companion sheets.
-// Keep their byte frequencies separate from the rest of the script.
-function panelSections(code, start, first) {
-  let end = start;
-  for (const { init } of first?.declarations ?? []) {
-    const minimum = end === start ? 16_384 : 4_096;
-    if (!init || init.end - init.start <= minimum || typeof staticText(init) !== "string") break;
-    end = init.end;
-  }
-  return end === start ? [code.slice(start)] : [code.slice(start, end), code.slice(end)];
-}
-
-// Keep multilingual data and SVGs in the same gzip stream as the
-// script, outside the ASCII word dictionary.
+// Keep multilingual data and SVGs with the panel that uses them.
 function panelData(context, chunk) {
   const data = [];
   const names = new Set();
@@ -129,7 +114,7 @@ function panelData(context, chunk) {
 }
 
 async function packPanel(context, chunk, bindings, emit, data) {
-  const [imports, first] = context.parse(chunk.code).body;
+  const [imports] = context.parse(chunk.code).body;
   if (imports?.type !== "ImportDeclaration" || imports.source.value !== bindings.source)
     throw new Error("Unexpected panel linkage");
 
@@ -141,12 +126,7 @@ async function packPanel(context, chunk, bindings, emit, data) {
 
   // Cached panels store their imports in the main plugin. The import
   // table can change with every build even when the body is identical.
-  const sections = panelSections(chunk.code, imports.end, first);
-  const tiers = Number(sections.at(-1).length > 100 * 1024) + sections.length - 1;
-  const limit = [157, 416, 669][tiers];
-  const options = { end: sections.length, limit };
-  sections.push(...data);
-  const bytes = await packBytes(packWords(sections, options));
+  const bytes = packDownload(Buffer.from(body));
   const sha256 = digest(bytes);
   emit({ type: "asset", fileName: panelFilename(sha256), source: bytes });
   return "~" + sha256 + table;

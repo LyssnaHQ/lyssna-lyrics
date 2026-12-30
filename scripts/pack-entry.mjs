@@ -1,4 +1,4 @@
-import { expandSection } from "../src/expand-words.ts";
+import { entryLimit, expandSection } from "../src/expand-words.ts";
 import { nativeScript, scriptBytes } from "../src/script-stream.ts";
 import { bundleScript } from "./inline-assets.mjs";
 import { splitEntry } from "./split-entry.mjs";
@@ -48,6 +48,17 @@ function packSections(chunks, words, dictionary, reuse) {
     return [stop - words[index].length, stop, chunks[index].length];
   }
   return { stream, parts, section };
+}
+
+// Each cached panel needs its own dictionary so a startup change cannot
+// invalidate the download. The first four bytes give the output size.
+// The script stream itself already includes the length of its word data.
+export function packDownload(body) {
+  // A panel must pay for its entire vocabulary on its own.
+  const limit = Math.min(entryLimit, Math.ceil(body.length / 448));
+  const [dictionary, words] = packWords([body], { limit });
+  const { stream } = packSections([body], [words], dictionary, false);
+  return Buffer.concat([dictionary.subarray(0, 4), stream]);
 }
 
 export async function packEntry(context, { data, embedded, source }, bindings, table, split) {
