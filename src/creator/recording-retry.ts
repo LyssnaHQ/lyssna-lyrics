@@ -17,7 +17,7 @@ const settleMs = 1500;
 
 export type RecordingRewind = { ms: number; seek: number; gaps?: BlockGap[] };
 
-type SeekRequest = { target?: number; tolerance: number };
+type SeekRequest = { revision: number; target?: number; tolerance: number; rewind?: RecordingRewind };
 
 type GapPlan = {
   gaps?: RecordingGap[];
@@ -41,7 +41,7 @@ type Actions = {
   sync(): void;
   revision(): number;
   localPlaybackCheckMs(): number;
-  dispatched(rewind?: RecordingRewind): void;
+  moved(rewind?: RecordingRewind): void;
   notice(status: "checking" | "failed" | "clear"): void;
 };
 
@@ -58,22 +58,22 @@ export function createRecordingRetry(host: Host, view: Window, actions: Actions)
 
   // Save a late interruption until the editor releases playback. Keep
   // the original seek target, but wait for audio after the last gap.
-  function hold(gaps: Interruption[]) {
+  function hold(gaps?: Interruption[], readyAt = 0) {
     const revision = actions.revision();
     if (!plan || plan.deferred !== revision) {
       cancel();
       plan = { index: 0, deferred: revision, interrupted: gaps };
-    }
-    schedule(plan);
+    } else plan.interrupted ??= gaps;
+    schedule(plan, readyAt);
   }
 
   // Tapping extends the deadline. A single timer suffices even for a
   // long series of taps. Avoid a timer unless there's a gap waiting.
-  function schedule(work: GapPlan) {
-    const wait = retryAfter - view.performance.now();
+  function schedule(work: GapPlan, readyAt: number) {
+    const wait = Math.max(readyAt, retryAfter) - view.performance.now();
     if (wait > 0 && work.timer === undefined) work.timer = view.setTimeout(() => {
       work.timer = undefined;
-      if (view.performance.now() < retryAfter) schedule(work);
+      if (view.performance.now() < Math.max(readyAt, retryAfter)) schedule(work, readyAt);
       else actions.sync();
     }, wait);
   }
@@ -124,11 +124,16 @@ export function createRecordingRetry(host: Host, view: Window, actions: Actions)
   }
 
   function unavailable(track: RecordingTrack) {
-    // No seek reached the player. Preserve the audio attempt budget and
-    // reduce polling while storage or Spotify Connect stays unavailable.
+    // Leave time for a second check when the first fails near the end.
+    // Back off normally if storage or Spotify Connect stays unavailable.
     track.unavailableCount = Math.min(6, track.unavailableCount + 1);
-    track.retryAt = view.performance.now() + retryCooldownMs * track.unavailableCount;
-    cancel();
+    const remaining = track.duration - host.position();
+    const normal = retryCooldownMs * track.unavailableCount;
+    const delay = track.unavailableCount <= 2 ? Math.max(120, Math.min(normal, remaining / 10)) : normal;
+    track.retryAt = view.performance.now() + delay;
+    // The playback poll covers longer delays without a separate timer.
+    if (plan?.interrupted || delay < 500) hold(plan?.interrupted, track.retryAt);
+    else cancel();
     actions.notice("failed");
   }
 
@@ -151,13 +156,33 @@ export function createRecordingRetry(host: Host, view: Window, actions: Actions)
     }
     // Abort alone can't settle an outstanding flush or a blocked IDB open.
     work.timer = view.setTimeout(failed, lookupTimeoutMs);
+    let reads = 0;
+    let pending = 0;
+    function read() {
+      if (plan !== work || !work.controller) return;
+      // A late read can still be right. Near the end, allow up to two
+      // more reads, accepting the first result within the same deadline.
+      const remaining = track.duration - host.position();
+      const left = lookupTimeoutMs - (view.performance.now() - started);
+      const delay = Math.max(500, remaining / (3 - reads));
+      if (retry && !track.unavailableCount && reads < 2 && remaining > delay + 120 &&
+          remaining <= lookupTimeoutMs + 3000 && delay < left) {
+        view.clearTimeout(work.timer);
+        work.timer = view.setTimeout(read, delay);
+      } else if (reads) work.timer = view.setTimeout(failed, left);
+      reads++;
+      pending++;
+      void actions.missing(track.uri, track.duration, controller.signal).then(complete, () => {
+        if (--pending === 0 && work.controller) failed();
+      });
+    }
     // A known interruption is missing from the current take already.
     // Check prior coverage without delaying the seek for a new save.
-    void (interruptions ? Promise.resolve() : actions.flush()).then(() => {
-      controller.signal.throwIfAborted();
-      return actions.missing(track.uri, track.duration, controller.signal);
-    }).then(gaps => {
-      if (plan !== work) return;
+    void (interruptions ? Promise.resolve() : actions.flush()).then(read, failed);
+
+    function complete(gaps: RecordingGap[]) {
+      if (plan !== work || !work.controller) return;
+      if (pending > 1) controller.abort();
       view.clearTimeout(work.timer);
       work.timer = undefined;
       work.controller = undefined;
@@ -187,7 +212,7 @@ export function createRecordingRetry(host: Host, view: Window, actions: Actions)
         actions.notice("failed");
       } else if (gaps.every(gap => gap.end >= track.duration)) actions.notice("clear");
       actions.sync();
-    }).catch(failed);
+    }
   }
 
   function waitForShoulder(work: GapPlan, track: RecordingTrack, resumeAt?: number) {
@@ -239,33 +264,22 @@ export function createRecordingRetry(host: Host, view: Window, actions: Actions)
           track.attempts.some(gap => gap.start < end && start < gap.end))) return;
     }
     if (!actions.canFill(track) || (track.retryAt !== undefined && view.performance.now() < track.retryAt)) {
-      return hold([gap]);
+      return hold([gap], track.retryAt);
     }
     cancel();
     lookup(track, true, [gap]);
   }
 
-  function arrived(work: GapPlan) {
-    view.clearTimeout(work.timer);
-    work.timer = undefined;
-    work.seeking = undefined;
-  }
-
   function seek(track: RecordingTrack, work: GapPlan, gap: RecordingGap, to: number,
     retry: boolean, attempt: number, entered: () => void) {
     const revision = actions.revision();
-    const request: SeekRequest = { tolerance: 1000 };
+    const request: SeekRequest = { revision, tolerance: 1000 };
     work.seeking = request;
     function failed() {
       if (plan !== work || work.seeking !== request) return;
-      if (request.target !== undefined && Math.abs(host.position() - to) < request.tolerance) return arrived(work);
+      if (request.target !== undefined && acceptPosition(host.position())) return;
       if (!retry) suppress();
-      else if (request.target === undefined) unavailable(track);
-      else {
-        track.retryAt = view.performance.now() + retryCooldownMs;
-        cancel();
-        actions.notice("failed");
-      }
+      else unavailable(track);
       logDiagnostic?.("creator", "auto-record-seek-failed", { dispatched: request.target !== undefined });
     }
     // Bound both Spotify Connect's local-device check and the seek. A late
@@ -279,11 +293,14 @@ export function createRecordingRetry(host: Host, view: Window, actions: Actions)
         return false;
       }
       view.clearTimeout(work.timer);
-      work.timer = view.setTimeout(failed, seekTimeoutMs);
+      const position = host.position();
+      // A command can arrive well after its promise resolves. Give a
+      // slow player extra time if there's still room for another check.
+      const wait = Math.min(2750, Math.max(seekTimeoutMs, track.duration - position - 550));
+      work.timer = view.setTimeout(failed, wait);
       request.target = to;
       // On a short track the old position may already be less than a
       // second from the target. Require movement toward the request.
-      const position = host.position();
       const distance = Math.abs(position - to);
       request.tolerance = Math.min(1000, Math.max(50, distance / 2));
       if (retry) {
@@ -295,21 +312,29 @@ export function createRecordingRetry(host: Host, view: Window, actions: Actions)
       }
       entered();
       track.lastPosition = undefined;
-      actions.dispatched(retry ? { ms: position, seek: to, gaps: track.blockGaps?.slice() } : undefined);
+      if (retry) request.rewind = { ms: position, seek: to, gaps: track.blockGaps?.slice() };
       return true;
     }).then(() => {
       if (plan !== work || work.seeking !== request) return;
       if (request.target === undefined) failed();
-      else if (Math.abs(host.position() - to) < request.tolerance) arrived(work);
-    }, failed);
+      else acceptPosition(host.position());
+    }, () => {
+      if (plan !== work || work.seeking !== request) return;
+      if (!retry || request.target === undefined) return failed();
+      // A rejection can precede a successful position update. Near
+      // handoff, reserve a short window for any remaining attempts.
+      const remaining = track.duration - host.position();
+      if (remaining > seekTimeoutMs + 600 && !attempt) return;
+      view.clearTimeout(work.timer);
+      work.timer = view.setTimeout(failed, Math.min(1300, Math.max(280, remaining - (attempt ? 380 : 760))));
+    });
   }
 
   function sync(track: RecordingTrack, retry: boolean) {
     const position = host.position();
     if (!Number.isFinite(position)) return;
     if (plan?.seeking) {
-      if (plan.seeking.target === undefined || waitingForSeek(position)) return;
-      arrived(plan);
+      if (plan.seeking.target === undefined || !acceptPosition(position)) return;
     }
     const now = view.performance.now();
     const previous = track.lastPosition;
@@ -373,6 +398,7 @@ export function createRecordingRetry(host: Host, view: Window, actions: Actions)
       work.checkAt = tail ? frontierCheck(track, gap.start) : Math.min(track.duration, gap.end + settleMs);
     }
     // An open tail usually represents buffered audio still being written.
+    if (retry && tail && !work.interrupted && track.attempts.length && gap.start - position < 3000 && position < to) return entered();
     const latest = retry ? gap.start + (tail ? 2000 : 0) : gap.ending ? gap.seek + 250 : gap.start + 200;
     if (!work.interrupted && position >= to - 250 && (position <= latest || work.index > 0)) return entered();
     if (retry && track.attempts.length >= maxTrackRetries) {
@@ -384,15 +410,22 @@ export function createRecordingRetry(host: Host, view: Window, actions: Actions)
     seek(track, work, gap, to, retry, attempt, entered);
   }
 
-  // A delayed seek still reports the previous clock. Never start a
-  // fresh take at that position while Spotify processes the request.
-  function waitingForSeek(position: number) {
-    const request = plan?.seeking;
-    return request?.target !== undefined && Math.abs(position - request.target) >= request.tolerance;
+  // A dispatched command may never move playback. Keep the original
+  // recording clock until the player actually reaches the target.
+  function acceptPosition(position: number) {
+    const work = plan;
+    if (!work || work.seeking?.target === undefined) return true;
+    const { revision, target, tolerance, rewind } = work.seeking;
+    if (!(Math.abs(position - target) < tolerance)) return false;
+    view.clearTimeout(work.timer);
+    work.timer = undefined;
+    work.seeking = undefined;
+    if (actions.revision() === revision) actions.moved(rewind);
+    return true;
   }
 
   return {
-    sync, saved, cancel, suspend, resume, defer, suppress, interrupted, waitingForSeek,
+    sync, saved, cancel, suspend, resume, defer, suppress, interrupted, acceptPosition,
     ready: () => view.performance.now() >= retryAfter,
   };
 }

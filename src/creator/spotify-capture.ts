@@ -291,7 +291,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
     sync: syncRecordingTrack,
     revision: () => transportRevision,
     localPlaybackCheckMs,
-    dispatched(retry) {
+    moved(retry) {
       transportRevision++;
       rewind = retry && Number.isFinite(retry.ms) ? { ...retry, revision: transportRevision } : undefined;
     },
@@ -797,7 +797,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
           return;
         }
         suspendedSince = 0;
-        if (recovery.waitingForSeek(ms)) return;
+        if (!recovery.acceptPosition(ms)) return;
         const playback = { uri, ms, transportRevision };
         const switched = !!lastUri && lastUri !== uri;
         const recordingResumed = recordedRevision !== recordingRevision;
