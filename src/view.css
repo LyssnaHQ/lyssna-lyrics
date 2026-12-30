@@ -3465,13 +3465,8 @@ body:has(> .lyssna-lyrics-host) :is(.Root__main-view, .main-view-panel, #main-vi
   --instrumental-details-bottom: 64px;
 }
 
-.lyssna-lyrics-view.immersive .lyrics-page.instrumental-canvas > .lyrics-toolbar {
-  left: 50%;
-  right: auto;
-  translate: -50% 0;
-}
-
-.lyssna-lyrics-view.immersive .lyrics-page.instrumental-canvas > .lyrics-fullscreen-controls {
+/* The scoped desktop rules win a tie, so this names the state in full. */
+.lyssna-lyrics-view.immersive .lyrics-page.instrumental-canvas:not(.narrow) > .lyrics-fullscreen-controls {
   --side: calc(var(--canvas-transport) * 5.6);
   left: 50%;
   bottom: var(--instrumental-details-bottom);
