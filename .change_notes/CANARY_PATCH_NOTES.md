@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.9.2-3551cb76
+
+### ✨ Highlights
+
+- **Slide sidebars** now defaults to off. Saved preferences stay unchanged. Enable it under **Settings > Appearance > Interface**.
+- When enabled, Now Playing slides fully offscreen so its edge no longer lingers while Spotify closes it.
+
 ## v1.9.2-f7a670a1
 
 ### 🛠️ Fixes
