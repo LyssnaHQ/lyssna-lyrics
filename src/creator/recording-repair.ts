@@ -1,9 +1,9 @@
 import { requestResult } from "../indexed-db";
 import type { RecordingPass, ReplayPacket } from "./captured-replay";
 import { pcm24, pcm24Bytes } from "./pcm24";
-import { recordingSearchMs } from "./recording-alignment";
+import { minimumShoulderMs, recordingProbeMs, recordingSearchMs } from "./recording-alignment";
 import {
-  agrees, collectProbes, confirmed, endOf, pendingGaps, replayRests, shoulderMatcher, type GapCheck, type RepairEvidence,
+  agrees, collectProbes, confirmed, endOf, exactRests, pendingGaps, replayRests, shoulderMatcher, type GapCheck, type RepairEvidence,
 } from "./recording-probes";
 import { tileRange, type RecordingTile as Tile } from "./recording-store";
 import { channels } from "./recording-tiles";
@@ -108,7 +108,7 @@ export async function inspectGap(store: IDBObjectStore, key: string, rate: numbe
   pass: RecordingPass, packets: ReplayPacket[], seconds: number[], evidence: RepairEvidence[],
   layout: (verify?: boolean) => Promise<Range[]>) {
   const total = Math.ceil(rate * duration / 1000);
-  const probe = Math.round(rate * .07);
+  const probe = Math.round(rate * recordingProbeMs / 1000);
   const radius = Math.round(rate * recordingSearchMs / 1000);
   let neighbors: Tile[] | undefined;
   const last = endOf(packets[packets.length - 1]);
@@ -176,10 +176,14 @@ export async function inspectGap(store: IDBObjectStore, key: string, rate: numbe
   // Require identical bounds on another aligned pass and exact
   // stereo agreement with real signal on both sides.
   async function verifyExactRest(check: GapCheck) {
-    const rest = check.probes.find(p => p.suspect && p.startFrame === check.start && endOf(p) === check.end);
-    if (!rest || rest.samples.some(value => value !== 0)) return;
-    const start = Math.max(check.leftStart, check.start - probe);
+    const rests = exactRests(check);
+    if (!rests) return;
+    const start = Math.max(check.leftStart, check.start - probe, check.probes[0].startFrame);
     const end = Math.min(check.rightEnd, check.end + probe);
+    // A positive seek can consume the first millisecond of an
+    // eight-millisecond opening. Keep the full opposite shoulder.
+    if (check.start - start < Math.round(rate * (minimumShoulderMs - 1) / 1000) ||
+        (end - check.end < probe && check.start - start < probe)) return;
     const tiles = await readTiles(store, key, start, end, rate);
     const left = stereoRange(tiles, start, check.start, rate);
     const right = stereoRange(tiles, check.end, end, rate);
@@ -192,7 +196,11 @@ export async function inspectGap(store: IDBObjectStore, key: string, rate: numbe
       const match = shoulderMatcher(check, probe, radius, rate);
       if (match(full ? left : right, 0, base - check.probes[0].startFrame) !== 0) return;
     }
-    fills.push({ ...rest, suspect: false });
+    if (check.islands) for (const island of check.islands) {
+      const saved = stereoRange(tiles, island.start, island.end, rate);
+      if (!saved || !agrees(check, saved, island.start, island.end)) return;
+    }
+    for (const rest of rests) fills.push({ ...rest, suspect: false });
   }
 
   async function repair(check: GapCheck) {

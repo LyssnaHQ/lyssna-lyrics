@@ -1,6 +1,6 @@
 import type { RecordingPass, ReplayPacket } from "./captured-replay";
 import { pcm24, pcm24Bytes, pcm24Scale } from "./pcm24";
-import { captureBlockFrames, maxBlockGap, shoulderOffset } from "./recording-alignment";
+import { captureBlockFrames, maxBlockGap, minimumShoulderMs, shoulderOffset } from "./recording-alignment";
 import { mixRecordedMono, replayMono } from "./recording-pcm";
 import { channels } from "./recording-tiles";
 import type { Range } from "./recording-timeline";
@@ -20,7 +20,7 @@ export type GapCheck = {
 export const endOf = (packet: ReplayPacket) => packet.startFrame + packet.samples.length / channels;
 
 export function pendingGaps(timeline: Range[], from: number, probe: number, radius: number, total: number, rate: number) {
-  const minimum = Math.round(rate * .008);
+  const minimum = Math.round(rate * minimumShoulderMs / 1000);
   let next: GapCheck | null = null;
   for (let i = timeline.length - 1; i > 0; i--) {
     const right = timeline[i];
@@ -36,7 +36,7 @@ export function pendingGaps(timeline: Range[], from: number, probe: number, radi
     const left = timeline[j];
     const width = right.start - left.end;
     const wide = width > radius;
-    if (wide && (j !== i - 1 || width > maxBlockGap(rate) || width % captureBlockFrames)) continue;
+    if (wide && (width > maxBlockGap(rate) || (j === i - 1 && width % captureBlockFrames))) continue;
     // A gap in the opening can have only a few milliseconds on the
     // left. Require a clean song start and a full right shoulder.
     if (left.end - left.start < probe &&
@@ -68,6 +68,24 @@ export function collectProbes(check: GapCheck, incoming: ReplayPacket[], radius:
       packet.samples.subarray(0, (boundary - packet.startFrame) * channels);
     check.probes.push({ ...packet, samples });
   }
+}
+
+// A group of rests and short islands can exceed the normal correlation
+// window. Walk the packets and saved ranges once, requiring exact edges.
+export function exactRests(check: GapCheck) {
+  const { islands } = check;
+  let left = check.start;
+  let index = 0;
+  let rests: ReplayPacket[] | undefined;
+  for (const packet of check.probes) {
+    if (packet.startFrame >= check.end) break;
+    if (!packet.suspect || packet.startFrame < left) continue;
+    while (islands && index < islands.length && islands[index].end <= packet.startFrame)
+      left = islands[index++].end;
+    if (packet.startFrame === left && endOf(packet) === (islands?.[index]?.start ?? check.end) &&
+        !packet.samples.some(value => value !== 0)) (rests ??= []).push(packet);
+  }
+  return rests;
 }
 
 export type RepairEvidence = {

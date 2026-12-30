@@ -2,7 +2,7 @@ import { listen } from "../listen";
 import { within } from "../request-timeout";
 import { ignoreFailure } from "../ignore-failure";
 import { createChangeListeners } from "../change-listeners";
-import { createCaptureEncoder, type ReplayBatch } from "./capture-batches";
+import { createCaptureEncoder, trimMuteStart, type ReplayBatch } from "./capture-batches";
 import { drainCapture } from "./capture-drain";
 import { captureStream } from "./capture-stream";
 import { checkLocalPlayback, localPlaybackMessage, playbackIsLocal, watchLocalPlayback } from "../spotify-connect";
@@ -19,8 +19,9 @@ import { configureRecordingMatches, recordingAliases, recordingKey, resolveRecor
 import { openingConfirmationMs, recordingOrigin } from "./recording-origin";
 import { autoRecordPlaylist } from "./auto-record-playlist";
 import { creatorOwnsRepeat } from "./repeat";
+import { repeatedBlocks, wholeBlocks } from "./recording-blocks";
 import { v4HeadMs } from "./recording-timeline";
-import { createRecordingRetry, retryCooldownMs, type RecordingTrack } from "./recording-retry";
+import { createRecordingRetry, retryCooldownMs, type RecordingTrack, type RecordingRewind } from "./recording-retry";
 import { trackCapture } from "./capture-sessions";
 import { recordingRoute, recoverRecordingOutput, watchOutputGuard } from "./recording-output";
 import { confirmRecordingVolume, recordingVolume } from "./recording-volume";
@@ -38,6 +39,7 @@ type CaptureStatus = "idle" | "selecting" | "live";
 type ReplayWindow = {
   id: number; uri: string; duration: number; pass: RecordingPass;
   from: number; until?: number; paused?: boolean; resumeAt?: number; origin?: number; offsets: number[]; sampledAt: number;
+  verification?: RecordingRewind["gaps"]; retryCut?: boolean;
   opening: boolean; latencyMs?: number;
   clockStart?: number; initialSpreadMs?: number; initialOriginFrame?: number;
   missed?: { first: number; last: number; suspect: boolean };
@@ -92,6 +94,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
   let session: { stop(message?: string): Promise<void>; audio?: MediaStreamTrack } | undefined;
   let stoppingSession: Promise<void> | undefined;
   let transportRevision = 0;
+  let rewind: (RecordingRewind & { revision: number }) | undefined;
   let recordingAllowed = false;
   let autoRecording = false;
   let retriesBlocked = false;
@@ -307,7 +310,10 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
     canFill,
     sync: syncRecordingTrack,
     revision: () => transportRevision,
-    dispatched: () => { transportRevision++; },
+    dispatched(retry) {
+      transportRevision++;
+      rewind = retry && Number.isFinite(retry.ms) ? { ...retry, revision: transportRevision } : undefined;
+    },
     notice(status) {
       if (status === "clear") {
         if (state.message === retryMessage) setMessage("");
@@ -541,7 +547,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
             previousClock?.transportRevision !== transportRevision) return;
         // On a rewind the first packet can be pre-roll from the previous
         // pass. Prefer a new input gap over that gap or possible silence.
-        if (!suspect || !replay.missed) replay.missed = { first, last, suspect };
+        if (!suspect || replay.missed?.suspect !== false) replay.missed = { first, last, suspect };
         if (replay.heard || recordingTrack?.hasAudio) retryMissed(replay);
       }
 
@@ -563,7 +569,12 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
         const shift = window.pass.placement?.offsetMs ?? 0;
         const start = Math.max(0, (Math.max(gap.first, first) + origin) * 1000 / sampleRate + shift);
         const end = (gap.last + origin) * 1000 / sampleRate + shift;
-        if (start > 0 || end > v4HeadMs) recovery.interrupted(track, start, end, gap.suspect);
+        if (start > 0 || end > v4HeadMs) {
+          const block = gap.suspect && wholeBlocks(gap.first, gap.last);
+          const latencyMs = window.latencyMs ?? 0;
+          recovery.interrupted(track, { start, end, suspect: gap.suspect, rate: sampleRate, latencyMs,
+            blockOrigin: block ? origin + toFrame(latencyMs) : undefined });
+        }
       }
       const toFrame = (ms: number) => Math.round(ms * sampleRate / 1000);
       function estimateOrigin(window: ReplayWindow) {
@@ -579,6 +590,13 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
 
       function writeReplay(window: ReplayWindow, closing = false) {
         if (!window.pending.length) return;
+        if (closing && window.retryCut) {
+          // A rewind can split an ongoing dropout before sound returns.
+          // Leave those trailing zeros for the incoming pass.
+          const last = window.pending.at(-1)!;
+          trimMuteStart(window.pending, last.firstFrame + last.samples.length / 2, input.limit);
+          if (!window.pending.length) return;
+        }
         if (window.origin === undefined) {
           if (!closing && window.pending.length < 10) return;
           window.origin = estimateOrigin(window);
@@ -618,6 +636,10 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
           if (last > readyThrough || (!closing && batch.firstFrame + batch.samples.length / 2 > safeThrough)) break;
           window.pending.shift();
           if (last <= start) continue;
+          const verify = window.verification;
+          // A whole-block stall on another retry is still ambiguous. Keep
+          // the audio on both sides, but leave those zeros out of the join.
+          if (batch.suspect && verify && repeatedBlocks(verify, start, last, window.origin, sampleRate)) continue;
           const { samples, clipped, audible } = encodeCapture(batch, start, last, !window.heard);
           if (!clippingReported && clipped) {
             clippingReported = true;
@@ -769,8 +791,12 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
           return;
         }
         if (discontinuity || (worklet && !replay)) {
+          const cut = !switched && previousClock && previousClock.transportRevision !== transportRevision &&
+            rewind?.revision === transportRevision ? rewind : undefined;
+          rewind = undefined;
+          const verifyFrom = cut?.gaps && cut.seek < songStartMs ? cut.seek : undefined;
           const resumeAt = !recordingResumed && pause?.uri === uri && pause.transportRevision === transportRevision &&
-            ms >= pause.ms - 65 && ms <= pause.ms + pauseBufferMs ? pause.ms : undefined;
+            ms >= pause.ms - 65 && ms <= pause.ms + pauseBufferMs ? pause.ms : verifyFrom;
           if (pause && resumeAt === undefined) {
             logDiagnostic?.("creator", "capture-resume-buffer-skipped", {
               pausedMs: pause.ms, positionMs: ms, sameTrack: pause.uri === uri,
@@ -796,7 +822,10 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
                 const latency = captureDelayMs(audioContext, streamSettings.latency, now);
                 finishAt = Math.min(end, toFrame(audioMs) - toFrame(ms) + toFrame(latency));
               }
-              replay.until = finishAt ?? toFrame(previousClock.ms) - replay.origin - toFrame(replay.pass.placement?.offsetMs ?? 0);
+              // The host can advance after our last progress event. Cut at the
+              // actual rewind request so the right shoulder is not shortened.
+              replay.retryCut = !!cut;
+              replay.until = finishAt ?? toFrame(cut?.ms ?? previousClock.ms) - replay.origin - toFrame(replay.pass.placement?.offsetMs ?? 0);
             }
             const from = usePreroll ? Math.max(recordingFrom, audioMs - pauseBufferMs) : captureFrom;
             // Never re-anchor a seek, a mid-song resume or a gapless
@@ -806,7 +835,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
             const opening = starting && ms < songStartMs && (resumeAt === undefined || resumeAt === 0) && !recordingTrack?.hasAudio;
             // Only a new take needs the display metadata.
             const song = host.track();
-            replay = { id: ++nextReplayId, uri, duration, from: toFrame(from), resumeAt, opening,
+            replay = { id: ++nextReplayId, uri, duration, from: toFrame(from), resumeAt, opening, verification: cut?.gaps,
               pass: {
                 report: (event, fields) => logDiagnostic?.("creator", event, fields),
                 track: song?.title && song.artists && spotifySongUri(song.id) === uri ? {
@@ -1058,6 +1087,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
           recordingTrack.attempts = [];
           recordingTrack.unavailableCount = 0;
           recordingTrack.retryAt = undefined;
+          recordingTrack.blockGaps = undefined;
           // Turning retries off must also stop a pending rewind when the
           // separate skip-complete control is still enabled.
           if (!retryMissing && shouldSkipComplete()) {

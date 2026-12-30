@@ -2,6 +2,8 @@ type FrameRange = { start: number; end: number };
 export type RecordingMatch = { offset: number; correlation: number };
 
 export const recordingSearchMs = 200;
+export const recordingProbeMs = 70;
+export const minimumShoulderMs = 8;
 export const captureBlockFrames = 128;
 export const maxBlockGap = (rate: number) => rate * 2;
 
