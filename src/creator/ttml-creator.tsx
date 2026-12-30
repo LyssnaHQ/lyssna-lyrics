@@ -1,6 +1,6 @@
 import { GeniusReview, readIgnoredGenius, type DraftReview } from "./genius-review-dialog";
 import { ignoreFailure } from "../ignore-failure";
-import { useLatest, useInstance } from "../component-refs";
+import { useCommittedRef, useLatest, useInstance } from "../component-refs";
 import { dragText, dropIndicator, firstHalf, lineDrag, moveDragged, wordDrag, wordTargets, type Drag, type LineDrag } from "./creator-drag";
 import { focusWithoutScroll } from "../focus";
 import { artistLabel } from "../spotify-song";
@@ -16,6 +16,7 @@ import { cursorAt, singingUnit } from "./creator-timeline";
 import { createTimePills, renderUnits, rowLayout } from "./creator-rows";
 import { PlaybackRows, type RowPlayback } from "./playback-rows";
 import { createRowSlots } from "./row-slots";
+import { RowInputs, RowTools } from "./row-controls";
 import { useRowScroll } from "./use-row-scroll";
 import { ESTIMATED_ROW_HEIGHT, useRowWindow } from "./use-row-window";
 import { createDraftExporter, fileName, toTtml, untimedFormatTtml } from "./ttml-export";
@@ -56,7 +57,6 @@ import {
   Ellipsis,
   Pause,
   Play,
-  Plus,
   Redo2,
   RotateCcw,
   Save,
@@ -133,7 +133,6 @@ import {
   duplicateLine,
   duetsFromSingers,
   editUnit,
-  appendWords,
   formatTime,
   fromLyrics,
   geniusBackgrounds,
@@ -2353,6 +2352,9 @@ export function TtmlCreator({
   const { list, attachLineList, windowRows, nearRows, rowHeights } =
     useRowWindow(window, editable, track?.uri, lines.length);
   const rowSlot = useMemo(createRowSlots, [windowRows, trackUri]);
+  const rowActions = useCommittedRef({
+    lines, setCursor, restructure, setStructure, textRedoField, pickLine, dragLines, flagLine, addBlankLine,
+  });
   const { centre, cancelGlide } = useRowScroll(list, editorScale, !!state.settings.reduce_motion);
   const goToReviewLine = useCallback((line: number) => {
     setCursor({ line, unit: 0 });
@@ -3548,59 +3550,7 @@ export function TtmlCreator({
               const hasSplitReadings = !textLocked && !syncRoman && splitReadings;
               const previewReadings = displayedReadings?.[lineIndex];
               const { direction } = rowLayout(line);
-              const adder = (
-                <input
-                  dir="auto" className="ttml-chip-add"
-                  aria-label={`Add words to line ${lineIndex + 1}`}
-                  placeholder="Type word here"
-                  spellCheck={false}
-                  onFocus={() =>
-                    setCursor((at) =>
-                      at.line === lineIndex ? at : { line: lineIndex, unit: 0 },
-                    )
-                  }
-                  onKeyDown={(event) => {
-                    if (event.nativeEvent.isComposing) return;
-                    if (event.key === "Escape") event.currentTarget.blur();
-                    const box = event.currentTarget;
-                    if (
-                      !box.value &&
-                      event.key === "Backspace" &&
-                      !line.units.length &&
-                      lines.length > 1
-                    ) {
-                      preventDefault(event);
-                      const next = removeLine(lines, lineIndex);
-                      setStructure(next);
-                      setCursor(
-                        clampCursor(next, {
-                          line: Math.max(0, lineIndex - 1),
-                          unit: 0,
-                        }),
-                      );
-                      return;
-                    }
-                    if (event.key !== "Enter") return;
-                    cancelEvent(event);
-                    const next = appendWords(
-                      lines,
-                      lineIndex,
-                      event.currentTarget.value,
-                    );
-                    event.currentTarget.value = "";
-                    textRedoField.current = undefined;
-                    if (next !== lines) setStructure(next);
-                  }}
-                />
-              );
-              const selectLine = <button type="button" className="ttml-line-select"
-                aria-label={`Select line ${lineIndex + 1}`} aria-pressed={picked.has(lineIndex)}
-                title={`Select line. Shift-click to select a range. ${MODIFIER}-click to add or remove it.`}
-                draggable={!textLocked} onDragStart={event => dragLines(event, lineIndex)}
-                onMouseDown={event => {
-                  if (event.shiftKey || event.ctrlKey || event.metaKey) preventDefault(event);
-                }}
-                onClick={event => pickLine(event, lineIndex)} />;
+              const inputs = <RowInputs index={lineIndex} actions={rowActions} locked={textLocked} picked={picked.has(lineIndex)} />;
               return (
                 <Fragment key={lineIndex}>
                 {sectionHeader}
@@ -3776,8 +3726,7 @@ export function TtmlCreator({
                             Space
                           </button>
                         )}
-                        {adder}
-                        {selectLine}
+                        {inputs}
                       </div>
                       {!textLocked && (["translation", "romanization"] as const).map((key) => (
                         <label key={key} className="ttml-card-extra">
@@ -3916,8 +3865,7 @@ export function TtmlCreator({
                           </button>
                         );
                       })}
-                      {adder}
-                      {selectLine}
+                      {inputs}
                     </div>
                   )}
                   {!writing && (
@@ -3926,43 +3874,8 @@ export function TtmlCreator({
                       {timePill(pillEnd, true)}
                     </div>
                   )}
-                  <div className="ttml-line-tools">
-                    <button
-                      className={line.background ? "active" : ""}
-                      aria-pressed={line.background}
-                      title="Background vocal"
-                      onClick={() => flagLine(lineIndex, "background")}
-                    >
-                      Background
-                    </button>
-                    <button
-                      className={line.opposite ? "active" : ""}
-                      aria-pressed={line.opposite}
-                      title="Duet"
-                      onClick={() => flagLine(lineIndex, "opposite")}
-                    >
-                      Duet
-                    </button>
-                    <button
-                      title="Delete line"
-                      aria-label="Delete line"
-                      disabled={textLocked}
-                      onClick={() => {
-                        const next = removeLine(lines, lineIndex);
-                        setLines(next);
-                        setCursor((at) => clampCursor(next, at));
-                      }}
-                    >
-                      <Trash2 size={14} />
-                    </button>
-                    <button
-                      title="Add line below"
-                      aria-label="Add line below"
-                      onClick={() => addBlankLine(lineIndex)}
-                    >
-                      <Plus size={14} />
-                    </button>
-                  </div>
+                  <RowTools index={lineIndex} actions={rowActions} locked={textLocked}
+                    background={line.background} opposite={line.opposite} />
                 </div>
                 </Fragment>
               );
