@@ -129,12 +129,12 @@ export async function inspectGap(store: IDBObjectStore, key: string, rate: numbe
     const check: GapCheck = current;
     current = check.next;
     collectProbes(check, incoming, radius);
-    if (check.rightEnd - check.end < probe) {
-      // Never withhold ordinary non-silent input just because the last
+    if (check.start - check.leftStart < probe || check.rightEnd - check.end < probe) {
+      // Never withhold ordinary non-silent input just because one
       // shoulder is too short for a correlation search.
-      if (last >= check.rightEnd) {
+      if (last >= Math.min(check.rightEnd, check.end + probe)) {
         pending = current;
-        await verifyEndingRest(check);
+        await verifyEdgeRest(check);
       }
       continue;
     }
@@ -174,21 +174,26 @@ export async function inspectGap(store: IDBObjectStore, key: string, rate: numbe
     }
   } };
 
-  // A final rest can end less than 70 ms from the handoff. Only
-  // accept identical bounds from another aligned pass when both saved
-  // shoulders agree sample for sample and contain a real signal.
-  async function verifyEndingRest(check: GapCheck) {
+  // A rest near a song boundary can have only one full shoulder.
+  // Require identical bounds on another aligned pass and exact
+  // stereo agreement with real signal on both sides.
+  async function verifyEdgeRest(check: GapCheck) {
     const rest = check.probes.find(p => p.suspect && p.startFrame === check.start && endOf(p) === check.end);
     if (!rest || rest.samples.some(value => value !== 0)) return;
-    const start = check.start - probe;
-    const tiles = await readTiles(store, key, start, check.rightEnd, rate);
+    const start = Math.max(check.leftStart, check.start - probe);
+    const end = Math.min(check.rightEnd, check.end + probe);
+    const tiles = await readTiles(store, key, start, end, rate);
     const left = stereoRange(tiles, start, check.start, rate);
-    const right = stereoRange(tiles, check.end, check.rightEnd, rate);
+    const right = stereoRange(tiles, check.end, end, rate);
     if (!left?.some(Boolean) || !right?.some(Boolean)) return;
-    if (!agrees(check, left, start, check.start) || !agrees(check, right, check.end, check.rightEnd)) return;
+    if (!agrees(check, left, start, check.start) || !agrees(check, right, check.end, end)) return;
     // The mono alignment can cancel opposite stereo channels.
-    if ((pass.placement?.correlation ?? 0) < .93 &&
-        shoulderMatcher(check, probe, radius, rate)(left, 0, start - check.probes[0].startFrame) !== 0) return;
+    if ((pass.placement?.correlation ?? 0) < .93) {
+      const full = check.start - start === probe;
+      const base = full ? start : check.end;
+      const match = shoulderMatcher(check, probe, radius, rate);
+      if (match(full ? left : right, 0, base - check.probes[0].startFrame) !== 0) return;
+    }
     fills.push({ ...rest, suspect: false });
   }
 

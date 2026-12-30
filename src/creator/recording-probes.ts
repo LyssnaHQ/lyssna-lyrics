@@ -33,7 +33,11 @@ export function pendingGaps(timeline: Range[], from: number, probe: number, radi
     while (j && timeline[j].end - timeline[j].start < probe) j--;
     if (short && j !== i - 1) continue;
     const left = timeline[j];
-    if (right.start - left.end > radius || left.end - left.start < probe) continue;
+    if (right.start - left.end > radius) continue;
+    // A gap in the opening can have only a few milliseconds on the
+    // left. Require a clean song start and a full right shoulder.
+    if (left.end - left.start < probe &&
+        (short || i !== 1 || left.start !== 0 || left.end < minimum)) continue;
     // Retain alternative windows inside this contiguous saved take only.
     next = {
       leftStart: Math.max(left.start, left.end - 9 * probe),

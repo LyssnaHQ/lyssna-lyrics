@@ -19,6 +19,7 @@ import { configureRecordingMatches, recordingAliases, recordingKey, resolveRecor
 import { openingConfirmationMs, recordingOrigin } from "./recording-origin";
 import { autoRecordPlaylist } from "./auto-record-playlist";
 import { creatorOwnsRepeat } from "./repeat";
+import { v4HeadMs } from "./recording-timeline";
 import { createRecordingRetry, retryCooldownMs, type RecordingTrack } from "./recording-retry";
 import { trackCapture } from "./capture-sessions";
 import { recordingRoute, recoverRecordingOutput, watchOutputGuard } from "./recording-output";
@@ -39,6 +40,7 @@ type ReplayWindow = {
   from: number; until?: number; paused?: boolean; resumeAt?: number; origin?: number; offsets: number[]; sampledAt: number;
   opening: boolean; latencyMs?: number;
   clockStart?: number; initialSpreadMs?: number; initialOriginFrame?: number;
+  missed?: { first: number; last: number; suspect: boolean };
   receivedThrough?: number; pending: ReplayBatch[]; leading: ReplayPacket[]; heard: boolean;
 };
 const silentPlaybackLimitMs = 8000;
@@ -534,12 +536,33 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
       const sampleRate = audioContext.sampleRate;
       const input = captureStream(audio, audioContext, pauseBufferMs, interrupted);
       function interrupted(first: number, last: number, suspect = false) {
+        if (!state.retryMissing || !replay || last <= replay.from ||
+            previousClock?.transportRevision !== transportRevision) return;
+        // On a rewind the first packet can be pre-roll from the previous
+        // pass. Prefer a new input gap over that gap or possible silence.
+        if (!suspect || !replay.missed) replay.missed = { first, last, suspect };
+        if (replay.heard || recordingTrack?.hasAudio) retryMissed(replay);
+      }
+
+      function retryMissed(window: ReplayWindow) {
         const track = recordingTrack;
-        if (!state.retryMissing || !replay || replay.origin === undefined || track?.uri !== replay.uri ||
-            (!replay.heard && !track.hasAudio) ||
-            previousClock?.transportRevision !== transportRevision || first < replay.from) return;
-        const offset = replay.origin * 1000 / sampleRate + (replay.pass.placement?.offsetMs ?? 0);
-        recovery.interrupted(track, first * 1000 / sampleRate + offset, last * 1000 / sampleRate + offset, suspect);
+        const gap = window.missed;
+        const origin = window.origin;
+        if (!gap || origin === undefined || window.opening || track?.uri !== window.uri) return;
+        const first = Math.max(window.from, toFrame(window.resumeAt ?? 0) - origin);
+        if (!window.heard && !track.hasAudio) {
+          // Short tracks can end before the pause buffer reaches storage.
+          // Require audible input from this take before requesting a retry.
+          const batch = window.pending.at(-1);
+          if (!batch || batch.suspect ||
+              !batch.samples.subarray(Math.max(0, first - batch.firstFrame) * 2).some(v => Math.abs(v) > signalFloor)) return;
+        }
+        window.missed = undefined;
+        if (gap.last <= first || !state.retryMissing || previousClock?.transportRevision !== transportRevision) return;
+        const shift = window.pass.placement?.offsetMs ?? 0;
+        const start = Math.max(0, (Math.max(gap.first, first) + origin) * 1000 / sampleRate + shift);
+        const end = (gap.last + origin) * 1000 / sampleRate + shift;
+        if (start > 0 || end > v4HeadMs) recovery.interrupted(track, start, end, gap.suspect);
       }
       const toFrame = (ms: number) => Math.round(ms * sampleRate / 1000);
       function estimateOrigin(window: ReplayWindow) {
@@ -871,15 +894,16 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
           const window = replayWindows.get(data.id);
           if (!window || window.uri === deletedTrack?.uri || (recordingTrack?.uri === window.uri && recordingTrack.complete)) return;
           const current = clock && window === replay;
-          const previousEnd = window.receivedThrough;
+          const previousEnd = window.receivedThrough ?? window.from;
           window.receivedThrough = data.firstFrame + data.samples.length / 2;
           const dropout = input.queue(window.pending, data, current ? inspectAudio : undefined);
           const zero = current && dropout && window.pending.findLast(batch => batch.suspect);
           if (dropout && window === replay && window.heard && !state.message) setMessage(state.retryMissing ? retryMessage : dropoutMessage);
           writeReplay(window);
-          if (current && previousEnd !== undefined && data.firstFrame > previousEnd)
+          if (current && data.firstFrame > previousEnd)
             interrupted(previousEnd, data.firstFrame);
           if (zero) interrupted(zero.firstFrame, zero.firstFrame + zero.samples.length / 2, true);
+          if (current && window.missed) retryMissed(window);
         };
         node.onprocessorerror = () => {
           if (session !== active) return;
