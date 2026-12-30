@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.9.2-f7a670a1
+
+### 🛠️ Fixes
+
+- With **Slide sidebars** enabled, lyrics and other Spotify pages resize as the right sidebar moves, filling the space throughout the animation.
+
 ## v1.9.2-efe415e6
 
 ### 🛠️ Fixes
