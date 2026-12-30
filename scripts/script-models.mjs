@@ -65,6 +65,46 @@ export function groupContexts(counts, limit) {
       if (i !== keep) losses[Math.max(i, keep)][Math.min(i, keep)] = loss(i, keep);
     }
   }
+
+  refine(counts, { rows, totals, label, active, combine });
+
   // An unseen byte can precede a token once the planner changes its matches.
   return label.map(i => Math.max(0, active.indexOf(i)));
+}
+
+// A row merged early may fit another group better once the larger
+// clusters have formed. Compare the cost of adding just this row.
+function refine(counts, { rows, totals, label, active, combine }) {
+  for (let pass = 0; pass < 2; pass++) {
+    let changed = false;
+    for (let i = 0; i < counts.length; i++) {
+      const source = counts[i], prev = label[i];
+      const size = source.reduce((a, b) => a + b, 0);
+      if (!size || size === totals[prev]) continue;
+      const keys = [];
+      for (let j = 0; j < source.length; j++) {
+        if (!source[j]) continue;
+        keys.push(j);
+        rows[prev][j] -= source[j];
+      }
+      totals[prev] -= size;
+
+      let best = Infinity, target = prev;
+      for (const group of active) {
+        let cost = combine(totals[group], size);
+        const row = rows[group];
+        for (const j of keys) cost -= combine(row[j], source[j]);
+        if (cost < best || (cost === best && group === prev)) {
+          best = cost;
+          target = group;
+        }
+      }
+
+      for (const j of keys) rows[target][j] += source[j];
+      totals[target] += size;
+      label[i] = target;
+      if (target !== prev) changed = true;
+    }
+    if (!changed) break;
+  }
 }

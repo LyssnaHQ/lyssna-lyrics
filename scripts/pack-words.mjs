@@ -44,57 +44,97 @@ function compareNames(a, b) {
   return a.length - b.length || (a < b ? -1 : a > b ? 1 : 0);
 }
 
-function dictionary(source, limit, word) {
-  const counts = new Map();
-  for (const [value] of source.matchAll(word)) {
-    if (value.length > 1 && value.length < 256)
-      counts.set(value, (counts.get(value) ?? 0) + 1);
-  }
+// Record token positions while counting. The output pass only needs
+// literal spans and a reference to the token's final code.
+function collectWords(text, word) {
+  const index = new Map();
+  const words = [];
+  const positions = text.map(section => {
+    // Two indexes per token. Every eligible token spans at least two bytes.
+    const list = new Uint32Array(section.length);
+    let size = 0;
+    for (let match; (match = word.exec(section));) {
+      const name = match[0];
+      if (name.length < 2 || name.length > 255) continue;
+      let id = index.get(name);
+      if (id === undefined) {
+        id = words.length;
+        words.push({ name, uses: 0, code: 0 });
+        index.set(name, id);
+      }
+      words[id].uses++;
+      list[size++] = match.index;
+      list[size++] = id;
+    }
+    return list.subarray(0, size);
+  });
+  return { words, positions };
+}
 
-  // The wide entry dictionary can give the most frequent tokens one
-  // byte, then rank the rest by the savings from a two-byte code.
-  // Small panel dictionaries compress better using the average cost.
-  const entries = [...counts];
-  const savings = cost => ([a, n], [b, m]) => (b.length - cost) * m - (a.length - cost) * n;
+// Favor the most common tokens for short codes in large streams.
+// For small gzip assets use the average cost over both tiers.
+function assignCodes(words, limit) {
+  const entries = words.slice();
+  const savings = cost => (a, b) => (b.name.length - cost) * b.uses - (a.name.length - cost) * a.uses;
   const wide = limit > regularLimit;
-  entries.sort(wide ? (a, b) => b[1] - a[1] : savings(1.5));
+  entries.sort(wide ? (a, b) => b.uses - a.uses : savings(1.5));
   const prefixes = pairPrefixes(Math.min(entries.length, limit));
   const singles = entries.splice(0, Math.min(limit, tokenSlots - prefixes));
   if (wide) entries.sort(savings(2));
   const pairs = entries.slice(0, limit - singles.length);
 
   // Group similar names within each tier to compress the dictionary itself.
-  const order = ([a], [b]) => compareNames(a, b);
+  const order = (a, b) => compareNames(a.name, b.name);
   singles.sort(order);
   pairs.sort(order);
-  const codes = new Map();
-  for (const [name] of [...singles, ...pairs]) {
-    const code = wordCode(codes.size, prefixes);
-    codes.set(name, code < 256 ? String.fromCharCode(code) : String.fromCharCode(code >> 8, code & 255));
+  const selected = [...singles, ...pairs];
+  for (const [i, row] of selected.entries()) row.code = wordCode(i, prefixes);
+  return selected;
+}
+
+function encode(section, words, positions) {
+  // Tokens never grow. Only a literal outside 32..127 may need a second byte.
+  const output = Buffer.allocUnsafe(section.length * 2);
+  let start = 0, size = 0;
+  function copyLiterals(stop) {
+    while (start < stop) {
+      const byte = section.charCodeAt(start++);
+      if (byte < 32 || byte >= 128) output[size++] = 0;
+      output[size++] = byte;
+    }
   }
-  return codes;
+  for (let i = 0; i < positions.length; i += 2) {
+    const { name, code } = words[positions[i + 1]];
+    if (!code) continue;
+    copyLiterals(positions[i]);
+    if (code >= 256) output[size++] = code >> 8;
+    output[size++] = code & 255;
+    start += name.length;
+  }
+  copyLiterals(section.length);
+  return output.subarray(0, size);
 }
 
 // Work on bytes to retain the original UTF-8. Preserve compression block
 // boundaries and allow an uncoded tail after the text.
 export function packWords(sections, { end = sections.length, limit = entryLimit } = {}) {
   if (limit > entryLimit) throw new Error("Too many word codes");
-  const input = sections.map(text => Buffer.from(text));
+  const input = sections.map(chunk => Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
   const text = input.slice(0, end).map(chunk => chunk.toString("latin1"));
-  const source = text.join("");
-  const word = withPunctuation(source);
-  const codes = dictionary(source, limit, word);
-  const table = Buffer.from([...codes.keys()].map(name => String.fromCharCode(name.length) + name).join(""), "latin1");
-  const body = text.map(section => Buffer.from(section
-    .replace(/[\x00-\x1f\x80-\xff]/g, byte => "\0" + byte)
-    .replace(word, name => codes.get(name) ?? name), "latin1"));
+  // The startup encoder already models adjacent punctuation. Keep the
+  // extra pass for standalone gzip assets with smaller dictionaries.
+  const word = limit > regularLimit ? scriptPattern : withPunctuation(text.join(""));
+  const { words, positions } = collectWords(text, word);
+  const selected = assignCodes(words, limit);
+  const table = Buffer.from(selected.map(({ name }) => String.fromCharCode(name.length) + name).join(""), "latin1");
+  const body = text.map((section, i) => encode(section, words, positions[i]));
 
   // Output size, encoded end offset, then a count of length-prefixed words.
   const header = Buffer.alloc(10);
   const original = Buffer.concat(input);
   header.writeUInt32LE(original.length, 0);
   header.writeUInt32LE(header.length + table.length + body.reduce((size, chunk) => size + chunk.length, 0), 4);
-  header.writeUInt16LE(codes.size, 8);
+  header.writeUInt16LE(selected.length, 8);
   const packed = [Buffer.concat([header, table]), ...body, ...input.slice(end)];
   const stream = Buffer.concat(packed);
   if (!original.equals(expandWords(stream)) || !original.equals(expandNative(decoder, stream)))
