@@ -775,6 +775,7 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 5965a8c4 | Release idle video textures | 830,877 | 591.30 |
 | 45094024 | Release pending video inputs after saving the reduced frame | 831,097 | 591.48 |
 | 7258b603 | Reuse distance bits and copy long matches in fixed blocks | 831,145 | 591.51 |
+| 405dd21e | Share one decoder across startup and cached panels | 831,041 | 591.47 |
 
 ## Clean builds at 6761838c
 
@@ -2852,6 +2853,14 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - Rejected 64-bit reads (private decode 2.460 to 2.555 ms), unconditional copies for literal bytes (2.460 to 2.575 or worse), and folding escapes into the dictionary (0.750 to 0.775 ms for dictionary expansion alone). Only 8,284 of 220,340 startup operations could consume two consecutive literals in the existing ten-bit lookup. Left the JavaScript fallback alone after small and mixed changes.
 - Private 576,024 to 576,072 bytes, gzip 412,668 to 412,696, Brotli quality 4 from 411,459 to 411,451 and quality 5 from 410,611 to 410,609. Regular 831,097 to 831,145, gzip 604,007 to 604,042. Replacing Kawarp with a placeholder removed 7,988 bytes and 5,866 gzip private. Clean build matched, both companions built and the five reading assets verified.
 - Transport trials kept Base64. On an intermediate 576,004 byte private bundle, a 93-character variable code reached 543,272 before adding a decoder. Gzip saved 7 bytes and Brotli quality 5 saved 229. The fast pair-table reader took 0.475 ms against 0.090 with native Base64. Fixed Base85 and Base91 took the 576,024 byte private build to 545,814 and 538,842, but gzip grew from 412,668 to 416,904 and 416,307 before adding a decoder.
+
+## One decoder for startup and cached panels
+
+- At 405dd21e use the startup reader for Creator, Review and Wrapped. The cached gzip files already contain a word stream. Supply it as complete history and skip the earlier decompression stage. Restore any raw tail once for both readers. Each open gets its own memory. The build uses the same compiled module to compare the native and JavaScript outputs. Removed the separate panel decoder, its compiler step and its TypeScript wrapper.
+- Use the first page of each non-shared Wasm instance for the stack and zeroed state. The instance has no imports. Chrome cannot enter a read while another call is running. Chromium 161.0.8219.4, 96 rotating rounds with counters. Private startup stayed at 24 pages, settings went from 6 to 5 and the sum across three downloaded panels went from 22 to 21. Each page is 64 KiB of linear address space. One synchronous compile remained, the additional asynchronous compile disappeared. Median cached word expansion was 0.590 to 0.580 ms. An intermediate shared reader that allocated tables after the first page needed 23 pages across those three panels.
+- The JavaScript-only panel variant saved 1,573 private bytes but took 40.105 vs 36.545 ms for startup and all panels in a 72-round comparison. Kept the native path. Final fresh import in 85 local rounds was 17.720 vs 18.095 ms private and 17.040 vs 17.150 regular. Startup plus all panels in 48 rounds was 45.140 vs 45.000 ms private and 46.465 vs 46.735 regular. Separate instrumented runs varied. No clear whole-plugin speed gain.
+- Compared startup tables and decoded panel bodies, all 24 opening orders, simultaneous opens, failed imports, damaged cache downloads, replay after a Wasm failure and restricted globals. Also rotated a failure among the three cached panel reads while blocking the temporary window property. All three existing digests matched.
+- Private 576,072 to 574,860 bytes, gzip 412,696 to 411,736, Brotli quality 4 from 411,451 to 410,308 and quality 5 from 410,609 to 409,540. Regular 831,145 to 831,041 bytes, gzip 604,042 to 604,005. A Kawarp placeholder removed 8,180 private bytes and 6,121 gzip with these compression tables. Its standalone source was unchanged at 23,832 bytes. A clean install reproduced the main file. Both companions built and all five hosted reading assets verified.
 
 ## Follow-up measurements
 
