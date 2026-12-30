@@ -91,23 +91,40 @@ function limitWrites(packets: ReplayPacket[], boundary: number) {
   if (last && endOf(last) > boundary) last.samples = last.samples.subarray(0, (boundary - last.startFrame) * channels);
 }
 
+// Copy only probe lists reached by this batch. The PCM and the rest of
+// the gap list stay shared. A failed write must be able to replay the batch.
+function stageChecks(head: GapCheck | null, through: number) {
+  let tail: GapCheck | undefined;
+  for (let step = head; step && through > step.leftStart; step = step.next) {
+    const copy: GapCheck = { ...step, probes: step.probes.slice() };
+    if (tail) tail.next = copy;
+    else head = copy;
+    tail = copy;
+  }
+  return head;
+}
+
 export async function inspectGap(store: IDBObjectStore, key: string, rate: number, duration: number,
-  pass: RecordingPass, packets: ReplayPacket[], seconds: number[], history: RepairEvidence[],
+  pass: RecordingPass, packets: ReplayPacket[], seconds: number[], evidence: RepairEvidence[],
   layout: (verify?: boolean) => Promise<Range[]>) {
   const total = Math.ceil(rate * duration / 1000);
   const probe = Math.round(rate * .07);
   const radius = Math.round(rate * recordingSearchMs / 1000);
   let neighbors: Tile[] | undefined;
-  if (pass.check === undefined) pass.check = pendingGaps(await layout(), packets[0].startFrame, probe, radius);
-  if (!pass.check) return 0;
+  const last = endOf(packets[packets.length - 1]);
+  let pending: GapCheck | null | undefined = pass.check === undefined
+    ? pendingGaps(await layout(), packets[0].startFrame, probe, radius)
+    : stageChecks(pass.check, last + radius);
+  if (!pending) return;
+  let offsetMs = pass.placement?.offsetMs ?? 0;
+  let history: RepairEvidence[] | undefined;
 
   // Nearby gaps can share a packet. Give each its own unmodified probes
   // and keep their verified inserts separate from the ordinary writes.
-  const last = endOf(packets[packets.length - 1]);
-  const incoming = pass.check.next ? packets.slice() : packets;
+  const incoming = pending.next ? packets.slice() : packets;
   const fills: ReplayPacket[] = [];
   let removed = 0;
-  let current: GapCheck | null = pass.check;
+  let current: GapCheck | null = pending;
   while (current && last > current.leftStart - radius) {
     const check: GapCheck = current;
     current = check.next;
@@ -121,17 +138,25 @@ export async function inspectGap(store: IDBObjectStore, key: string, rate: numbe
     }
     const ready = (check.extended ? check.rightEnd : check.end + probe) + radius;
     if (last < Math.min(ready, check.nextGap ?? Infinity, total - Math.round(rate * v4TailMs / 1000))) continue;
-    pass.check = current;
+    pending = current;
     removed += await repair(check);
     // A shifted section changes the next gap's coordinates. Re-read it
     // before inspecting more audio instead of carrying stale boundaries.
-    if (pass.check === undefined) break;
+    if (pending === undefined) break;
   }
   if (fills.length) {
     packets.push(...fills);
     packets.sort((a, b) => a.startFrame - b.startFrame);
   }
-  return removed;
+  // Publish the new position, probes and confirmations with the tiles.
+  return { removed, commit() {
+    pass.check = pending;
+    if (pass.placement) pass.placement.offsetMs = offsetMs;
+    if (history) {
+      evidence.length = 0;
+      evidence.push(...history);
+    }
+  } };
 
   async function repair(check: GapCheck) {
     const first = check.probes[0]?.startFrame;
@@ -152,7 +177,7 @@ export async function inspectGap(store: IDBObjectStore, key: string, rate: numbe
     if (after === undefined && check.rightEnd >= check.end + 2 * probe) {
       if (last < Math.min(check.rightEnd + radius, check.nextGap ?? Infinity, total - Math.round(rate * v4TailMs / 1000))) {
         check.extended = true;
-        pass.check = check;
+        pending = check;
         return 0;
       }
       extended = stereoRange(tiles, check.end, check.rightEnd, rate) ??
@@ -222,7 +247,7 @@ export async function inspectGap(store: IDBObjectStore, key: string, rate: numbe
       // replacement. The probes are contiguous and cover both verified joins.
       if (fillEnd <= fillStart || fillStart + before < first ||
           fillEnd + before > endOf(check.probes.at(-1)!)) return 0;
-      if (!confirmed(history, key, pass, check, fillStart + before, fillEnd + before)) {
+      if (!confirmed(history ??= evidence.slice(), key, pass, check, fillStart + before, fillEnd + before)) {
         pass.report?.("recording-gap-confirming", { startMs: check.start * 1000 / rate, endMs: check.end * 1000 / rate });
         return 0;
       }
@@ -263,11 +288,11 @@ export async function inspectGap(store: IDBObjectStore, key: string, rate: numbe
       shiftMs: (after - before) * 1000 / rate, removedFrames: removed, replacedMs: replaced * 1000 / rate,
     });
     // Re-anchor this pass to the left shoulder, then fill from the uninterrupted take.
-    if (pass.placement) pass.placement.offsetMs -= before * 1000 / rate;
+    offsetMs -= before * 1000 / rate;
     for (const packet of packets) packet.startFrame -= before;
     if (after || before) {
       if (check.nextGap !== undefined) limitWrites(packets, check.nextGap + Math.min(0, after - before));
-      pass.check = undefined;
+      pending = undefined;
     }
     if (fillEnd > fillStart) {
       for (const packet of check.probes) {

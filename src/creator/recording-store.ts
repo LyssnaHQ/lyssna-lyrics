@@ -9,6 +9,9 @@ export type RecordingTile = {
   opus?: Omit<OpusRecording, "bytes">;
 };
 
+export const tileBytes = (tile: RecordingTile) => tile.samples.byteLength +
+  (tile.opus ? tile.opus.packetSizes.byteLength + tile.opus.description.byteLength : 0);
+
 export const openRecording = databaseOpener("lyssna-ttml-recorded-audio", db => {
   db.createObjectStore("tiles", { keyPath: ["uri", "index"] });
   db.createObjectStore("tracks", { keyPath: "uri" });
@@ -69,7 +72,10 @@ export async function recordingLocation(store: IDBObjectStore, uri: string, late
   const keys = direct ? [uri] : recordingKeys(uri);
   const key = keys[keys.length - 1];
   if (metadata === "all") keys.push(opusUri(key));
-  const records = await Promise.all(keys.map(id => requestResult<TrackRecording | undefined>(store.get(id))));
+  // Issue the requests first. A synchronous transaction abort on a later
+  // get must not leave earlier promises outside the rejection handler.
+  const requests: IDBRequest<TrackRecording | undefined>[] = keys.map(id => store.get(id));
+  const records = await Promise.all(requests.map(requestResult));
   if (direct) return { key, raw: records[0], compact: records[1], current: records[0] };
   const [base, encoded, v3, encodedV3, raw, compact] = records;
   const location: Location = { key, raw, compact, current: raw };
@@ -88,8 +94,9 @@ export function tileReader(db: IDBDatabase) {
 
 // Only 48 kHz timelines can use Opus. Keep both reads in the same snapshot.
 export function readTileSets(tiles: IDBObjectStore, key: string, rate = opusSampleRate, first?: number, last?: number) {
-  const read = (uri: string) => requestResult<RecordingTile[]>(tiles.getAll(tileRange(uri, first, last)));
-  return Promise.all([read(key), rate === opusSampleRate ? read(opusUri(key)) : []]);
+  const pcm = tiles.getAll(tileRange(key, first, last));
+  const encoded = rate === opusSampleRate && tiles.getAll(tileRange(opusUri(key), first, last));
+  return Promise.all([requestResult<RecordingTile[]>(pcm), encoded ? requestResult<RecordingTile[]>(encoded) : []]);
 }
 
 // The main thread resolves aliases before sending a storage URI to a worker.
@@ -139,9 +146,9 @@ export async function recordedTileBoundsByKey(uri: string) {
   const { tracks, tiles } = tileReader(await openRecording());
   const { key } = await recordingLocation(tracks, uri, false, "key");
   const edges = await Promise.all([tileRange(key), tileRange(opusUri(key))].flatMap(range => [
-    requestResult(tiles.openKeyCursor(range)),
-    requestResult(tiles.openKeyCursor(range, "prev")),
-  ]));
+    tiles.openKeyCursor(range),
+    tiles.openKeyCursor(range, "prev"),
+  ]).map(requestResult));
   let first = Infinity, last = -Infinity;
   for (const edge of edges) {
     if (!edge) continue;
@@ -152,10 +159,8 @@ export async function recordedTileBoundsByKey(uri: string) {
   if (first <= last) return { first, last };
 }
 
-export async function latestLocation(uri: string) {
-  const db = await openRecording();
-  return recordingLocation(db.transaction("tracks").objectStore("tracks"), uri, true, "key");
-}
+// Writes always use the latest key, even with older playable audio.
+export const recordingWriteKey = (uri: string) => physical(uri) ? uri : upgradeUri(uri);
 
 export async function trackRecords() {
   const db = await openRecording();
