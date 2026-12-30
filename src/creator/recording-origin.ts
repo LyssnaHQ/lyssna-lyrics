@@ -18,7 +18,7 @@ export function recordingOrigin(batches: AudioBatch[], from: number, clockOrigin
   const frames = (ms: number) => Math.round(ms * rate / 1000);
   const nominal = -clockOrigin;
   const radius = frames(searchMs);
-  // Require more uninterrupted digital silence than a short capture stall.
+  // A clean lead-in gives a stronger anchor than an isolated quiet block.
   const quiet = frames(80);
   const confirm = frames(openingConfirmationMs);
   const guard = frames(1);
@@ -27,6 +27,7 @@ export function recordingOrigin(batches: AudioBatch[], from: number, clockOrigin
   let cursor = first;
   let firstSignal: number | undefined;
   let active = 0;
+  let shortLead = false;
 
   for (const batch of batches) {
     const start = Math.max(first, batch.firstFrame);
@@ -40,21 +41,32 @@ export function recordingOrigin(batches: AudioBatch[], from: number, clockOrigin
       const signal = Math.round(batch.samples[at] * pcm24Scale) !== 0 ||
         Math.round(batch.samples[at + 1] * pcm24Scale) !== 0;
       if (signal) {
-        firstSignal ??= frame;
+        if (firstSignal === undefined) {
+          firstSignal = frame;
+          // The start of sharing can leave less than 80 ms of lead-in.
+          // Only accept this early onset when every frame through the
+          // expected start and its confirmation contains a signal.
+          const lead = frame - first;
+          shortLead = first === from && frame < nominal && lead >= 2 * confirm && lead < quiet;
+        }
         active++;
       }
-      if (firstSignal === undefined || frame + 1 < firstSignal + confirm) continue;
+      if (firstSignal === undefined || frame + 1 < (shortLead ? nominal : firstSignal) + confirm) continue;
       const quietFrames = firstSignal - first;
       const evidence = { firstSignal, quietFrames };
-      if (quietFrames < quiet || firstSignal < nominal - radius)
+      if ((!shortLead && quietFrames < quiet) || firstSignal < nominal - radius)
         return { ...evidence, origin: clockOrigin, reason: "no-quiet-lead" };
-      if (active < confirm * .75)
+      if (active < (shortLead ? frame + 1 - firstSignal : confirm * .75))
         return { ...evidence, origin: clockOrigin, reason: "sparse-signal" };
       // A delayed onset may be intentional. Only remove digital zeros
       // within the estimated capture delay. Keep longer lead-ins intact.
       if (firstSignal > nominal + Math.min(confirm, frames(latencyMs)))
         return { ...evidence, origin: clockOrigin, reason: "delayed-onset" };
-      return { ...evidence, origin: guard - firstSignal, reason: "buffered-start" };
+      // An early signal identifies samples the clock would cut off. A
+      // late one might include an intentional quiet intro. Leave up to
+      // one millisecond of that lead without ever adding more silence.
+      const lead = Math.min(guard, Math.max(0, firstSignal - nominal));
+      return { ...evidence, origin: lead - firstSignal, reason: "buffered-start" };
     }
     cursor = end;
   }

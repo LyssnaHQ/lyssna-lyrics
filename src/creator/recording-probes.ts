@@ -60,6 +60,7 @@ export function collectProbes(check: GapCheck, incoming: ReplayPacket[], radius:
 
 export type RepairEvidence = {
   key: string; start: number; end: number; placement: RecordingPass["placement"]; samples: Int32Array;
+  rests?: number[];
 };
 
 // Keep identical saved audio, including silence, in place.
@@ -97,11 +98,23 @@ function sameTake(a: Int32Array, b: Int32Array) {
   return signal;
 }
 
+// An ordinary second take can verify a rest with the exact same
+// boundaries. If the mute covered other audio too, remember the rest
+// offsets and compare the entire patch on a second independent replay.
+export function replayRests(check: GapCheck, start: number, end: number, probe: number) {
+  let markers: number[] | undefined;
+  for (const packet of check.probes) {
+    if (packet.suspect && endOf(packet) > start - probe && packet.startFrame < end + probe)
+      (markers ??= []).push(packet.startFrame - start, endOf(packet) - start);
+  }
+  return markers;
+}
+
 // A match farther into the saved take may bypass a damaged edge. Require
 // two independently placed replays before replacing conflicting samples.
 // Keep eight-frame stereo sums for at most four pending joins per session.
 export function confirmed(history: RepairEvidence[], key: string, pass: RecordingPass, check: GapCheck,
-  first: number, last: number) {
+  first: number, last: number, rests?: number[]) {
   const samples = new Int32Array(Math.ceil((last - first) / 8) * channels);
   for (const packet of check.probes) {
     const start = Math.max(first, packet.startFrame), end = Math.min(last, endOf(packet));
@@ -115,10 +128,11 @@ export function confirmed(history: RepairEvidence[], key: string, pass: Recordin
   const previous = history.findIndex(item => item.key === key && item.start === check.start && item.end === check.end);
   if (previous >= 0) {
     const [prior] = history.splice(previous, 1);
-    if (prior.placement !== pass.placement && sameTake(prior.samples, samples)) return true;
+    if (prior.placement !== pass.placement && rests?.length === prior.rests?.length &&
+        (!rests || rests.every((frame, i) => frame === prior.rests![i])) && sameTake(prior.samples, samples)) return true;
   }
   if (history.length === 4) history.shift();
-  history.push({ key, start: check.start, end: check.end, placement: pass.placement, samples });
+  history.push({ key, start: check.start, end: check.end, placement: pass.placement, samples, rests });
   return false;
 }
 

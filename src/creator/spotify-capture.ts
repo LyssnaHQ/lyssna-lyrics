@@ -2,9 +2,9 @@ import { listen } from "../listen";
 import { within } from "../request-timeout";
 import { ignoreFailure } from "../ignore-failure";
 import { createChangeListeners } from "../change-listeners";
-import { encodeCapture, queueCaptureBatch, type ReplayBatch } from "./capture-batches";
+import { encodeCapture, type ReplayBatch } from "./capture-batches";
 import { drainCapture } from "./capture-drain";
-import { dropoutLimits } from "./recording-alignment";
+import { captureStream } from "./capture-stream";
 import { checkLocalPlayback, localPlaybackMessage, playbackIsLocal, watchLocalPlayback } from "../spotify-connect";
 import type { Host } from "../host";
 import { diagnosticLoggingEnabled, logDiagnostic } from "../diagnostics";
@@ -87,7 +87,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
   const sharePrompt = desktop ? "Choose the Spotify window and enable window audio." : "Choose this Spotify tab and enable tab audio.";
   const listeners = createChangeListeners();
   let state: CaptureState = { status: "idle", message: "", skipComplete: false, retryMissing: readSettingFlag("recording_retry_missing") };
-  let session: { stop(message?: string): Promise<void> } | undefined;
+  let session: { stop(message?: string): Promise<void>; audio?: MediaStreamTrack } | undefined;
   let stoppingSession: Promise<void> | undefined;
   let transportRevision = 0;
   let recordingAllowed = false;
@@ -141,7 +141,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
   }
 
   function canFill(track: RecordingTrack) {
-    if (track.complete !== false || !route?.locked()) return false;
+    if (track.complete !== false || !route?.locked() || session?.audio?.muted) return false;
     if (!state.retryMissing) return canAdvance(track);
     return !retriesBlocked && view.performance.now() >= retryAfter && liveTrack(track);
   }
@@ -464,6 +464,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
       await flushReplay();
       const prior = scope === "auto" ? undefined : await within(recordedCoverage(scope, true, "live"), 8000, view);
       if (session !== active) return;
+      session.audio = audio;
       const streamSettings = audio.getSettings() as MediaTrackSettings & { latency?: number };
       const preferredRate = prior?.sampleRate ?? streamSettings.sampleRate;
       if (preferredRate && preferredRate !== context.sampleRate) {
@@ -531,7 +532,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
       }
 
       const sampleRate = audioContext.sampleRate;
-      const dropoutBounds = dropoutLimits(sampleRate);
+      const input = captureStream(audio, audioContext, pauseBufferMs);
       const toFrame = (ms: number) => Math.round(ms * sampleRate / 1000);
       function estimateOrigin(window: ReplayWindow) {
         const offsets = [...window.offsets].sort((a, b) => a - b);
@@ -575,7 +576,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
         // Use the received frame clock as well as the render clock. Queued
         // messages may arrive late together after a main-thread stall.
         const newest = window.pending.at(-1)!;
-        const safeThrough = newest.firstFrame + newest.samples.length / 2 - dropoutBounds.limit - 1;
+        const safeThrough = newest.firstFrame + newest.samples.length / 2 - input.limit - 1;
         while (window.pending.length) {
           const batch = window.pending[0];
           const start = Math.max(batch.firstFrame, first);
@@ -619,12 +620,12 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
         }
       }
       flushReceivedAudio = async drain => {
-        const cutoff = toFrame(audioContext.currentTime * 1000);
+        const cutoff = toFrame(input.clock());
         for (const [id, window] of replayWindows) {
           if (window.uri === deletedTrack?.uri || (recordingTrack?.uri === window.uri && recordingTrack.complete)) replayWindows.delete(id);
           else window.until = Math.min(window.until ?? Infinity, cutoff);
         }
-        if (drain && worklet && !audio.muted && audioContext.state === "running" && replayWindows.size &&
+        if (drain && worklet && audioContext.state === "running" && replayWindows.size &&
             (video.readyState === "ended" || validSource())) {
           // A deletion while the port is draining also wins over late packets.
           const stopListening = listen(view, savedAudioCleared, event => {
@@ -634,7 +635,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
           try {
             await drainCapture(worklet.port, view, cutoff, batch => {
               const window = replayWindows.get(batch.id);
-              if (window) queueCaptureBatch(window.pending, batch, dropoutBounds);
+              if (window) input.queue(window.pending, batch);
             });
           } finally { stopListening(); }
         }
@@ -662,8 +663,8 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
         if (!validSource()) { stop("Spotify audio sharing ended when the source changed."); return; }
         const uri = musicTrackUri();
         const now = view.performance.now();
-        const audioMs = audioContext.currentTime * 1000;
-        if (!uri || audio.muted) recordingFrom = audioMs;
+        const audioMs = input.clock();
+        if (!uri) recordingFrom = audioMs;
         const ms = host.position();
         const paused = host.paused();
         const playing = !paused && host.playing();
@@ -782,7 +783,9 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
           replay.clockStart ??= audioMs;
           replay.sampledAt = audioMs;
           const offsets = replay.offsets;
-          offsets.push(toFrame(ms - audioMs - latencyMs));
+          // Round the nonnegative latency on its own grid. Negative
+          // half-frame ties otherwise move the whole take a frame late.
+          offsets.push(toFrame(ms) - toFrame(audioMs) - toFrame(latencyMs));
           if (offsets.length > clockSamples) offsets.shift();
           if (offsets.length === clockSamples) {
             const spreadMs = (Math.max(...offsets) - Math.min(...offsets)) * 1000 / sampleRate;
@@ -847,11 +850,9 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
             }
             return;
           }
-          if (audio.muted) return;
-          if (clock && data.id === replay?.id) inspectAudio(data.samples);
           const window = replayWindows.get(data.id);
           if (!window || window.uri === deletedTrack?.uri || (recordingTrack?.uri === window.uri && recordingTrack.complete)) return;
-          const dropout = queueCaptureBatch(window.pending, data, dropoutBounds);
+          const dropout = input.queue(window.pending, data, clock && data.id === replay?.id ? inspectAudio : undefined);
           if (dropout && window === replay && window.heard && !state.message) setMessage(state.retryMissing ? retryMessage : dropoutMessage);
           writeReplay(window);
         };
@@ -878,7 +879,9 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
           return captureClock();
         };
         syncProcessing = syncWorklet;
-        stopWatching = host.watchControls(syncWorklet);
+        const stopControls = host.watchControls(syncWorklet);
+        const stopInput = input.watch();
+        stopWatching = () => { stopInput(); stopControls(); };
         syncWorklet(true);
         timer = view.setInterval(() => {
           const clock = syncWorklet(true);

@@ -3,7 +3,7 @@ import type { RecordingPass, ReplayPacket } from "./captured-replay";
 import { pcm24, pcm24Bytes } from "./pcm24";
 import { recordingSearchMs } from "./recording-alignment";
 import {
-  agrees, collectProbes, confirmed, endOf, pendingGaps, shoulderMatcher, type GapCheck, type RepairEvidence,
+  agrees, collectProbes, confirmed, endOf, pendingGaps, replayRests, shoulderMatcher, type GapCheck, type RepairEvidence,
 } from "./recording-probes";
 import { tileRange, type RecordingTile as Tile } from "./recording-store";
 import { channels } from "./recording-tiles";
@@ -211,13 +211,21 @@ export async function inspectGap(store: IDBObjectStore, key: string, rate: numbe
       });
       return 0;
     }
-    // A second zero run is only a verified musical rest if both surrounding
-    // waveforms and both boundaries recur at the same relative positions.
-    const suspects = check.probes.filter(packet => packet.suspect &&
-      endOf(packet) > fillStart + before - probe && packet.startFrame < join + after + probe);
-    if (suspects.length && (check.islands || join !== check.end || fillStart !== check.start || suspects.length !== 1 || before !== after ||
-        Math.abs(suspects[0].startFrame - before - check.start) > 1 ||
-        Math.abs(endOf(suspects[0]) - after - check.end) > 1)) return 0;
+    const rests = replayRests(check, fillStart + before, join + after, probe);
+    let verifyRest = false;
+    if (rests) {
+      if (before !== after || join !== check.end || fillStart !== check.start) return 0;
+      const width = check.end - check.start;
+      verifyRest = !!check.islands || rests.length !== 2 || Math.abs(rests[0]) > 1 || Math.abs(rests[1] - width) > 1;
+      // A rest that crosses a boundary must also agree with the saved
+      // shoulder. Never overwrite a conflicting edge with silence.
+      if (verifyRest) {
+        const start = check.start + before;
+        if (rests[0] < 0 && (rests[0] < -probe || !agrees(check, left, start - probe, start))) return 0;
+        const end = rests.at(-1)!;
+        if (end > width && (end > width + probe || !agrees(check, right, start + width, start + width + probe))) return 0;
+      }
+    }
     // Confirm the stored layout from the audio tiles before moving or
     // replacing any saved samples, even when the timing index is present.
     const timeline = await layout(after !== before || !!check.islands || join !== check.end || fillStart !== check.start);
@@ -242,15 +250,18 @@ export async function inspectGap(store: IDBObjectStore, key: string, rate: numbe
     const interior = replaceIslands && islands ? islands.reduce((sum, item) => sum + item.end - item.start, 0) : 0;
     const fillEnd = join + after - before;
     const replaced = check.start - fillStart + join - check.end + interior;
-    if (replaced) {
-      // Reopen only the matched interval, in the same transaction as its
-      // replacement. The probes are contiguous and cover both verified joins.
-      if (fillEnd <= fillStart || fillStart + before < first ||
-          fillEnd + before > endOf(check.probes.at(-1)!)) return 0;
-      if (!confirmed(history ??= evidence.slice(), key, pass, check, fillStart + before, fillEnd + before)) {
+    if (verifyRest || replaced) {
+      if (verifyRest && replaced) return 0;
+      const shoulder = verifyRest ? probe : 0;
+      const from = fillStart + before - shoulder, to = fillEnd + before + shoulder;
+      if (fillEnd <= fillStart || from < first || to > endOf(check.probes.at(-1)!)) return 0;
+      if (!confirmed(history ??= evidence.slice(), key, pass, check, from, to, verifyRest ? rests : undefined)) {
         pass.report?.("recording-gap-confirming", { startMs: check.start * 1000 / rate, endMs: check.end * 1000 / rate });
         return 0;
       }
+    }
+    if (replaced) {
+      // Reopen only the matched interval, in the same transaction as its replacement.
       neighbors = undefined;
       await reopen(store, key, rate, fillStart, check.start, seconds);
       if (interior && islands) for (const { start, end } of islands) await reopen(store, key, rate, start, end, seconds);

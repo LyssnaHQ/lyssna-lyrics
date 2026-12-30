@@ -67,6 +67,24 @@ function signalEnd(samples: Float32Array, limit: number) {
   return end;
 }
 
+// The track event can arrive a few render blocks after the first zeros.
+// Remove only digital silence contiguous with this known interruption.
+export function trimMuteStart(pending: ReplayBatch[], frame: number, limit: number) {
+  let left = limit * 2;
+  while (left > 0) {
+    const prev = pending.at(-1);
+    if (!prev || prev.suspect || prev.firstFrame + prev.samples.length / 2 !== frame) return;
+    const end = Math.max(0, prev.samples.length - left, signalEnd(prev.samples, left));
+    if (end > 0) {
+      if (end < prev.samples.length) prev.samples = prev.samples.subarray(0, end);
+      return;
+    }
+    pending.pop();
+    left -= prev.samples.length;
+    frame = prev.firstFrame;
+  }
+}
+
 // A shared stream can deliver exact stereo zeros without a timestamp gap.
 // Ignore only abrupt, short dropouts. Keep fades, rests and the song edges.
 // A stalled stream can span several 100 ms worklet batches.
