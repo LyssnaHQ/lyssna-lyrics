@@ -5,6 +5,7 @@ import { captureBlockFrames } from "./recording-alignment";
 import { verificationSeek, type BlockGap } from "./recording-blocks";
 
 export const retryCooldownMs = 5000;
+export const retryLeadMs = 65;
 const maxGapRetries = 3;
 const maxTrackRetries = 12;
 const lookupTimeoutMs = 8000;
@@ -26,6 +27,7 @@ export type RecordingTrack = {
   through?: number;
   lastPosition?: number;
   retryAt?: number;
+  resumeCheck?: number;
 };
 
 type Interruption = {
@@ -172,7 +174,7 @@ export function createRecordingRetry(host: Host, view: Window, actions: Actions)
 
   function waitForShoulder(work: GapPlan, duration: number, { end, latencyMs }: Interruption) {
     // Save enough after a possible rest for the next pass to verify it.
-    const wait = Math.min(end + latencyMs + 280, duration - 65) - host.position();
+    const wait = Math.min(end + latencyMs + 280, duration - retryLeadMs) - host.position();
     view.clearTimeout(work.timer);
     work.holdUntil = undefined;
     if (wait > 0) {
@@ -289,6 +291,12 @@ export function createRecordingRetry(host: Host, view: Window, actions: Actions)
       if (retry) track.retryAt = Math.max(track.retryAt ?? 0, now + 400);
     }
     if (track.retryAt !== undefined && now < track.retryAt) return;
+    // A save from the previous take can announce a gap as the player
+    // resumes. Allow one pause buffer for a second gap to arrive.
+    if (track.resumeCheck !== undefined) {
+      if (retry && !plan?.interrupted && position < track.resumeCheck) return;
+      track.resumeCheck = undefined;
+    }
     if (plan?.checkAt !== undefined) {
       if (position < plan.checkAt) return;
       // Near the end there may be too little playback left for the usual

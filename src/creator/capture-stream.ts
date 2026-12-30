@@ -76,5 +76,5 @@ export function captureStream(track: MediaStreamTrack, context: AudioContext, pr
     return () => { mute(); unmute(); };
   }
 
-  return { clock, queue, watch, limit: bounds.limit };
+  return { clock, queue, watch, bounds };
 }

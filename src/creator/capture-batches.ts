@@ -2,6 +2,7 @@ import { logDiagnostic } from "../diagnostics";
 import { pcm24Scale, quantizePcm24 } from "./pcm24";
 import type { dropoutLimits } from "./recording-alignment";
 
+export type DropoutBounds = ReturnType<typeof dropoutLimits>;
 export type ReplayBatch = {
   id: number; firstFrame: number; samples: Float32Array;
   silent?: boolean; suspect?: boolean; holdFrom?: number;
@@ -40,10 +41,10 @@ export function createCaptureEncoder(rate: number) {
   };
 }
 
-function signalEnd({ samples, silent }: ReplayBatch, limit: number) {
+export function signalEnd({ samples, silent }: ReplayBatch, limit: number, end = samples.length) {
   if (silent) return 0;
-  let end = samples.length;
-  while (end >= 2 && end >= samples.length - limit &&
+  const from = end - limit;
+  while (end >= 2 && end >= from &&
     samples[end - 2] === 0 && samples[end - 1] === 0) end -= 2;
   return end;
 }
@@ -66,22 +67,23 @@ export function trimMuteStart(pending: ReplayBatch[], frame: number, limit: numb
   }
 }
 
+export function hasSignal(data: Float32Array, from: number, to: number, edge: number) {
+  const end = Math.min(data.length, to);
+  for (let at = Math.max(0, from); at < end; at++)
+    if (Math.abs(data[at]) >= edge) return true;
+  return false;
+}
+
 // A shared stream can deliver exact stereo zeros without a timestamp gap.
 // Require abrupt edges and either a short gap or whole render blocks.
 export function queueCaptureBatch(
-  pending: ReplayBatch[], batch: ReplayBatch, bounds: ReturnType<typeof dropoutLimits>,
+  pending: ReplayBatch[], batch: ReplayBatch, bounds: DropoutBounds,
 ) {
   const { samples, firstFrame, id } = batch;
   const limit = bounds.blockLimit * 2;
   const minimum = bounds.minimum * 2;
   const edge = bounds.edge / pcm24Scale;
   const shoulder = bounds.shoulder * 2;
-  function hasSignal(data: Float32Array, from: number, to: number) {
-    const end = Math.min(data.length, to);
-    for (let at = Math.max(0, from); at < end; at++)
-      if (Math.abs(data[at]) >= edge) return true;
-    return false;
-  }
   // Keep the incoming buffers intact. Only walk earlier packets while
   // the same uninterrupted run of digital silence crosses a boundary.
   let index = pending.length;
@@ -118,7 +120,7 @@ export function queueCaptureBatch(
         batch.silent = true;
         const from = firstFrame + start / 2;
         if (i - start <= limit && from % bounds.minimum === 0 &&
-            prior && hasSignal(prior.samples, priorEnd - shoulder, priorEnd)) batch.holdFrom = from;
+            prior && hasSignal(prior.samples, priorEnd - shoulder, priorEnd, edge)) batch.holdFrom = from;
       }
       break;
     }
@@ -127,9 +129,9 @@ export function queueCaptureBatch(
     // A longer rest can be intentional. Only treat it as a possible
     // stall if both edges coincide with whole audio render blocks.
     if (frames > bounds.limit && (frames % bounds.minimum || (firstFrame + start / 2) % bounds.minimum)) continue;
-    const signalBefore = hasSignal(samples, start - shoulder, start) ||
-      (prior && start < shoulder && hasSignal(prior.samples, priorEnd + Math.max(0, start) - shoulder, priorEnd));
-    if (!signalBefore || !hasSignal(samples, i, i + shoulder)) continue;
+    const signalBefore = hasSignal(samples, start - shoulder, start, edge) ||
+      (prior && start < shoulder && hasSignal(prior.samples, priorEnd + Math.max(0, start) - shoulder, priorEnd, edge));
+    if (!signalBefore || !hasSignal(samples, i, i + shoulder, edge)) continue;
 
     // Split the batch without moving later samples. The hole remains eligible
     // for Skip to missing and prevents sealing the affected recording.

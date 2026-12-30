@@ -11,7 +11,7 @@ class LiveSpectrumProcessor extends AudioWorkletProcessor {
     this.port.onmessage = ({ data }) => this.control(data);
   }
 
-  control({ id, until, resume, finishAt, drain, alertFrom }) {
+  control({ id, until, resume, overlap, finishAt, drain, alertFrom }) {
     this.finishDue();
     // Playback controls describe the newest take, which may still be
     // waiting for the last block of the previous track.
@@ -23,7 +23,7 @@ class LiveSpectrumProcessor extends AudioWorkletProcessor {
     }
     if (id !== undefined && latest && (finishAt > currentFrame || (resume && latest.until > currentFrame))) {
       if (finishAt > currentFrame) latest.until = finishAt;
-      this.takes.push({ id, alertFrom: alertFrom ?? Infinity });
+      this.takes.push({ id, overlap, alertFrom: alertFrom ?? Infinity });
       return;
     }
     // A seek or stop supersedes any queued transitions. Acknowledge
@@ -32,14 +32,17 @@ class LiveSpectrumProcessor extends AudioWorkletProcessor {
     if (drain) this.port.postMessage({ drained: true });
     if (id === undefined) return;
     this.takes.push({ id, alertFrom: alertFrom ?? Infinity });
-    if (resume && this.prerollLength && Math.abs(this.prerollEnd - currentFrame) <= this.blockFrames) {
-      const first = (this.prerollOffset - this.prerollLength + this.preroll.length) % this.preroll.length;
-      const tail = this.preroll.subarray(first, first + this.prerollLength);
-      const samples = new Float32Array(this.prerollLength);
-      samples.set(tail);
-      samples.set(this.preroll.subarray(0, this.prerollLength - tail.length), tail.length);
-      this.port.postMessage({ id, firstFrame: this.prerollEnd - samples.length / 2, samples }, [samples.buffer]);
-    }
+    if (resume && this.prerollLength && Math.abs(this.prerollEnd - currentFrame) <= this.blockFrames)
+      this.sendPreroll(id, this.prerollLength);
+  }
+
+  sendPreroll(id, length) {
+    const first = (this.prerollOffset - length + this.preroll.length) % this.preroll.length;
+    const tail = this.preroll.subarray(first, first + length);
+    const samples = new Float32Array(length);
+    samples.set(tail);
+    samples.set(this.preroll.subarray(0, length - tail.length), tail.length);
+    this.port.postMessage({ id, firstFrame: this.prerollEnd - length / 2, samples }, [samples.buffer]);
   }
 
   finishDue() {
@@ -48,7 +51,13 @@ class LiveSpectrumProcessor extends AudioWorkletProcessor {
 
   closeReplay() {
     this.sendReplay();
-    this.port.postMessage({ closed: this.takes.shift().id });
+    const previous = this.takes.shift();
+    this.port.postMessage({ closed: previous.id });
+    // A quick resume can start inside the timing probe of a paused take.
+    // Share just that overlap so the main thread can choose the split.
+    const next = this.takes[0];
+    if (next?.overlap && this.prerollLength && this.prerollEnd === previous.until)
+      this.sendPreroll(next.id, Math.min(this.prerollLength, next.overlap * 2));
   }
 
   sendReplay() {

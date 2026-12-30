@@ -295,6 +295,13 @@ export async function inspectGap(store: IDBObjectStore, key: string, rate: numbe
     const interior = replaceIslands && islands ? islands.reduce((sum, item) => sum + item.end - item.start, 0) : 0;
     const fillEnd = join + after - before;
     const replaced = check.start - fillStart + join - check.end + interior;
+    if (verifyRest && !replaced && islands && !before && rests?.length === 2 * (islands.length + 1) &&
+        exactRests(check)?.length === islands.length + 1 &&
+        agrees(check, left, check.start - probe, check.start) && agrees(check, right, check.end, check.end + probe)) {
+      // All rest boundaries, both shoulders and the audio between them
+      // already agreed exactly on a second independent take.
+      verifyRest = false;
+    }
     if (verifyRest || replaced) {
       if (verifyRest && replaced) return 0;
       const shoulder = verifyRest ? probe : 0;
