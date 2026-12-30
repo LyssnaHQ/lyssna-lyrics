@@ -66,7 +66,7 @@ function capturePanel(panel: HTMLElement) {
   return overlay;
 }
 
-export function animateRightSidebar(main: HTMLElement, reduceMotion: () => boolean) {
+export function animateRightSidebar(main: HTMLElement, enabled: () => boolean) {
   let previous = main.getBoundingClientRect();
   let viewport = window.innerWidth;
   let pending: HTMLElement | undefined;
@@ -75,7 +75,7 @@ export function animateRightSidebar(main: HTMLElement, reduceMotion: () => boole
   let animations: Animation[] = [];
   let destination = previous.right;
   let margin = 0;
-  const disabled = () => reduceMotion() || matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const disabled = () => !enabled() || matchMedia("(prefers-reduced-motion: reduce)").matches;
   const stop = () => {
     for (const animation of animations) {
       animation.onfinish = null;

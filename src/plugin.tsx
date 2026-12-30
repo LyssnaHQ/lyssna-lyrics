@@ -2128,8 +2128,11 @@ function startPlugin(host: Host, options: BuildOptions) {
     const shadow = shadowHost.attachShadow({ mode: "open" });
     shadow.append(stylesheet.cloneNode(true), parent);
     (main ?? document.body).append(shadowHost);
-    const stopSlide = main && animateRightSidebar(main, () =>
-      shadowHost.parentElement !== main || !!readSettings().reduce_motion);
+    const stopSlide = main && animateRightSidebar(main, () => {
+      if (shadowHost.parentElement !== main) return false;
+      const settings = readSettings();
+      return settings.slide_sidebars && !settings.reduce_motion;
+    });
     const root = host.mount(parent);
     const dismiss = (forget = true) => {
       if (forget && !unloading) rememberView(false);

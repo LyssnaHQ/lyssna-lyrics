@@ -34,6 +34,7 @@ export const defaults = {
   lyric_font: "",
   lyric_offset_ms: 0,
   lyric_song_offsets: {} as Record<string, number>,
+  slide_sidebars: true,
   reduce_motion: false,
   cover_animation: true,
   canvas_lyrics: true,
