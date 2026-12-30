@@ -796,6 +796,7 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 8e5f6878 | Retry repeating audio gaps on different render blocks | 838,475 | 597.02 |
 | 4e60248e | Catch recording gaps that straddle a pause | 840,087 | 598.29 |
 | 6184afee | Resume interrupted recording retries after editor actions | 841,223 | 599.17 |
+| a4d09c65 | Retry stalled lookups and confirm playback movement | 841,347 | 599.21 |
 
 ## Clean builds at 6761838c
 
@@ -3047,6 +3048,15 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - Shorter worklet packets initially moved the start of 60 of 210 recordings with uncertain input latency. Use a second of rendered frames for clock confirmation. All 210 matched. Keep a moving clock sample before the seek buffer fills. All 600 final buffer cases saved only matching frames. One 96 kHz partial capture varied with storage timing. On 60 repeats per build the longer span was saved 59 and 60 times respectively. All 16 Chromium AudioWorklet drains at four sample rates acknowledged the stop and retained stereo order.
 - Across 7,833 earlier capture cases, 40 more exact completions and 23 fewer seeks. No previously exact completion was lost. No live Spotify measurements. Separate experiments with stepped playback clocks and ignored commands exposed additional misses. Those changes are outside this build.
 - Private 583,060 to 583,824 bytes, gzip 418,079 to 418,669, Brotli quality 5 from 415,903 to 416,452. Regular 840,087 to 841,223, gzip 610,865 to 611,740. Median private startup across 85 fresh imports went from 11.820 to 11.920 ms. All three cached panels unchanged. Rebuilt concurrent opens, cache failure paths, companions and clean archive.
+
+## Retrying stalled coverage checks and dropped playback commands
+
+- a4d09c65 keeps the same recording clock until the player approaches the requested position. A slow or ignored command used to start a new take on the old audio. A rejection can arrive before playback actually moves. Give that command time to land. If it never moves, recheck the current recording, local device and saved gaps. Near the end, shorten the first two service backoffs to leave another chance. Keep the editor cooldown and the limits of three seeks per gap and twelve per track. When repairing an earlier gap, continue through a nearby unfinished tail without another jump.
+- A stalled read used to occupy the whole remaining song. Near handoff, allow up to two more coverage reads within the original eight second deadline. Keep the first successful result and cancel pending reads on completion, cancellation or track change. A missed lookup or rejected local device check consumes no playback attempt.
+- Offline Chromium 161.0.8219.4 builds using generated stereo, IndexedDB and simulated playback. Across 1,292 fault cases, exact completions rose from 418 to 743. Initial failures went from 54 to 152 of 240, late failures from 24 to 88 of 144, repeated failures from 26 to 174 of 324 and delayed arrivals from 164 to 178 of 192. Slow storage stayed at 148 of 176. Three of 216 intervention cases completed, up from two. No seek broke a block or the editor cooldown. No saved samples differed from the input in those six groups. Seeks rose from 866 to 1,305. Some commands that failed and still arrived late were sent twice. All 96 normally accepted delayed commands were sent once.
+- Shortening the storage timeout lost 84 exact completions in the slow storage group. Keep the original request alive instead. An aggressive retry on rejection needed 253 seeks for the same 178 delayed completions that now take 212. Persistent faults, a missing response close to handoff and user interventions can still leave gaps. No live Spotify measurement.
+- In 10,721 other capture comparisons, no additional mismatched samples, lost exact completions or extra seeks. Partially buffered starts and clocks that advance in large steps still need work. In 252 writer cases, including 180 injected interruptions, the saved ranges and updates matched the baseline.
+- Private 583,824 to 584,300 bytes, gzip 418,669 to 419,099, Brotli quality 5 from 416,452 to 416,936. Regular 841,223 to 841,347, gzip 611,740 to 611,765. The median startup for 85 fresh private imports moved from 11.925 to 11.955 ms. All three cached panels unchanged. Rebuilt concurrent opens, cache failure paths, companions and clean archive.
 
 ## Follow-up measurements
 
