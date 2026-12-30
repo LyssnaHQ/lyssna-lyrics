@@ -113,7 +113,7 @@ export async function inspectGap(store: IDBObjectStore, key: string, rate: numbe
   let neighbors: Tile[] | undefined;
   const last = endOf(packets[packets.length - 1]);
   let pending: GapCheck | null | undefined = pass.check === undefined
-    ? pendingGaps(await layout(), packets[0].startFrame, probe, radius)
+    ? pendingGaps(await layout(), packets[0].startFrame, probe, radius, total, Math.round(rate * .008))
     : stageChecks(pass.check, last + radius);
   if (!pending) return;
   let offsetMs = pass.placement?.offsetMs ?? 0;
@@ -129,12 +129,28 @@ export async function inspectGap(store: IDBObjectStore, key: string, rate: numbe
     const check: GapCheck = current;
     current = check.next;
     collectProbes(check, incoming, radius);
+    if (check.rightEnd - check.end < probe) {
+      // Never withhold ordinary non-silent input just because the last
+      // shoulder is too short for a correlation search.
+      if (last >= check.rightEnd) {
+        pending = current;
+        await verifyEndingRest(check);
+      }
+      continue;
+    }
     // A later hole may lack the two shoulders needed for verification.
     // Do not extend this batch's ordinary writes into that hole.
     if (check.nextGap !== undefined && check.next?.start !== check.nextGap) limitWrites(packets, check.nextGap);
     // Never let an interrupted or unverified take write through a gap.
     for (let i = packets.length - 1; i >= 0; i--) {
-      if (packets[i].startFrame < check.end && endOf(packets[i]) > check.start) packets.splice(i, 1);
+      const packet = packets[i];
+      if (packet.startFrame >= check.end || endOf(packet) <= check.start) continue;
+      // A replay packet can cross both a hole and the end of the saved
+      // section. Keep its right side for the ordinary overlap checks.
+      if (check.nextGap === undefined && endOf(packet) > check.rightEnd) {
+        packets[i] = { ...packet, startFrame: check.end,
+          samples: packet.samples.subarray((check.end - packet.startFrame) * channels) };
+      } else packets.splice(i, 1);
     }
     const ready = (check.extended ? check.rightEnd : check.end + probe) + radius;
     if (last < Math.min(ready, check.nextGap ?? Infinity, total - Math.round(rate * v4TailMs / 1000))) continue;
@@ -157,6 +173,24 @@ export async function inspectGap(store: IDBObjectStore, key: string, rate: numbe
       evidence.push(...history);
     }
   } };
+
+  // A final rest can end less than 70 ms from the handoff. Only
+  // accept identical bounds from another aligned pass when both saved
+  // shoulders agree sample for sample and contain a real signal.
+  async function verifyEndingRest(check: GapCheck) {
+    const rest = check.probes.find(p => p.suspect && p.startFrame === check.start && endOf(p) === check.end);
+    if (!rest || rest.samples.some(value => value !== 0)) return;
+    const start = check.start - probe;
+    const tiles = await readTiles(store, key, start, check.rightEnd, rate);
+    const left = stereoRange(tiles, start, check.start, rate);
+    const right = stereoRange(tiles, check.end, check.rightEnd, rate);
+    if (!left?.some(Boolean) || !right?.some(Boolean)) return;
+    if (!agrees(check, left, start, check.start) || !agrees(check, right, check.end, check.rightEnd)) return;
+    // The mono alignment can cancel opposite stereo channels.
+    if ((pass.placement?.correlation ?? 0) < .93 &&
+        shoulderMatcher(check, probe, radius, rate)(left, 0, start - check.probes[0].startFrame) !== 0) return;
+    fills.push({ ...rest, suspect: false });
+  }
 
   async function repair(check: GapCheck) {
     const first = check.probes[0]?.startFrame;

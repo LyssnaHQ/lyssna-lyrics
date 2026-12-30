@@ -4,7 +4,8 @@ import { dropoutLimits } from "./recording-alignment";
 
 // A track can mute and unmute inside one worklet packet. Use render
 // frames so delayed messages and pause pre-roll see the same holes.
-export function captureStream(track: MediaStreamTrack, context: AudioContext, prerollMs: number) {
+export function captureStream(track: MediaStreamTrack, context: AudioContext, prerollMs: number,
+  resumed: (first: number, last: number) => void) {
   const rate = context.sampleRate;
   const bounds = dropoutLimits(rate);
   const preroll = Math.ceil(prerollMs * rate / 1000);
@@ -22,6 +23,7 @@ export function captureStream(track: MediaStreamTrack, context: AudioContext, pr
         const mute = mutes.at(-1)!;
         mute.end = Math.round(time * rate);
         mute.limit = mute.end + bounds.limit;
+        resumed(mute.start, mute.end);
       }
     }
     last = time;

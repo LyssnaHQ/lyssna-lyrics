@@ -11,7 +11,7 @@ class LiveSpectrumProcessor extends AudioWorkletProcessor {
     this.port.onmessage = ({ data }) => this.control(data);
   }
 
-  control({ id, until, resume, finishAt, drain }) {
+  control({ id, until, resume, finishAt, drain, alertFrom }) {
     this.finishDue();
     // Playback controls describe the newest take, which may still be
     // waiting for the last block of the previous track.
@@ -23,7 +23,7 @@ class LiveSpectrumProcessor extends AudioWorkletProcessor {
     }
     if (id !== undefined && latest && (finishAt > currentFrame || (resume && latest.until > currentFrame))) {
       if (finishAt > currentFrame) latest.until = finishAt;
-      this.takes.push({ id });
+      this.takes.push({ id, alertFrom: alertFrom ?? Infinity });
       return;
     }
     // A seek or stop supersedes any queued transitions. Acknowledge
@@ -31,7 +31,7 @@ class LiveSpectrumProcessor extends AudioWorkletProcessor {
     while (this.takes.length) this.closeReplay();
     if (drain) this.port.postMessage({ drained: true });
     if (id === undefined) return;
-    this.takes.push({ id });
+    this.takes.push({ id, alertFrom: alertFrom ?? Infinity });
     if (resume && this.prerollLength && Math.abs(this.prerollEnd - currentFrame) <= this.blockFrames) {
       const first = (this.prerollOffset - this.prerollLength + this.preroll.length) % this.preroll.length;
       const tail = this.preroll.subarray(first, first + this.prerollLength);
@@ -69,20 +69,40 @@ class LiveSpectrumProcessor extends AudioWorkletProcessor {
       return true;
     }
     this.blockFrames = left.length;
-    if (this.replayOffset && currentFrame !== this.nextBlock) this.sendReplay();
+    const resumed = currentFrame !== this.nextBlock;
+    if (this.replayOffset && resumed) this.sendReplay();
     this.nextBlock = currentFrame + left.length;
 
     // Include the exact block end. A paused source may never deliver
     // a following block to flush the last partial packet.
     let start = 0;
-    while (this.takes[0]?.until <= this.nextBlock) {
-      const split = Math.max(start, Math.ceil(this.takes[0].until - currentFrame));
+    let take = this.takes[0];
+    while (take && take.until <= this.nextBlock) {
+      const split = Math.max(start, Math.ceil(take.until - currentFrame));
       this.record(left, right, start, split);
       this.closeReplay();
       start = split;
+      take = this.takes[0];
     }
-    if (this.takes.length) this.record(left, right, start, left.length);
-    else if (start < left.length) this.bufferPause(currentFrame + start, left, right, start);
+    if (!take) {
+      if (start < left.length) this.bufferPause(currentFrame + start, left, right, start);
+      return true;
+    }
+    // Skip boundary calculations on a full render block inside a packet.
+    if (!start && this.replayOffset && this.replayOffset + left.length * 2 < this.replay.length)
+      this.replayOffset = writeStereo(this.replay, this.replayOffset, left, right, 0, left.length);
+    else this.record(left, right, start, left.length);
+    // Near a handoff, waiting for another 100 ms packet can lose the
+    // opportunity to retry. The main thread verifies any actual gap.
+    if (this.nextBlock >= take.alertFrom) {
+      const last = left.length - 1;
+      const quiet = left[last] === 0 && right[last] === 0;
+      if (resumed || (take.quiet && !quiet)) {
+        this.sendReplay();
+        take.alertFrom = this.nextBlock + this.replay.length / 2;
+      }
+      take.quiet = quiet;
+    }
     return true;
   }
 

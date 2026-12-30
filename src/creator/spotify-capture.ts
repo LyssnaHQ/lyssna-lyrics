@@ -39,7 +39,7 @@ type ReplayWindow = {
   from: number; until?: number; paused?: boolean; resumeAt?: number; origin?: number; offsets: number[]; sampledAt: number;
   opening: boolean; latencyMs?: number;
   clockStart?: number; initialSpreadMs?: number; initialOriginFrame?: number;
-  pending: ReplayBatch[]; leading: ReplayPacket[]; heard: boolean;
+  receivedThrough?: number; pending: ReplayBatch[]; leading: ReplayPacket[]; heard: boolean;
 };
 const silentPlaybackLimitMs = 8000;
 const retryMessage = "Checking missing audio. Playback may jump back to retry.";
@@ -532,7 +532,15 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
       }
 
       const sampleRate = audioContext.sampleRate;
-      const input = captureStream(audio, audioContext, pauseBufferMs);
+      const input = captureStream(audio, audioContext, pauseBufferMs, interrupted);
+      function interrupted(first: number, last: number, suspect = false) {
+        const track = recordingTrack;
+        if (!state.retryMissing || !replay || replay.origin === undefined || track?.uri !== replay.uri ||
+            (!replay.heard && !track.hasAudio) ||
+            previousClock?.transportRevision !== transportRevision || first < replay.from) return;
+        const offset = replay.origin * 1000 / sampleRate + (replay.pass.placement?.offsetMs ?? 0);
+        recovery.interrupted(track, first * 1000 / sampleRate + offset, last * 1000 / sampleRate + offset, suspect);
+      }
       const toFrame = (ms: number) => Math.round(ms * sampleRate / 1000);
       function estimateOrigin(window: ReplayWindow) {
         const offsets = [...window.offsets].sort((a, b) => a - b);
@@ -717,6 +725,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
           return;
         }
         suspendedSince = 0;
+        if (recovery.waitingForSeek(ms)) return;
         const playback = { uri, ms, transportRevision };
         const switched = !!lastUri && lastUri !== uri;
         const recordingResumed = recordedRevision !== recordingRevision;
@@ -751,8 +760,16 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
             if (replay && previousClock && replay.origin !== undefined) {
               // A natural transition may arrive before the final audio block.
               const end = endFrame(replay, replay.origin);
-              if (ms < songStartMs && previousClock.ms >= replay.duration - pauseBufferMs &&
-                  end <= toFrame(audioMs + maxLatencyMs)) finishAt = end;
+              // A requested rewind can also land at zero. Only a natural
+              // handoff can still supply the old song's last frames.
+              if (transportRevision === previousClock.transportRevision && !recordingResumed &&
+                  ms < songStartMs && previousClock.ms >= replay.duration - pauseBufferMs &&
+                  end <= toFrame(audioMs + maxLatencyMs)) {
+                // Next can arrive a little before the nominal ending.
+                // Stop the old window at the incoming track's first frame.
+                const latency = captureDelayMs(audioContext, streamSettings.latency, now);
+                finishAt = Math.min(end, toFrame(audioMs) - toFrame(ms) + toFrame(latency));
+              }
               replay.until = finishAt ?? toFrame(previousClock.ms) - replay.origin - toFrame(replay.pass.placement?.offsetMs ?? 0);
             }
             const from = usePreroll ? Math.max(recordingFrom, audioMs - pauseBufferMs) : captureFrom;
@@ -771,7 +788,8 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
                 } : undefined,
               }, offsets: [], sampledAt: -Infinity, pending: [], leading: [], heard: false };
             replayWindows.set(replay.id, replay);
-            worklet.port.postMessage({ id: replay.id, resume: usePreroll, finishAt });
+            const alertFrom = state.retryMissing ? toFrame(audioMs + duration - ms - 350) : undefined;
+            worklet.port.postMessage({ id: replay.id, resume: usePreroll, finishAt, alertFrom });
             if (resumeAt !== undefined) logDiagnostic?.("creator", "capture-resumed", { pausedMs: resumeAt, positionMs: ms });
           }
         }
@@ -852,9 +870,16 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
           }
           const window = replayWindows.get(data.id);
           if (!window || window.uri === deletedTrack?.uri || (recordingTrack?.uri === window.uri && recordingTrack.complete)) return;
-          const dropout = input.queue(window.pending, data, clock && data.id === replay?.id ? inspectAudio : undefined);
+          const current = clock && window === replay;
+          const previousEnd = window.receivedThrough;
+          window.receivedThrough = data.firstFrame + data.samples.length / 2;
+          const dropout = input.queue(window.pending, data, current ? inspectAudio : undefined);
+          const zero = current && dropout && window.pending.findLast(batch => batch.suspect);
           if (dropout && window === replay && window.heard && !state.message) setMessage(state.retryMissing ? retryMessage : dropoutMessage);
           writeReplay(window);
+          if (current && previousEnd !== undefined && data.firstFrame > previousEnd)
+            interrupted(previousEnd, data.firstFrame);
+          if (zero) interrupted(zero.firstFrame, zero.firstFrame + zero.samples.length / 2, true);
         };
         node.onprocessorerror = () => {
           if (session !== active) return;

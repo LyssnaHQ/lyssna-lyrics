@@ -19,16 +19,19 @@ export type GapCheck = {
 
 export const endOf = (packet: ReplayPacket) => packet.startFrame + packet.samples.length / channels;
 
-export function pendingGaps(timeline: Range[], from: number, probe: number, radius: number) {
+export function pendingGaps(timeline: Range[], from: number, probe: number, radius: number, total: number, minimum: number) {
   let next: GapCheck | null = null;
   for (let i = timeline.length - 1; i > 0; i--) {
     const right = timeline[i];
     if (from >= right.start + radius + probe) break;
-    if (right.end - right.start < probe) continue;
+    const short = right.end - right.start < probe;
+    if (short && (i !== timeline.length - 1 || right.end < total - radius ||
+        right.end - right.start < minimum)) continue;
     // A short island between dropouts cannot verify either join on its
     // own. Look for continuous shoulders outside the entire group.
     let j = i - 1;
     while (j && timeline[j].end - timeline[j].start < probe) j--;
+    if (short && j !== i - 1) continue;
     const left = timeline[j];
     if (right.start - left.end > radius || left.end - left.start < probe) continue;
     // Retain alternative windows inside this contiguous saved take only.
