@@ -174,9 +174,12 @@ function inlinePayloads(code, ast, end, panels) {
     let name = "_$" + data.length;
     while (code.includes(name)) name += "$";
     const binding = [name, value];
-    if (value.startsWith("~")) data.unshift(binding);
+    const cached = value.startsWith("~");
+    if (cached) data.unshift(binding);
     else data.push(binding);
-    replace(node, name);
+    // The loader installs the expander after the startup modules evaluate.
+    // Pass its container now so a panel can start downloading immediately.
+    replace(node, cached ? "[" + name + ",__panel]" : name);
   }
 
   function asset(node) {
@@ -262,7 +265,7 @@ export function inlinePanels(table) {
       const imports = new Map(panels.map((panel, i) => ["./" + panel.fileName, packed[i]]));
       const body = inlinePayloads(main.code, ast, exports.start, imports);
       for (const panel of panels) delete bundle[panel.fileName];
-      entry.code = await packEntry(this, body, bindings, table);
+      entry.code = await packEntry(this, body, bindings, table, split);
       entry.imports = [];
       entry.dynamicImports = [];
       delete bundle[main.fileName];

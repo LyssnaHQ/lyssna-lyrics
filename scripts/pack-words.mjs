@@ -1,7 +1,10 @@
 import { readFileSync } from "node:fs";
-import { entryLimit, expandNative, expandWords, pairPrefixes, regularLimit, tokenSlots, wordCode } from "../src/expand-words.ts";
+import { entryLimit, expandWords, pairPrefixes, regularLimit, tokenSlots, wordCode } from "../src/expand-words.ts";
+import { nativePanel } from "../src/script-stream.ts";
 
-const decoder = new WebAssembly.Module(readFileSync(new URL("../crates/expand-words/expand-words.wasm", import.meta.url)));
+// Use the same compiled reader for every script and panel in this build.
+export const wordDecoder = new WebAssembly.Module(readFileSync(new URL("../crates/expand-words/entry.wasm", import.meta.url)));
+const decoder = nativePanel(wordDecoder);
 
 // Share common identifiers, operators and CSS name pieces across sections.
 // Only match ASCII so escapes can preserve arbitrary UTF-8 bytes.
@@ -137,7 +140,7 @@ export function packWords(sections, { end = sections.length, limit = entryLimit 
   header.writeUInt16LE(selected.length, 8);
   const packed = [Buffer.concat([header, table]), ...body, ...input.slice(end)];
   const stream = Buffer.concat(packed);
-  if (!original.equals(expandWords(stream)) || !original.equals(expandNative(decoder, stream)))
+  if (!original.equals(expandWords(stream)) || !original.equals(expandWords(stream, decoder)))
     throw new Error("Word compression changed the source");
   return packed;
 }

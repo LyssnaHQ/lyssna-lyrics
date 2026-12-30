@@ -1,7 +1,7 @@
 // Reader for scripts/pack-script.mjs. Each module import resumes the
 // same two bit streams. No allocation or imports are needed in Wasm.
 use super::{byte, expand_words, unreachable};
-use core::{mem, slice};
+use core::slice;
 
 const BITS: usize = 10;
 const DISTANCE_BITS: usize = 7;
@@ -143,16 +143,23 @@ impl State {
     }
 }
 
-#[no_mangle]
-pub extern "C" fn prefix() -> usize {
-    mem::size_of::<State>()
-}
+// Each non-shared Wasm instance has a fresh zeroed state. Keep it beside
+// the stack so it fits in the module's first page without a host allocation.
+static mut STATE: State = State {
+    tables: [[0; SLOTS]; CONTEXTS],
+    distances: [[0; DISTANCE_SLOTS]; DISTANCES],
+    bits: 0,
+    offset: 0,
+    written: 0,
+    distance: 0,
+};
 
 /// # Safety
-/// The host provides page-aligned, initially zeroed state followed by
-/// length + size + output + 48 bytes. Each region ends with vector padding.
-/// The word stream starts with initial bytes of shared history, if any.
-/// Calls use the same state, input length and word stream size throughout.
+/// Use one instance per stream. Calls must be sequential and keep the same
+/// start, input length and word stream size. The host provides exclusive
+/// storage after the module's initial memory for length + size + output + 48
+/// bytes. Each region has vector padding. The word stream starts with
+/// initial bytes of shared history, if any.
 #[no_mangle]
 pub unsafe extern "C" fn read(
     start: *mut u8,
@@ -163,8 +170,9 @@ pub unsafe extern "C" fn read(
     output: usize,
     initial: usize,
 ) {
-    let state = unsafe { &mut *start.cast::<State>() };
-    let data = unsafe { slice::from_raw_parts_mut(start.add(prefix()), length + size + output + 48) };
+    // No imports or shared memory, so the host cannot re-enter this call.
+    let state = unsafe { &mut *core::ptr::addr_of_mut!(STATE) };
+    let data = unsafe { slice::from_raw_parts_mut(start, length + size + output + 48) };
     let Some((input, rest)) = data.split_at_mut_checked(length + 16) else { unreachable() };
     let Some((words, out)) = rest.split_at_mut_checked(size + 16) else { unreachable() };
     if end > size || from > end || initial > end {
@@ -173,7 +181,10 @@ pub unsafe extern "C" fn read(
     if state.bits == 0 {
         state.written = initial;
     }
-    state.inflate(input, words, end);
+    // A downloaded panel supplies the whole word stream as history.
+    if state.written < end {
+        state.inflate(input, words, end);
+    }
     if state.written > size || expand_words(words, out, from, end) != output {
         unreachable()
     }

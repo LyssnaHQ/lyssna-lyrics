@@ -1,13 +1,10 @@
 // Rebuild with npm run build:expand-words.
 #![no_std]
 
-#[cfg(script)]
 mod entry;
 
 use core::arch::wasm32::{i8x16_bitmask, i8x16_lt, i8x16_splat, unreachable, v128_load, v128_store};
 use core::panic::PanicInfo;
-#[cfg(not(script))]
-use core::slice;
 
 #[panic_handler]
 fn panic(_: &PanicInfo) -> ! {
@@ -34,28 +31,6 @@ fn copy_literals(input: &[u8], pos: usize, output: &mut [u8], written: usize) ->
     let chunk = unsafe { v128_load(block.as_ptr().cast()) };
     unsafe { v128_store(target.as_mut_ptr().cast(), chunk) };
     i8x16_bitmask(i8x16_lt(chunk, i8x16_splat(32))).trailing_zeros() as usize
-}
-
-/// Expand one stream produced by scripts/pack-words.mjs.
-///
-/// # Safety
-/// The host must reserve length + size + 32 bytes starting at start.
-/// Each region has a final 16 bytes for a full vector read or write.
-#[cfg(not(script))]
-#[no_mangle]
-pub unsafe extern "C" fn expand(start: *mut u8, length: usize, size: usize) {
-    let buffer = unsafe { slice::from_raw_parts_mut(start, length + size + 32) };
-    let Some((input, output)) = buffer.split_at_mut_checked(length + 16) else { unreachable() };
-    let Some(header) = input.first_chunk::<10>() else { unreachable() };
-    let end = u32::from_le_bytes([header[4], header[5], header[6], header[7]]) as usize;
-    if end > length || length < 10 {
-        unreachable()
-    }
-    let written = expand_words(input, output, 0, end);
-    if written + length - end != size {
-        unreachable()
-    }
-    copy(output, written, input, end, length - end);
 }
 
 // A segmented script starts each part at a token boundary. The first

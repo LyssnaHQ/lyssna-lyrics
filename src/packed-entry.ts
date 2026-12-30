@@ -1,7 +1,7 @@
 import decoderUrl from "../crates/expand-words/entry.wasm?url&inline";
-import { expandWords } from "./expand-words";
+import { expandSection, expandWords } from "./expand-words";
 import { decodeBase64, scriptUrl } from "./inline-assets";
-import { nativeScript, scriptBytes } from "./script-stream";
+import { nativePanel, nativeScript, scriptBytes } from "./script-stream";
 
 // The build injects separate startup and lazy streams. The last startup
 // section is a JSON table. Each end offset is exclusive.
@@ -49,6 +49,18 @@ function layout(parts: Part[]) {
 
 let decoder: WebAssembly.Module | undefined;
 
+// Opening a downloaded panel can reuse the decoder compiled for startup.
+function expandPanel(bytes: Uint8Array) {
+  if (decoder) {
+    try {
+      return expandWords(bytes, nativePanel(decoder));
+    } catch {
+      // A restricted host can still read the panel in JavaScript.
+    }
+  }
+  return expandWords(bytes);
+}
+
 function reader(script: string, capacity: number, dictionary?: Uint8Array) {
   const source = decodeBase64(script);
   let native: ReturnType<typeof nativeScript> | undefined;
@@ -67,7 +79,7 @@ function reader(script: string, capacity: number, dictionary?: Uint8Array) {
         fallback = scriptBytes(source, dictionary);
       }
     }
-    return expandWords(fallback(end), { from, end, size });
+    return expandSection(fallback(end), from, end, size);
   }
   // Copy only the dictionary once startup has finished. Keeping the full
   // word buffer would also keep the decoder's linear memory alive.
@@ -189,6 +201,7 @@ async function load(assets: string, script: string) {
     const entries = await Promise.all(modules);
     const entry = entries[0];
     entry.__panel.read = panelReader(vocabulary());
+    if (import.meta.env.LYSSNA_PRIVATE_PANELS) entry.__panel.expand = expandPanel;
     entry.__panel.resolve = resolver(entries, urls);
     const startName = __LYSSNA_START__;
     return entries.find(module => startName in module)[startName];

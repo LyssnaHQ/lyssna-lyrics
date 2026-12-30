@@ -23,14 +23,12 @@ function tokenMask(chunk: number) {
 
 // Entry modules share the dictionary and omit the binary tail. A
 // section starts at a token boundary, or zero for the first module.
-export function expandWords(bytes: Uint8Array, section?: { from: number; end: number; size: number }) {
+export function expandSection(bytes: Uint8Array, from: number, payloadEnd: number, size: number) {
   const { clz32 } = Math;
   let input = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
-  const size = section?.size ?? input.getUint32(0, true);
   // A word can write up to 7 extra bytes. Later tokens and the untouched
   // tail overwrite them, and the returned view stops at the original size.
   const output = new Uint8Array(new ArrayBuffer(size + 7), 0, size);
-  const payloadEnd = section?.end ?? input.getUint32(4, true);
   const count = input.getUint16(8, true);
   // Store the offset and length together. At most 1,689 words of up to
   // 255 bytes each means offsets fit comfortably in 24 bits.
@@ -42,7 +40,7 @@ export function expandWords(bytes: Uint8Array, section?: { from: number; end: nu
     pos += 1 + bytes[pos];
   }
 
-  if (section?.from) pos = section.from;
+  if (from) pos = from;
 
   // Both literal and dictionary reads can cross the end of the stream.
   // Use the raw tail as padding when it is long enough.
@@ -84,31 +82,21 @@ export function expandWords(bytes: Uint8Array, section?: { from: number; end: nu
       written += length;
     }
   }
-  // The last read can extend into the raw tail. Restore it at its exact offset.
-  if (!section) {
-    const tail = bytes.subarray(payloadEnd);
-    output.set(tail, size - tail.length);
-  }
   return output;
 }
 
-interface WordDecoder extends WebAssembly.Exports {
-  memory: WebAssembly.Memory;
-  expand(start: number, length: number, size: number): void;
-}
+type WordReader = (words: Uint8Array, size: number, bodySize: number) => Uint8Array<ArrayBuffer>;
 
-// Use a fresh memory for each stream so concurrent panel opens cannot
-// overwrite an earlier result. The module owns the pages before start.
-export function expandNative(module: WebAssembly.Module, bytes: Uint8Array) {
-  const { memory, expand } = new WebAssembly.Instance(module).exports as WordDecoder;
-  const size = new DataView(bytes.buffer, bytes.byteOffset, bytes.length).getUint32(0, true);
-  // Each region needs one extra vector. The entire allocation must
-  // fit in a single Rust slice on wasm32.
-  const capacity = bytes.length + size + 32;
-  if (capacity >= 0x80000000) throw new RangeError("Word stream too large");
-  const page = 65536;
-  const start = memory.grow(Math.ceil(capacity / page)) * page;
-  new Uint8Array(memory.buffer, start, bytes.length).set(bytes);
-  expand(start, bytes.length, size);
-  return new Uint8Array(memory.buffer, start + bytes.length + 16, size);
+// Standalone streams store the decoded size and the end of the dictionary
+// payload. Restore any raw tail in the same buffer after either reader.
+export function expandWords(bytes: Uint8Array, read?: WordReader) {
+  const input = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
+  const size = input.getUint32(0, true);
+  const end = input.getUint32(4, true);
+  const tail = bytes.subarray(end);
+  const bodySize = size - tail.length;
+  if (end < 10 || end > bytes.length || bodySize < 0) throw new RangeError("Invalid panel size");
+  const output = read ? read(bytes.subarray(0, end), size, bodySize) : expandSection(bytes, 0, end, size);
+  output.set(tail, bodySize);
+  return output;
 }

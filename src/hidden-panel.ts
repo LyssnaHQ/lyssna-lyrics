@@ -1,7 +1,11 @@
 import { bytesToHex } from "./hex";
 import { hiddenBuildAsset } from "./hidden-builds";
+import { decompress } from "./inline-assets";
 import { panelFilename } from "./panel-source";
-import { unpackText } from "./unpack-words";
+
+interface PanelReader {
+  expand(bytes: Uint8Array): Uint8Array<ArrayBuffer>;
+}
 
 async function download(sha256: string, cache: RequestCache) {
   const url = hiddenBuildAsset(panelFilename(sha256));
@@ -19,10 +23,11 @@ async function download(sha256: string, cache: RequestCache) {
 
 // Start warming the browser cache without blocking plugin startup. Keep
 // the verified bytes compressed until first use. Retry failed downloads on open.
-export function preloadHiddenPanel(source: unknown) {
-  // The private build prepends "~" and the 64-digit digest to the import
-  // table. Embedded panels provide a reader instead.
-  if (typeof source !== "string" || source[0] !== "~") return;
+export function preloadHiddenPanel(descriptor: unknown) {
+  // Private imports pair a table with the loader. The table starts with
+  // "~" and the 64-digit digest. Embedded imports provide a function.
+  if (!Array.isArray(descriptor)) return;
+  const [source, reader] = descriptor as [string, PanelReader];
   const sha256 = source.slice(1, 65);
   let pending = download(sha256, "force-cache").catch(() => undefined);
   return async () => {
@@ -30,7 +35,8 @@ export function preloadHiddenPanel(source: unknown) {
     // across failed Blob imports until the panel has opened successfully.
     const bytes = await pending ?? await download(sha256, "reload");
     pending = Promise.resolve(bytes);
-    const body = await unpackText(bytes);
+    const data = await decompress(bytes).arrayBuffer();
+    const body = reader.expand(new Uint8Array(data));
     return { body, table: source.slice(65) };
   };
 }

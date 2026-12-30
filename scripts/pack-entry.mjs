@@ -1,29 +1,26 @@
-import { readFileSync } from "node:fs";
-import { expandWords } from "../src/expand-words.ts";
+import { expandSection } from "../src/expand-words.ts";
 import { nativeScript, scriptBytes } from "../src/script-stream.ts";
 import { bundleScript } from "./inline-assets.mjs";
 import { splitEntry } from "./split-entry.mjs";
 import { packScript } from "./pack-script.mjs";
-import { packWords } from "./pack-words.mjs";
-
-const decoder = new WebAssembly.Module(readFileSync(new URL("../crates/expand-words/entry.wasm", import.meta.url)));
+import { packWords, wordDecoder } from "./pack-words.mjs";
 
 // Compare each import before the next call reuses the native output.
 // Also check that reading all sections at once matches the source.
 function verify(source, modules, parts, dictionary) {
   const original = Buffer.concat(modules);
-  const { read: native } = nativeScript(decoder, source, original.length, dictionary);
+  const { read: native } = nativeScript(wordDecoder, source, original.length, dictionary);
   const fallback = scriptBytes(source, dictionary);
   let start = 0, from = 0;
   for (const [stop, end] of parts) {
     const expected = original.subarray(start, stop);
     const size = stop - start;
-    if (!expected.equals(native(from, end, size)) || !expected.equals(expandWords(fallback(end), { from, end, size })))
+    if (!expected.equals(native(from, end, size)) || !expected.equals(expandSection(fallback(end), from, end, size)))
       throw new Error("Packed entry changed at byte " + start);
     start = stop;
     from = end;
   }
-  const { read } = nativeScript(decoder, source, original.length, dictionary);
+  const { read } = nativeScript(wordDecoder, source, original.length, dictionary);
   if (!original.equals(read(0, from, original.length))) throw new Error("Combined entry changed");
 }
 
@@ -53,14 +50,16 @@ function packSections(chunks, words, dictionary, reuse) {
   return { stream, parts, section };
 }
 
-export async function packEntry(context, { data, embedded, source }, bindings, table) {
+export async function packEntry(context, { data, embedded, source }, bindings, table, split) {
   if (!table.bytes || !source.includes(table.name)) throw new Error("Missing entry asset table");
   const names = [...data.map(([name]) => name), table.name];
   const prefix = "const [" + names.join(",") + "]=";
   const assets = JSON.stringify(data.map(([, value]) => value));
   const header = prefix + "globalThis[import.meta.url];";
   const [loader, parts] = await Promise.all([
-    bundleScript("src/packed-entry.ts"),
+    bundleScript("src/packed-entry.ts", "es", {
+      "import.meta.env.LYSSNA_PRIVATE_PANELS": JSON.stringify(split),
+    }),
     splitEntry(context, source, names, header, bindings),
   ]);
   const scripts = parts.map(script => Buffer.from(script));

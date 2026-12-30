@@ -99,29 +99,42 @@ export function scriptBytes(source: Uint8Array, dictionary?: Uint8Array) {
 
 interface ScriptDecoder extends WebAssembly.Exports {
   memory: WebAssembly.Memory;
-  prefix(): number;
   read(start: number, length: number, size: number, from: number, end: number, output: number, initial: number): void;
 }
 
 // One instance owns the tables, compressed input, word stream and a
 // reusable output buffer. Blob construction copies each part before reuse.
-export function nativeScript(module: WebAssembly.Module, source: Uint8Array, capacity: number, dictionary?: Uint8Array) {
-  const { memory, prefix, read } = new WebAssembly.Instance(module).exports as ScriptDecoder;
-  const size = new DataView(source.buffer, source.byteOffset, source.length).getUint32(0, true);
-  const header = prefix();
-  const total = header + source.length + size + capacity + 48;
+function nativeReader(
+  module: WebAssembly.Module, source: Uint8Array, size: number, capacity: number, dictionary?: Uint8Array,
+) {
+  const { memory, read } = new WebAssembly.Instance(module).exports as ScriptDecoder;
+  const total = source.length + size + capacity + 48;
   if (total >= 0x80000000) throw new RangeError("Script too large");
   const page = 65536;
   const start = memory.grow(Math.ceil(total / page)) * page;
-  const input = start + header;
-  const output = input + source.length + size + 32;
-  new Uint8Array(memory.buffer, input, source.length).set(source);
-  const words = new Uint8Array(memory.buffer, input + source.length + 16, size);
+  const output = start + source.length + size + 32;
+  new Uint8Array(memory.buffer, start, source.length).set(source);
+  const words = new Uint8Array(memory.buffer, start + source.length + 16, size);
   if (dictionary) words.set(dictionary);
   function part(from: number, end: number, length: number) {
-    if (length > capacity) throw new RangeError("Module too large");
+    if (length < 0 || length > capacity) throw new RangeError("Invalid module size");
     read(start, source.length, size, from, end, length, dictionary?.length ?? 0);
     return new Uint8Array(memory.buffer, output, length);
   }
   return { read: part, words };
+}
+
+export function nativeScript(module: WebAssembly.Module, source: Uint8Array, capacity: number, dictionary?: Uint8Array) {
+  const size = new DataView(source.buffer, source.byteOffset, source.length).getUint32(0, true);
+  return nativeReader(module, source, size, capacity, dictionary);
+}
+
+// A cached panel supplies the whole word stream as history. Use a fresh
+// instance for every open, so simultaneous panels never share output.
+export function nativePanel(module: WebAssembly.Module) {
+  return (words: Uint8Array, size: number, bodySize: number) => {
+    const reader = nativeReader(module, new Uint8Array(), words.length, size, words);
+    const body = reader.read(0, words.length, bodySize);
+    return new Uint8Array(body.buffer, body.byteOffset, size);
+  };
 }
