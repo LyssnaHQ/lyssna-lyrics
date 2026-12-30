@@ -114,7 +114,7 @@ export function watchNativeSidebar(readPanel: Host["rightSidebarPanel"], close: 
   };
 }
 
-function findSidebarLayout(main: HTMLElement | null) {
+export function findSidebarLayout(main: HTMLElement | null) {
   for (let item = main; item?.parentElement && item.parentElement !== document.body; item = item.parentElement) {
     const parent = item.parentElement;
     if (parent.classList.contains("Root__top-container")) return { layout: parent, mainSlot: item };

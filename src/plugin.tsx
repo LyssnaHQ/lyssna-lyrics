@@ -2128,11 +2128,6 @@ function startPlugin(host: Host, options: BuildOptions) {
     const shadow = shadowHost.attachShadow({ mode: "open" });
     shadow.append(stylesheet.cloneNode(true), parent);
     (main ?? document.body).append(shadowHost);
-    const stopSlide = main && animateRightSidebar(main, () => {
-      if (shadowHost.parentElement !== main) return false;
-      const settings = readSettings();
-      return settings.slide_sidebars && !settings.reduce_motion;
-    });
     const root = host.mount(parent);
     const dismiss = (forget = true) => {
       if (forget && !unloading) rememberView(false);
@@ -2145,7 +2140,6 @@ function startPlugin(host: Host, options: BuildOptions) {
       setCreator(false);
       mainContainer = undefined;
       button?.setActive(false);
-      stopSlide?.();
       root.unmount();
       shadowHost.remove();
       setImmersiveLyrics(false);
@@ -2390,8 +2384,18 @@ function startPlugin(host: Host, options: BuildOptions) {
     if (main && mainContainer.parentElement !== main) main.append(mainContainer);
     view.classList.toggle("lyssna-full-window", mainContainer.parentElement === document.body);
   }
+  let motionMain: HTMLElement | null = null;
+  let stopSlide: (() => void) | undefined;
   function syncHost() {
     if (unloading) return;
+    if (!motionMain?.isConnected) {
+      stopSlide?.();
+      motionMain = host.mainView();
+      stopSlide = motionMain ? animateRightSidebar(motionMain, () => {
+        const settings = readSettings();
+        return !immersiveLyrics && settings.slide_sidebars && !settings.reduce_motion;
+      }) : undefined;
+    }
     wrapped.sync();
     syncPlaybar();
     uploadAs.sync();
@@ -2457,6 +2461,7 @@ function startPlugin(host: Host, options: BuildOptions) {
       capture.disposeOutputGuard();
       stopReleaseNotices();
       observer.disconnect();
+      stopSlide?.();
       wrapped.dispose();
       window.cancelAnimationFrame(hostSyncFrame);
       stopHostUpdateSettings();

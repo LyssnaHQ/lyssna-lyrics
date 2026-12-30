@@ -477,7 +477,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
     ]],
     ["Appearance", "Interface", PanelsTopLeft, [
       flag("liquid_glass", "Liquid Glass", "Use translucent glass for the lyrics toolbar and dialogs.", "theme glass blur translucent"),
-      flag("slide_sidebars", "Slide sidebars", "Slide Now Playing and other right sidebars in and out while lyrics are open. Reduce motion turns this off.",
+      flag("slide_sidebars", "Slide sidebars", "Slide Now Playing and other right sidebars in and out across Spotify. Reduce motion turns this off.",
         "animation transition panel queue now playing view npv"),
       flag("reduce_motion", "Reduce motion", "Turn off animated backgrounds and word animations.", "animation accessibility"),
     ], true],
