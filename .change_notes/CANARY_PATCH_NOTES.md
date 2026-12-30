@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.9.2-217cd8c6
+
+### ✨ Highlights
+
+- **Now Playing** and other right sidebars slide in and out while lyrics are open. **Slide sidebars** is on by default under **Settings > Appearance > Interface**. Turn it off for instant transitions. **Reduce motion** also disables the slide.
+- The current lyric stays in place as the lyrics page changes width, even when lines wrap differently.
+
 ## v1.9.1-58caf082
 
 ### ✨ Highlights
