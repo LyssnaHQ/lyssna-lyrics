@@ -2,10 +2,13 @@ type FrameRange = { start: number; end: number };
 export type RecordingMatch = { offset: number; correlation: number };
 
 export const recordingSearchMs = 200;
+export const captureBlockFrames = 128;
+export const maxBlockGap = (rate: number) => rate * 2;
 
 export function dropoutLimits(rate: number) {
   return {
-    sampleRate: rate, minimum: 128, limit: Math.round(rate * recordingSearchMs / 1000),
+    sampleRate: rate, minimum: captureBlockFrames, blockLimit: maxBlockGap(rate),
+    limit: Math.round(rate * recordingSearchMs / 1000),
     shoulder: Math.round(rate * .001), edge: 4096,
   };
 }

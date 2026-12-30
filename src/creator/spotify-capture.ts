@@ -2,7 +2,7 @@ import { listen } from "../listen";
 import { within } from "../request-timeout";
 import { ignoreFailure } from "../ignore-failure";
 import { createChangeListeners } from "../change-listeners";
-import { encodeCapture, type ReplayBatch } from "./capture-batches";
+import { createCaptureEncoder, type ReplayBatch } from "./capture-batches";
 import { drainCapture } from "./capture-drain";
 import { captureStream } from "./capture-stream";
 import { checkLocalPlayback, localPlaybackMessage, playbackIsLocal, watchLocalPlayback } from "../spotify-connect";
@@ -534,6 +534,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
       }
 
       const sampleRate = audioContext.sampleRate;
+      const encodeCapture = createCaptureEncoder(sampleRate);
       const input = captureStream(audio, audioContext, pauseBufferMs, interrupted);
       function interrupted(first: number, last: number, suspect = false) {
         if (!state.retryMissing || !replay || last <= replay.from ||
@@ -607,7 +608,9 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
         // Use the received frame clock as well as the render clock. Queued
         // messages may arrive late together after a main-thread stall.
         const newest = window.pending.at(-1)!;
-        const safeThrough = newest.firstFrame + newest.samples.length / 2 - input.limit - 1;
+        // An unfinished run of silent blocks still needs its leading edge.
+        const latest = newest.firstFrame + newest.samples.length / 2;
+        const safeThrough = Math.min(newest.holdFrom ?? Infinity, latest - input.limit) - 1;
         while (window.pending.length) {
           const batch = window.pending[0];
           const start = Math.max(batch.firstFrame, first);

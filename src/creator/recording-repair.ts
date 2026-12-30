@@ -113,7 +113,7 @@ export async function inspectGap(store: IDBObjectStore, key: string, rate: numbe
   let neighbors: Tile[] | undefined;
   const last = endOf(packets[packets.length - 1]);
   let pending: GapCheck | null | undefined = pass.check === undefined
-    ? pendingGaps(await layout(), packets[0].startFrame, probe, radius, total, Math.round(rate * .008))
+    ? pendingGaps(await layout(), packets[0].startFrame, probe, radius, total, rate)
     : stageChecks(pass.check, last + radius);
   if (!pending) return;
   let offsetMs = pass.placement?.offsetMs ?? 0;
@@ -129,12 +129,11 @@ export async function inspectGap(store: IDBObjectStore, key: string, rate: numbe
     const check: GapCheck = current;
     current = check.next;
     collectProbes(check, incoming, radius);
-    if (check.start - check.leftStart < probe || check.rightEnd - check.end < probe) {
-      // Never withhold ordinary non-silent input just because one
-      // shoulder is too short for a correlation search.
+    if (check.end - check.start > radius || check.start - check.leftStart < probe || check.rightEnd - check.end < probe) {
+      // Preserve ordinary writes outside the correlation search.
       if (last >= Math.min(check.rightEnd, check.end + probe)) {
         pending = current;
-        await verifyEdgeRest(check);
+        await verifyExactRest(check);
       }
       continue;
     }
@@ -174,10 +173,9 @@ export async function inspectGap(store: IDBObjectStore, key: string, rate: numbe
     }
   } };
 
-  // A rest near a song boundary can have only one full shoulder.
   // Require identical bounds on another aligned pass and exact
   // stereo agreement with real signal on both sides.
-  async function verifyEdgeRest(check: GapCheck) {
+  async function verifyExactRest(check: GapCheck) {
     const rest = check.probes.find(p => p.suspect && p.startFrame === check.start && endOf(p) === check.end);
     if (!rest || rest.samples.some(value => value !== 0)) return;
     const start = Math.max(check.leftStart, check.start - probe);

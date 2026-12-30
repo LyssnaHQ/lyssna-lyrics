@@ -1,6 +1,6 @@
 import type { RecordingPass, ReplayPacket } from "./captured-replay";
 import { pcm24, pcm24Bytes, pcm24Scale } from "./pcm24";
-import { shoulderOffset } from "./recording-alignment";
+import { captureBlockFrames, maxBlockGap, shoulderOffset } from "./recording-alignment";
 import { mixRecordedMono, replayMono } from "./recording-pcm";
 import { channels } from "./recording-tiles";
 import type { Range } from "./recording-timeline";
@@ -19,7 +19,8 @@ export type GapCheck = {
 
 export const endOf = (packet: ReplayPacket) => packet.startFrame + packet.samples.length / channels;
 
-export function pendingGaps(timeline: Range[], from: number, probe: number, radius: number, total: number, minimum: number) {
+export function pendingGaps(timeline: Range[], from: number, probe: number, radius: number, total: number, rate: number) {
+  const minimum = Math.round(rate * .008);
   let next: GapCheck | null = null;
   for (let i = timeline.length - 1; i > 0; i--) {
     const right = timeline[i];
@@ -33,15 +34,19 @@ export function pendingGaps(timeline: Range[], from: number, probe: number, radi
     while (j && timeline[j].end - timeline[j].start < probe) j--;
     if (short && j !== i - 1) continue;
     const left = timeline[j];
-    if (right.start - left.end > radius) continue;
+    const width = right.start - left.end;
+    const wide = width > radius;
+    if (wide && (j !== i - 1 || width > maxBlockGap(rate) || width % captureBlockFrames)) continue;
     // A gap in the opening can have only a few milliseconds on the
     // left. Require a clean song start and a full right shoulder.
     if (left.end - left.start < probe &&
         (short || i !== 1 || left.start !== 0 || left.end < minimum)) continue;
-    // Retain alternative windows inside this contiguous saved take only.
+    // Wide gaps use exact stereo verification only. No need to hold
+    // alternative alignment windows for those.
+    const span = wide ? probe : 9 * probe;
     next = {
-      leftStart: Math.max(left.start, left.end - 9 * probe),
-      rightEnd: Math.min(right.end, right.start + 9 * probe),
+      leftStart: Math.max(left.start, left.end - span),
+      rightEnd: Math.min(right.end, right.start + span),
       start: left.end, end: right.start, nextGap: timeline[i + 1] ? right.end : undefined,
       probes: [], next, islands: j === i - 1 ? undefined : timeline.slice(j + 1, i),
     };
