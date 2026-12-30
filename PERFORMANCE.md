@@ -787,6 +787,7 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | a20aaaba | Recover adjacent recording gaps and verify damaged joins | 833,775 | 593.52 |
 | a91c735a | Index unfinished takes and protect new recording batches | 834,103 | 593.69 |
 | 7703f1f4 | Finish queued takes and reuse interleaved recording samples | 834,583 | 594.10 |
+| 6c3a7c30 | Bound release matching during capture and resume interrupted metadata lookups | 835,131 | 594.50 |
 
 ## Clean builds at 6761838c
 
@@ -2950,6 +2951,15 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - Reused interleaved batches in the pause buffer. Across 720 generated sequences with 13,435 takes, all 119,565,481 output frames matched the queue implementation with a separate stereo conversion. In 31 alternating runs of 45 seconds of input, median JS processing including synchronous transfer at 48 kHz and 128 frames per block fell from 18.925 to 13.825 ms, idle from 3.215 to 2.865 ms. At 44.1 kHz active went from 15.900 to 12.480 ms. These are local processing costs and exclude render scheduling.
 - Extracted the identical minified processor from both production bundles. All 40 real Chromium AudioWorklet stops acknowledged, 20 with a generated buffer and 20 via MediaStream, muted output. Median 0.240 and 0.220 ms respectively, maximum 0.510 ms. No sample discontinuities, stereo mismatches or frames beyond Stop. These runs do not measure live Spotify capture.
 - Private 577,024 to 577,460 bytes, gzip 413,507 to 413,876, Brotli quality 5 from 411,391 to 411,653. Regular 834,103 to 834,583, gzip 606,270 to 606,650. All decoded panels unchanged. Private median startup 12.745 vs 12.755 ms over 85 imports. Built panel orders, fault profiles, companions and the matching clean archive.
+
+## Capture while Spotify looks up a release
+
+- 6c3a7c30 starts a release lookup during the share picker. A saved release still requires a matching primary ISRC. Correct stale aliases from playback and recheck gaps after a change of storage key. An unchanged output can lock as soon as local coverage is known. Allow up to one second from lookup start before changing volume or device and five seconds before committing a second copy. A late answer can still supply a missing code. Never delete either take on a late match.
+- Chromium 161.0.8219.4, offline Vite builds with generated stereo, simulated clocks, host and device events, and real IndexedDB and recording logic. Across 21 lookup profiles, unfinished requests fell from 46 of 190 to zero. Across 16 writer profiles, 24 of 80 operations used to stall. All 80 finished, 3,902,400 stored stereo frames compared exactly. The 400 ms write limit tried earlier produced four extra copies on ordinary delays. A deliberately delayed 8.9 second response can still leave a second recording.
+- A stalled token provider, refresh or web fallback used to leave 24 calls pending across four profiles. All settled, with the next eligible lookup successful. An explicit rate limit still blocked requests. Restoring an older snapshot no longer undoes a delete or a newer save. No differences across 28,000 ordinary index operations and 156,040 lookups, or the 252 gap repair cases.
+- In 36 capture and output profiles, five previously empty target takes now sealed all 576,000 frames each, including a rejected cached alias, missing metadata and a dropout during an unanswered request. No frame mismatches or residual output locks. In 12 short-track sessions with an immediate picker and an output change, retries off, missed frames fell from 1,105,920 to 478,720. With retries on, 12 of 12 now completed, previously 11. Waiting 150 ms instead touched 10 of 12 already saved releases, one second touched six. With a simulated 1.7 second picker, four slow or unanswered saved lookups still touched output, but all new tracks saved in full without seeks. A 2.5 second wait missed 176,640 opening frames with retries off. No live Spotify or physical device measurements.
+- For 1,000 unavailable recording codes, batching cooldown timers cut the outstanding count from 1,000 to 20. The median of 21 alternating runs of 45 repeated lookups fell from 4.515 to 0.020 ms. Mixed library 2.380 to 0.020 ms, cached 0.025 ms on both. No extra catalogue requests.
+- Private 577,460 to 578,012 bytes, gzip 413,876 to 414,292, Brotli quality 5 from 411,653 to 411,733. Regular 834,583 to 835,131, gzip 606,650 to 607,075. All three panels unchanged. Private median startup 12.230 vs 12.110 ms over 85 imports. Rebuilt panel orders, unavailable cache and fault profiles, companions and the clean archive.
 
 ## Follow-up measurements
 
