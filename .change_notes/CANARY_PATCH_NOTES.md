@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.9.2-efe415e6
+
+### 🛠️ Fixes
+
+- **Now Playing** and other docked sidebars slide out when closed. The resize handle moves with the panel in both directions.
+
 ## v1.9.2-217cd8c6
 
 ### ✨ Highlights
