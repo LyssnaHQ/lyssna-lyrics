@@ -3,11 +3,16 @@ import { findNowPlaying } from "./now-playing";
 
 const timing = { duration: 420, easing: "cubic-bezier(0.32, 0.72, 0, 1)" };
 
-function rightPanel() {
+function rightPanel(main: HTMLElement) {
   const panel = document.querySelector<HTMLElement>(".lyssna-review-sidebar:not(.floating)") ??
     document.querySelector<HTMLElement>(".Root__right-sidebar:not(.Root__right-sidebar-collapsed)") ??
     document.getElementById("Desktop_PanelContainer_Id") ?? findNowPlaying();
-  return panel?.offsetWidth ? panel : null;
+  if (!panel?.offsetWidth) return null;
+  // The panel and its resize rail can be siblings in Spotify's grid slot.
+  let slot = panel;
+  while (slot.parentElement && !slot.parentElement.contains(main) &&
+      slot.parentElement !== document.body) slot = slot.parentElement;
+  return slot.offsetWidth ? slot : panel;
 }
 
 // Spotify unmounts the sidebar before delivering the new grid dimensions.
@@ -68,6 +73,10 @@ function capturePanel(panel: HTMLElement) {
 
 export function animateRightSidebar(main: HTMLElement, enabled: () => boolean) {
   let previous = main.getBoundingClientRect();
+  let closing: HTMLElement | undefined;
+  let replaying = false;
+  let releasing = false;
+  let releaseTimer = 0;
   let viewport = window.innerWidth;
   let pending: HTMLElement | undefined;
   let expiry = 0;
@@ -82,18 +91,81 @@ export function animateRightSidebar(main: HTMLElement, enabled: () => boolean) {
       animation.cancel();
     }
     animations = [];
+    closing = undefined;
+    releasing = false;
+    window.clearTimeout(releaseTimer);
     outgoing?.remove();
     outgoing = undefined;
   };
+  const closeControl = [
+    "[data-testid='PanelHeader_CloseButton'] button", "button[data-testid='PanelHeader_CloseButton']",
+    "button.main-nowPlayingView-headerCloseButton", "button[aria-label='Hide Now Playing view' i]",
+    "button[aria-label^='Close clipboard']", "button[aria-label^='Close What']",
+    "button[data-lyssna-whats-new-active]", "button[aria-label^='Lyssna clipboard'][aria-pressed=true]",
+  ].join(",");
+  const move = (panel: HTMLElement, from: number, to: number) => {
+    const parts = [panel];
+    // Some Spotify layouts put the drag target outside the panel wrapper.
+    const edge = panel.getBoundingClientRect().left;
+    for (const grip of document.querySelectorAll<HTMLElement>(
+      '[role="separator"], [data-testid*="resize" i], [class*="ResizeBar"], [class*="resize-bar"], [class*="resizeBar"]')) {
+      if (panel.contains(grip) || grip.contains(panel) || parts.some(part => part.contains(grip))) continue;
+      const box = grip.getBoundingClientRect();
+      if (box.height > 80 && box.width <= 32 && Math.abs(box.right - edge) < 32) parts.push(grip);
+    }
+    return parts.map(part => part.animate([{ translate: from + "px" }, { translate: to + "px" }], timing));
+  };
   const remember = (event: Event) => {
-    if (event instanceof KeyboardEvent && event.key !== "Escape") return;
-    if (event instanceof MouseEvent && !event.composedPath().some(node =>
-      node instanceof Element && node.matches(nativeControls + ", button[aria-label*='close' i], [data-lyssna-whats-new-active], [aria-label^='Lyssna clipboard'], [data-testid='close-button'], button[title='Close']"))) return;
-    const panel = rightPanel();
+    if (replaying || event.defaultPrevented) return;
+    const keyboard = event instanceof KeyboardEvent;
+    if (keyboard && event.key !== "Escape") return;
+    const button = event.composedPath().find((node): node is HTMLButtonElement =>
+      node instanceof HTMLButtonElement && node.matches(nativeControls + "," + closeControl +
+        ",button[aria-label*='close' i],button[data-testid='close-button'],button[title='Close']"));
+    if (!keyboard && !button) return;
+    const panel = rightPanel(main);
     if (!panel || disabled()) return;
+    const willClose = button &&
+        (button.matches(closeControl) ||
+          (button.matches(nativeControls) && (button.matches('[aria-pressed=true],[data-active=true],.main-genericButton-buttonActive') ||
+            (button.matches('[data-testid=control-button-npv],[data-restore-focus-key=now_playing_view]') && findNowPlaying()))));
+    if (willClose && event.type === "pointerdown") return;
+    if (button && willClose && event.type === "click" && event.isTrusted) {
+      // Keep the live panel mounted until its trailing edge leaves the window.
+      // Hand the original control back to Spotify once, after the slide.
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      pending = undefined;
+      const cancelClose = closing === button;
+      const edge = main.getBoundingClientRect().right;
+      stop();
+      const natural = main.getBoundingClientRect();
+      const offset = edge - natural.right;
+      const distance = panel.offsetWidth;
+      const end = cancelClose ? 0 : distance;
+      if (!cancelClose) closing = button;
+      margin = parseFloat(getComputedStyle(main).marginRight) || 0;
+      destination = natural.right;
+      animations = [main.animate([
+        { marginRight: (margin - offset) + "px" }, { marginRight: (margin - end) + "px" },
+      ], timing), ...move(panel, offset, end)];
+      for (const animation of animations) animation.effect?.updateTiming({ fill: "forwards" });
+      animations[0].onfinish = () => {
+        if (!cancelClose && button.isConnected && panel.isConnected) {
+          // Hold the last frame until the grid releases its sidebar column.
+          releasing = true;
+          releaseTimer = window.setTimeout(stop, 500);
+          replaying = true;
+          try { button.click(); } finally { replaying = false; }
+        } else stop();
+        previous = main.getBoundingClientRect();
+      };
+      return;
+    }
+    if (event.type === "click" && pending) return;
     pending = capturePanel(panel);
     window.clearTimeout(expiry);
-    expiry = window.setTimeout(() => { pending = undefined; }, 600);
+    expiry = window.setTimeout(() => { pending = undefined; }, 1800);
   };
   const observer = new ResizeObserver(() => {
     let bounds = main.getBoundingClientRect();
@@ -108,6 +180,11 @@ export function animateRightSidebar(main: HTMLElement, enabled: () => boolean) {
       // past the slide's destination, so resume from the last painted edge.
       const animatedMargin = parseFloat(getComputedStyle(main).marginRight) || 0;
       if (Math.abs(bounds.right + animatedMargin - margin - destination) < 3) return;
+      if (releasing) {
+        stop();
+        previous = main.getBoundingClientRect();
+        return;
+      }
       reversing = true;
       stop();
       previous = bounds = main.getBoundingClientRect();
@@ -115,7 +192,7 @@ export function animateRightSidebar(main: HTMLElement, enabled: () => boolean) {
     const space = from - bounds.right;
     if (Math.abs(space) < (reversing ? 3 : 120) || disabled()) return;
     const opening = space > 0;
-    const panel = opening ? rightPanel() : pending;
+    const panel = opening ? rightPanel(main) : pending;
     if (opening && (!panel || (!reversing && Math.abs(panel.offsetWidth - space) > 64))) return;
     if (!opening && panel) {
       panel.style.left = (bounds.right - parseFloat(panel.style.width)) + "px";
@@ -129,9 +206,10 @@ export function animateRightSidebar(main: HTMLElement, enabled: () => boolean) {
       { marginRight: (margin - space) + "px" }, { marginRight: margin + "px" },
     ], timing)];
     const hidden = panel ? panel.offsetWidth : 0;
-    if (panel) animations.push(panel.animate([
-      { translate: (opening ? space : hidden + space) + "px" },
-      { translate: (opening ? 0 : hidden) + "px" },
+    if (opening && panel) animations.push(...move(panel, space, 0));
+    else if (panel) animations.push(panel.animate([
+      { translate: (hidden + space) + "px" },
+      { translate: (hidden) + "px" },
     ], timing));
     animations[0].onfinish = () => {
       stop();
@@ -139,10 +217,12 @@ export function animateRightSidebar(main: HTMLElement, enabled: () => boolean) {
     };
   });
   observer.observe(main);
+  window.addEventListener("pointerdown", remember, true);
   window.addEventListener("click", remember, true);
   window.addEventListener("keydown", remember, true);
   return () => {
     observer.disconnect();
+    window.removeEventListener("pointerdown", remember, true);
     window.removeEventListener("click", remember, true);
     window.removeEventListener("keydown", remember, true);
     window.clearTimeout(expiry);
