@@ -791,6 +791,7 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 6c107c5d | Retry interrupted saves and commit gap repairs with the audio | 835,667 | 594.87 |
 | c962eb5b | Keep valid audio through stream mutes and verify overlapping rests | 836,243 | 595.36 |
 | b0378bb1 | Retry late gaps and protect the end of each recording during a seek | 837,359 | 596.18 |
+| ec333152 | Retry opening gaps and verify early rests | 837,583 | 596.34 |
 
 ## Clean builds at 6761838c
 
@@ -2994,6 +2995,16 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - In the final 350 ms send an early packet on resumed input at most once per 100 ms. Limit the extra checks to recordings with retries on. All 119,565,481 frames agreed across 720 generated schedules. In 24 browser AudioWorklet drains using generated buffer and stream sources at 32, 44.1, 48 and 96 kHz, every drain acknowledged. No live Spotify or hardware timing measurements.
 - Rotating 43 rounds of 60 seconds of generated input, median simulated processor time at 48 kHz with 128-frame blocks went from 15.165 to 17.325 ms. At 44.1 kHz with 128 frames, 20.340 to 17.015 ms. At 96 kHz with 256 frames, 34.670 to 29.490 ms. Continuous packet counts unchanged. Alternating silent blocks at 48 kHz triggered four extra packets per minute. The default-rate cost merits a separate pass.
 - Private 579,296 to 580,272 bytes, gzip 415,228 to 415,965, Brotli quality 5 from 413,058 to 413,851. Regular 836,243 to 837,359, gzip 607,924 to 608,731. Reused all cached panels. Across 85 fresh imports median private startup was 11.995 vs 12.025 ms. Rebuilt panel orders, concurrent opens, unavailable and interrupted cache cases, companions and clean archive.
+
+## Recovering missing audio at the start of a take
+
+- ec333152 remembers an input interruption that arrives before the recorder has a stable clock or has written its first packet. Wait for a real signal from the take. Check the first packet against the start of the capture window, ignore time before the song or a resumed position and prefer a new input gap over missing audio from the previous pass.
+- Offline Vite builds in Chromium 161.0.8219.4, generated stereo, IndexedDB and simulated Spotify controls. On 236 early interruptions including 59 actual rests, exact completions rose from 162 to 236. Each needed one seek. The previous build left 66 open without trying. In 180 opening mute and missing-input profiles, 122 to 180 completed with zero wrong frames and zero seeks on the 36 pre-song cases. Eighteen of these starts lacked 32 frames each, 0.667 ms within the existing 2 ms tolerance.
+- Repeated opening failures exposed an earlier draft that preserved the first gap even if it belonged to buffered audio from the previous take. For 162 interruptions clearing after one, two or three rewinds, 100 exact completions before this change, 138 in that draft and 162 now. The 54 persistent failures stayed open after three requests each. Across 156 pause profiles, six missed retries on resume now finish correctly. No seeks on a clean pause or interruption confined to the pause.
+- A rest within 70 ms of the start can now be verified when there are at least 8 ms of saved audio from frame zero. Require identical rest bounds, exact stereo on both sides, signal and an aligned pass. Across 320 opening repair profiles, 40 to 104 exact completions and no wrong seals. Kept 84 exact completions on the mirrored ending profiles. All 60 deliberately damaged recordings in each group stayed open.
+- In 152 delayed player clock cases, 82 to 96 exact completions. All 152 requested a seek, 56 ran out of playback before recovery. Preserved the 119 late and 99 short-track completions, 63 scheduler scenarios, 252 interrupted writes, 156 interrupted rest repairs and all 9,748,714 frames across 144 stop and transition sessions. No live Spotify or hardware timing measurements.
+- Remaining ambiguity in these profiles, unchanged from the prior build. Without an input event, a string of digital zeros can be genuine silence. Of 108 quiet or zeroed starts, 54 injected losses were accepted and six short genuine intros were shifted. Twenty-four unflagged runs during or after resume and 18 repeating at identical song positions were also mistaken for silence.
+- Private 580,272 to 580,504 bytes, gzip 415,965 to 416,136, Brotli quality 5 from 413,851 to 413,996. Regular 837,359 to 837,583, gzip 608,731 to 608,918. Reused all three hosted panels. Across 85 fresh imports, median private startup was 11.930 vs 11.915 ms. Rebuilt panel orders, concurrent opens, unavailable and interrupted caches, companions and clean archive.
 
 ## Follow-up measurements
 
