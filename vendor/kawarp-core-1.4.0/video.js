@@ -10,6 +10,12 @@ const VIDEO_SMOOTHING_SETTLE_RESPONSES = 8;
 // Avoid reallocating video input buffers on quick window switches.
 const INPUT_IDLE_MS = 30_000;
 
+// A sample can be waiting for reduction, waiting for blur or easing
+// between the previous and current colors. Zero means the frame settled.
+const PENDING = 1;
+const REDUCED = 2;
+const EASING = 3;
+
 // Each video owns its callbacks, sampling clock and intermediate textures.
 // The renderer keeps the last displayed album when the video is detached.
 export class VideoSampler {
@@ -26,9 +32,7 @@ export class VideoSampler {
     weight = null;
     #blendStart = 0;
     #step = 0;
-    // A pending sample points to the upload texture. Once shown it
-    // points to the blur target until the next sample or settling.
-    #smoothingTarget = null;
+    #smoothing = 0;
     #smoothedAt = 0;
     // Ideal time of the last sample on the fixed cadence
     #sampleSlot = Number.NEGATIVE_INFINITY;
@@ -61,18 +65,31 @@ export class VideoSampler {
             this.#processFrame(performance.now(), this.video.currentTime, !first);
         }
     }
-    // Once a sample reaches the blur, the album and its easing endpoints
-    // are self-contained. Keep an upload that is still waiting for a draw.
+    // Keep the album and easing endpoints. If playback stopped between
+    // upload and draw, save the small color map for a delayed first draw.
     releaseWhenIdle() {
         if (this.#idleTimer || !this.#uploadTexture) return;
-        this.#idleTimer = setTimeout(() => {
-            this.#idleTimer = undefined;
-            if (this.#smoothingTarget === this.#uploadTexture) return;
-            this.#engine.deleteTexture(this.#uploadTexture);
-            this.#uploadTexture = null;
-            this.#engine.setStageStorage(this.#stages, false);
-        }, INPUT_IDLE_MS);
+        this.#idleTimer = setTimeout(this.#releaseInput, INPUT_IDLE_MS);
     }
+    #releaseInput = () => {
+        this.#idleTimer = undefined;
+        const engine = this.#engine;
+        try {
+            if (this.#smoothing === PENDING) {
+                // Give the GPU one sample interval to finish this reduction.
+                // A new frame can still cancel the release.
+                engine.downsample(this.#uploadTexture, this.#stages, true);
+                this.#smoothing = REDUCED;
+                this.#idleTimer = setTimeout(this.#releaseInput, VIDEO_INTERVAL_MS);
+                return;
+            }
+            engine.deleteTexture(this.#uploadTexture);
+            this.#uploadTexture = null;
+            engine.setStageStorage(this.#stages, false, this.#smoothing === REDUCED);
+        } catch (error) {
+            this.#fail(error);
+        }
+    };
     #cancelRelease() {
         if (!this.#idleTimer) return;
         clearTimeout(this.#idleTimer);
@@ -156,9 +173,9 @@ export class VideoSampler {
             if (snap) {
                 this.#showFrame();
             } else {
-                if (!this.#smoothingTarget)
+                if (!this.#smoothing)
                     this.#smoothedAt = now;
-                this.#smoothingTarget = this.#uploadTexture;
+                this.#smoothing = PENDING;
             }
             // Paused seeks have no animation loop to display the new frame.
             if (drawIfStopped && !engine.isPlaying) engine.render();
@@ -175,23 +192,23 @@ export class VideoSampler {
     // Easing per animation frame keeps a low frame rate source from stepping
     advance(timestamp) {
         const engine = this.#engine;
-        const target = this.#smoothingTarget;
-        if (!target) return;
+        if (!this.#smoothing) return;
         // Blur once per visible sample. Between samples the blur is linear,
         // so blend the blurred endpoints using the total elapsed time.
         // Keep the last shown color as the fixed start to avoid rounding
         // the result back into the history on every animation frame.
-        if (target !== this.to) {
+        if (this.#smoothing !== EASING) {
             // A newer upload can replace a sample before this draw.
-            // Reduce only the one that will reach the screen.
+            // With no new upload, reuse the color map saved at idle.
             try {
-                const frame = engine.downsample(target, this.#stages);
+                const source = this.#smoothing === PENDING ? this.#uploadTexture : null;
+                const frame = engine.downsample(source, this.#stages);
                 const mixed = this.#storeMix();
                 engine.blurSourceInto(frame, this.to, mixed);
             } catch (error) {
                 return this.#fail(error);
             }
-            this.#smoothingTarget = this.to;
+            this.#smoothing = EASING;
             const from = engine.album;
             engine.album = this.from;
             this.from = from;
@@ -203,7 +220,7 @@ export class VideoSampler {
             const spare = engine.album;
             engine.album = this.to;
             this.to = spare;
-            this.#smoothingTarget = null;
+            this.#smoothing = 0;
             return;
         }
         const elapsedMs = Math.max(0, timestamp - this.#blendStart);
@@ -225,7 +242,7 @@ export class VideoSampler {
     // Seeks and replacements draw immediately without easing.
     #showFrame() {
         this.weight = null;
-        this.#smoothingTarget = null;
+        this.#smoothing = 0;
         const engine = this.#engine;
         const frame = engine.downsample(this.#uploadTexture, this.#stages);
         if (this.#frameShown) {
@@ -241,7 +258,10 @@ export class VideoSampler {
     #prepareTargets(videoWidth, videoHeight) {
         const engine = this.#engine;
         if (videoWidth === this.#sourceWidth && videoHeight === this.#sourceHeight) {
-            if (!this.#uploadTexture) engine.setStageStorage(this.#stages, true);
+            if (!this.#uploadTexture) {
+                // The final target still holds its sample until the next upload.
+                engine.setStageStorage(this.#stages, true, this.#smoothing === REDUCED);
+            }
             return false;
         }
         this.#releaseTargets();
@@ -292,6 +312,6 @@ export class VideoSampler {
         this.from = null;
         this.#stages.length = 0;
         this.to = null;
-        this.#smoothingTarget = null;
+        this.#smoothing = 0;
     }
 }

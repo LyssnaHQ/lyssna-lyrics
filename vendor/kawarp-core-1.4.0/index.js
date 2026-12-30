@@ -170,13 +170,23 @@ export default class Kawarp extends Surface {
         this.#fade = null;
     }
     // Select copy once for all reductions leading into the video blur.
-    downsample(source, stages) {
+    downsample(source, stages, beforeIdle) {
         const gl = this.gl;
         gl.useProgram(this.programs.copy);
+        // The final stage can already hold a sample from before a long pause.
+        if (!source) return stages.at(-1);
         for (const target of stages) {
             gl.viewport(0, 0, target.width, target.height);
             this.#blurPass(source, target, 0.25 / target.width, 0.25 / target.height);
             source = target.texture;
+        }
+        if (beforeIdle) {
+            // ANGLE can retain inputs from its last draw even after a flush.
+            // Switch to the existing album targets with an empty viewport
+            // so neither the image nor the smoothing history changes.
+            gl.viewport(0, 0, 0, 0);
+            this.drawInto(this.album.texture, this.sampler.from);
+            gl.flush();
         }
         return stages.at(-1);
     }

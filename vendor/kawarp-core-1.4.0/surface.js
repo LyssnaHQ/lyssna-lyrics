@@ -191,8 +191,9 @@ export class Surface {
     }
     // Keep the framebuffer and texture attached across long pauses.
     // Restore each target in the format it used before going idle.
-    setStageStorage(stages, active) {
-        for (const target of stages) this.#setStorage(target, active);
+    setStageStorage(stages, active, keepLast) {
+        const end = keepLast ? stages.length - 1 : stages.length;
+        for (let i = 0; i < end; i++) this.#setStorage(stages[i], active);
         // A hidden canvas might not submit another frame for hours.
         if (!active) this.gl.flush();
     }
