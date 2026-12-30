@@ -112,7 +112,7 @@ export function autoRecordPlaylist(host: Host, sync: () => void) {
       if (!run.missing.size) void check(run);
     },
     // Hold automatic advances while checking whether the playlist should stop.
-    hold(song: string) {
+    hold(song: string, repairing = false) {
       if (creatorOwnsRepeat(host)) return true;
       const uri = host.playbackContextUri();
       if (run && run.uri !== uri) stop();
@@ -126,7 +126,8 @@ export function autoRecordPlaylist(host: Host, sync: () => void) {
         void check(run);
       }
       const target = run;
-      if (target.checking) return true;
+      // The current track can repair known gaps during a playlist read.
+      if (target.checking) return !repairing;
       if (!target.songs.has(song) || target.missing.size) return false;
       if (!target.finished && host.playing() && !host.djNarrating()) {
         target.finished = true;

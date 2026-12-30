@@ -84,7 +84,7 @@ const revisions: Record<string, BadgeRevision> = {
   ttml_creator: updated(1),
   recording_output: updated(3),
   auto_record: updated(8),
-  recording_retry_missing: updated(5),
+  recording_retry_missing: updated(6),
   reset: updated(1),
   "creator-romanization-view": updated(2),
   lyrics_translate: newBadge,
