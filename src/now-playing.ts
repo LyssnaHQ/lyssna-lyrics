@@ -51,50 +51,6 @@ function hiddenPeek(panel: HTMLElement) {
     !!panel.closest('[data-spotify-plus-peek-hidden="true"], .Root__right-sidebar-peek.Root__right-sidebar-collapsed, .Root__right-sidebar-peekContent[aria-hidden="true"]');
 }
 
-// Spotify owns the grid. Animate only the space it just gave the panel,
-// leaving its saved width and the user's resize handle alone.
-export function slideNowPlaying(main: HTMLElement, reduceMotion: () => boolean) {
-  let previous = main.getBoundingClientRect();
-  let viewport = window.innerWidth;
-  let slide: Animation[] = [];
-  const stop = () => {
-    for (const animation of slide) {
-      animation.onfinish = null;
-      animation.cancel();
-    }
-    slide = [];
-  };
-  const observer = new ResizeObserver(() => {
-    const bounds = main.getBoundingClientRect();
-    const space = previous.right - bounds.right;
-    const resized = viewport !== window.innerWidth || previous.left !== bounds.left;
-    previous = bounds;
-    viewport = window.innerWidth;
-    if (slide.length) {
-      if (resized || (space < -2 && !findNowPlaying())) stop();
-      return;
-    }
-    // Ignore library changes, manual drags and Spotify's collapsed Peek.
-    if (resized || space < 120 || !bounds.width || reduceMotion() ||
-        window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const panel = findNowPlaying();
-    const sidebar = panel?.closest<HTMLElement>(".Root__right-sidebar") ?? panel;
-    if (!sidebar || Math.abs(sidebar.offsetWidth - space) > 64) return;
-    const margin = parseFloat(getComputedStyle(main).marginRight) || 0;
-    const timing = { duration: 420, easing: "cubic-bezier(0.32, 0.72, 0, 1)" };
-    slide = [
-      main.animate([{ marginRight: (margin - space) + "px" }, { marginRight: margin + "px" }], timing),
-      sidebar.animate([{ translate: space + "px" }, { translate: "0px" }], timing),
-    ];
-    slide[0].onfinish = stop;
-  });
-  observer.observe(main);
-  return () => {
-    observer.disconnect();
-    stop();
-  };
-}
-
 export function findNowPlaying() {
   const panel = findPanel();
   return panel && !hiddenPeek(panel) ? panel : null;

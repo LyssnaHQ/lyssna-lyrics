@@ -38,7 +38,8 @@ import { SeasonalEffects, preloadAdminEffects } from "./seasonal-loader";
 import { previewNewYear, useWinter } from "./new-year";
 import { recoverNewYearVolume } from "./new-year-volume";
 import { startLyssnaPresence } from "./lyssna-presence";
-import { slideNowPlaying, findNowPlaying, findNowPlayingCover, findPlaybarCover, nowPlayingArtistCard, nowPlayingArtwork, nowPlayingCanvas, nowPlayingPeek, placeNowPlayingPreview } from "./now-playing";
+import { animateRightSidebar } from "./sidebar-motion";
+import { findNowPlaying, findNowPlayingCover, findPlaybarCover, nowPlayingArtistCard, nowPlayingArtwork, nowPlayingCanvas, nowPlayingPeek, placeNowPlayingPreview } from "./now-playing";
 import { TrackMetadata } from "./track-metadata";
 import { clock, usePlayback, usePlaybackControls, usePosition } from "./playback";
 import { LyricsPopout, pictureInPicture } from "./popout";
@@ -2127,7 +2128,7 @@ function startPlugin(host: Host, options: BuildOptions) {
     const shadow = shadowHost.attachShadow({ mode: "open" });
     shadow.append(stylesheet.cloneNode(true), parent);
     (main ?? document.body).append(shadowHost);
-    const stopSlide = main && slideNowPlaying(main, () =>
+    const stopSlide = main && animateRightSidebar(main, () =>
       shadowHost.parentElement !== main || !!readSettings().reduce_motion);
     const root = host.mount(parent);
     const dismiss = (forget = true) => {
