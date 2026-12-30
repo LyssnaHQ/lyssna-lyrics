@@ -88,25 +88,35 @@ export function indexVocals(
   return { starts, latestEnds, leads, lastEnd };
 }
 
-// A backing vocal often starts just before its lead. If every row
-// starts after or with all but its immediate predecessor, only adjacent
-// pairs can be inverted. Check this before changing the sort order.
+// Short backing vocals can cross a few neighbours. Move them in order,
+// retaining ties. A distant jump is better handled by the native sort.
 export function sortVocals(order: number[], startOf: (index: number) => number) {
   let first = 1;
   while (first < order.length && startOf(order[first]) >= startOf(order[first - 1])) first++;
   if (first >= order.length) return;
+  // Invalid times make comparison order matter. Keep the entire input
+  // intact until we know the timestamps are comparable.
   let earlier = -Infinity;
   for (let i = first - 1; i < order.length; i++) {
-    if (i >= 2) earlier = Math.max(earlier, startOf(order[i - 2]));
+    if (i >= 12) earlier = Math.max(earlier, startOf(order[i - 12]));
     if (!(startOf(order[i]) >= earlier)) {
       order.sort((a, b) => startOf(a) - startOf(b));
       return;
     }
   }
+  let last = startOf(order[first - 1]);
   for (let i = first; i < order.length; i++) {
-    if (startOf(order[i]) >= startOf(order[i - 1])) continue;
-    const previous = order[i - 1];
-    order[i - 1] = order[i];
-    order[i] = previous;
+    const index = order[i];
+    const time = startOf(index);
+    if (time >= last) {
+      last = time;
+      continue;
+    }
+    let at = i;
+    do {
+      order[at] = order[at - 1];
+      at--;
+    } while (at && time < startOf(order[at - 1]));
+    order[at] = index;
   }
 }
