@@ -412,12 +412,17 @@
   /* The bottom edge fades in and out instead of switching at the end. */
   --lyric-end-alpha: 0;
   mask-image: linear-gradient(
-    transparent,
-    #000 10%,
+    transparent var(--section-room),
+    #000 calc(var(--section-room) + 10%),
     #000 88%,
     rgb(0 0 0 / var(--lyric-end-alpha))
   );
-  transition: --lyric-end-alpha 0.45s ease;
+  transition: --lyric-end-alpha 0.45s ease, --section-room 0.3s ease;
+}
+@property --section-room {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
 }
 @property --lyric-end-alpha {
   syntax: "<number>";
@@ -480,6 +485,33 @@
   color: rgb(255 255 255 / 0.55);
   filter: blur(calc(var(--blur) / 2));
   transition: filter 0.5s cubic-bezier(0.61, 1, 0.88, 1);
+}
+.lyric-section[data-pinned] {
+  opacity: 0;
+}
+.lyric-pinned-sections {
+  position: absolute;
+  inset: 0 calc(var(--lyric-size) * 0.35) auto;
+  z-index: 1;
+  pointer-events: none;
+}
+.lyric-pinned-sections > .lyric-section {
+  position: absolute;
+  top: 0;
+  inset-inline: 0;
+  margin: 0;
+  visibility: hidden;
+  transition: none;
+}
+.lyric-pinned-sections > .lyric-section[data-shown] {
+  visibility: visible;
+}
+.lyric-pinned-sections > .lyric-section[data-ended] {
+  opacity: 0 !important;
+  visibility: hidden;
+  transition:
+    opacity 0.3s ease,
+    visibility 0s linear 0.3s;
 }
 .lyric-section-voice {
   color: color-mix(in srgb, rgb(var(--voice-rgb)) 28%, white);

@@ -1,4 +1,5 @@
 import { lyricDirection, rightToLeftSong } from "./text-direction";
+import { drawPinnedHeadings } from "./pinned-sections";
 import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { ChevronDown, ChevronUp, Music2 } from "lucide-react";
 import { LyricAnimator, lyricEntryLead } from "./lyric-animator";
@@ -94,6 +95,7 @@ export function LyricsDisplay({
   playing,
   settings,
   onSeek,
+  pinSections = false,
   compact = false,
   captions = false,
   writers = [],
@@ -110,6 +112,7 @@ export function LyricsDisplay({
   playing: boolean;
   settings: Settings;
   onSeek?: (ms: number) => number;
+  pinSections?: boolean;
   compact?: boolean;
   captions?: boolean;
   writers?: string[];
@@ -344,6 +347,36 @@ export function LyricsDisplay({
   const primary = selected ?? cueLineIndex ?? latestLead
     ?? (captions ? followActive.at(-1) : undefined)
     ?? Math.max(0, lyrics.lines.findIndex((line) => !line.background));
+  const pinnedLayer = useRef<HTMLDivElement>(null);
+  const sections = useMemo(() => pinSections && showSections
+    ? lyrics.lines.flatMap((line, index) => line.section ? [index] : [])
+    : [], [pinSections, showSections, lyrics.lines]);
+  const sungSection = useRef(-1);
+  if (sections.length && lyrics.synced) {
+    const reached = gap && lyrics.lines[gap.after + 1]?.section ? Math.max(primary, gap.after + 1) : primary;
+    // Overlapping vocals keep the earlier section active until they finish.
+    const unfinished = cueLine ? -1 : lyrics.lines.findIndex((line, i) =>
+      i < reached && line.start_ms <= lyricTime && lyricTime < ends[i]);
+    sungSection.current = sections.findLastIndex(i => i <= (unfinished < 0 ? reached : unfinished));
+  } else sungSection.current = -1;
+  const drawPinned = useCallback(() => {
+    if (scroll.current && pinnedLayer.current)
+      drawPinnedHeadings(scroll.current, pinnedLayer.current, sungSection.current);
+  }, []);
+  useLayoutEffect(drawPinned);
+  useLayoutEffect(() => {
+    const container = scroll.current;
+    const layer = pinnedLayer.current;
+    if (!container || !layer) return;
+    const observer = new ResizeObserver(drawPinned);
+    observer.observe(container);
+    for (const copy of layer.children) observer.observe(copy);
+    return () => {
+      observer.disconnect();
+      container.style.removeProperty("--section-room");
+      for (const row of container.querySelectorAll("[data-pinned]")) row.removeAttribute("data-pinned");
+    };
+  }, [sections, drawPinned]);
   const backing = useMemo(() => {
     const indices = followActive.filter(index => index > primary && lyrics.lines[index].background);
     return indices.length ? indices : undefined;
@@ -917,10 +950,14 @@ export function LyricsDisplay({
         } as CSSProperties
       }
     >
+      {sections.length > 0 && <div ref={pinnedLayer} className="lyric-pinned-sections" aria-hidden="true">
+        {sections.map(i => <SectionHeading key={i} line={lyrics.lines[i]} blur={0} voices={songVoices?.[i]?.headingVoices} />)}
+      </div>}
       <div
         className="lyric-scroll"
         data-at-end={atEnd}
         onScroll={(event) => {
+          drawPinned();
           const node = event.currentTarget;
           const writersEnd = scrollingWriters.current;
           let end = scrollBounds.current?.end ?? node.scrollHeight - node.clientHeight;

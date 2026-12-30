@@ -382,7 +382,7 @@ function TrackLyrics({ track, host, playing, settings, compact = false, view = w
             </div>
             {upNext}
           </div>} />
-        : <LyricsDisplay lyrics={rendered} positionMs={time} playing={playing} settings={settings}
+        : <LyricsDisplay pinSections={sizeSurface === "page"} lyrics={rendered} positionMs={time} playing={playing} settings={settings}
           frameConsumer={wrappedCue ? undefined : frameConsumer} offset={offset} provisional={waiting}
           onSeek={seek} compact={compact} writers={fallbackWriters} upNext={upNext} syncPrompt={syncPrompt}
           reviewQuotes={!!onReviewQuote} followCue={wrappedCue} />}

@@ -2839,7 +2839,11 @@ export function TtmlCreator({
         return;
       }
       if (target.closest(shortcutOverlays)) return;
-      if (root.querySelector(".ttml-menu, .ttml-dialog")) return;
+      // Genius review stays open alongside the editor while timing words.
+      if (root.querySelector(timingKey
+        ? ".ttml-menu, .ttml-dialog:not(.ttml-review)"
+        : ".ttml-menu, .ttml-dialog")) return;
+      if (target.closest(".ttml-review")) return;
       if (event.key === "Escape" && root.querySelector(".ttml-meta-menu")) return;
       if (target?.closest(".ttml-bar button, .ttml-spectrum button, .ttml-spectrum-footer button") && event.key === "Enter") return;
       if (
