@@ -608,6 +608,7 @@ export function SpaceGravityLyrics({
   lyrics,
   time,
   reduceMotion,
+  textBlur = true,
   rainbow,
   tuning,
   onSeek,
@@ -624,6 +625,7 @@ export function SpaceGravityLyrics({
   lyrics: Lyrics;
   time: number;
   reduceMotion: boolean;
+  textBlur?: boolean;
   rainbow: boolean;
   wordDensity: number;
   maxRotation: number;
@@ -1047,7 +1049,7 @@ export function SpaceGravityLyrics({
               data-line={index}
               style={
                 {
-                  "--blur": `${reduceMotion || currentLineOnly ? 0 : lineBlur(distance)}px`,
+                  "--blur": `${reduceMotion || currentLineOnly || !textBlur ? 0 : lineBlur(distance)}px`,
                 } as CSSProperties
               }
             >

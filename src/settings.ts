@@ -87,6 +87,7 @@ export const defaults = {
   lyrics_simple: false,
   lyrics_minimal: false,
   lyrics_keep_overlaps: true,
+  lyrics_text_blur: true,
   lyrics_early_scroll: true,
   lyrics_early_scroll_ms: 200,
   lyrics_smooth_scroll: true,

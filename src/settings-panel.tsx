@@ -501,7 +501,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
     ["Lyrics", "Line layout", LayoutTemplate, rowsFor("lyrics_right_align", "lyrics_flip_duet", "lyrics_wide_duet", "lyrics_line_hover", "lyrics_sections"), true],
     ["Lyrics", "Loading and missing lyrics", ListFilter, rowsFor("lyrics_skeleton", "lyrics_no_lyrics_notice"), true],
     ["Effects", "Animation and text effects", Sparkles, rowsFor("animator", "lyrics_rainbow")],
-    ["Effects", "Lyric modes", AlignLeft, rowsFor("lyrics_simple", "lyrics_minimal", "lyrics_keep_overlaps"), true],
+    ["Effects", "Lyric modes", AlignLeft, rowsFor("lyrics_simple", "lyrics_minimal", "lyrics_keep_overlaps", "lyrics_text_blur"), true],
     ["Effects", "Space Gravity", Orbit, [
       ...rowsFor("space_gravity", "gravity_max_rotation", "gravity_rotation_speed",
         "gravity_bounce", "gravity_current_line", "gravity_word_density"),
