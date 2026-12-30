@@ -160,7 +160,9 @@ export function animateRightSidebar(main: HTMLElement, enabled: () => boolean) {
       stop();
       const natural = main.getBoundingClientRect();
       const offset = edge - natural.right;
-      const distance = panel.offsetWidth;
+      // Include the outer gutter and the resize rail to the left of the panel.
+      // Using panel width alone leaves the rounded corner in the viewport.
+      const distance = Math.ceil(window.innerWidth - natural.right);
       const end = cancelClose ? 0 : distance;
       if (!cancelClose) closing = button;
       animations = move(panel, offset, end);
@@ -172,7 +174,7 @@ export function animateRightSidebar(main: HTMLElement, enabled: () => boolean) {
           const release = () => {
             if (!releasing) return;
             if (!panel.isConnected || !panel.offsetWidth || rightPanel(main) !== panel ||
-                panel.matches(".Root__right-sidebar-collapsed") || !button.isConnected) {
+                panel.matches(".Root__right-sidebar-collapsed")) {
               stop();
               previous = main.getBoundingClientRect();
             } else releaseFrame = window.requestAnimationFrame(release);
@@ -181,7 +183,7 @@ export function animateRightSidebar(main: HTMLElement, enabled: () => boolean) {
           releaseTimer = window.setTimeout(() => {
             stop();
             previous = main.getBoundingClientRect();
-          }, 500);
+          }, 1800);
           replaying = true;
           try { button.click(); } finally { replaying = false; }
         } else stop();
@@ -214,9 +216,9 @@ export function animateRightSidebar(main: HTMLElement, enabled: () => boolean) {
     }
     pending = undefined;
     animations = move(panel ?? null, space, 0);
-    const hidden = panel ? panel.offsetWidth : 0;
+    const hidden = panel ? Math.ceil(window.innerWidth - panel.getBoundingClientRect().left) : 0;
     if (!opening && panel) animations.push(panel.animate([
-      { translate: (hidden + space) + "px" },
+      { translate: (panel.offsetWidth + space) + "px" },
       { translate: (hidden) + "px" },
     ], timing));
     animations[0].onfinish = () => {
