@@ -1,5 +1,21 @@
 # Lyssna Lyrics patch notes
 
+## v1.9.1-f55390fb
+
+### ✨ Highlights
+
+- Turn off **Lyric text blur** under **Effects > Lyric modes** to keep inactive lines sharp, including in Space Gravity.
+- Choose whether the **Now Playing** lyrics card snaps or glides after seeking.
+- The **New Year countdown** now appears on the artwork starting 24 hours before local midnight.
+
+### ✍️ TTML Creator
+
+- Spectrogram drags now snap by default. Hold **Shift** to drag freely.
+
+### 🛠️ Fixes
+
+- Fullscreen controls stay on screen and clear of the cover during instrumentals. Song times hide with the controls, and the heart only appears over the cover.
+
 ## v1.9.1-5503288d
 
 ### 🛠️ Fixes
