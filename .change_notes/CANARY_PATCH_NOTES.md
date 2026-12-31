@@ -1,5 +1,16 @@
 # Lyssna Lyrics patch notes
 
+## v2.0.0-3ce6ee36
+
+### ✨ Highlights
+
+- If Spotify shows the wrong local time, choose your UTC offset under **Settings > Seasonal effects > Event time zone**. This changes seasonal effects on this device only.
+
+### 🛠️ Fixes
+
+- The **New Year countdown** rechecks the clock when you return to Spotify and recovers sooner after a connection failure. Older Spotify builds now use this winter's updated midnight times in Canada and Cuba.
+- **Section headings and singer names** stay pinned in a separate Cinema window, including fullscreen. Pinned headings follow **Lyric text blur** and stay sharp while you scroll manually.
+
 ## v2.0.0-a676c9b0
 
 ### ✨ Highlights
