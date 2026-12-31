@@ -1,4 +1,5 @@
 import { ignoreFailure } from "./ignore-failure";
+import { logDiagnostic, registerDiagnosticSampler } from "./diagnostics";
 import { decompress, importModule } from "./inline-assets";
 import { useEffect, useState } from "react";
 import { onLyssnaProfile } from "./lyssna-account";
@@ -49,6 +50,14 @@ export function SeasonalEffects(props: Props) {
   const season = useNewYear(view, enabled, settings.seasonal_utc_offset);
   const active = snowfall || (enabled && !!season.midnight);
   const [effects, setEffects] = useState(() => loaded);
+  useEffect(() => registerDiagnosticSampler(() => {
+    logDiagnostic?.("lyrics", "seasonal-effects", {
+      countdown: settings.lyrics_new_year_countdown, fireworks: settings.lyrics_new_year_fireworks,
+      spotifyOffsetMinutes: -new Date().getTimezoneOffset(),
+      eventOffsetMinutes: settings.seasonal_utc_offset ?? winterOffset(Date.now()) ?? -new Date().getTimezoneOffset(),
+      active: !!season.midnight, loaded: !!effects, hidden: view.document.hidden,
+    });
+  }), [settings, season.midnight, effects, view]);
   useEffect(() => {
     if (!active || effects) return;
     let disposed = false;

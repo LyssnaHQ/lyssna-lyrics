@@ -1,6 +1,7 @@
 import { isBoolean, isString } from "./value-types";
 import { removeLocal, readLocalJson, writeLocalJson } from "./local-storage";
 import { winterOffset } from "./seasonal-clock";
+import { createChangeListeners } from "./change-listeners";
 
 type GimmickState = { fits: boolean; starts: string; ends: string; countdown_to?: string };
 export type SongGimmicks = { winter?: GimmickState; new_year?: GimmickState };
@@ -56,19 +57,26 @@ export function countdownSpan(event: GimmickState | undefined, offsetMinutes?: n
 }
 
 const calendarKey = "lyssna-seasonal-calendar";
-let known: SongGimmicks | undefined;
+const calendarChanges = createChangeListeners();
+export const subscribeCalendar = calendarChanges.subscribe;
+let known: SongGimmicks | null | undefined;
 
 /** The last dates Lyssna gave, so a season starts on time without it. */
 export function knownCalendar() {
-  if (known) return known;
-  try { known = parseSongGimmicks(readLocalJson(calendarKey)); } catch { /* The next answer brings them. */ }
-  return known;
+  if (known === undefined) {
+    known = null;
+    try { known = parseSongGimmicks(readLocalJson(calendarKey)) ?? null; } catch { /* Session only. */ }
+  }
+  return known ?? undefined;
 }
 
 export function rememberCalendar(calendar: SongGimmicks | undefined) {
-  known = calendar;
+  // A successful empty response cancels events. Keep that distinct from
+  // never having received dates so a later lyrics response cannot undo it.
+  known = calendar ?? {};
   try {
     if (calendar) writeLocalJson(calendarKey, calendar);
     else removeLocal(calendarKey);
   } catch { /* Session only. */ }
+  calendarChanges.notify();
 }

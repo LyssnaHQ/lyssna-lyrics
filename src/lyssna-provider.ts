@@ -430,7 +430,11 @@ async function lookup(path: string, current: () => boolean, revalidate: boolean,
     const body = response && !same
       ? await response.json().catch(ignoreFailure) as LyricsResponse | undefined : undefined;
     if (!current()) return;
-    const gimmicks = parseSongGimmicks(body?.gimmicks) ?? cached?.gimmicks;
+    const liveEvents = parseSongGimmicks(body?.gimmicks);
+    // New Year is global. Never promote a song's winter eligibility or a
+    // stale lyrics cache entry to the calendar shared by other tracks.
+    if (liveEvents?.new_year && !knownCalendar()) rememberCalendar({ new_year: liveEvents.new_year });
+    const gimmicks = liveEvents ?? cached?.gimmicks;
     if (!response || response.status === 429 || response.status >= 500) {
       if (response?.status === 429 && (isAppleOnlyLookup(path) || body?.message?.includes("Apple Music lookups"))) {
         const retry = response.headers.get("Retry-After");
@@ -614,30 +618,39 @@ async function trackCode(track: LookupTrack, lookupIsrc: Host["lookupIsrc"]) {
 
 type ReportGimmicks = (gimmicks: SongGimmicks) => void;
 
-let seasonalCalendar: { result: Promise<SongGimmicks | undefined>; expires: number } | undefined;
+let seasonalCalendar: { result: Promise<SongGimmicks | undefined>; expires: number; failed: boolean } | undefined;
 
 export function seasonalRefreshTime() {
   return seasonalCalendar?.expires ?? 0;
 }
 
-export function readSeasonalCalendar() {
-  if (seasonalCalendar && seasonalCalendar.expires > Date.now()) return seasonalCalendar.result;
+export function readSeasonalCalendar(reconnected = false) {
+  if (seasonalCalendar && seasonalCalendar.expires > Date.now() && !(reconnected && seasonalCalendar.failed))
+    return seasonalCalendar.result;
   // Share one request across lyrics windows, local files and settings.
-  const entry = { expires: Infinity, result: load() };
+  const entry = { expires: Infinity, failed: false, result: load() };
   seasonalCalendar = entry;
   return entry.result;
 
   async function load() {
     let refresh = Date.now() + 300_000;
+    function fallback() {
+      entry.failed = true;
+      const calendar = knownCalendar();
+      if (!calendar && navigator.onLine) refresh = Date.now() + 30_000;
+      logDiagnostic?.("lyrics", "seasonal-calendar-unavailable", { saved: !!calendar, online: navigator.onLine });
+      return calendar;
+    }
     try {
       const response = await lyssnaRequest("/v1/gimmicks", { waitForInstall: true });
-      if (!response?.ok) return knownCalendar();
+      if (!response?.ok) return fallback();
       const body = await response.json() as { gimmicks?: { name?: string; per_song?: boolean }[] };
-      if (!Array.isArray(body.gimmicks)) return knownCalendar();
+      if (!Array.isArray(body.gimmicks)) return fallback();
       const state = body.gimmicks.find(item => item?.name === "new_year" && item.per_song === false);
       const winter = body.gimmicks.find(item => item?.name === "winter");
       const calendar = parseSongGimmicks({ new_year: state, winter });
       const event = calendar?.new_year;
+      if (state && (!event || (event.fits && !event.countdown_to))) return fallback();
       if (event) {
         const now = Date.now();
         const start = localGimmickTime(event.starts);
@@ -648,7 +661,7 @@ export function readSeasonalCalendar() {
       }
       rememberCalendar(calendar);
       return calendar;
-    } catch { return knownCalendar(); }
+    } catch { return fallback(); }
     finally { entry.expires = refresh; }
   }
 }

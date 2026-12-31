@@ -1,7 +1,8 @@
 import { listen, onVisibilityChange } from "./listen";
-import { createChangeListeners } from "./change-listeners";
+import { createChangeListeners, noSnapshot, noSubscription } from "./change-listeners";
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { countdownSpan, knownCalendar, localGimmickTime, type SongGimmicks } from "./lyssna-gimmicks";
+import { countdownSpan, knownCalendar, localGimmickTime, subscribeCalendar, type SongGimmicks } from "./lyssna-gimmicks";
+import { lyssnaInstallReady } from "./lyssna-api";
 import { cachedLyssnaProfile, lyssnaSessionIdentity, subscribeLyssnaAccount } from "./lyssna-account";
 import { readSeasonalCalendar, seasonalRefreshTime } from "./lyssna-provider";
 import { resetSeasonalZone } from "./seasonal-clock";
@@ -68,11 +69,15 @@ function useSeasonWindow(view: Window, from?: number, until?: number) {
       resetSeasonalZone();
       refresh(n => n + 1);
     }
-    if (edge !== undefined && !view.document.hidden) {
+    function wait() {
+      if (edge === undefined || view.document.hidden) return;
       const left = edge - Date.now();
-      // Bound the delay after a clock change even if Spotify never loses focus.
-      timer = view.setTimeout(check, Math.max(0, Math.min(left, left <= 86_400_000 ? 60_000 : 3_600_000)));
+      if (left <= 0) return check();
+      // A resumed Linux timer can still have time left after midnight.
+      // Check the wall clock in steps without rerendering on each step.
+      timer = view.setTimeout(wait, Math.min(left, left <= 86_400_000 ? 60_000 : 3_600_000));
     }
+    wait();
     const stopVisibility = onVisibilityChange(check, view.document);
     const stopFocus = listen(view, "focus", check);
     return () => {
@@ -107,29 +112,33 @@ export function useWinter(view: Window, enabled: boolean, settings: Settings, tr
 }
 
 function useSeasonalCalendar(view: Window, enabled: boolean) {
-  const [calendar, setCalendar] = useState(knownCalendar);
+  const calendar = useSyncExternalStore(enabled ? subscribeCalendar : noSubscription, enabled ? knownCalendar : noSnapshot);
   useEffect(() => {
     if (!enabled) return;
     let timer = 0;
     let disposed = false;
-    async function refresh() {
+    async function refresh(reconnected = false) {
       view.clearTimeout(timer);
       if (view.document.hidden) return;
-      const events = await readSeasonalCalendar();
+      await readSeasonalCalendar(reconnected);
       if (disposed || view.document.hidden) return;
-      setCalendar(events);
       view.clearTimeout(timer);
       timer = view.setTimeout(refresh, Math.max(1000, seasonalRefreshTime() - Date.now()));
     }
     void refresh();
-    const stopVisibility = onVisibilityChange(refresh, view.document);
+    const reconnect = () => void refresh(true);
+    const stopVisibility = onVisibilityChange(reconnect, view.document);
+    const stopOnline = listen(view, "online", reconnect);
+    const stopInstall = listen(window, lyssnaInstallReady, reconnect);
     return () => {
       disposed = true;
       view.clearTimeout(timer);
       stopVisibility();
+      stopOnline();
+      stopInstall();
     };
   }, [view, enabled]);
-  return enabled ? calendar : undefined;
+  return calendar;
 }
 
 export function useNewYear(view: Window, enabled: boolean, offset?: number) {
