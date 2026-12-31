@@ -1,5 +1,5 @@
 import { onVisibilityChange } from "./listen";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { type Host, type Track } from "./host";
 import { logDiagnostic } from "./diagnostics";
 import type { Lyrics } from "./lyssna/types";
@@ -15,8 +15,12 @@ import { lyssnaSessionIdentity, subscribeLyssnaAccount } from "./lyssna-account"
 
 const provisionalLyricsDelayMs = 120;
 
-export function useTrackLyrics(track: Track | null, duration: number, view: Window, settings: Settings, host: Host,
+export function useTrackLyrics(song: Track | null, duration: number, view: Window, settings: Settings, host: Host,
   { seasonal = false, preloadedLyrics, paused = false }: { seasonal?: boolean; preloadedLyrics?: WrappedLyricCache; paused?: boolean } = {}) {
+  // The player can fill in artwork, year and links after lyrics are ready.
+  // Preserve the current lines and lookup until a search field changes.
+  const track = useMemo(() => song, [song?.id, song?.isrc, song?.title, song?.artist, song?.artists, song?.album,
+    song?.local, song?.local && song.albumUri]);
   const captions = !!preloadedLyrics;
   const [result, setResult] = useState<{ track: Track; sourceKey: string; lyrics?: Lyrics; syncVersions?: SyncVersions; waiting: boolean }>();
   const [season, setSeason] = useState<{ trackId: string; gimmicks: SongGimmicks }>();

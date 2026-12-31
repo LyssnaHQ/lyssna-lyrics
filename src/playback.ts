@@ -103,6 +103,7 @@ export function usePlayback(host: Host, watchNarration = false) {
     const update = () => {
       const next = host.track();
       setTrack((old) => next?.id === old?.id && next?.cover === old?.cover &&
+        next?.title === old?.title && next?.artist === old?.artist && next?.artists === old?.artists && next?.album === old?.album &&
         next?.artistUri === old?.artistUri && next?.year === old?.year &&
         next?.isrc === old?.isrc && next?.albumUri === old?.albumUri && next?.albumUpc === old?.albumUpc ? old : next);
       setPlaying(host.playing());
