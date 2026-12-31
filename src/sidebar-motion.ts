@@ -31,6 +31,7 @@ function closesPanel(button: HTMLButtonElement) {
 const hiddenPeek = ".Root__right-sidebar-collapsed, [data-spotify-plus-peek-hidden=true], .Root__right-sidebar-peekContent[aria-hidden=true]";
 const slideAttribute = "data-lyssna-sidebar-slide";
 const nativeCinema = "[data-cinema-npv-duringEnter], [data-cinema-npv-postEnter], [data-cinema-npv-preExit]";
+const minPanelWidth = 120;
 
 function rightPanel(main: HTMLElement, revealing = false) {
   const panel = document.querySelector<HTMLElement>(".lyssna-review-sidebar:not(.floating)") ??
@@ -251,7 +252,13 @@ function animateRightSidebar(main: HTMLElement) {
       return;
     }
     if (motion?.releasing) {
-      if (!motion.panel?.isConnected || rightPanel(main) !== motion.panel) settle();
+      const panel = motion.panel;
+      const visible = rightPanel(main);
+      // Peek can hide its content before the outer slot gives up its
+      // column. Keep the final frame until ResizeObserver sees it shrink.
+      if (panel?.isConnected && (!visible || visible === panel) && panel.offsetWidth >= minPanelWidth) return;
+      settle();
+      if (!visible && previous.width) closedRight = previous.right;
       return;
     }
     let from = previous.right;
@@ -282,8 +289,17 @@ function animateRightSidebar(main: HTMLElement) {
     // the closed edge now so the late width participates in the same slide.
     const mounting = revealing && !interrupted && space >= 0;
     const scale = zoom();
-    if (!mounting && Math.abs(space) < (interrupted ? 1 : 120) * scale) return;
+    if (!mounting && Math.abs(space) < (interrupted ? 1 : minPanelWidth) * scale) return;
     const opening = mounting || space > 0;
+    // Resizing a wide sidebar can give the main view as much space as
+    // closing one. Don't animate or learn a closed edge while it's open.
+    if (!opening && !interrupted) {
+      const remaining = pending ? visible : rightPanel(main);
+      if (remaining && remaining.offsetWidth >= minPanelWidth) {
+        discardSnapshot();
+        return;
+      }
+    }
     const panel = opening ? rightPanel(main, mounting) ?? undefined : undefined;
     if (opening && (!panel || (!interrupted && Math.abs(panel.getBoundingClientRect().width - space) > 64 * scale))) return;
     if (panel && holdPeek(panel)) {
