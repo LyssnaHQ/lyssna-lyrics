@@ -44,9 +44,15 @@ function rightPanel(main: HTMLElement, revealing = false) {
 
 type Snapshot = {
   layer: HTMLElement;
+  panel: HTMLElement;
+  content: Element | null;
   button?: HTMLButtonElement;
-  offset: number;
+  origin: number;
 };
+
+function snapshotContent(panel: HTMLElement) {
+  return panel.querySelector("aside, [role=complementary]") ?? panel.firstElementChild;
+}
 
 type Motion = Slide & {
   owner?: Element | null;
@@ -70,6 +76,11 @@ function animateRightSidebar(main: HTMLElement) {
   let expiry = 0;
   let checkFrame = 0;
   let releaseTimer = 0;
+
+  function discardSnapshot() {
+    window.clearTimeout(expiry);
+    pending = undefined;
+  }
 
   function holdPeek(panel: HTMLElement) {
     if (!grid || !native || !panel.contains(native) ||
@@ -131,7 +142,7 @@ function animateRightSidebar(main: HTMLElement) {
   }
 
   function slideLive(button: HTMLButtonElement, panel: HTMLElement, reverse: boolean) {
-    pending = undefined;
+    discardSnapshot();
     const current = main.getBoundingClientRect();
     const moving = !!motion;
     stop();
@@ -154,8 +165,12 @@ function animateRightSidebar(main: HTMLElement) {
   function remember(event: Event) {
     if (event.defaultPrevented || (motion?.releasing && !event.isTrusted)) return;
     const keyboard = event instanceof KeyboardEvent;
-    if (keyboard && event.key !== "Escape") return;
-    const button = keyboard ? undefined : event.composedPath().find((node): node is HTMLButtonElement =>
+    if (keyboard && (event.key !== "Escape" || event.repeat)) return;
+    if (pending && (keyboard || event.type === "pointerdown")) discardSnapshot();
+    const path = event.composedPath();
+    if (keyboard && path.some(node => node instanceof Element &&
+        node.matches("dialog[open], [aria-modal=true], [role=dialog], [role=menu]"))) return;
+    const button = keyboard ? undefined : path.find((node): node is HTMLButtonElement =>
       node instanceof HTMLButtonElement && node.matches(controls));
     if (!keyboard && !button) return;
     if (motion?.releasing) {
@@ -163,11 +178,13 @@ function animateRightSidebar(main: HTMLElement) {
           motion.panel && rightPanel(main) === motion.panel) slideLive(button, motion.panel, true);
       return;
     }
-    if (event.type === "pointerdown") {
-      if (button?.matches(activeControls)) return;
-    } else if (!native?.hasAttribute("data-spotify-plus-peek-hidden")) scheduleLayout();
+    if (event.type === "pointerdown" && button?.matches(activeControls)) return;
+    const nativeButton = button?.matches(nativeControls);
+    if (nativeButton && event.type === "click" && !native?.hasAttribute("data-spotify-plus-peek-hidden"))
+      scheduleLayout();
     const panel = rightPanel(main);
     if (!panel) return;
+    if (button && !nativeButton && !button.matches(closeControl) && !path.includes(panel)) return;
     // One deferred close can be reversed from either the header or the
     // playbar. Sending that second click to Spotify would close it again.
     if (button && event.type === "click" && event.isTrusted && motion?.button &&
@@ -178,7 +195,7 @@ function animateRightSidebar(main: HTMLElement) {
       slideLive(button, panel, true);
       return;
     }
-    if (button?.matches(nativeControls)) {
+    if (nativeButton) {
       // The review controller needs the original trusted click to hand off to Spotify.
       if (panel.classList.contains("lyssna-review-sidebar")) return;
       if (motion?.button && motion.button !== button) {
@@ -196,11 +213,15 @@ function animateRightSidebar(main: HTMLElement) {
         return;
       }
     }
-    if (event.type === "click" && pending && pending.button === button) return;
-    const offset = motion?.panel === panel ? slideOffset(motion, main) : 0;
-    pending = { layer: capturePanel(panel, offset), offset, button };
-    window.clearTimeout(expiry);
-    expiry = window.setTimeout(() => { pending = undefined; }, 1800);
+    const content = snapshotContent(panel);
+    if (pending && pending.button === button && pending.panel === panel && pending.content === content) return;
+    discardSnapshot();
+    const moving = motion?.panel === panel ? motion : undefined;
+    const offset = moving ? slideOffset(moving, main) : 0;
+    const origin = moving?.origin ?? main.getBoundingClientRect().right;
+    pending = { layer: capturePanel(panel, offset), panel, content, origin, button };
+    expiry = window.setTimeout(discardSnapshot, 1800);
+    scheduleLayout();
   }
 
   function checkLayout(revealing = false) {
@@ -209,6 +230,7 @@ function animateRightSidebar(main: HTMLElement) {
     if (viewport !== window.innerWidth) {
       viewport = window.innerWidth;
       closedRight = undefined;
+      discardSnapshot();
       if (!motion?.releasing) {
         if (motion?.button && main.isConnected) finish();
         else settle();
@@ -221,14 +243,16 @@ function animateRightSidebar(main: HTMLElement) {
     }
     let from = previous.right;
     const interrupted = motion;
+    const visible = interrupted || pending ? rightPanel(main) : null;
+    if (pending && visible && (pending.panel !== visible || pending.content !== snapshotContent(visible)))
+      discardSnapshot();
     if (interrupted) {
-      if ((rightPanel(main) ?? undefined) === interrupted.panel) return;
+      if ((visible ?? undefined) === interrupted.panel) return;
       // The new grid can already have replaced the visible panel. Recover
       // the edge from the eased animation time before removing the copy.
       const progress = interrupted.effects[0].effect?.getComputedTiming().progress ?? 0;
       const offset = interrupted.from + (interrupted.to - interrupted.from) * progress;
       from = interrupted.origin + offset;
-      if (pending) pending.offset = offset;
       stop();
       resize.observe(main);
     }
@@ -237,6 +261,7 @@ function animateRightSidebar(main: HTMLElement) {
     previous = bounds;
     if (resized || !bounds.width) {
       closedRight = undefined;
+      discardSnapshot();
       return;
     }
     let space = from - bounds.right;
@@ -255,8 +280,10 @@ function animateRightSidebar(main: HTMLElement) {
       space = from - bounds.right;
     }
     closedRight = opening ? interrupted?.origin ?? from : bounds.right;
-    const snapshot = opening ? undefined : pending;
-    pending = undefined;
+    // The live slide may have advanced between capture and removal.
+    const snapshot = !opening && !visible && pending
+      ? { layer: pending.layer, offset: from - pending.origin } : undefined;
+    discardSnapshot();
     resize.disconnect();
     if (snapshot) document.body.append(snapshot.layer);
     motion = startSlide(main, {
@@ -308,7 +335,10 @@ function animateRightSidebar(main: HTMLElement) {
   watchPanel();
   resize.observe(main);
   const detach = [
-    listen(window, "resize", measure),
+    listen(window, "resize", () => {
+      discardSnapshot();
+      measure();
+    }),
     listen(window, "pointerdown", remember, true),
     listen(window, "click", remember, true),
     listen(window, "keydown", remember, true),
@@ -316,7 +346,7 @@ function animateRightSidebar(main: HTMLElement) {
   return () => {
     changes.disconnect();
     for (const remove of detach) remove();
-    window.clearTimeout(expiry);
+    discardSnapshot();
     if (main.isConnected) sendClose();
     stop();
   };

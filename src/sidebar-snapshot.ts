@@ -1,3 +1,26 @@
+type Clip = Pick<DOMRect, "top" | "right" | "bottom" | "left">;
+
+// Preserve the source aspect ratio so the browser applies the same crop
+// as the live player. Keep only the pixels needed at the displayed size.
+function captureFrame(node: HTMLVideoElement | HTMLCanvasElement, box: DOMRect, css: CSSStyleDeclaration) {
+  const video = node instanceof HTMLVideoElement;
+  const width = video ? node.videoWidth : node.width;
+  const height = video ? node.videoHeight : node.height;
+  if (!width || !height || (video && node.readyState < 2)) return;
+  const fit = css.objectFit;
+  const ratio = fit === "contain" ? Math.min : Math.max;
+  const scale = fit === "none" || fit === "scale-down" ? 1
+    : Math.min(1, ratio(box.width / width, box.height / height) * window.devicePixelRatio);
+  const frame = document.createElement("canvas");
+  frame.width = Math.max(1, Math.round(width * scale));
+  frame.height = Math.max(1, Math.round(height * scale));
+  frame.style.cssText = `display:block;width:100%;height:100%;border-radius:inherit;
+    object-fit:${fit};object-position:${css.objectPosition}`;
+  try { frame.getContext("2d")?.drawImage(node, 0, 0, frame.width, frame.height); }
+  catch { return; }
+  return frame;
+}
+
 // Spotify unmounts the sidebar before delivering the new grid dimensions.
 // Keep a noninteractive visual copy, isolated from Spotify's DOM queries.
 // Only copy visible boxes. Never mount another player, iframe or control.
@@ -12,19 +35,20 @@ export function capturePanel(panel: HTMLElement, offset = 0) {
     width:${rect.width / zoom}px;height:${rect.height / zoom}px;
     background:var(--spice-card,#121212);border-radius:8px`;
   const shadow = overlay.attachShadow({ mode: "closed" });
-  function copy(node: Element, parent: ShadowRoot | HTMLElement, origin: DOMRect) {
+  function copy(node: Element, parent: ShadowRoot | HTMLElement, origin: DOMRect, clip: Clip) {
+    if (node.matches("style,script,iframe,link,source")) return;
     const box = node.getBoundingClientRect();
     // A display:contents container has no box, but its children can be visible.
-    if (box.height && (box.bottom <= rect.top || box.top >= rect.bottom)) return;
-    if (node.matches("style,script,iframe,link,source")) return;
+    if ((box.height && (box.bottom <= clip.top || box.top >= clip.bottom)) ||
+        (box.width && (box.right <= clip.left || box.left >= clip.right))) return;
     const css = getComputedStyle(node);
     if (css.display === "none" || css.visibility === "hidden") return;
     if (css.display === "contents") {
       for (let child = node.firstElementChild; child; child = child.nextElementSibling)
-        copy(child, parent, origin);
+        copy(child, parent, origin, clip);
       return;
     }
-    if (!box.width || !box.height) return;
+    if (!box.width || !box.height || css.opacity === "0") return;
     const layer = document.createElement("div");
     const style = layer.style;
     style.cssText = `position:absolute;box-sizing:border-box;pointer-events:none;
@@ -41,33 +65,44 @@ export function capturePanel(panel: HTMLElement, offset = 0) {
     if (css.padding !== "0px") style.padding = css.padding;
     if (css.opacity !== "1") style.opacity = css.opacity;
     if (css.textOverflow !== "clip") style.textOverflow = css.textOverflow;
-    if (css.overflow !== "visible") style.overflow = css.overflow;
+    const cropX = css.overflowX !== "visible";
+    const cropY = css.overflowY !== "visible";
+    if (cropX) style.overflowX = "clip";
+    if (cropY) style.overflowY = "clip";
     if (css.zIndex !== "auto") style.zIndex = css.zIndex;
     parent.append(layer);
-    if (image) {
-      style.backgroundImage = `url(${JSON.stringify(node.currentSrc || node.src)})`;
-      style.backgroundSize = css.objectFit === "contain" ? "contain" : "cover";
-      style.backgroundPosition = "center";
+    if (image || (node instanceof HTMLVideoElement && node.readyState < 2 && node.poster)) {
+      const source = image ? node.currentSrc || node.src : node.poster;
+      if (!source) return;
+      style.backgroundImage = `url(${JSON.stringify(source)})`;
+      const fit = css.objectFit;
+      const natural = fit === "none" || (fit === "scale-down" && image &&
+        node.naturalWidth <= box.width / zoom && node.naturalHeight <= box.height / zoom);
+      style.backgroundSize = natural ? "auto" : fit === "fill" ? "100% 100%" : fit === "cover" ? "cover" : "contain";
+      style.backgroundPosition = css.objectPosition;
       style.backgroundRepeat = "no-repeat";
     } else if (node instanceof HTMLVideoElement || node instanceof HTMLCanvasElement) {
-      const frame = document.createElement("canvas");
-      frame.width = box.width;
-      frame.height = box.height;
-      frame.style.cssText = "width:100%;height:100%";
-      if (node instanceof HTMLCanvasElement ? node.width && node.height : node.readyState >= 2)
-        frame.getContext("2d")?.drawImage(node, 0, 0, frame.width, frame.height);
-      layer.append(frame);
+      const frame = captureFrame(node, box, css);
+      if (frame) layer.append(frame);
     } else if (node instanceof SVGSVGElement) {
       const icon = node.cloneNode(true) as SVGSVGElement;
       icon.style.cssText = `width:100%;height:100%;fill:${css.fill};stroke:${css.stroke}`;
       layer.append(icon);
     } else {
+      // Scrolled lists already have viewport-relative child coordinates.
+      // Clip them in place without introducing another scrollbar.
+      if (cropX || cropY) clip = {
+        left: cropX ? Math.max(clip.left, box.left) : clip.left,
+        right: cropX ? Math.min(clip.right, box.right) : clip.right,
+        top: cropY ? Math.max(clip.top, box.top) : clip.top,
+        bottom: cropY ? Math.min(clip.bottom, box.bottom) : clip.bottom,
+      };
       for (let child = (node.shadowRoot ?? node).firstChild; child; child = child.nextSibling) {
-        if (child instanceof Element) copy(child, layer, box);
+        if (child instanceof Element) copy(child, layer, box, clip);
         else if (child.nodeType === Node.TEXT_NODE) layer.append(child.textContent ?? "");
       }
     }
   }
-  copy(panel, shadow, rect);
+  copy(panel, shadow, rect, rect);
   return overlay;
 }
