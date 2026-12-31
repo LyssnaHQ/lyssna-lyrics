@@ -7,10 +7,14 @@ import { LyricAnimator } from "./lyssna/lyric-animator";
 import { useNewYear } from "./new-year";
 import { effectVolume, lowerNewYearMusic } from "./new-year-volume";
 import { assetLoader } from "./optional-assets";
+import { winterOffset } from "./seasonal-clock";
+import { splitGraphemes } from "./segmentation";
 import { preceding } from "./timeline";
 import asset from "./seasonal-asset.json";
 
-export const seasonalRuntime = { cappedFps, frameDue, LyricAnimator, preceding, effectVolume, lowerNewYearMusic };
+export const seasonalRuntime = {
+  cappedFps, frameDue, LyricAnimator, preceding, effectVolume, lowerNewYearMusic, winterOffset, splitGraphemes,
+};
 type Effects = typeof import("./seasonal-effects");
 type Props = Omit<Parameters<Effects["SeasonalEffects"]>[0], "season">;
 
@@ -42,7 +46,7 @@ export function preloadAdminEffects() {
 export function SeasonalEffects(props: Props) {
   const { view, settings, snowfall } = props;
   const enabled = settings.lyrics_new_year_countdown || settings.lyrics_new_year_fireworks;
-  const season = useNewYear(view, enabled);
+  const season = useNewYear(view, enabled, settings.seasonal_utc_offset);
   const active = snowfall || (enabled && !!season.midnight);
   const [effects, setEffects] = useState(() => loaded);
   useEffect(() => {

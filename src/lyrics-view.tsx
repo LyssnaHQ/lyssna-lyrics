@@ -191,7 +191,7 @@ export function LyricsView({ host, options, close, parent, view = window, fullsc
   });
   const lyrics = displayedPreview ?? foundLyrics.lyrics;
   const winter = useWinter(view, !!track && !narrating && !showCreator && settings.lyrics_snowfall,
-    settings.lyrics_snow_all, track?.id, foundLyrics.gimmicks?.winter);
+    settings, track?.id, foundLyrics.gimmicks?.winter);
   const waiting = !displayedPreview && foundLyrics.waiting;
   const missing = !lyrics && !waiting;
   const instrumental = !!lyrics?.instrumental;

@@ -12,6 +12,7 @@ export function graphemeSegments(text: string) {
 }
 
 export function splitGraphemes(text: string): string[] {
+  if (typeof Intl.Segmenter !== "function") return Array.from(text);
   const parts = graphemeSegments(text);
   return typeof parts === "string" ? text.split("") : Array.from(parts, part => part.segment);
 }

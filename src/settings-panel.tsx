@@ -4,6 +4,7 @@ import { readLocalJson, writeLocalJson } from "./local-storage";
 import { cancelEvent, cancelImmediateEvent, listen, preventDefault, stopPropagation } from "./listen";
 import { createIcon } from "./icon";
 import { previewSeason, useNewYear } from "./new-year";
+import { seasonalClockOptions } from "./seasonal-clock";
 import { Dropdown } from "./dropdown";
 import { dismissOnBackdrop } from "./backdrop";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
@@ -138,7 +139,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
   const [tab, setTab] = useState(initial.tab);
   const [submenu, setSubmenu] = useState(initial.submenu);
   const [query, setQuery] = useState("");
-  const { midnight: newYear, preview } = useNewYear(view, !creatorSections);
+  const { midnight: newYear, preview } = useNewYear(view, !creatorSections, settings.seasonal_utc_offset);
   const SeasonalIcon = newYear ? Firework : Snowflake;
   const pendingBadges = useSyncExternalStore(subscribeSettingsBadges, readSettingsBadges);
   const [badgeMenu, setBadgeMenu] = useState<{ category: Tab; x: number; y: number; trigger: HTMLButtonElement }>();
@@ -390,6 +391,15 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
         </div>
       </SettingRow>,
     ] : []],
+    ["Seasonal effects", "Timing", SlidersHorizontal, [
+      <SettingRow key="seasonal_utc_offset" label="Event time zone"
+        help="Automatic follows Spotify's clock. If it shows the wrong time, choose your current UTC offset for seasonal effects on this device."
+        keywords="clock timezone local time midnight countdown winter">
+        <Dropdown className="settings-select" aria-label="Event time zone"
+          value={settings.seasonal_utc_offset ?? "auto"} options={seasonalClockOptions()}
+          onChange={choice => change({ seasonal_utc_offset: choice === "auto" ? undefined : Number(choice) })} />
+      </SettingRow>,
+    ]],
     ["Seasonal effects", "Winter", Snowflake, [
       <SettingRow key="lyrics_snowfall" label="Snowfall" help="Choose which songs get winter effects during the winter event. Reduce motion keeps the snow still."
         keywords="snow snowflake winter christmas seasonal all songs off">

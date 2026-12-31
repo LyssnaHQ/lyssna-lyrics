@@ -1,6 +1,7 @@
 import { createElement, type ReactElement, type SVGProps } from "react";
 import flagSource from "../vendor/country-flag-icons-1.6.20/3x2.json?raw";
 import citySource from "./world-cities.json?raw";
+import { runtime } from "./seasonal-runtime";
 
 type Flag = (props: SVGProps<SVGSVGElement>) => ReactElement;
 export type Place = { name: string; Flag?: Flag };
@@ -31,6 +32,15 @@ function countryFlag(country: string) {
   return Flag;
 }
 
+function cityMidnight(year: number, newYear: number, timeZone: string) {
+  const minutes = runtime.winterOffset(newYear, timeZone);
+  if (minutes !== undefined) return newYear - minutes * 60_000;
+  const parts = new Intl.DateTimeFormat("en-US", { timeZone, timeZoneName: "longOffset" })
+    .formatToParts(newYear);
+  const offset = parts.find(part => part.type === "timeZoneName")?.value;
+  return offset ? Date.parse(year + "-01-01T00:00:00" + (offset.slice(3) || "Z")) : NaN;
+}
+
 // Resolve offsets once per year, including southern summer time. Both
 // previews and detached lyrics windows use the same city groupings.
 function cityOffsets(year: number) {
@@ -39,11 +49,7 @@ function cityOffsets(year: number) {
   const newYear = Date.UTC(year, 0, 1);
   for (const [timeZone, country, ...names] of cities) {
     try {
-      const parts = new Intl.DateTimeFormat("en-US", { timeZone, timeZoneName: "longOffset" })
-        .formatToParts(newYear);
-      const offset = parts.find(part => part.type === "timeZoneName")?.value;
-      if (!offset) continue;
-      const instant = Date.parse(year + "-01-01T00:00:00" + (offset.slice(3) || "Z"));
+      const instant = cityMidnight(year, newYear, timeZone);
       if (!Number.isFinite(instant)) continue;
       const time = instant - newYear;
       const places = groups.get(time) ?? [];

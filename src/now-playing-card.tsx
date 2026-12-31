@@ -30,7 +30,7 @@ export function NowPlayingCard({ host, panel, open, expand }: {
     (settings.lyrics_snow_frost || settings.lyrics_snow_glow);
   const data = useTrackLyrics(settings.lyrics_hide_npv ? null : track, duration, window, settings, host,
     { seasonal: winterEnabled && !settings.lyrics_snow_all });
-  const winter = useWinter(window, winterEnabled, settings.lyrics_snow_all, track?.id, data.gimmicks?.winter);
+  const winter = useWinter(window, winterEnabled, settings, track?.id, data.gimmicks?.winter);
   const hasLyrics = !!data.lyrics?.lines.length && !data.lyrics.instrumental;
   const replaceNative = !settings.lyrics_hide_npv && (hasLyrics || data.waiting);
   useLayoutEffect(() => {

@@ -9,7 +9,7 @@ import { isSongUri } from "./spotify-song";
 
 export async function exportSettings(settings: Settings) {
   const offsets = exportSongOffsets(settings.lyric_song_offsets, "backup");
-  const { recording_output: _device, ...portable } = settings;
+  const { recording_output: _device, seasonal_utc_offset: _offset, ...portable } = settings;
   const file: SettingsTransfer = {
     format: "lyssna-settings", version: 1, source: "standalone", exportedAt: new Date().toISOString(),
     standalone: { settings: {
@@ -39,7 +39,7 @@ const choices = {
 export function validatePreferences(input: Record<string, unknown>) {
   const patch: Record<string, unknown> = {};
   for (const [key, fallback] of Object.entries(defaults)) {
-    if (key === "recording_output") continue;
+    if (key === "recording_output" || key === "seasonal_utc_offset") continue;
     const value = key === "lyrics_apple_sync_preference"
       ? normalizeAppleSyncPreference(input[key], input.lyrics_prefer_apple_word_sync)
       : key === "apple_animated_artwork" ? normalizeAppleAnimatedArtwork(input[key], input.animated_covers)

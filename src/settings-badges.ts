@@ -27,6 +27,7 @@ const revisions: Record<string, BadgeRevision> = {
   "cloud-settings": updated(4),
   seasonal: updated(3),
   "seasonal-preview": newSeasonal,
+  seasonal_utc_offset: newSeasonal,
   lyrics_snowfall: updated(2, seasonal),
   lyrics_snow_density: newSeasonal,
   lyrics_snow_size: newSeasonal,

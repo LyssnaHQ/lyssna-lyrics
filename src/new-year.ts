@@ -1,9 +1,11 @@
-import { onVisibilityChange } from "./listen";
+import { listen, onVisibilityChange } from "./listen";
 import { createChangeListeners } from "./change-listeners";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { countdownSpan, knownCalendar, localGimmickTime, type SongGimmicks } from "./lyssna-gimmicks";
 import { cachedLyssnaProfile, lyssnaSessionIdentity, subscribeLyssnaAccount } from "./lyssna-account";
 import { readSeasonalCalendar, seasonalRefreshTime } from "./lyssna-provider";
+import { resetSeasonalZone } from "./seasonal-clock";
+import type { Settings } from "./settings";
 
 const { subscribe, notify } = createChangeListeners();
 type Preview = "snow" | "countdown" | "hour" | "half" | "midnight" | "fireworks";
@@ -50,7 +52,40 @@ export function applyWinterStatus(trackId: string, fits: boolean | null) {
   winterListeners.forEach(listener => listener(trackId, fits));
 }
 
-export function useWinter(view: Window, enabled: boolean, allSongs: boolean, trackId?: string, song?: SongGimmicks["winter"]) {
+/** A sleeping system can cross an event boundary while the browser timer
+ * stands still. Recheck the clock independently of calendar cache hits. */
+function useSeasonWindow(view: Window, from?: number, until?: number) {
+  const [revision, refresh] = useState(0);
+  const now = Date.now();
+  const active = from !== undefined && until !== undefined && from <= now && now < until;
+  const edge = active ? until : from !== undefined && now < from ? from : undefined;
+  useEffect(() => {
+    if (from === undefined || until === undefined) return;
+    let timer = 0;
+    function check() {
+      view.clearTimeout(timer);
+      if (view.document.hidden) return;
+      resetSeasonalZone();
+      refresh(n => n + 1);
+    }
+    if (edge !== undefined && !view.document.hidden) {
+      const left = edge - Date.now();
+      // Bound the delay after a clock change even if Spotify never loses focus.
+      timer = view.setTimeout(check, Math.max(0, Math.min(left, left <= 86_400_000 ? 60_000 : 3_600_000)));
+    }
+    const stopVisibility = onVisibilityChange(check, view.document);
+    const stopFocus = listen(view, "focus", check);
+    return () => {
+      view.clearTimeout(timer);
+      stopVisibility();
+      stopFocus();
+    };
+  }, [view, from, until, edge, revision]);
+  return active;
+}
+
+export function useWinter(view: Window, enabled: boolean, settings: Settings, trackId?: string, song?: SongGimmicks["winter"]) {
+  const { lyrics_snow_all: allSongs, seasonal_utc_offset: offset } = settings;
   const simulated = useSyncExternalStore(subscribe, getPreview);
   // Keep the confirmed change for this play even if a lyrics cache still has the old flag.
   const [saved, setSaved] = useState<{ trackId: string; fits: boolean }>();
@@ -64,19 +99,11 @@ export function useWinter(view: Window, enabled: boolean, allSongs: boolean, tra
   }, [trackId]);
   const fits = saved && saved.trackId === trackId ? saved.fits : song?.fits;
   const calendar = useSeasonalCalendar(view, enabled && (allSongs || !!fits) && !song);
-  const [revision, refresh] = useState(0);
   const winter = song ?? calendar?.winter;
-  const applies = enabled && winter && (allSongs || fits);
-  const start = applies ? localGimmickTime(winter.starts) : NaN;
-  const end = applies ? localGimmickTime(winter.ends) : NaN;
-  const now = Date.now();
-  const edge = now < start ? start : now < end ? end : undefined;
-  useEffect(() => {
-    if (!edge) return;
-    const timer = view.setTimeout(() => refresh(n => n + 1), Math.max(0, Math.min(86_400_000, edge - Date.now())));
-    return () => view.clearTimeout(timer);
-  }, [view, edge, revision]);
-  return enabled && (simulated?.mode === "snow" || (start <= now && now < end));
+  const applies = enabled && (allSongs || fits) && winter;
+  const active = useSeasonWindow(view, applies ? localGimmickTime(applies.starts, offset) : undefined,
+    applies ? localGimmickTime(applies.ends, offset) : undefined);
+  return enabled && (simulated?.mode === "snow" || active);
 }
 
 function useSeasonalCalendar(view: Window, enabled: boolean) {
@@ -105,29 +132,17 @@ function useSeasonalCalendar(view: Window, enabled: boolean) {
   return enabled ? calendar : undefined;
 }
 
-export function useNewYear(view: Window, enabled = true) {
+export function useNewYear(view: Window, enabled: boolean, offset?: number) {
   const simulated = useSyncExternalStore(subscribe, getPreview);
   const event = useSeasonalCalendar(view, enabled && !simulated)?.new_year;
-  const [, update] = useState(0);
-  const countdown = event?.fits ? event.countdown_to : undefined;
-  const { from, until } = event && countdown ? countdownSpan(event, localGimmickTime(countdown)) : { from: NaN, until: NaN };
-  const now = Date.now();
-  const on = from <= now && now < until;
-  const edge = now < from ? from : on ? until : undefined;
-  useEffect(() => {
-    if (!edge) return;
-    let timer = 0;
-    // Long waits go in steps: timers cap out, and stand still during sleep.
-    function wait() {
-      const left = edge! - Date.now();
-      if (left <= 0) update(n => n + 1);
-      else timer = view.setTimeout(wait, Math.min(left, 3_600_000));
-    }
-    wait();
-    return () => view.clearTimeout(timer);
-  }, [view, edge]);
-  const target = simulated?.midnight ?? (on && countdown ? localGimmickTime(countdown) : 0);
-  const year = simulated ? new Date(target - 1).getFullYear() + 1 : new Date(target).getFullYear();
-  const utc = simulated?.utc ?? (target ? target - new Date(year, 0, 1).getTimezoneOffset() * 60_000 : 0);
-  return { midnight: target, year, utc, preview: simulated?.mode };
+  const span = countdownSpan(event, offset);
+  const active = useSeasonWindow(view, span?.from, span?.until);
+  if (simulated) {
+    const { midnight, mode: preview } = simulated;
+    const year = new Date(midnight - 1).getFullYear() + 1;
+    const utc = simulated.utc ?? (midnight ? midnight - new Date(year, 0, 1).getTimezoneOffset() * 60_000 : 0);
+    return { midnight, year, utc, preview };
+  }
+  const utc = active && span ? span.utc : 0;
+  return { midnight: active && span ? span.midnight : 0, year: new Date(utc).getUTCFullYear(), utc, preview: undefined };
 }

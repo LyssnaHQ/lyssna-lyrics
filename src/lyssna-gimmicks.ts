@@ -1,18 +1,35 @@
 import { isBoolean, isString } from "./value-types";
 import { removeLocal, readLocalJson, writeLocalJson } from "./local-storage";
+import { winterOffset } from "./seasonal-clock";
+
 type GimmickState = { fits: boolean; starts: string; ends: string; countdown_to?: string };
 export type SongGimmicks = { winter?: GimmickState; new_year?: GimmickState };
 
-export function localGimmickTime(value: string) {
-  return /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/.test(value) ? Date.parse(value) : NaN;
+function utcTime(value: string) {
+  return /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/.test(value) ? Date.parse(value + "Z") : NaN;
+}
+
+// Interpret calendar fields as local time, including the zone's offset on the
+// event date. A fixed offset takes precedence, including an explicit UTC.
+function wallTime(utc: number, offsetMinutes?: number) {
+  if (!Number.isFinite(utc)) return NaN;
+  const offset = offsetMinutes ?? winterOffset(utc);
+  if (offset !== undefined) return utc - offset * 60_000;
+  const date = new Date(utc);
+  return new Date(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate(),
+    date.getUTCHours(), date.getUTCMinutes(), date.getUTCSeconds()).getTime();
+}
+
+export function localGimmickTime(value: string, offsetMinutes?: number) {
+  return wallTime(utcTime(value), offsetMinutes);
 }
 
 function gimmick(value: unknown): GimmickState | undefined {
   if (!value || typeof value !== "object") return;
   const { fits, starts, ends, countdown_to } = value as Partial<GimmickState>;
   if (!isBoolean(fits) || !isString(starts) || !isString(ends) ||
-      !(localGimmickTime(ends) > localGimmickTime(starts))) return;
-  return { fits, starts, ends, countdown_to: isString(countdown_to) && Number.isFinite(localGimmickTime(countdown_to))
+      !(utcTime(ends) > utcTime(starts))) return;
+  return { fits, starts, ends, countdown_to: isString(countdown_to) && Number.isFinite(utcTime(countdown_to))
     ? countdown_to : undefined };
 }
 
@@ -25,15 +42,17 @@ export function parseSongGimmicks(value: unknown): SongGimmicks | undefined {
 }
 
 const hour = 3_600_000;
-// Cache only the global end. The local midnight can change with the time zone.
-const seasonEnds = new WeakMap<Pick<GimmickState, "ends">, number>();
-export function countdownSpan(event: Pick<GimmickState, "ends">, midnight: number) {
-  let until = seasonEnds.get(event);
-  if (until === undefined) {
-    until = Date.parse(event.ends + "Z") + 12 * hour;
-    seasonEnds.set(event, until);
+// Keep the world schedule independent of the listener's time zone.
+const anchors = new WeakMap<GimmickState, { utc: number; until: number }>();
+export function countdownSpan(event: GimmickState | undefined, offsetMinutes?: number) {
+  if (!event?.fits || !event.countdown_to) return;
+  let anchor = anchors.get(event);
+  if (!anchor) {
+    anchor = { utc: utcTime(event.countdown_to), until: utcTime(event.ends) + 12 * hour };
+    anchors.set(event, anchor);
   }
-  return { from: midnight - 24 * hour, until };
+  const midnight = wallTime(anchor.utc, offsetMinutes);
+  return { midnight, from: midnight - 24 * hour, until: anchor.until, utc: anchor.utc };
 }
 
 const calendarKey = "lyssna-seasonal-calendar";

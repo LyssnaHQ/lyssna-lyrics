@@ -3,6 +3,7 @@ import { isBoolean } from "./value-types";
 import { readLocal, writeLocalJson } from "./local-storage";
 import { applySourcePreferences, offsetDefaults, sourceDefaults } from "./lyric-lookup-settings";
 import { readSettingsRecord, settingsKey, type StoredSettings } from "./settings-record";
+import { seasonalOffset } from "./seasonal-clock";
 import { cleanAnimatorValues, cleanSavedPresets, type AnimatorSettings } from "./lyssna/animator-tuning";
 import type { WordFilter } from "./lyssna/word-filter";
 
@@ -71,6 +72,7 @@ export const defaults = {
     romaji_as_written: true,
     lyrics_translations: false,
   }),
+  seasonal_utc_offset: undefined as number | undefined,
   lyrics_translate: true,
   ...synced({
     lyrics_translation_below: true,
@@ -227,6 +229,7 @@ export function readSettings(): Settings {
   try {
     const saved = readSettingsRecord();
     const settings = mergeSettings(saved);
+    settings.seasonal_utc_offset = seasonalOffset(saved.seasonal_utc_offset);
     // Snowfall used to control all seasonal effects.
     settings.lyrics_new_year_countdown = saved.lyrics_new_year_countdown ?? settings.lyrics_snowfall;
     settings.lyrics_new_year_fireworks = saved.lyrics_new_year_fireworks ?? settings.lyrics_snowfall;
