@@ -41,9 +41,13 @@ function label(offset: number) {
   return `UTC${offset < 0 ? "-" : "+"}${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, "0")}`;
 }
 
+export function eventOffset(time: number, override?: number) {
+  return override ?? winterOffset(time) ?? -new Date(time).getTimezoneOffset();
+}
+
 export function seasonalClockOptions() {
   return [
-    ["auto", `Automatic (${label(winterOffset(Date.now()) ?? -new Date().getTimezoneOffset())})`] as const,
+    ["auto", `Automatic (${label(eventOffset(Date.now()))})`] as const,
     ...offsets.map(offset => [offset, label(offset)] as const),
   ];
 }

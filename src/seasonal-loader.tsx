@@ -8,7 +8,7 @@ import { LyricAnimator } from "./lyssna/lyric-animator";
 import { useNewYear } from "./new-year";
 import { effectVolume, lowerNewYearMusic } from "./new-year-volume";
 import { assetLoader } from "./optional-assets";
-import { winterOffset } from "./seasonal-clock";
+import { eventOffset, winterOffset } from "./seasonal-clock";
 import { splitGraphemes } from "./segmentation";
 import { preceding } from "./timeline";
 import asset from "./seasonal-asset.json";
@@ -54,7 +54,7 @@ export function SeasonalEffects(props: Props) {
     logDiagnostic?.("lyrics", "seasonal-effects", {
       countdown: settings.lyrics_new_year_countdown, fireworks: settings.lyrics_new_year_fireworks,
       spotifyOffsetMinutes: -new Date().getTimezoneOffset(),
-      eventOffsetMinutes: settings.seasonal_utc_offset ?? winterOffset(Date.now()) ?? -new Date().getTimezoneOffset(),
+      eventOffsetMinutes: eventOffset(Date.now(), settings.seasonal_utc_offset),
       active: !!season.midnight, loaded: !!effects, hidden: view.document.hidden,
     });
   }), [settings, season.midnight, effects, view]);

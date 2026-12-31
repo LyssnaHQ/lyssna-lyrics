@@ -1,10 +1,11 @@
 import { isString } from "./value-types";
 import { focusWithoutScroll } from "./focus";
 import { readLocalJson, writeLocalJson } from "./local-storage";
-import { cancelEvent, cancelImmediateEvent, listen, preventDefault, stopPropagation } from "./listen";
+import { cancelEvent, cancelImmediateEvent, listen, onVisibilityChange, preventDefault, stopPropagation } from "./listen";
 import { createIcon } from "./icon";
 import { previewSeason, useNewYear } from "./new-year";
-import { seasonalClockOptions } from "./seasonal-clock";
+import { eventOffset, seasonalClockOptions } from "./seasonal-clock";
+import { localDate } from "./local-date";
 import { Dropdown } from "./dropdown";
 import { dismissOnBackdrop } from "./backdrop";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
@@ -107,6 +108,26 @@ function writePlace(place: Place) {
 }
 
 const sourceSearch = Object.values(lyricSources).flatMap(({ name, help }) => [name, help]).join(" ");
+
+const formatEventTime = localDate({ dateStyle: "medium", timeStyle: "short", timeZone: "UTC" });
+
+function EventTime({ view, offset }: { view: Window; offset?: number }) {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    let timer = 0;
+    function update() {
+      view.clearTimeout(timer);
+      if (view.document.hidden) return;
+      const time = Date.now();
+      setNow(time);
+      timer = view.setTimeout(update, 60_000 - time % 60_000);
+    }
+    update();
+    const stop = onVisibilityChange(update, view.document);
+    return () => { view.clearTimeout(timer); stop(); };
+  }, [view]);
+  return <time>{formatEventTime(now + eventOffset(now, offset) * 60_000)}</time>;
+}
 
 export function SettingsPanel({ host, settings, change, close, options, track, view = window, developerMode, initialSubmenu, removeRecording, canvasFrame, creatorSections, controlsAction }: {
   host: Host;
@@ -393,8 +414,8 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
     ] : []],
     ["Seasonal effects", "Timing", SlidersHorizontal, [
       <SettingRow key="seasonal_utc_offset" label="Event time zone"
-        help="Automatic follows Spotify's clock. If it shows the wrong time, choose your current UTC offset for seasonal effects on this device."
-        keywords="clock timezone local time midnight countdown winter">
+        help={<>The event clock reads <EventTime view={view} offset={settings.seasonal_utc_offset} />. If this differs from your local time, choose your UTC offset for this device.</>}
+        keywords="clock timezone local time date midnight countdown winter utc offset automatic">
         <Dropdown className="settings-select" aria-label="Event time zone"
           value={settings.seasonal_utc_offset ?? "auto"} options={seasonalClockOptions()}
           onChange={choice => change({ seasonal_utc_offset: choice === "auto" ? undefined : Number(choice) })} />
