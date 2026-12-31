@@ -1,5 +1,27 @@
 # Lyssna Lyrics patch notes
 
+## v2.0.0-d0d119f2
+
+### ✨ Highlights
+
+- The **Lyssna Lyrics** plugin file is 78% smaller than in 1.9.2, down from 3.89 MB to 0.85 MB. Spotify can reuse cached fonts across updates.
+- **Now Playing** opens more smoothly with **Slide sidebars**. The header, player controls, and right margin stay in place as the panel slides. Turn it on under **Settings > Appearance > Interface**.
+
+### 🎤 Lyrics
+
+- Animated artwork uses less GPU time when you open or close a sidebar.
+- **Space Gravity** keeps floating words visible until their fade finishes.
+
+### ✍️ TTML Creator
+
+- Long drafts respond faster when you edit a line or play back word timings.
+- Recording can recover missing audio at the start of a take, across pauses, and after repeated dropouts. Retries wait for Spotify to reach the requested position.
+
+### 🛠️ Fixes
+
+- Quickly clicking **Now Playing** again or pressing **Escape** during a slide no longer makes the panel jump back when Spotify changes its width.
+- With **Disable Peek** on, the Now Playing button responds again when Spotify restores a missing or temporarily disabled control.
+
 ## v1.9.2
 
 ### Lyssna Lyrics 1.9.2 is out 🎉
