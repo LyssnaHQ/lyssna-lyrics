@@ -337,8 +337,8 @@ export function LyricsView({ host, options, close, parent, view = window, fullsc
   const instrumentalCanvasAllowed = instrumental && !narrow && !settings.lyrics_hide_artwork &&
     !settings.reduce_motion && !motionPreference(view).matches;
   const canvasEnabled = settings.canvas_lyrics && !hideArtwork && (!coverOnly || instrumentalCanvasAllowed);
-  const queuedCanvas = useQueuedCanvas(host, view, trackId, settings.canvas_lyrics && !settings.lyrics_hide_artwork &&
-    !showCreator && !narrating && !localPlayback && !settings.reduce_motion && (playing || !trackId));
+  const queuedCanvas = useQueuedCanvas(host, view, trackId, playing, settings.canvas_lyrics && !settings.lyrics_hide_artwork &&
+    !showCreator && !narrating && !localPlayback && !settings.reduce_motion);
   const canvasInfo = useCanvas(host, trackId, canvasEnabled, queuedCanvas.promoted);
   const [unavailableCanvas, setUnavailableCanvas] = useState<CanvasInfo>();
   const [unavailableMotion, setUnavailableMotion] = useState<ReadyMotionCover>();
@@ -362,7 +362,12 @@ export function LyricsView({ host, options, close, parent, view = window, fullsc
     ? canvasFrame.seconds : undefined;
   useEffect(() => { setCanvasFrame((frame) => frame?.video === canvasVideo ? frame : undefined); }, [canvasVideo]);
   useEffect(() => setUnavailableCanvas(undefined), [track?.id, canvasEnabled]);
-  useLayoutEffect(() => { onSidebarCover?.(displayedCanvas ? track?.cover : undefined); }, [displayedCanvas, track?.cover, onSidebarCover]);
+  const holdingCanvas = !track && !!queuedCanvas.next;
+  const sidebarCover = displayedCanvas ? cover : undefined;
+  useLayoutEffect(() => {
+    // Avoid briefly restoring a tall native Canvas between square covers.
+    if (!holdingCanvas) onSidebarCover?.(sidebarCover);
+  }, [holdingCanvas, sidebarCover, onSidebarCover]);
   const background = settings.lyrics_background;
   const artistUri = track?.artistUri;
   const albumUri = track?.albumUri;

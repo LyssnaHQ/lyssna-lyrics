@@ -10,12 +10,14 @@ import { useCanvas } from "./spotify-artwork";
 
 /** Keep one paused Canvas in the same view as the playing track. Wait for
  * skips and queue edits to settle before opening another media source. */
-export function useQueuedCanvas(host: Host, view: Window, trackId: string | undefined, enabled: boolean) {
+export function useQueuedCanvas(host: Host, view: Window, trackId: string | undefined, playing: boolean, enabled: boolean) {
   const [queued, setQueued] = useState<{ from: string; id: string }>();
   const candidate = useCommittedRef(queued);
   const [staged, attach] = useState<HTMLVideoElement | null>(null);
   const gapVideo = !trackId ? staged : null;
-  const watching = enabled && !!(trackId || gapVideo);
+  // Let sync distinguish an ordinary pause from a pending promotion
+  // before dropping a candidate already attached to this view.
+  const watching = enabled && (trackId ? playing || !!queued : !!gapVideo);
   useEffect(() => {
     if (!watching) return setQueued(undefined);
     const from = trackId;
