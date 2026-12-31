@@ -803,6 +803,7 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 7b4e164f | Cap the main view during slide reversal | 845,223 | 602.19 |
 | 3dd250cf | Keep Spotify controls fixed during sidebar slides | 846,099 | 602.82 |
 | bda1e78d | Reuse artwork buffers during sidebar slides | 845,811 | 602.54 |
+| 9049dd5e | Follow Spotify's live panel width and preserve sidebar clicks | 846,315 | 602.96 |
 
 ## Clean builds at 6761838c
 
@@ -3103,6 +3104,13 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - In 84 alternating pairs with 550 ms captures across 12 combinations of artwork and actions, the final build reduced median browser task time in all 12 and individual time in 79 pairs. At seven pairs each, still artwork took 76.88 vs 62.67 ms on open, 73.19 vs 60.17 on close and 69.62 vs 65.57 on Escape. At full motion the figures were 76.70 vs 66.00, 68.50 vs 63.32 and 70.45 vs 65.72. At a 15 fps cap, opens drew 21 vs 8 frames and closes drew 20 vs 8. All 84 new slides changed the backing resolution once. Old medians were 18 on open and 17 on close. All 168 cases ended with the expected panel size and WebGL viewport.
 - bda1e78d private module 588,548 bytes, gzip 422,270, Brotli quality 5 at 420,062. The hosted Brotli response grew 223 bytes to 420,644 despite the smaller module. Same cached panels at 213,420 bytes. The downloaded private bundle matched local SHA-256. Clean regular build matched byte for byte. Beat Saber and Events built successfully.
 - Replacing the sidebar within 100 ms of a host close during the artwork captures sometimes caused a later click to act on stale state. The visual comparisons above let the host confirm before the next sample. Follow up with separate rapid host changes and input handling.
+
+## Now Playing width changes and input handling
+
+- 9049dd5e starts the layout and panel animations together. The open endpoint tracks the live grid item. Across five alternating opens per version in an offline Chromium 161 Spotify layout, median first and largest steps for the 420 px panel changed from 30.36 and 44.53 px to 0.97 and 36.80 px. With 420 panel rows and responsive lyrics, those steps changed from 30.36 and 44.53 px to 3.09 and 36.80 px. With native Peek the largest step fell from 40.38 to 33.34 px. Median task time for native Peek rose from 75.28 to 76.99 ms. No speed claim for that path.
+- A panel that changed from 280 to 420 px on the second frame previously moved 152.86 px in one step. Its largest step became 36.78 px. A temporary zero width no longer caused a ResizeObserver warning. Reversing with Escape now uses the updated width. The worst step across 12 such interruptions fell from 387.48 to 36.80 px. The header and player stayed fixed.
+- Replacing the outer grid item used to interrupt a close or overlap the main view for a frame. The animation now follows the same content through a replacement. All 27 wrapper and button replacement recordings ended as requested, as did 28 rapid click sequences, 19 host changes and 14 delayed responses. The new observer watches the visibility path to the panel. A 96-attribute row update no longer sent the sidebar controller 96 records. In an isolated observer comparison the median time for the batch fell from 89.05 to 21.21 microseconds.
+- The 288 paused frames kept the outer gutter clear. A separate 336-frame recording with unpaused animations showed a one-pixel antialiased edge in 64 frames. None went farther. These measurements use the extracted desktop grid styles with simulated controls. The live Spotify panel was closed during inspection.
 
 ## Follow-up measurements
 
