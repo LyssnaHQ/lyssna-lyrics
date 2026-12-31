@@ -5,7 +5,7 @@ import type { Host } from "./host";
 import { findNowPlaying } from "./now-playing";
 import { cancelImmediateEvent, listen } from "./listen";
 import { motionPreference } from "./motion-preference";
-import { slideOffset, startSlide, type Slide } from "./sidebar-slide";
+import { startSlide, type Slide } from "./sidebar-slide";
 import { capturePanel } from "./sidebar-snapshot";
 
 const panelClose = HIDE_BUTTON_SELECTOR + ",button[data-testid=PanelHeader_CloseButton]";
@@ -75,7 +75,10 @@ function animateRightSidebar(main: HTMLElement, readPanel: Host["rightSidebarPan
   const grid = placement?.layout;
   const zoom = () => (placement?.mainSlot ?? main).currentCSSZoom || 1;
   const measure = () => checkLayout();
-  const resize = new ResizeObserver(measure);
+  const resize = new ResizeObserver(() => {
+    motion?.syncWidth();
+    if (!motion || motion.releasing) measure();
+  });
   const changes = new MutationObserver(onChange);
   const handoff = new MutationObserver(records => {
     if (motion?.panel && records.some(record => record.type === "childList")) watchHandoff(motion.panel);
@@ -90,6 +93,7 @@ function animateRightSidebar(main: HTMLElement, readPanel: Host["rightSidebarPan
   let pending: Snapshot | undefined;
   let expiry = 0;
   let checkFrame = 0;
+  let observeFrame = 0;
   let releaseTimer = 0;
 
   function discardSnapshot() {
@@ -104,14 +108,26 @@ function animateRightSidebar(main: HTMLElement, readPanel: Host["rightSidebarPan
     return true;
   }
 
+  function watchSize() {
+    resize.disconnect();
+    window.cancelAnimationFrame(observeFrame);
+    // ResizeObserver may have started the slide. Switch to its sibling
+    // targets on a fresh frame, outside the current resize delivery.
+    observeFrame = window.requestAnimationFrame(() => {
+      if (!motion) return resize.observe(main);
+      if (motion.panel) resize.observe(motion.panel);
+      if (motion.navigation) resize.observe(motion.navigation);
+    });
+  }
+
   function stop() {
     resize.disconnect();
+    window.cancelAnimationFrame(observeFrame);
     handoff.disconnect();
     window.clearTimeout(releaseTimer);
     window.cancelAnimationFrame(checkFrame);
     checkFrame = 0;
     if (!motion) return;
-    motion.library?.disconnect();
     for (const effect of motion.effects) {
       effect.onfinish = null;
       effect.cancel();
@@ -124,7 +140,7 @@ function animateRightSidebar(main: HTMLElement, readPanel: Host["rightSidebarPan
   function settle() {
     stop();
     previous = main.getBoundingClientRect();
-    resize.observe(main);
+    watchSize();
   }
 
   function changedPanel(panel: HTMLElement) {
@@ -170,7 +186,6 @@ function animateRightSidebar(main: HTMLElement, readPanel: Host["rightSidebarPan
     motion.effects[0].onfinish = null;
     // Wait for the host's actual removal or collapse. Some wrappers stay
     // mounted. A missed click must never leave the last frame pinned.
-    resize.observe(panel);
     scheduleLayout();
     releaseTimer = window.setTimeout(() => {
       if (!main.isConnected || !motion?.panel || rightPanel(main) !== motion.panel) return settle();
@@ -191,6 +206,7 @@ function animateRightSidebar(main: HTMLElement, readPanel: Host["rightSidebarPan
     const distance = Math.max(0, target - origin);
     const to = button ? distance : 0;
     motion = startSlide(main, { origin, from, to, panel, distance });
+    watchSize();
     if (button) {
       motion.button = button;
       if (panel.contains(button) && button.matches(panelClose))
@@ -266,9 +282,10 @@ function animateRightSidebar(main: HTMLElement, readPanel: Host["rightSidebarPan
           button?.matches(nowPlayingAction)))) return;
     discardSnapshot();
     const moving = motion?.panel === panel ? motion : undefined;
-    const offset = moving ? slideOffset(moving, main) : 0;
-    const origin = moving?.origin ?? main.getBoundingClientRect().right;
-    pending = { layer: capturePanel(panel, offset), panel, content, origin, button };
+    moving?.syncWidth();
+    const right = main.getBoundingClientRect().right;
+    const origin = moving?.origin ?? right;
+    pending = { layer: capturePanel(panel, right - origin), panel, content, origin, button };
     expiry = window.setTimeout(discardSnapshot, 1800);
     scheduleLayout();
   }
@@ -286,7 +303,7 @@ function animateRightSidebar(main: HTMLElement, readPanel: Host["rightSidebarPan
       }
       return;
     }
-    const visible = motion || pending ? rightPanel(main) : null;
+    const visible = motion || pending ? rightPanel(main, !!motion?.panel && !motion.releasing) : null;
     // The host can restore a different panel before our close is sent or
     // in a replacement slot. Give it the remaining travel from this frame.
     if (motion?.closing && visible && changedPanel(visible)) return slideLive(visible);
@@ -311,7 +328,7 @@ function animateRightSidebar(main: HTMLElement, readPanel: Host["rightSidebarPan
       const offset = interrupted.from + (interrupted.to - interrupted.from) * progress;
       from = interrupted.origin + offset;
       stop();
-      resize.observe(main);
+      watchSize();
     }
     let bounds = main.getBoundingClientRect();
     const resized = previous.left !== bounds.left;
@@ -350,12 +367,12 @@ function animateRightSidebar(main: HTMLElement, readPanel: Host["rightSidebarPan
     const snapshot = !opening && !visible && pending
       ? { layer: pending.layer, offset: from - pending.origin } : undefined;
     discardSnapshot();
-    resize.disconnect();
     if (snapshot) document.body.append(snapshot.layer);
     motion = startSlide(main, {
       origin: bounds.right, from: space, panel, snapshot,
       distance: interrupted ? interrupted.origin - bounds.right : undefined,
     });
+    watchSize();
     motion.effects[0].onfinish = settle;
   }
 
@@ -367,15 +384,12 @@ function animateRightSidebar(main: HTMLElement, readPanel: Host["rightSidebarPan
   // its controls. Move the running effect before the replacement is painted.
   function reattachPanel() {
     if (!motion?.panel || motion.panel.isConnected || !motion.content?.isConnected) return;
-    const panel = rightPanel(main);
+    const panel = rightPanel(main, !motion.releasing);
     const effect = motion.effects.at(-1)?.effect;
     if (!panel?.contains(motion.content) || !(effect instanceof KeyframeEffect) || effect.target !== motion.panel) return;
     effect.target = panel;
-    if (motion.releasing) {
-      resize.unobserve(motion.panel);
-      resize.observe(panel);
-    }
     motion.panel = panel;
+    watchSize();
     watchHandoff(panel);
   }
 
