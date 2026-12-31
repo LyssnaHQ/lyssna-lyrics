@@ -30,6 +30,7 @@ function closesPanel(button: HTMLButtonElement) {
 
 const hiddenPeek = ".Root__right-sidebar-collapsed, [data-spotify-plus-peek-hidden=true], .Root__right-sidebar-peekContent[aria-hidden=true]";
 const slideAttribute = "data-lyssna-sidebar-slide";
+const nativeCinema = "[data-cinema-npv-duringEnter], [data-cinema-npv-postEnter], [data-cinema-npv-preExit]";
 
 function rightPanel(main: HTMLElement, revealing = false) {
   const panel = document.querySelector<HTMLElement>(".lyssna-review-sidebar:not(.floating)") ??
@@ -97,6 +98,7 @@ function animateRightSidebar(main: HTMLElement) {
     window.cancelAnimationFrame(checkFrame);
     checkFrame = 0;
     if (!motion) return;
+    motion.library?.disconnect();
     for (const effect of motion.effects) {
       effect.onfinish = null;
       effect.cancel();
@@ -175,7 +177,7 @@ function animateRightSidebar(main: HTMLElement) {
         node.matches("dialog[open], [aria-modal=true], [role=dialog], [role=menu]"))) return;
     const button = keyboard ? undefined : path.find((node): node is HTMLButtonElement =>
       node instanceof HTMLButtonElement && node.matches(controls));
-    if (!keyboard && !button) return;
+    if ((!keyboard && !button) || main.closest(nativeCinema)) return;
     if (motion?.releasing) {
       if (event.type === "click" && button?.matches(nativeControls) &&
           motion.panel && rightPanel(main) === motion.panel) slideLive(button, motion.panel, true);
@@ -267,7 +269,7 @@ function animateRightSidebar(main: HTMLElement) {
     let bounds = main.getBoundingClientRect();
     const resized = previous.left !== bounds.left;
     previous = bounds;
-    if (resized || !bounds.width) {
+    if (resized || !bounds.width || main.closest(nativeCinema)) {
       closedRight = undefined;
       discardSnapshot();
       return;

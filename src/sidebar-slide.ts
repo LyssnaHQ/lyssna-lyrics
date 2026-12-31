@@ -16,6 +16,7 @@ export type Slide = {
   content?: Element | null;
   width: number;
   copy?: HTMLElement;
+  library?: ResizeObserver;
 };
 
 type SlideOptions = {
@@ -49,6 +50,8 @@ export function startSlide(main: HTMLElement, {
   const options = distance === undefined ? timing : remainingTiming(to - from, distance);
   const placement = findSidebarLayout(main);
   const slot = placement?.mainSlot ?? main;
+  const navigation = placement?.layout.querySelector(":scope > .Root__nav-bar");
+  const initialLeft = navigation ? slot.getBoundingClientRect().left : 0;
   const zoom = slot.currentCSSZoom || 1;
   const width = parseFloat(getComputedStyle(slot).width);
   // The closed edge follows the viewport. The open edge follows the
@@ -66,7 +69,22 @@ export function startSlide(main: HTMLElement, {
     // contribute an intrinsic minimum width to Spotify's grid.
     return { width: shifted ? `calc(0% + ${limit})` : "100%" };
   };
-  const effects = [slot.animate([size(from, movingStart), size(to, movingEnd)], options)];
+  const widths = (delta: number) => [size(from - delta, movingStart), size(to - delta, movingEnd)];
+  const effects = [slot.animate(widths(0), options)];
+  let library: ResizeObserver | undefined;
+  const widthEffect = effects[0].effect;
+  if (navigation && widthEffect instanceof KeyframeEffect) {
+    // The percentage endpoint follows the grid. Keep the viewport-based
+    // endpoint aligned too if Library changes width during this slide.
+    let previousLeft = initialLeft;
+    library = new ResizeObserver(() => {
+      const left = slot.getBoundingClientRect().left;
+      if (left === previousLeft || !slot.isConnected) return;
+      previousLeft = left;
+      widthEffect.setKeyframes(widths(left - initialLeft));
+    });
+    library.observe(navigation);
+  }
   if (panel && placement) {
     const crop = { overflowX: "clip" };
     effects.push(placement.layout.animate([crop, crop], options));
@@ -97,7 +115,7 @@ export function startSlide(main: HTMLElement, {
   const start = performance.now();
   for (const effect of effects) effect.startTime = start;
   return {
-    effects, origin, from, to, panel, content: panel?.firstElementChild,
+    effects, origin, from, to, panel, library, content: panel?.firstElementChild,
     width: edge?.width ?? 0, copy: snapshot?.layer,
   };
 }
