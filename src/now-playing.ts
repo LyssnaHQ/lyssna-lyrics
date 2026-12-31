@@ -257,11 +257,25 @@ export function nowPlayingArtistCard(host: Host) {
 }
 
 function nowPlayingArtwork(setOverlay: (surface: HTMLElement | null) => void) {
-  let shown: { surface: HTMLElement; cover: string; image: HTMLImageElement; clear(): void } | undefined;
+  let shown: { surface: HTMLElement; cover: string; image: HTMLImageElement } | undefined;
+
+  function update() {
+    if (!shown?.image.complete) return;
+    const { surface, image } = shown;
+    const ready = !!image.naturalWidth && image.parentElement === surface;
+    surface.classList.toggle("lyssna-npv-album-artwork", ready);
+    setOverlay(ready ? surface : null);
+  }
 
   function clear() {
-    shown?.clear();
+    if (!shown) return;
+    const { surface, image } = shown;
     shown = undefined;
+    image.removeEventListener("load", update);
+    image.removeEventListener("error", update);
+    surface.classList.remove("lyssna-npv-album-artwork");
+    image.remove();
+    setOverlay(null);
   }
 
   return {
@@ -270,29 +284,24 @@ function nowPlayingArtwork(setOverlay: (surface: HTMLElement | null) => void) {
       const surface = canvas?.closest<HTMLElement>(`div:has(> ${trackVisual})`) ??
         canvas?.closest<HTMLElement>(".main-nowPlayingView-canvasContainer, .main-nowPlayingView-coverArtContainer") ??
         (canvas instanceof HTMLVideoElement ? canvas.parentElement : canvas);
-      if (shown && shown.surface === surface && shown.cover === cover && shown.image.parentElement === surface) return;
-      clear();
-      if (!surface || !cover) return;
-
-      const image = surface.ownerDocument.createElement("img");
-      image.className = "lyssna-npv-album-cover";
-      image.alt = "Album artwork";
-      image.decoding = "async";
-      const show = () => {
-        if (shown?.image !== image || !image.naturalWidth) return;
-        surface.classList.add("lyssna-npv-album-artwork");
-        setOverlay(surface);
-      };
-      shown = { surface, cover, image, clear() {
-        image.removeEventListener("load", show);
-        surface.classList.remove("lyssna-npv-album-artwork");
-        image.remove();
-        setOverlay(null);
-      } };
-      image.addEventListener("load", show);
-      image.src = cover;
-      surface.append(image);
-      if (image.complete) show();
+      if (!surface || !cover) return clear();
+      if (shown && (shown.surface !== surface || shown.image.parentElement !== surface)) clear();
+      if (shown?.cover === cover) return;
+      if (!shown) {
+        const image = surface.ownerDocument.createElement("img");
+        image.className = "lyssna-npv-album-cover";
+        image.alt = "Album artwork";
+        image.decoding = "async";
+        image.addEventListener("load", update);
+        image.addEventListener("error", update);
+        shown = { surface, cover, image };
+        surface.append(image);
+      }
+      // Keep the square slot and paused Canvas through a cover change.
+      // A failed replacement gives the surface back to Spotify.
+      shown.cover = cover;
+      shown.image.src = cover;
+      update();
     },
     dispose: clear,
   };
