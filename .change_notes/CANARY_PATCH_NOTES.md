@@ -1,5 +1,15 @@
 # Lyssna Lyrics patch notes
 
+## v2.0.0-026b23da
+
+### ✨ Highlights
+
+- On instrumental tracks with **Canvas** in full screen, the progress bar and playback controls stay centered. Volume sits below the bar on the left, with Like and DJ on the right.
+
+### 🛠️ Fixes
+
+- The music note beside the instrumental message now uses a built-in icon, so Linux no longer needs an emoji font for it.
+
 ## v2.0.0-c686b824
 
 ### ✨ Highlights
