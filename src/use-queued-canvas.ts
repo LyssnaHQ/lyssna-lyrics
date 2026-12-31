@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { Host } from "./host";
 import { listen, onVisibilityChange } from "./listen";
+import { readArtworkColor } from "./lyssna/artwork-color";
 import { motionPreference } from "./motion-preference";
 import { catalogueTrack, isSongUri } from "./spotify-song";
 import { useCanvas } from "./spotify-artwork";
@@ -49,6 +50,8 @@ export function useQueuedCanvas(host: Host, view: Window, trackId: string | unde
         sync();
         if (target !== next) return;
         if (!id || id === from) return setQueued(undefined);
+        const cover = host.upcomingCover(id);
+        if (cover) void readArtworkColor(cover, true);
         setQueued(item => item?.from === from && item.id === id ? item : { from, id });
       }, !id || id === from || (remaining > 0 && remaining < 15_000) ? 250 : 2_500);
     }

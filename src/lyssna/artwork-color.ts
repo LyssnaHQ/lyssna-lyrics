@@ -1,4 +1,5 @@
 import { ignoreFailure } from "../ignore-failure";
+import { setBounded } from "../bounded-cache";
 import { useEffect, useState } from "react";
 import { drawLocalArtwork, isLocalArtwork } from "./local-artwork";
 
@@ -72,48 +73,58 @@ export function headerColor(pixels: Uint8ClampedArray): Rgb {
   ]);
 }
 
-const cache = new Map<string, string>();
+const cache = new Map<string, string | Promise<string | undefined>>();
 
-/** Header colour for an artwork URL, or undefined until it is known. */
-export function useArtworkColor(url?: string) {
-  const [color, setColor] = useState(() => (url ? cache.get(url) : undefined));
-  useEffect(() => {
-    if (!url) return setColor(undefined);
-    const known = cache.get(url);
-    if (known) return setColor(known);
-    setColor(undefined);
-    let live = true;
-    function publish(pixels: Uint8ClampedArray) {
-      const rgb = headerColor(pixels);
-      const value = `rgb(${rgb.join(" ")})`;
-      cache.set(url!, value);
-      if (live) setColor(value);
-    }
-    if (isLocalArtwork(url)) {
-      void drawLocalArtwork(url, document, 24, true).then(drawn => {
-        if (drawn) publish(drawn.context.getImageData(0, 0, 24, 24).data);
-      }).catch(ignoreFailure);
-      return () => { live = false; };
-    }
+async function sampleColor(url: string, preload: boolean) {
+  const size = 24;
+  let context: CanvasRenderingContext2D | undefined;
+  if (isLocalArtwork(url)) {
+    context = (await drawLocalArtwork(url, document, size, true))?.context;
+  } else {
     const image = new Image();
     image.crossOrigin = "anonymous";
     image.decoding = "async";
-    image.onload = () => {
-      try {
-        const canvas = document.createElement("canvas");
-        canvas.width = canvas.height = 24;
-        const context = canvas.getContext("2d", { willReadFrequently: true });
-        if (!context) return;
-        context.drawImage(image, 0, 0, 24, 24);
-        publish(context.getImageData(0, 0, 24, 24).data);
-      } catch {
-        // Artwork without CORS headers cannot be sampled; keep the default.
-      }
-    };
+    if (preload) image.fetchPriority = "low";
     image.src = url;
-    return () => {
-      live = false;
-    };
-  }, [url]);
+    await image.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = size;
+    context = canvas.getContext("2d", { willReadFrequently: true }) ?? undefined;
+    context?.drawImage(image, 0, 0, size, size);
+  }
+  if (!context) return;
+  const rgb = headerColor(context.getImageData(0, 0, size, size).data);
+  return `rgb(${rgb.join(" ")})`;
+}
+
+// Share work across a queue handoff. Retain only the sampled colour, and
+// keep generated artwork and large inline images out of the shared cache.
+export function readArtworkColor(url: string, preload = false) {
+  const cached = cache.get(url);
+  if (cached) return cached;
+  const pending = sampleColor(url, preload).catch(ignoreFailure).then(color => {
+    if (cache.get(url) === pending) {
+      if (color) cache.set(url, color);
+      else cache.delete(url);
+    }
+    return color;
+  });
+  if (!url.startsWith("data:") && url.length <= 2048) setBounded(cache, url, pending, 64);
+  return pending;
+}
+
+/** Header colour for an artwork URL, or undefined until it is known. */
+export function useArtworkColor(url?: string) {
+  const [sample, setSample] = useState<{ url: string; color: string }>();
+  const cached = url ? cache.get(url) : undefined;
+  const color = sample?.url === url ? sample?.color : typeof cached === "string" ? cached : undefined;
+  useEffect(() => {
+    if (!url || color) return;
+    let live = true;
+    void Promise.resolve(readArtworkColor(url)).then(value => {
+      if (live && value) setSample({ url, color: value });
+    });
+    return () => { live = false; };
+  }, [url, color]);
   return color;
 }

@@ -7,6 +7,7 @@ import type { ComponentType, ReactElement, ReactNode } from "react";
 import { checkLocalPlayback, getConnectDevicesApi, isLocalDevice, requireLocalPlayback } from "./spotify-connect";
 import { hosts } from "./host-react";
 import { normalizeIsrc } from "./spotify-track-metadata";
+import { spotifyImageUrl } from "./spotify-image";
 import { catalogueAlbum, catalogueId, cataloguePlaylist, catalogueTrack, isSongUri, localSongTags, spotifySongKey } from "./spotify-song";
 import type { SpotifyImage } from "./spotify-album";
 import { albumArtwork, artwork, playbackTrack, type SpotifyTrack } from "./playback-track";
@@ -947,6 +948,16 @@ export function getHost() {
       return true;
     },
     upcomingUri,
+    upcomingCover(trackId: string) {
+      const uri = `spotify:track:${trackId}`;
+      const next = upcomingTrack(0);
+      if (next?.uri === uri) {
+        const source = spotifyImageUrl(albumArtwork(next));
+        if (source) return source;
+      }
+      const queued = kit?.Queue?.next?.[0];
+      if (queued?.uri === uri) return spotifyImageUrl(queued.image);
+    },
     upcomingLyrics(index = 0) {
       const item = upcomingTrack(index);
       const id = upcomingUri(index, item)?.match(catalogueTrack)?.[1];
