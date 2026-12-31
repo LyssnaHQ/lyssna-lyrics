@@ -79,9 +79,9 @@ export default class Kawarp extends Surface {
         this.#blendUniform = uniform(blend, "u_blend");
         this.#motionUniform = uniform(output, "u_motion");
         this.#gridUniform = uniform(grid, "u_motion");
-        // Use high precision where available to avoid banding.
+        // Keep half-float precision through the blur and blend passes.
+        // Use the browser's compositable format for the final canvas.
         this.album = this.createAlbumTarget();
-        this.applyFloatDrawingBuffer();
     }
     get fading() {
         return !!this.#fade;

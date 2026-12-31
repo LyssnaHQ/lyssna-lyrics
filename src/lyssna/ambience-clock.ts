@@ -18,6 +18,8 @@ export function watchAmbience(
   const reduced = motionPreference(view);
   let frame = 0,
     nextFrame = 0,
+    resizeFrame = 0,
+    resizePending = false,
     visible = true,
     active = false,
     animating = false,
@@ -31,6 +33,7 @@ export function watchAmbience(
   function tick(time: number) {
     if (!active || disposed) return;
     if (time >= nextFrame - 1) {
+      if (resizePending) measure();
       engine.renderFrame();
       if (!running()) return;
       // Keep the cadence on high-refresh displays without drawing missed frames.
@@ -64,6 +67,7 @@ export function watchAmbience(
   function restart() {
     if (disposed) return;
     view.cancelAnimationFrame(frame);
+    if (resizePending) measure();
     const shown = drawable();
     if (active !== shown) {
       active = shown;
@@ -82,6 +86,7 @@ export function watchAmbience(
   }
 
   function measure() {
+    resizePending = false;
     const box = canvas.getBoundingClientRect();
     const minimized = main ? windowActivity().minimized : page.hidden;
     const longest = minimized ? 320 : 640;
@@ -99,7 +104,23 @@ export function watchAmbience(
     if (!disposed && (measure() || active !== drawable())) restart();
   }
 
-  const sizes = new ResizeObserver(resize);
+  function settleSize() {
+    // A running clock will redraw at the configured frame rate.
+    if (active && running()) resizePending = true;
+    else resize();
+  }
+
+  // CSS scales the artwork in normalized coordinates. Wait for a frame
+  // without another size change before reallocating the drawing buffer.
+  const sizes = new ResizeObserver(() => {
+    view.cancelAnimationFrame(resizeFrame);
+    resizePending = false;
+    // A surface first mounted while hidden needs its first real size now.
+    if (canvas.width <= 1 || canvas.height <= 1) return resize();
+    resizeFrame = view.requestAnimationFrame(() => {
+      resizeFrame = view.requestAnimationFrame(settleSize);
+    });
+  });
   const observer = new IntersectionObserver((entries) => {
     visible = entries[entries.length - 1]?.isIntersecting ?? false;
     if (active !== drawable()) restart();
@@ -120,6 +141,7 @@ export function watchAmbience(
   function stop() {
     disposed = true;
     active = false;
+    view.cancelAnimationFrame(resizeFrame);
     clearInterval(timer);
     view.cancelAnimationFrame(frame);
     sizes.disconnect();

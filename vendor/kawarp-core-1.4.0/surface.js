@@ -225,12 +225,6 @@ export class Surface {
         }
         return target;
     }
-    applyFloatDrawingBuffer() {
-        const gl = this.gl2;
-        if (!gl?.drawingBufferStorage || !this.halfFloatType)
-            return;
-        gl.drawingBufferStorage(GL.RGBA16F, Math.max(1, this.canvas.width), Math.max(1, this.canvas.height));
-    }
     deleteTexture(texture) {
         if (this.#primary === texture) this.#primary = null;
         if (this.#secondTexture === texture) this.#secondTexture = null;
