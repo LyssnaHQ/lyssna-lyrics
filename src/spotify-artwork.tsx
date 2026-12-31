@@ -157,7 +157,7 @@ export function CanvasArtwork<T extends CanvasInfo | ReadyMotionCover>({ info, c
       if (usingDirect || !direct) {
         video!.removeEventListener("error", useDirect);
         unavailable.current(info);
-        if ("state" in info) info.retry?.();
+        info.retry?.();
         return;
       }
       usingDirect = true;

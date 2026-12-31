@@ -97,7 +97,7 @@ type CatalogueResult = {
     } } }[] };
   } };
 };
-export type CanvasInfo = { fileId?: string; type?: string; url?: string };
+export type CanvasInfo = { fileId?: string; type?: string; url?: string; retry?: () => void };
 type PlayerState = {
   item?: SpotifyTrack;
   playbackId?: string;
@@ -502,7 +502,12 @@ export function getHost() {
     const definition = definitions.canvas;
     const pending = Promise.resolve().then(() => request(definition, { trackUri })).then((result) => {
       if (!result.data?.trackUnion) throw new Error("Canvas lookup returned no track");
-      return result.data.trackUnion.canvas ?? null;
+      const canvas = result.data.trackUnion.canvas;
+      if (!canvas) return null;
+      // A failed preload must not pin an expired URL for the actual song.
+      // Leave newer lookups and other mounted decoders alone.
+      const retry = () => { deleteIfCurrent(canvases, trackUri, pending); };
+      return { fileId: canvas.fileId, type: canvas.type, url: canvas.url, retry };
     }).catch(() => {
       deleteIfCurrent(canvases, trackUri, pending);
       return undefined;
