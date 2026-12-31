@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useCommittedRef } from "./component-refs";
 import type { Host } from "./host";
 import { listen, onVisibilityChange } from "./listen";
 import { watchArtworkColor } from "./lyssna/artwork-color";
@@ -11,6 +12,7 @@ import { useCanvas } from "./spotify-artwork";
  * skips and queue edits to settle before opening another media source. */
 export function useQueuedCanvas(host: Host, view: Window, trackId: string | undefined, enabled: boolean) {
   const [queued, setQueued] = useState<{ from: string; id: string }>();
+  const candidate = useCommittedRef(queued);
   const [staged, attach] = useState<HTMLVideoElement | null>(null);
   const gapVideo = !trackId ? staged : null;
   const watching = enabled && !!(trackId || gapVideo);
@@ -49,6 +51,17 @@ export function useQueuedCanvas(host: Host, view: Window, trackId: string | unde
       if (next === target && timer === undefined) {
         // The queue can supply artwork later than the track URI.
         if (waitingForCover) prepareCover(waitingForCover);
+        return;
+      }
+      // The player can already be on the prepared song while the display
+      // still shows its predecessor. Don't evict it for the following song
+      // or a paused state between those two updates.
+      const item = candidate.current;
+      const prepared = item?.from === from ? `spotify:track:${item.id}` : undefined;
+      if (allowed && prepared && host.playbackItemUri() === prepared) {
+        target = prepared;
+        view.clearTimeout(timer);
+        timer = undefined;
         return;
       }
       if (next !== target) prepareCover();
@@ -102,7 +115,7 @@ export function useQueuedCanvas(host: Host, view: Window, trackId: string | unde
       stopMotion();
       connection?.removeEventListener?.("change", sync);
     };
-  }, [host, view, trackId, watching, gapVideo]);
+  }, [host, view, trackId, watching, gapVideo, candidate]);
 
   const info = useCanvas(host, queued?.id, !!queued && !!(trackId || gapVideo));
   const next = info && queued && watching && (!trackId || queued.from === trackId) ? { id: queued.id, info } : undefined;
