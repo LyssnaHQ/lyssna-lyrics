@@ -1,7 +1,7 @@
 import { ignoreFailure } from "./ignore-failure";
 import { useCommittedRef } from "./component-refs";
 import { onVisibilityChange } from "./listen";
-import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { Music2 } from "lucide-react";
 import type { CanvasInfo, Host } from "./host";
 import type { ReadyMotionCover } from "./motion-artwork";
@@ -66,6 +66,7 @@ export function useCanvas(host: Host, trackId: string | undefined, enabled: bool
       return;
     }
     if (current) return;
+    setCanvas(undefined);
     let active = true;
     let timer: number | undefined;
     async function lookup(retry: boolean) {
@@ -94,7 +95,7 @@ function canvasUrl(value?: string) {
 
 export function CanvasArtwork<T extends CanvasInfo | ReadyMotionCover>({ info, cover, playing, onUnavailable, onVideo, heldFrame, preparing }: {
   info: T; cover: string; playing: boolean; onUnavailable(info: T): void;
-  onVideo?(video: HTMLVideoElement | null): void; heldFrame?: number; preparing?: boolean;
+  onVideo?(video: HTMLVideoElement | null): void; heldFrame?: number; preparing?: "queue" | "wrapped";
 }) {
   const ref = useRef<HTMLVideoElement>(null);
   const frameSelected = useRef(false);
@@ -162,15 +163,18 @@ export function CanvasArtwork<T extends CanvasInfo | ReadyMotionCover>({ info, c
       }
     };
   }, [info, unavailable]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const video = ref.current;
     if (!video) return;
     const sync = () => syncFrame(video);
-    sync();
-    return onVisibilityChange(sync, video.ownerDocument);
+    // Resume a promoted decoder before its first visible paint. Cold
+    // sources synchronize via their media events once a frame is available.
+    if (video.hasAttribute("src")) sync();
+    if (!preparing) return onVisibilityChange(sync, video.ownerDocument);
   }, [playing, heldFrame, preparing, apple]);
-  return <div className={preparing ? undefined : "lyrics-canvas-cover"} hidden={preparing}>
-    <video ref={attach} data-canvas-video={preparing ? undefined : ""}
+  const queued = preparing === "queue";
+  return <div className={queued ? "lyrics-canvas-preload" : "lyrics-canvas-cover"} aria-hidden={queued || undefined}>
+    <video ref={attach} data-canvas-video={queued ? undefined : ""}
     data-motion-cover={apple ? "" : undefined} crossOrigin={apple ? "anonymous" : undefined}
     poster={cover || undefined} preload="auto" muted autoPlay={!preparing && playing && heldFrame === undefined} loop playsInline
     onDurationChange={(event) => syncFrame(event.currentTarget)} onLoadedData={(event) => syncFrame(event.currentTarget)}

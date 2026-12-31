@@ -896,6 +896,15 @@ body:has(> .lyssna-lyrics-host) :is(.Root__main-view, .main-view-panel, #main-vi
   );
 }
 
+.lyssna-lyrics-view .lyrics-canvas-preload {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
+
 .lyssna-lyrics-view .lyrics-canvas-cover > video {
   display: block;
   position: absolute;

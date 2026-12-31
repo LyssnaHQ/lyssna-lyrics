@@ -48,5 +48,5 @@ export function WrappedCanvas({ host, trackId, staging, target, onReady }: {
   }, [info, onReady, surface, trackId, unavailable, video]);
 
   return info && info !== unavailable ? createPortal(<CanvasArtwork info={info} cover=""
-    playing={!!target} preparing={!target} onUnavailable={setUnavailable} onVideo={setVideo} />, surface) : null;
+    playing={!!target} preparing={target ? undefined : "wrapped"} onUnavailable={setUnavailable} onVideo={setVideo} />, surface) : null;
 }

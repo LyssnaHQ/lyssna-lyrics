@@ -14,33 +14,38 @@ export function useQueuedCanvas(host: Host, view: Window, trackId: string | unde
     if (!enabled || !trackId) return;
     const from = trackId;
     const motion = motionPreference(view);
-    const connection = (view.navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
-    let target: string | undefined;
+    const connection = (view.navigator as Navigator & { connection?: EventTarget & { saveData?: boolean } }).connection;
+    let target: string | null | undefined;
     let timer: number | undefined;
     function sync() {
       // The host can advance before React commits the new track. Leave
       // its staged video in place for that first render.
       if (host.trackId() !== from) return;
-      const next = !view.document.hidden && view.navigator.onLine && !connection?.saveData &&
-        !motion.matches && host.playing() && host.repeat() !== "track" ? host.upcomingUri() : undefined;
+      const allowed = !view.document.hidden && view.navigator.onLine && !connection?.saveData &&
+        !motion.matches && host.playing() && host.repeat() !== "track";
+      const next = allowed ? host.upcomingUri() ?? null : undefined;
       if (next === target) return;
       target = next;
       view.clearTimeout(timer);
-      setQueued(undefined);
+      if (!allowed) return setQueued(undefined);
+      // The queue can advance before the display track, or briefly empty
+      // between updates. Keep the old candidate until the change sticks.
       const id = next?.match(catalogueTrack)?.[1];
-      if (!id || id === from) return;
       const remaining = host.duration() - host.position();
       timer = view.setTimeout(() => {
         if (host.trackId() !== from) return;
         sync();
-        if (target === next) setQueued({ from, id });
-      }, remaining > 0 && remaining < 15_000 ? 250 : 2_500);
+        if (target !== next) return;
+        if (!id || id === from) return setQueued(undefined);
+        setQueued(item => item?.from === from && item.id === id ? item : { from, id });
+      }, !id || id === from || (remaining > 0 && remaining < 15_000) ? 250 : 2_500);
     }
     const unwatch = host.watchControls(sync);
     const stopVisibility = onVisibilityChange(sync, view.document);
     const online = listen(view, "online", sync);
     const offline = listen(view, "offline", sync);
     const stopMotion = listen(motion, "change", sync);
+    const stopConnection = connection && listen(connection, "change", sync);
     sync();
     return () => {
       view.clearTimeout(timer);
@@ -49,6 +54,7 @@ export function useQueuedCanvas(host: Host, view: Window, trackId: string | unde
       online();
       offline();
       stopMotion();
+      stopConnection?.();
     };
   }, [host, view, trackId, enabled]);
 

@@ -801,7 +801,7 @@ export function LyricsView({ host, options, close, parent, view = window, fullsc
             info={displayedCanvas} cover={artwork ?? ""} playing={playing && !settings.reduce_motion}
             onUnavailable={canvasUnavailable} onVideo={setCanvasVideo} heldFrame={heldFrame} />}
           {queuedCanvas.next && <CanvasArtwork key={queuedCanvas.next.id} info={queuedCanvas.next.info}
-            cover="" playing={false} preparing onUnavailable={queuedCanvas.discard} />}
+            cover="" playing={false} preparing="queue" onUnavailable={queuedCanvas.discard} />}
           {artworkDock ? playback : <>
             {!displayedCanvas && renderCover()}
             {instrumentalCanvas ? <div className="lyrics-instrumental-details">{details}{instrumentalNote}</div> : details}
