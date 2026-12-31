@@ -97,7 +97,13 @@ type CatalogueResult = {
     } } }[] };
   } };
 };
-export type CanvasInfo = { fileId?: string; type?: string; url?: string; retry?: () => void };
+export type CanvasInfo = {
+  fileId?: string;
+  type?: string;
+  url?: string;
+  retry?: () => void;
+  fallback?: () => Promise<CanvasInfo | null | undefined> | undefined;
+};
 type PlayerState = {
   item?: SpotifyTrack;
   playbackId?: string;
@@ -486,8 +492,12 @@ export function getHost() {
 
   function canvasFromTrack(trackUri: string, item?: SpotifyTrack | null): CanvasInfo | undefined {
     const metadata = item?.uri === trackUri ? item.metadata : undefined;
-    if (metadata?.["canvas.fileId"] || metadata?.["canvas.url"])
-      return { fileId: metadata["canvas.fileId"], type: metadata["canvas.type"], url: metadata["canvas.url"] };
+    if (metadata?.["canvas.fileId"] || metadata?.["canvas.url"]) {
+      return {
+        fileId: metadata["canvas.fileId"], type: metadata["canvas.type"], url: metadata["canvas.url"],
+        fallback: () => queryCanvas(trackUri),
+      };
+    }
   }
   function canvasMetadata(trackUri: string) {
     // The state, display track and queue can advance in separate updates.

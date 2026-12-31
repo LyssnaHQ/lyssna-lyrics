@@ -53,6 +53,10 @@ export function TrackArtwork({ src, alternate, className = "cover", placeholder,
   </div>;
 }
 
+function videoCanvas(info: CanvasInfo) {
+  return !info.type || /^VIDEO(?:_|$)/i.test(info.type);
+}
+
 export function useCanvas(host: Host, trackId: string | undefined, enabled: boolean, promoted?: CanvasInfo) {
   const [canvas, setCanvas] = useState<{ trackId: string; info: CanvasInfo }>();
   const current = canvas?.trackId === trackId ? canvas?.info : undefined;
@@ -72,7 +76,7 @@ export function useCanvas(host: Host, trackId: string | undefined, enabled: bool
     let timer: number | undefined;
     const accept = (info?: CanvasInfo | null) => {
       if (!info) return false;
-      if (info.type && !/^VIDEO(?:_|$)/i.test(info.type)) return true;
+      if (!videoCanvas(info)) return true;
       if (!canStreamCanvas(info.fileId) && !canvasUrl(info.url)) return false;
       active = false;
       setCanvas({ trackId, info });
@@ -149,30 +153,50 @@ export function CanvasArtwork<T extends CanvasInfo | ReadyMotionCover>({ info, c
     const controller = new AbortController();
     const direct = "state" in info ? info.url : canvasUrl(info.url);
     const fileId = "state" in info ? undefined : info.fileId;
-    let usingDirect = false;
+    let active = true;
+    let retry = info.retry;
+    function fail() {
+      if (!active) return;
+      active = false;
+      unavailable.current(info);
+      retry?.();
+    }
+    function playDirect(url: string) {
+      video!.addEventListener("error", fail, { once: true });
+      frameSelected.current = false;
+      video!.src = url;
+    }
     function useDirect() {
       // A decoder error can arrive while later segments are still loading.
       // Stop those requests before assigning the direct fallback.
+      video!.removeEventListener("error", useDirect);
       controller.abort();
-      if (usingDirect || !direct) {
-        video!.removeEventListener("error", useDirect);
-        unavailable.current(info);
-        info.retry?.();
-        return;
-      }
-      usingDirect = true;
-      frameSelected.current = false;
-      video!.src = direct;
+      if (direct) return playDirect(direct);
+      // A player item may only identify the stream. Ask for a direct URL
+      // once, only after that stream fails, and keep the same video node.
+      const fallback = "state" in info ? undefined : info.fallback?.();
+      if (!fallback) return fail();
+      void fallback.then(next => {
+        if (!active) return;
+        const url = next && videoCanvas(next) && canvasUrl(next.url);
+        if (!url) return fail();
+        retry = next.retry;
+        playDirect(url);
+      }, fail);
     }
-    video.addEventListener("error", useDirect);
-    // A queued source can become visible between chunks. Change priority
-    // for subsequent requests without restarting the decoder.
-    if (fileId) void playCanvasMedia(video, fileId, controller.signal, () => priority.current).catch(() => {
-      if (!controller.signal.aborted) useDirect();
-    });
-    else useDirect();
+    if (fileId) {
+      video.addEventListener("error", useDirect);
+      // A queued source can become visible between chunks. Change priority
+      // for subsequent requests without restarting the decoder.
+      void playCanvasMedia(video, fileId, controller.signal, () => priority.current).catch(() => {
+        if (!controller.signal.aborted) useDirect();
+      });
+    } else if (direct) playDirect(direct);
+    else fail();
     return () => {
+      active = false;
       video.removeEventListener("error", useDirect);
+      video.removeEventListener("error", fail);
       video.pause();
       controller.abort();
       // Aborting an attached MediaSource already detaches and resets it.
