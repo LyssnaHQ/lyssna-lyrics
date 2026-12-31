@@ -1,6 +1,7 @@
-import { findSidebarLayout, nativeControls } from "./creator/review-sidebar";
+import { findSidebarLayout, nativeControls, nativePanelState } from "./creator/review-sidebar";
 import { resetFailedPeekClose } from "./enhancements/features/disablePeek";
 import { HIDE_BUTTON_SELECTOR, isNativeButtonAvailable, isNowPlayingOpen, isQueueOpen } from "./enhancements/features/peek-controls";
+import type { Host } from "./host";
 import { findNowPlaying } from "./now-playing";
 import { cancelImmediateEvent, listen } from "./listen";
 import { motionPreference } from "./motion-preference";
@@ -61,16 +62,18 @@ function snapshotContent(panel: HTMLElement) {
 type Motion = Slide & {
   owner?: Element | null;
   button?: HTMLButtonElement;
+  closing?: ReturnType<typeof nativePanelState>;
   releasing?: boolean;
 };
 
-function animateRightSidebar(main: HTMLElement) {
+function animateRightSidebar(main: HTMLElement, readPanel: Host["rightSidebarPanel"]) {
   const placement = findSidebarLayout(main);
   const grid = placement?.layout;
   const zoom = () => (placement?.mainSlot ?? main).currentCSSZoom || 1;
   const measure = () => checkLayout();
   const resize = new ResizeObserver(measure);
   const changes = new MutationObserver(onChange);
+  const handoff = new MutationObserver(scheduleLayout);
   let native: Element | null = null;
   let previous = main.getBoundingClientRect();
   let viewport = window.innerWidth;
@@ -95,6 +98,7 @@ function animateRightSidebar(main: HTMLElement) {
 
   function stop() {
     resize.disconnect();
+    handoff.disconnect();
     window.clearTimeout(releaseTimer);
     window.cancelAnimationFrame(checkFrame);
     checkFrame = 0;
@@ -115,24 +119,45 @@ function animateRightSidebar(main: HTMLElement) {
     resize.observe(main);
   }
 
+  function changedPanel(panel: HTMLElement) {
+    const closing = motion?.closing;
+    if (!closing?.active) return false;
+    const next = nativePanelState(panel, readPanel);
+    return !!next.active && next.active !== closing.active && !!next.native === !!closing.native;
+  }
+
+  // Spotify can restore the previous panel in the same grid slot. Watch
+  // only the panel shell during the handoff, avoiding lyrics and list rows.
+  function watchHandoff(panel: HTMLElement) {
+    handoff.disconnect();
+    if (!motion?.closing?.active) return;
+    for (let node: Element | null = snapshotContent(panel) ?? panel; node; node = node.parentElement) {
+      handoff.observe(node, { childList: true, attributeFilter: ["aria-label", "aria-hidden", "hidden", "inert"] });
+      if (node === panel) break;
+    }
+  }
+
   function sendClose() {
     if (!motion?.button) return;
     const { button, panel, owner } = motion;
     motion.button = undefined;
-    if (!panel?.isConnected || rightPanel(main) !== panel || (owner && !panel.contains(owner))) return;
+    if (!panel?.isConnected || rightPanel(main) !== panel || (owner && !panel.contains(owner)) || changedPanel(panel)) return;
     // The header can re-render during a slide. Only recover a close
     // button in the same panel that received the original click.
     const target = button.isConnected && (!owner || owner.contains(button))
       ? button : owner?.querySelector<HTMLButtonElement>(panelClose);
     if (!target || !isNativeButtonAvailable(target) || !closesPanel(target)) return;
     motion.releasing = true;
+    watchHandoff(panel);
     target.click();
     return target;
   }
 
   function finish() {
     const panel = motion?.panel;
+    const closing = motion?.button;
     const button = sendClose();
+    if (closing && !button && panel?.isConnected && rightPanel(main) === panel) return slideLive(panel);
     if (!button || !panel) return settle();
     if (!motion) return;
     motion.effects[0].onfinish = null;
@@ -143,11 +168,11 @@ function animateRightSidebar(main: HTMLElement) {
     releaseTimer = window.setTimeout(() => {
       if (!main.isConnected || !motion?.panel || rightPanel(main) !== motion.panel) return settle();
       resetFailedPeekClose(button);
-      slideLive(button, motion.panel, true);
+      slideLive(motion.panel);
     }, 1800);
   }
 
-  function slideLive(button: HTMLButtonElement, panel: HTMLElement, reverse: boolean) {
+  function slideLive(panel: HTMLElement, button?: HTMLButtonElement) {
     discardSnapshot();
     const current = main.getBoundingClientRect();
     const moving = !!motion;
@@ -157,13 +182,13 @@ function animateRightSidebar(main: HTMLElement) {
     const right = panel.getBoundingClientRect().right;
     const target = closedRight !== undefined && Math.abs(closedRight - right) <= 64 * zoom() ? closedRight : right;
     const distance = Math.max(0, target - origin);
-    const to = reverse ? 0 : distance;
-    const owner = !reverse && panel.contains(button) && button.matches(panelClose)
-      ? button.closest("aside, #Desktop_PanelContainer_Id") : null;
+    const to = button ? distance : 0;
     motion = startSlide(main, { origin, from, to, panel, distance });
-    if (!reverse) {
+    if (button) {
       motion.button = button;
-      motion.owner = owner;
+      if (panel.contains(button) && button.matches(panelClose))
+        motion.owner = button.closest("aside, #Desktop_PanelContainer_Id");
+      if (native && panel.contains(native)) motion.closing = nativePanelState(panel, readPanel);
     }
     motion.effects[0].onfinish = finish;
   }
@@ -181,7 +206,7 @@ function animateRightSidebar(main: HTMLElement) {
     if ((!keyboard && (!button || !isNativeButtonAvailable(button))) || main.closest(nativeCinema)) return;
     if (motion?.releasing) {
       if (event.type === "click" && button?.matches(nativeControls) &&
-          motion.panel && rightPanel(main) === motion.panel) slideLive(button, motion.panel, true);
+          motion.panel && rightPanel(main) === motion.panel) slideLive(motion.panel);
       return;
     }
     if (event.type === "pointerdown" && button?.matches(activeControls)) return;
@@ -198,14 +223,14 @@ function animateRightSidebar(main: HTMLElement) {
         button.matches(nowPlayingAction) && (motion.button.matches(nowPlayingAction) ||
           (motion.owner && panel.contains(motion.owner))) && isNowPlayingOpen()) {
       cancelImmediateEvent(event);
-      slideLive(button, panel, true);
+      slideLive(panel);
       return;
     }
     if (nativeButton) {
       // The review controller needs the original trusted click to hand off to Spotify.
       if (panel.classList.contains("lyssna-review-sidebar")) return;
       if (motion?.button && motion.button !== button) {
-        if (event.type === "click") slideLive(motion.button, panel, true);
+        if (event.type === "click") slideLive(panel);
         return;
       }
     }
@@ -215,7 +240,7 @@ function animateRightSidebar(main: HTMLElement) {
       if (event.isTrusted && (closedRight !== undefined ||
           (native?.hasAttribute("data-spotify-plus-peek-hidden") && panel.contains(native)))) {
         cancelImmediateEvent(event);
-        slideLive(button, panel, motion?.button === button);
+        slideLive(panel, motion?.button === button ? undefined : button);
         return;
       }
     } else if (nativeButton && button?.matches("[aria-pressed=false], [data-active=false]") &&
@@ -254,6 +279,7 @@ function animateRightSidebar(main: HTMLElement) {
     if (motion?.releasing) {
       const panel = motion.panel;
       const visible = rightPanel(main);
+      if (visible && visible === panel && changedPanel(visible)) return slideLive(visible);
       // Peek can hide its content before the outer slot gives up its
       // column. Keep the final frame until ResizeObserver sees it shrink.
       if (panel?.isConnected && (!visible || visible === panel) && panel.offsetWidth >= minPanelWidth) return;
@@ -337,6 +363,7 @@ function animateRightSidebar(main: HTMLElement) {
     if (motion.releasing) {
       resize.unobserve(motion.panel);
       resize.observe(panel);
+      watchHandoff(panel);
     }
     motion.panel = panel;
   }
@@ -383,7 +410,7 @@ function animateRightSidebar(main: HTMLElement) {
 
 // Only listen to Spotify input while slides can run. Host sync also covers
 // an initially missing main view and replacements during navigation.
-export function sidebarMotion(mainView: () => HTMLElement | null) {
+export function sidebarMotion(mainView: Host["mainView"], readPanel: Host["rightSidebarPanel"]) {
   let reduced: MediaQueryList | undefined;
   let main: HTMLElement | null = null;
   let stop: (() => void) | undefined;
@@ -392,7 +419,7 @@ export function sidebarMotion(mainView: () => HTMLElement | null) {
     if (!reduced || main?.isConnected || reduced.matches) return;
     stop?.();
     main = mainView();
-    stop = main ? animateRightSidebar(main) : undefined;
+    stop = main ? animateRightSidebar(main, readPanel) : undefined;
   }
 
   function reset() {

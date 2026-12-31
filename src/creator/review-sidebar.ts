@@ -37,6 +37,13 @@ function activePanel(sidebar: HTMLElement | null) {
   }
 }
 
+export function nativePanelState(sidebar: HTMLElement | null, readPanel: Host["rightSidebarPanel"]) {
+  const native = readPanel() || undefined;
+  const panel = native ? undefined : activePanel(sidebar);
+  const active = native === "disabled" ? undefined : native ?? panel?.getAttribute("aria-label") ?? panel?.id;
+  return { native, active };
+}
+
 export function watchNativeSidebar(readPanel: Host["rightSidebarPanel"], close: () => void) {
   let sidebar: HTMLElement | null = null;
   let previous: string | undefined;
@@ -44,9 +51,7 @@ export function watchNativeSidebar(readPanel: Host["rightSidebarPanel"], close: 
   let initial = true;
   const graceEnds = performance.now() + nativeCloseGraceMs;
   const check = (slotChanged = false) => {
-    const native = readPanel() || undefined;
-    const panel = native ? undefined : activePanel(sidebar);
-    const active = native === "disabled" ? undefined : native ?? panel?.getAttribute("aria-label") ?? panel?.id;
+    const { native, active } = nativePanelState(sidebar, readPanel);
     // Queue can briefly restore Now Playing during the handoff to Review.
     const settling = performance.now() < graceEnds;
     const opened = !initial && !settling && active && active !== previous && (!slotChanged || native !== undefined);

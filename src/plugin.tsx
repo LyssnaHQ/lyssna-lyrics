@@ -157,7 +157,7 @@ function startPlugin(host: Host, options: BuildOptions) {
   let showPlaybarCinema = false;
   let showSpotifyMotion = false;
   let immersiveLyrics = false;
-  const slides = sidebarMotion(host.mainView);
+  const slides = sidebarMotion(host.mainView, host.rightSidebarPanel);
   let slideSidebars = false;
   let syncSpotifyMotion: ((panel?: HTMLElement | null) => void) | undefined;
   let creatorEnabled = false;
