@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v2.0.0-472b7250
+
+### ✨ Highlights
+
+- Only the current section can pin at the top. Other headings scroll past with the lyrics without briefly sticking.
+- Pinned section headings and singer names stay sharp, even while moving. **Lyric text blur** still applies to headings in the scrolling lyrics.
+
 ## v2.0.0-026b23da
 
 ### ✨ Highlights
