@@ -429,6 +429,20 @@ export function getHost() {
   // SpotiKit can expose a newer display track than the queue state.
   // Keep the same priority for metadata, identity checks and audio capture.
   const displayTrack = () => kit?.Player.track ?? currentTrack();
+  // A display item may precede its image. Keep the matching prepared
+  // artwork available even after the queue starts warming another song.
+  let queuedCover: { id: string; url: string } | undefined;
+  let playingCover: typeof queuedCover;
+  function track() {
+    const display = displayTrack();
+    const song = playbackTrack(display);
+    if (!song || song.local || song.cover) return song;
+    const state = currentTrack();
+    if (state && state !== display && state.uri === display?.uri) song.cover = albumArtwork(state);
+    if (queuedCover?.id === song.id) playingCover = queuedCover;
+    if (playingCover?.id === song.id) song.cover ||= playingCover.url;
+    return song;
+  }
   // Control events often reuse the same track, including when Spotify
   // updates the track object in place. Cache by URI, never by object.
   let lastUri: string | undefined;
@@ -616,7 +630,7 @@ export function getHost() {
     },
     trackId,
     trackUri: () => trackId() ? lastUri : undefined,
-    track: () => playbackTrack(displayTrack()),
+    track,
     // Only a deliberate lyric click may seek the active Spotify Connect session.
     // Recording, repeat recovery and other automatic seeks stay local.
     async seekLyric(trackId: string, ms: number) {
@@ -967,12 +981,13 @@ export function getHost() {
     upcomingCover(trackId: string) {
       const uri = `spotify:track:${trackId}`;
       const next = upcomingTrack(0);
-      if (next?.uri === uri) {
-        const source = spotifyImageUrl(albumArtwork(next));
-        if (source) return source;
+      let url = next?.uri === uri ? spotifyImageUrl(albumArtwork(next)) : undefined;
+      if (!url) {
+        const queued = kit?.Queue?.next?.[0];
+        if (queued?.uri === uri) url = spotifyImageUrl(queued.image);
       }
-      const queued = kit?.Queue?.next?.[0];
-      if (queued?.uri === uri) return spotifyImageUrl(queued.image);
+      if (url) queuedCover = { id: trackId, url };
+      return url;
     },
     upcomingLyrics(index = 0) {
       const item = upcomingTrack(index);
