@@ -77,7 +77,10 @@ function animateRightSidebar(main: HTMLElement, readPanel: Host["rightSidebarPan
   const measure = () => checkLayout();
   const resize = new ResizeObserver(measure);
   const changes = new MutationObserver(onChange);
-  const handoff = new MutationObserver(scheduleLayout);
+  const handoff = new MutationObserver(records => {
+    if (motion?.panel && records.some(record => record.type === "childList")) watchHandoff(motion.panel);
+    scheduleLayout();
+  });
   let native: Element | null = null;
   let hidden = false;
   let previous = main.getBoundingClientRect();
@@ -153,7 +156,6 @@ function animateRightSidebar(main: HTMLElement, readPanel: Host["rightSidebarPan
       ? button : owner?.querySelector<HTMLButtonElement>(panelClose);
     if (!target || !isNativeButtonAvailable(target) || !closesPanel(target)) return;
     motion.releasing = true;
-    watchHandoff(panel);
     target.click();
     return target;
   }
@@ -193,7 +195,10 @@ function animateRightSidebar(main: HTMLElement, readPanel: Host["rightSidebarPan
       motion.button = button;
       if (panel.contains(button) && button.matches(panelClose))
         motion.owner = button.closest("aside, #Desktop_PanelContainer_Id");
-      if (native && panel.contains(native)) motion.closing = nativePanelState(panel, readPanel);
+      if (native && panel.contains(native)) {
+        motion.closing = nativePanelState(panel, readPanel);
+        watchHandoff(panel);
+      }
     }
     motion.effects[0].onfinish = finish;
   }
@@ -281,10 +286,12 @@ function animateRightSidebar(main: HTMLElement, readPanel: Host["rightSidebarPan
       }
       return;
     }
+    const visible = motion || pending ? rightPanel(main) : null;
+    // The host can restore a different panel before our close is sent or
+    // in a replacement slot. Give it the remaining travel from this frame.
+    if (motion?.closing && visible && changedPanel(visible)) return slideLive(visible);
     if (motion?.releasing) {
       const panel = motion.panel;
-      const visible = rightPanel(main);
-      if (visible && visible === panel && changedPanel(visible)) return slideLive(visible);
       // Peek can hide its content before the outer slot gives up its
       // column. Keep the final frame until ResizeObserver sees it shrink.
       if (panel?.isConnected && (!visible || visible === panel) && panel.offsetWidth >= minPanelWidth) return;
@@ -294,7 +301,6 @@ function animateRightSidebar(main: HTMLElement, readPanel: Host["rightSidebarPan
     }
     let from = previous.right;
     const interrupted = motion;
-    const visible = interrupted || pending ? rightPanel(main) : null;
     if (pending && visible && (pending.panel !== visible || pending.content !== snapshotContent(visible)))
       discardSnapshot();
     if (interrupted) {
@@ -368,9 +374,9 @@ function animateRightSidebar(main: HTMLElement, readPanel: Host["rightSidebarPan
     if (motion.releasing) {
       resize.unobserve(motion.panel);
       resize.observe(panel);
-      watchHandoff(panel);
     }
     motion.panel = panel;
+    watchHandoff(panel);
   }
 
   function onChange(records: MutationRecord[]) {
