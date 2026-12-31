@@ -60,17 +60,23 @@ export function watchAmbience(
     // Media events don't bubble. Capture the first frame in the same document
     // or shadow tree, including the shared decoder outside the sidebar.
     const root = canvas.getRootNode();
-    const ready = listen(root, "loadeddata", event => {
-      if ((event.target as Node | null)?.nodeName === "VIDEO") checkVideo();
-    }, true);
-    const cleared = listen(root, "emptied", event => {
+    // Expanding lyrics or swapping the sidebar cover can also hide and
+    // reveal the same decoded video without another loadeddata event.
+    const ready = (event: Event) => {
+      if ((event.target as Node | null)?.nodeName === "VIDEO" &&
+          (event.type !== "playing" || event.target !== following.current)) checkVideo();
+    };
+    const cleared = (event: Event) => {
       if (event.target === following.current) checkVideo();
-    }, true);
+    };
+    const remove = [
+      listen(root, "loadeddata", ready, true), listen(root, "playing", ready, true),
+      listen(root, "emptied", cleared, true), listen(root, "pause", cleared, true),
+    ];
     // Spotify can also move a ready video or change its visibility silently.
     const timer = setInterval(checkVideo, 500);
     stopSearch = () => {
-      ready();
-      cleared();
+      for (const stop of remove) stop();
       clearInterval(timer);
     };
   }
