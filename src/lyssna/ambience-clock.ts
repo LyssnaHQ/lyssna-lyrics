@@ -47,15 +47,32 @@ export function watchAmbience(
   // replaced while hidden, so check once before the first visible draw.
   // True means a new source is ready and needs a draw.
   let search: (() => boolean | void) | undefined;
-  let timer: ReturnType<typeof setInterval> | undefined;
+  let stopSearch: (() => void) | undefined;
 
   function checkVideo() {
     if (active && search?.()) restart();
   }
 
   function scheduleSearch() {
-    clearInterval(timer);
-    if (active && search) timer = setInterval(checkVideo, 500);
+    stopSearch?.();
+    stopSearch = undefined;
+    if (!active || !search) return;
+    // Media events don't bubble. Capture the first frame in the same document
+    // or shadow tree, including the shared decoder outside the sidebar.
+    const root = canvas.getRootNode();
+    const ready = listen(root, "loadeddata", event => {
+      if ((event.target as Node | null)?.nodeName === "VIDEO") checkVideo();
+    }, true);
+    const cleared = listen(root, "emptied", event => {
+      if (event.target === following.current) checkVideo();
+    }, true);
+    // Spotify can also move a ready video or change its visibility silently.
+    const timer = setInterval(checkVideo, 500);
+    stopSearch = () => {
+      ready();
+      cleared();
+      clearInterval(timer);
+    };
   }
 
   function follow(next?: () => boolean | void) {
@@ -142,7 +159,7 @@ export function watchAmbience(
     disposed = true;
     active = false;
     view.cancelAnimationFrame(resizeFrame);
-    clearInterval(timer);
+    stopSearch?.();
     view.cancelAnimationFrame(frame);
     sizes.disconnect();
     observer.disconnect();

@@ -89,7 +89,8 @@ export const Ambience = memo(function Ambience({
     const watching = clock.current;
     if (!findVideo || !canvas || !watching) return;
     const { engine } = watching;
-    const failed = new WeakSet<HTMLVideoElement>();
+    const failed = new WeakMap<HTMLVideoElement, string>();
+    let followingSource = "";
     const stopFollowing = () => {
       if (!following.current || clock.current !== watching) return;
       following.current = null;
@@ -106,10 +107,16 @@ export const Ambience = memo(function Ambience({
     const look = (linked = false): boolean | void => {
       if (waiting) return;
       const video = findVideo();
-      if (!video || failed.has(video)) return stopFollowing();
-      if (!linked && video === following.current) return;
+      if (!video || video.error || video.readyState === video.HAVE_NOTHING) return stopFollowing();
+      // Spotify can reuse the same element for a different song. The old
+      // sample history and any upload failure belong to the previous URL.
+      const url = video.currentSrc || video.src;
+      if (failed.get(video) === url) return stopFollowing();
+      if (!linked && video === following.current && followingSource === url) return;
       if (video.seeking || video.readyState < video.HAVE_CURRENT_DATA) return stopFollowing();
+      if (video === following.current && followingSource !== url) engine.unloadVideo();
       following.current = video;
+      followingSource = url;
       const ready = !linked && engine.pendingShaders;
       if (ready) {
         // Reserve the video so the cover effect can skip its fetch. Look
@@ -123,19 +130,20 @@ export const Ambience = memo(function Ambience({
         return;
       }
       const motion = video.hasAttribute("data-motion-cover");
+      const onError = () => {
+        if (following.current !== video || followingSource !== url) return;
+        failed.set(video, url);
+        stopFollowing();
+      };
       try {
         engine.loadVideo(video, {
           // Keep the source's shape in the colour map.
           sampleWidth: motion ? 96 : 72,
           sampleHeight: motion ? 96 : 128,
-          onError: () => {
-            failed.add(video);
-            stopFollowing();
-          },
+          onError,
         });
       } catch {
-        failed.add(video);
-        stopFollowing();
+        onError();
         return;
       }
       if (following.current !== video) return;
