@@ -21,6 +21,7 @@ export function useQueuedCanvas(host: Host, view: Window, trackId: string | unde
     const connection = (view.navigator as Navigator & { connection?: Partial<EventTarget> & { saveData?: boolean } }).connection;
     let target: string | null | undefined = null;
     let timer: number | undefined;
+    let deadline = 0;
     function sync() {
       // The host can advance before React commits the new track. Leave
       // its staged video in place for that first render.
@@ -37,23 +38,40 @@ export function useQueuedCanvas(host: Host, view: Window, trackId: string | unde
         return;
       }
       const next = allowed && host.playing() ? host.upcomingUri() ?? "" : undefined;
-      if (next === target) return;
+      if (next === target && timer === undefined) return;
+      if (next === undefined) {
+        target = undefined;
+        view.clearTimeout(timer);
+        timer = undefined;
+        return setQueued(undefined);
+      }
+      const id = next.match(catalogueTrack)?.[1];
+      const remaining = host.duration() - host.position();
+      // A seek can move the handoff inside the original debounce window.
+      // Bring the load forward without letting progress events postpone it.
+      const delay = !id || id === from ? 250
+        : remaining > 0 && remaining < 15_000 ? Math.min(250, remaining / 4) : 2_500;
+      const due = view.performance.now() + delay;
+      if (next === target && due >= deadline) return;
       target = next;
+      deadline = due;
       view.clearTimeout(timer);
-      if (next === undefined) return setQueued(undefined);
       // The queue can advance before the display track, or briefly empty
       // between updates. Keep the old candidate until the change sticks.
-      const id = next?.match(catalogueTrack)?.[1];
-      const remaining = host.duration() - host.position();
       timer = view.setTimeout(() => {
-        if (host.trackId() !== from) return;
+        timer = undefined;
+        if (host.trackId() !== from) {
+          // Let a transient host mismatch retry on the next matching update.
+          target = null;
+          return;
+        }
         sync();
         if (target !== next) return;
         if (!id || id === from) return setQueued(undefined);
         const cover = host.upcomingCover(id);
         if (cover) void readArtworkColor(cover, true);
         setQueued(item => item?.from === from && item.id === id ? item : { from, id });
-      }, !id || id === from || (remaining > 0 && remaining < 15_000) ? 250 : 2_500);
+      }, delay);
     }
     const unwatch = host.watchControls(sync);
     const stopVisibility = onVisibilityChange(sync, view.document);
