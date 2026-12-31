@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v2.0.0-a676c9b0
+
+### ✨ Highlights
+
+- **Slide sidebars** is now on by default. Now Playing and other right sidebars slide in and out across Spotify. Change it under **Settings > Appearance > Interface**.
+- Your saved preference stays unchanged. **Reduce motion** still turns off sidebar animations.
+
 ## v2.0.0-d0d119f2
 
 ### ✨ Highlights
