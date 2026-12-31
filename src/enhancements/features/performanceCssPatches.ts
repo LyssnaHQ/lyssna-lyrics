@@ -1,5 +1,5 @@
 import { changedTreeMatches, findMatch, isElement, someNode } from "../dom";
-// Adapted from 10k-Reaper's Performance Adviser. See THIRD_PARTY_NOTICES.md.
+// Adapted from 10k-Reaper's Performance Adviser. See docs/THIRD_PARTY_NOTICES.md.
 import type { Host } from "../../host";
 
 const peekSelector = ".track-peek";

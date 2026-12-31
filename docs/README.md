@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="assets/lyssna-lyrics-header.webp" alt="Lyssna Lyrics" width="100%" />
+<img src="../assets/lyssna-lyrics-header.webp" alt="Lyssna Lyrics" width="100%" />
 
 <p>
   <a href="#install"><img src="https://img.shields.io/badge/Install_Lyssna_Lyrics-1ED760?style=for-the-badge" alt="Install Lyssna Lyrics" /></a>
@@ -120,7 +120,7 @@ Use **Advanced › Import and export settings** to transfer compatible preferenc
 
 ## Build and maintain
 
-Use the [code map](code-map.md) to find a feature or trace a bug. The [cleanup checklist](cleanup.md) tracks unused code, duplication and refactoring opportunities.
+Use the [code map](code-map.md) to find a feature or trace a bug. The [cleanup checklist](agent-outputs/cleanup.md) tracks unused code, duplication and refactoring opportunities. See the [2.0.0 performance highlights](agent-outputs/PERFORMANCE_HIGHLIGHTS.md) for measured changes.
 
 <details>
 <summary>Local build, publishing, and update previews</summary>
@@ -132,15 +132,15 @@ npm ci
 npm run build
 ```
 
-When changing [seasonal effects](src/seasonal-effects.tsx), their styles or their dependencies, run `npm run build:events` before `npm run build`. Commit the generated file in `assets/events` and [asset manifest](src/seasonal-asset.json) together. Keep older files for installed versions. The [loader](src/seasonal-loader.tsx) fetches the matching file from GitHub when an effect is active or an admin signs in.
+When changing [seasonal effects](../src/seasonal-effects.tsx), their styles or their dependencies, run `npm run build:events` before `npm run build`. Commit the generated file in `assets/events` and [asset manifest](../src/seasonal-asset.json) together. Keep older files for installed versions. The [loader](../src/seasonal-loader.tsx) fetches the matching file from GitHub when an effect is active or an admin signs in.
 
 The versioned bundle is in `dist/builds`. The build also produces the v1.0 entrypoint and the SpotiKit package.
 
-- **Stable** uses a public [GitHub Release](https://github.com/LyssnaHQ/lyssna-lyrics/releases). Attach `lyssna-lyrics@<version>.mjs` to a matching `v<version>` release, then set `stableRelease.tag` and `stableRelease.digest` in [loader/channels.json](loader/channels.json) from GitHub’s release metadata. The loader checks the asset against that SHA-256 digest.
+- **Stable** uses a public [GitHub Release](https://github.com/LyssnaHQ/lyssna-lyrics/releases). Attach `lyssna-lyrics@<version>.mjs` to a matching `v<version>` release, then set `stableRelease.tag` and `stableRelease.digest` in [loader/channels.json](../loader/channels.json) from GitHub’s release metadata. The loader checks the asset against that SHA-256 digest.
 - **Beta and Canary** use `Y:/website/lyssna-plugin/rewrite/v1.0/channels.json`. Run `npm run build -- --test` to upload the Canary bundle and update the hosted manifest. For Beta, place the bundle under `builds/` on the website and set `channels.beta` in that manifest. Set a channel to `null` to disable it.
 - **Private builds** use `npm run build -- --hidden [version]`. The command publishes to `builds/hidden/<key>/` and prints its access key. Anyone with the key can load the build. Keep the directory unlisted and remove a build’s manifest and bundle to retire its key.
 
-Add user-visible changes to [PATCH_NOTES.md](.change_notes/PATCH_NOTES.md) under a heading like `## v0.1.0`. Use these Spotify DevTools commands to preview the dialogs.
+Add user-visible changes to [PATCH_NOTES.md](../.change_notes/PATCH_NOTES.md) under a heading like `## v0.1.0`. Use these Spotify DevTools commands to preview the dialogs.
 
 ```js
 LyssnaLyrics.showStartup()
@@ -154,8 +154,8 @@ LyssnaLyrics.showUpdatedDialog()
 Run `npm run sync:app` to preview changes from the neighboring `lyssna-app` checkout's HEAD. To target a specific revision, use `npm run sync:app -- ../lyssna-app <commit>`. The script writes to a temporary folder and leaves both checkouts untouched.
 
 1. Review `plugin.patch` for plugin compatibility, then use the printed Git command to apply the clean merges.
-2. Resolve files in `conflicts/` and copy the resolved files into `src/lyssna`. Review `manual.diff` for changes to shared types, styling and other partial ports. Keep [plugin-specific behavior](cleanup.md#desktop-sync).
-3. After integrating the changes and building successfully, copy the preview's `UPSTREAM` over the [renderer source revision](src/lyssna/UPSTREAM).
+2. Resolve files in `conflicts/` and copy the resolved files into `src/lyssna`. Review `manual.diff` for changes to shared types, styling and other partial ports. Keep [plugin-specific behavior](agent-outputs/cleanup.md#desktop-sync).
+3. After integrating the changes and building successfully, copy the preview's `UPSTREAM` over the [renderer source revision](../src/lyssna/UPSTREAM).
 
 </details>
 
@@ -167,4 +167,4 @@ Run `npm run sync:app` to preview changes from the neighboring `lyssna-app` chec
 - **Better Lyrics** provides Kawarp, which animates artwork backgrounds.
 - **Lucide** provides the microphone and interface icons. Font and library licenses ship with the build. [Third-party notices](THIRD_PARTY_NOTICES.md)
 
-Lyssna Lyrics is licensed under the **GNU Affero General Public License v3.0**. [License](LICENSE)
+Lyssna Lyrics is licensed under the **GNU Affero General Public License v3.0**. [License](../LICENSE)

@@ -2,7 +2,7 @@
 
 Compare Spotify plugin 1.9.0 (`master` at `95e35184`) with [Lyssna desktop](https://github.com/LyssnaHQ/lyssna-app/tree/9d07c908) (`main` at `9d07c908`). Both repos pulled. The app advanced 485 commits from the local checkout. The plugin's `src/lyssna/UPSTREAM` points further back to `1a96c0f0`. Many changes since then already landed independently.
 
-**Implementation pass complete.** Use [the Spotify checklist](testing.md) for manual verification. Checked items below are source changes or decisions. Open checks cover behavior that still needs a running Spotify client.
+**Implementation pass complete.** Use [the Spotify checklist](../testing.md) for manual verification. Checked items below are source changes or decisions. Open checks cover behavior that still needs a running Spotify client.
 
 The plugin keeps its review panel mounted while editing, already has a 1.5-second analysis fallback, and already animates readings with the lyrics. Queue warming covers two upcoming tracks through Lyssna. Third-party fallbacks wait for playback. Recording, artwork, Wrapped and playlist matching keep their Spotify implementations.
 

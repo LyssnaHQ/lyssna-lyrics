@@ -1,6 +1,6 @@
 # Runtime subsets
 
-The directory names pin the upstream packages. Keep each license alongside the data or code. The main build collects notices in [scripts/build.mjs](../scripts/build.mjs). Preserve the corresponding upstream notices when replacing a subset. The [measurements](../PERFORMANCE.md) describe the output comparisons.
+The directory names pin the upstream packages. Keep each license alongside the data or code. The main build collects notices in [scripts/build.mjs](../scripts/build.mjs). Preserve the corresponding upstream notices when replacing a subset. The [measurements](../docs/agent-outputs/PERFORMANCE.md) describe the output comparisons.
 
 ## Data updates
 

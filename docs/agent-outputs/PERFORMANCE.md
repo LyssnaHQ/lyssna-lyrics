@@ -807,7 +807,7 @@ Use `npm run build` to compare the final module including license notices. Vite'
 
 ## Clean builds at 6761838c
 
-Compared Git archives on the same Windows machine with `npm ci --ignore-scripts --prefer-offline`. Master installed 41 packages with 11,147 files totaling 198,541,234 bytes. The branch installed 19 packages with 825 files totaling 69,781,418 bytes. The checked-in [subsets and licenses](vendor/README.md) added 405,671 bytes across 23 files. All twelve direct runtime packages are gone. Three direct development dependencies remain. Host React and optional downloads still apply.
+Compared Git archives on the same Windows machine with `npm ci --ignore-scripts --prefer-offline`. Master installed 41 packages with 11,147 files totaling 198,541,234 bytes. The branch installed 19 packages with 825 files totaling 69,781,418 bytes. The checked-in [subsets and licenses](../../vendor/README.md) added 405,671 bytes across 23 files. All twelve direct runtime packages are gone. Three direct development dependencies remain. Host React and optional downloads still apply.
 
 The archived branch built the same module SHA-256 as the working checkout. The archived master module was 3,883,072 bytes. Gzipping the complete modules with Node defaults gave 1,622,209 and 1,441,708 bytes. Median construction time for Node's `vm.SourceTextModule` fell from 41.90 to 30.63 ms over 21 alternating runs per revision. This measures parsing without linking or running the plugin.
 

@@ -6,7 +6,7 @@ export const loadFireworkClip = assetLoader("src/fireworks.ogg",
   "sha256-BeH9JERqqpXxlRXQdPx2uDgBMAVI9q7UgpI+k9wvzVc=");
 
 // CC0 Freesound recordings, trimmed and mixed to mono in one clip.
-// See THIRD_PARTY_NOTICES.md.
+// See docs/THIRD_PARTY_NOTICES.md.
 const clips = {
   whistle: [0, 0.8],
   burst: [1, 1.96],

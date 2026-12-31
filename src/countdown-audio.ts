@@ -13,7 +13,7 @@ let decoded: Promise<AudioBuffer> | undefined;
  *  the city's fireworks. Call the result to fade it out early. */
 export function countdownAudio(end: number, level: () => number) {
   const output = effectOutput(level);
-  // CC0 Freesound recordings of real crowds; see THIRD_PARTY_NOTICES.md.
+  // CC0 Freesound recordings of real crowds; see docs/THIRD_PARTY_NOTICES.md.
   decoded ??= loadCountdownClip().then(decodeClip);
   decoded
     .then((buffer) => output.play(buffer, end - LEAD * 1000))

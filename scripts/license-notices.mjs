@@ -39,7 +39,7 @@ export function licenseHeader() {
   const crates = wrapped.split(/\n+(?=[\w-]+ \d+\.\d+\.\d+ \([A-Z-]+\)\n)/);
   // Keep the two different licenses in Lucide's combined notice together.
   const sections = [
-    read("THIRD_PARTY_NOTICES.md"),
+    read("docs/THIRD_PARTY_NOTICES.md"),
     read("vendor/lucide-react-1.76.0/LICENSE"),
     ...groupTerms([...licenses, ...crates]),
   ];
