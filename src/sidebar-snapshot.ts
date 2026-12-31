@@ -32,8 +32,7 @@ export function capturePanel(panel: HTMLElement, offset = 0) {
   overlay.inert = true;
   overlay.style.cssText = `position:fixed;pointer-events:none;overflow:hidden;z-index:10000;
     zoom:${zoom / parentZoom};top:${rect.top / zoom}px;left:${(rect.left - offset) / zoom}px;
-    width:${rect.width / zoom}px;height:${rect.height / zoom}px;
-    background:var(--spice-card,#121212);border-radius:8px`;
+    width:${rect.width / zoom}px;height:${rect.height / zoom}px`;
   const shadow = overlay.attachShadow({ mode: "closed" });
   function copy(node: Element, parent: ShadowRoot | HTMLElement, origin: DOMRect, clip: Clip) {
     if (node.matches("style,script,iframe,link,source")) return;
@@ -61,7 +60,12 @@ export function capturePanel(panel: HTMLElement, offset = 0) {
     const image = node instanceof HTMLImageElement;
     if (image || css.backgroundImage !== "none" || css.backgroundColor !== "rgba(0, 0, 0, 0)")
       style.background = css.background;
+    // A transparent grid slot can contain a rounded panel and resize rail.
+    // Keep the visible layer's corners, mask and backdrop stacking context.
     if (css.borderRadius !== "0px") style.borderRadius = css.borderRadius;
+    if (css.isolation === "isolate") style.isolation = "isolate";
+    if (css.maskImage !== "none") style.mask = css.mask;
+    if (node !== panel && css.clipPath !== "none") style.clipPath = css.clipPath;
     if (css.padding !== "0px") style.padding = css.padding;
     if (css.opacity !== "1") style.opacity = css.opacity;
     if (css.textOverflow !== "clip") style.textOverflow = css.textOverflow;

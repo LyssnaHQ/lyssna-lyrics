@@ -1,6 +1,6 @@
 import { findSidebarLayout, nativeControls } from "./creator/review-sidebar";
 import { resetFailedPeekClose } from "./enhancements/features/disablePeek";
-import { HIDE_BUTTON_SELECTOR, isNowPlayingOpen } from "./enhancements/features/peek-controls";
+import { HIDE_BUTTON_SELECTOR, isNowPlayingOpen, isQueueOpen } from "./enhancements/features/peek-controls";
 import { findNowPlaying } from "./now-playing";
 import { cancelImmediateEvent, listen } from "./listen";
 import { motionPreference } from "./motion-preference";
@@ -22,8 +22,10 @@ const activeControls = closeControl + "," + nativeControls +
   ":is([aria-pressed=true],[data-active=true],.main-genericButton-buttonActive)";
 
 function closesPanel(button: HTMLButtonElement) {
-  return button.matches(activeControls) ||
-    (button.matches(nowPlayingControl) && findNowPlaying());
+  // Queue can keep the old Now Playing DOM mounted during the handoff.
+  const nowPlaying = button.matches(nowPlayingControl);
+  if (nowPlaying && isQueueOpen()) return false;
+  return button.matches(activeControls) || (nowPlaying && !!findNowPlaying());
 }
 
 const hiddenPeek = ".Root__right-sidebar-collapsed, [data-spotify-plus-peek-hidden=true], .Root__right-sidebar-peekContent[aria-hidden=true]";
@@ -117,7 +119,8 @@ function animateRightSidebar(main: HTMLElement) {
     if (!panel?.isConnected || rightPanel(main) !== panel || (owner && !panel.contains(owner))) return;
     // The header can re-render during a slide. Only recover a close
     // button in the same panel that received the original click.
-    const target = button.isConnected ? button : owner?.querySelector<HTMLButtonElement>(HIDE_BUTTON_SELECTOR);
+    const target = button.isConnected && (!owner || owner.contains(button))
+      ? button : owner?.querySelector<HTMLButtonElement>(panelClose);
     if (!target || target.disabled || target.getAttribute("aria-disabled") === "true" || !closesPanel(target)) return;
     motion.releasing = true;
     target.click();
@@ -212,6 +215,11 @@ function animateRightSidebar(main: HTMLElement) {
         slideLive(button, panel, motion?.button === button);
         return;
       }
+    } else if (nativeButton && button?.matches("[aria-pressed=false], [data-active=false]") &&
+        button.dataset.testid !== "cover-art-button") {
+      // An explicitly inactive toggle selects another panel. Leave the
+      // trusted event alone and avoid copying the outgoing panel.
+      return;
     }
     const content = snapshotContent(panel);
     if (pending && pending.button === button && pending.panel === panel && pending.content === content) return;
