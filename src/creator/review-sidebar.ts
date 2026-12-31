@@ -4,21 +4,22 @@ import { readLocal, writeLocal } from "../local-storage";
 import type { Host } from "../host";
 import { diagnosticLoggingEnabled, logDiagnostic } from "../diagnostics";
 
-export const nativeControls = [
-  'button:is([data-testid="control-button-npv"], [data-testid="control-button-queue"], [data-testid="cover-art-button"])',
-  'button:is([data-restore-focus-key="now_playing_view"], [data-restore-focus-key="queue"], [data-restore-focus-key="buddy_feed"])',
-  'button:is([data-restore-focus-key="device_picker"], [data-restore-focus-key="dodo_device_picker"])',
-  'button:is([data-restore-focus-key="birdhouse"], [data-restore-focus-key="messaging"], [data-restore-focus-key="edit_transition"])',
-  'button:is([aria-label="Friend Activity" i], [aria-label="Connect to a device" i], [aria-label="Show Now Playing view" i])',
-  'button[data-spotify-plus-disable-peek="true"]',
-].join(", ");
+const restoreKeys = [
+  "now_playing_view", "queue", "buddy_feed", "device_picker", "dodo_device_picker",
+  "birdhouse", "messaging", "edit_transition",
+];
+export const nativeControls = `button:is(
+  [data-testid=control-button-npv], [data-testid=control-button-queue], [data-testid=cover-art-button],
+  ${restoreKeys.map(key => `[data-restore-focus-key=${key}]`).join(",")},
+  [aria-label="Friend Activity" i], [aria-label="Connect to a device" i],
+  [aria-label="Show Now Playing view" i], [data-spotify-plus-disable-peek=true]
+)`;
 
 const hiddenPanel = '[hidden], [inert], [aria-hidden="true"], .Root__right-sidebar-collapsed, [data-spotify-plus-peek-hidden="true"]';
 const panelSelector = 'aside[aria-label], #Desktop_PanelContainer_Id, [role="complementary"][aria-label]';
 const nativeCloseGraceMs = 1000;
 const panelKinds = new Set([
-  "disabled", "now_playing_view", "queue", "buddy_feed", "device_picker", "dodo_device_picker",
-  "birdhouse", "messaging", "edit_transition", "desktop_panelcontainer_id", "friend_activity", "connect",
+  "disabled", ...restoreKeys, "desktop_panelcontainer_id", "friend_activity", "connect",
 ]);
 
 export function reviewPanelKind(value?: string) {

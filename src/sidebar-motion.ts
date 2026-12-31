@@ -1,84 +1,39 @@
 import { findSidebarLayout, nativeControls } from "./creator/review-sidebar";
 import { resetFailedPeekClose } from "./enhancements/features/disablePeek";
+import { HIDE_BUTTON_SELECTOR } from "./enhancements/features/peek-controls";
 import { findNowPlaying } from "./now-playing";
 import { cancelImmediateEvent, listen } from "./listen";
+import { motionPreference } from "./motion-preference";
+import { slideOffset, startSlide, type Slide } from "./sidebar-slide";
 import { capturePanel } from "./sidebar-snapshot";
 
-const timing = { duration: 340, easing: "cubic-bezier(0.3, 0.4, 0.3, 1)", fill: "forwards" } as const;
-
-function remainingTiming(travel: number, distance: number) {
-  const fraction = Math.min(1, Math.abs(travel) / Math.max(1, Math.abs(distance)));
-  return { ...timing, duration: timing.duration * Math.sqrt(fraction) };
-}
-
 const closeControl = [
-  "[data-testid='PanelHeader_CloseButton'] button", "button[data-testid='PanelHeader_CloseButton']",
-  "button.main-nowPlayingView-headerCloseButton", "button[aria-label='Hide Now Playing view' i]",
-  "button[aria-label^='Close clipboard']", "button[aria-label^='Close What']",
-  "button[data-lyssna-whats-new-active]", "button[aria-label^='Lyssna clipboard'][aria-pressed=true]",
+  HIDE_BUTTON_SELECTOR, "[data-testid=PanelHeader_CloseButton]",
+  "[aria-label^='Close clipboard']", "[aria-label^='Close What']",
+  "[data-lyssna-whats-new-active]", "[aria-label^='Lyssna clipboard'][aria-pressed=true]",
 ].join(",");
 const controls = nativeControls + "," + closeControl +
-  ",button[aria-label*='close' i],button[data-testid='close-button'],button[title='Close']";
+  ",[aria-label*='close' i],[data-testid=close-button],[title=Close]";
+
+const activeControls = closeControl + "," + nativeControls +
+  ":is([aria-pressed=true],[data-active=true],.main-genericButton-buttonActive)";
 
 function closesPanel(button: HTMLButtonElement) {
-  return button.matches(closeControl) || (button.matches(nativeControls) &&
-    (button.matches('[aria-pressed=true],[data-active=true],.main-genericButton-buttonActive') ||
-      (button.matches('[data-testid=control-button-npv],[data-restore-focus-key=now_playing_view]') && findNowPlaying())));
+  return button.matches(activeControls) ||
+    (button.matches("[data-testid=control-button-npv],[data-restore-focus-key=now_playing_view]") && findNowPlaying());
 }
 
-function rightPanel(main: HTMLElement) {
+function rightPanel(main: HTMLElement, revealing = false) {
   const panel = document.querySelector<HTMLElement>(".lyssna-review-sidebar:not(.floating)") ??
     document.querySelector<HTMLElement>(".Root__right-sidebar:not(.Root__right-sidebar-collapsed)") ??
     document.getElementById("Desktop_PanelContainer_Id") ?? findNowPlaying();
-  if (!panel?.offsetWidth || panel.querySelector(".Root__right-sidebar-peek.Root__right-sidebar-collapsed")) return null;
+  if (!panel || !(panel.offsetWidth || (revealing && panel.offsetHeight)) ||
+      panel.querySelector(".Root__right-sidebar-peek.Root__right-sidebar-collapsed")) return null;
   // The panel and its resize rail can be siblings in Spotify's grid slot.
   let slot = panel;
   while (slot.parentElement && !slot.parentElement.contains(main) &&
       slot.parentElement !== document.body) slot = slot.parentElement;
-  return slot.offsetWidth ? slot : panel;
-}
-
-// Both Spotify bars span the whole grid. Changing its column total, even
-// by one gap, moves the controls. Only resize the main grid item.
-function slide(
-  main: HTMLElement, from: number, to: number, options: KeyframeAnimationOptions,
-  panel?: HTMLElement, snapshot?: Snapshot,
-) {
-  const placement = findSidebarLayout(main);
-  const slot = placement?.mainSlot ?? main;
-  const zoom = slot.currentCSSZoom || 1;
-  const width = parseFloat(getComputedStyle(slot).width);
-  // A percentage keeps the live grid item's intrinsic track size unchanged.
-  // Limit growth during the handoff even when the viewport changes size.
-  const viewport = window.innerWidth;
-  const moving = panel ?? snapshot?.layer;
-  const edge = moving?.getBoundingClientRect();
-  const scale = moving?.currentCSSZoom || 1;
-  const size = (shift: number) => {
-    const maxWidth = `calc(${100 / zoom}vw - ${(viewport - shift) / zoom - width}px)`;
-    return panel ? { width: `calc(100% + ${shift / zoom}px)`, maxWidth } : { maxWidth };
-  };
-  const effects = [slot.animate([size(from), size(to)], options)];
-  if (panel && placement) {
-    const crop = { overflowX: "clip" };
-    effects.push(placement.layout.animate([crop, crop], options));
-  }
-  if (moving && edge) {
-    // Chromium snaps each edge to a device pixel when it paints a layer.
-    // Clip any fraction left over so the panel stays out of the gutter.
-    const pixels = window.devicePixelRatio;
-    const paintedWidth = (Math.round(edge.right * pixels) - Math.round(edge.left * pixels)) / pixels;
-    // Rounding a CSS pixel before rasterization can also cost half the
-    // difference between a CSS and a device pixel on a scaled display.
-    const extra = Math.max(0, edge.width - paintedWidth, 0.5 - 0.5 / pixels);
-    const position = (shift: number) => ({
-      translate: shift / scale + "px",
-      clipPath: `inset(-100% ${Math.max(0, shift + extra) / scale}px -100% -100%)`,
-    });
-    const start = snapshot ? snapshot.offset : from;
-    effects.push(moving.animate([position(start), position(start + to - from)], options));
-  }
-  return effects;
+  return slot.offsetWidth || (revealing && slot.offsetHeight) ? slot : panel;
 }
 
 type Snapshot = {
@@ -87,20 +42,16 @@ type Snapshot = {
   offset: number;
 };
 
-type Motion = {
-  effects: Animation[];
-  origin: number;
-  from: number;
-  to: number;
-  panel?: HTMLElement;
+type Motion = Slide & {
+  owner?: Element | null;
   button?: HTMLButtonElement;
-  copy?: HTMLElement;
   releasing?: boolean;
 };
 
 function animateRightSidebar(main: HTMLElement) {
   const grid = findSidebarLayout(main)?.layout;
-  const resize = new ResizeObserver(checkLayout);
+  const measure = () => checkLayout();
+  const resize = new ResizeObserver(measure);
   const changes = new MutationObserver(onChange);
   let native: Element | null = null;
   let previous = main.getBoundingClientRect();
@@ -133,19 +84,24 @@ function animateRightSidebar(main: HTMLElement) {
   }
 
   function sendClose() {
-    if (!motion?.button) return false;
-    const { button, panel } = motion;
+    if (!motion?.button) return;
+    const { button, panel, owner } = motion;
     motion.button = undefined;
-    if (!button.isConnected || !panel?.isConnected || !closesPanel(button) || rightPanel(main) !== panel) return false;
+    if (!panel?.isConnected || rightPanel(main) !== panel) return;
+    // The header can re-render during a slide. Only recover a close
+    // button in the same panel that received the original click.
+    const target = button.isConnected ? button : owner && panel.contains(owner)
+      ? owner.querySelector<HTMLButtonElement>(HIDE_BUTTON_SELECTOR) : null;
+    if (!target || target.disabled || target.getAttribute("aria-disabled") === "true" || !closesPanel(target)) return;
     motion.releasing = true;
-    button.click();
-    return true;
+    target.click();
+    return target;
   }
 
   function finish() {
-    const button = motion?.button;
     const panel = motion?.panel;
-    if (!button || !panel || !sendClose()) return settle();
+    const button = sendClose();
+    if (!button || !panel) return settle();
     if (!motion) return;
     motion.effects[0].onfinish = null;
     // Wait for the host's actual removal or collapse. Some wrappers stay
@@ -153,9 +109,9 @@ function animateRightSidebar(main: HTMLElement) {
     resize.observe(panel);
     scheduleLayout();
     releaseTimer = window.setTimeout(() => {
-      if (!main.isConnected || rightPanel(main) !== panel) return settle();
+      if (!main.isConnected || !motion?.panel || rightPanel(main) !== motion.panel) return settle();
       resetFailedPeekClose(button);
-      slideLive(button, panel, true);
+      slideLive(button, motion.panel, true);
     }, 1800);
   }
 
@@ -170,9 +126,14 @@ function animateRightSidebar(main: HTMLElement) {
     const target = closedRight && Math.abs(closedRight - right) <= 64 ? closedRight : right;
     const distance = Math.max(0, target - origin);
     const to = reverse ? 0 : distance;
-    const effects = slide(main, from, to, remainingTiming(to - from, distance), panel);
-    motion = { effects, origin, from, to, panel, button: reverse ? undefined : button };
-    effects[0].onfinish = finish;
+    const owner = !reverse && panel.contains(button) && button.matches(HIDE_BUTTON_SELECTOR)
+      ? button.closest("aside, #Desktop_PanelContainer_Id") : null;
+    motion = startSlide(main, { origin, from, to, panel, distance });
+    if (!reverse) {
+      motion.button = button;
+      motion.owner = owner;
+    }
+    motion.effects[0].onfinish = finish;
   }
 
   function remember(event: Event) {
@@ -187,7 +148,9 @@ function animateRightSidebar(main: HTMLElement) {
           motion.panel && rightPanel(main) === motion.panel) slideLive(button, motion.panel, true);
       return;
     }
-    if (event.type !== "pointerdown" && !native?.hasAttribute("data-spotify-plus-peek-hidden")) scheduleLayout();
+    if (event.type === "pointerdown") {
+      if (button?.matches(activeControls)) return;
+    } else if (!native?.hasAttribute("data-spotify-plus-peek-hidden")) scheduleLayout();
     const panel = rightPanel(main);
     if (!panel) return;
     if (button?.matches(nativeControls)) {
@@ -208,13 +171,13 @@ function animateRightSidebar(main: HTMLElement) {
       }
     }
     if (event.type === "click" && pending && pending.button === button) return;
-    const offset = motion?.panel === panel ? main.getBoundingClientRect().right - motion.origin : 0;
+    const offset = motion?.panel === panel ? slideOffset(motion, main) : 0;
     pending = { layer: capturePanel(panel, offset), offset, button };
     window.clearTimeout(expiry);
     expiry = window.setTimeout(() => { pending = undefined; }, 1800);
   }
 
-  function checkLayout() {
+  function checkLayout(revealing = false) {
     window.cancelAnimationFrame(checkFrame);
     checkFrame = 0;
     if (viewport !== window.innerWidth) {
@@ -251,29 +214,52 @@ function animateRightSidebar(main: HTMLElement) {
       return;
     }
     const space = from - bounds.right;
-    if (Math.abs(space) < (interrupted ? 1 : 120)) return;
-    const opening = space > 0;
-    const panel = opening ? rightPanel(main) ?? undefined : undefined;
+    // Peek can report "open" before the panel has a width. Start from
+    // the closed edge now so the late width participates in the same slide.
+    const mounting = revealing && !interrupted && space >= 0;
+    if (!mounting && Math.abs(space) < (interrupted ? 1 : 120)) return;
+    const opening = mounting || space > 0;
+    const panel = opening ? rightPanel(main, mounting) ?? undefined : undefined;
     if (opening && (!panel || (!interrupted && Math.abs(panel.getBoundingClientRect().width - space) > 64))) return;
     closedRight = opening ? interrupted?.origin ?? from : bounds.right;
     const snapshot = opening ? undefined : pending;
     pending = undefined;
     resize.disconnect();
     if (snapshot) document.body.append(snapshot.layer);
-    const options = interrupted ? remainingTiming(space, interrupted.origin - bounds.right) : timing;
-    const effects = slide(main, space, 0, options, panel, snapshot);
-    motion = { effects, panel, origin: bounds.right, from: space, to: 0, copy: snapshot?.layer };
-    effects[0].onfinish = settle;
+    motion = startSlide(main, {
+      origin: bounds.right, from: space, panel, snapshot,
+      distance: interrupted ? interrupted.origin - bounds.right : undefined,
+    });
+    motion.effects[0].onfinish = settle;
   }
 
   function scheduleLayout() {
-    if (!checkFrame) checkFrame = window.requestAnimationFrame(checkLayout);
+    if (!checkFrame) checkFrame = window.requestAnimationFrame(measure);
+  }
+
+  // Spotify can replace the outer grid item while keeping the panel and
+  // its controls. Move the running effect before the replacement is painted.
+  function reattachPanel() {
+    if (!motion?.panel || motion.panel.isConnected || !motion.content?.isConnected) return;
+    const panel = rightPanel(main);
+    const effect = motion.effects.at(-1)?.effect;
+    if (!panel?.contains(motion.content) || !(effect instanceof KeyframeEffect) || effect.target !== motion.panel) return;
+    effect.target = panel;
+    if (motion.releasing) {
+      resize.unobserve(motion.panel);
+      resize.observe(panel);
+    }
+    motion.panel = panel;
   }
 
   function onChange(records: MutationRecord[]) {
-    if (records.some(record => record.type === "childList")) watchPanel();
-    if (records.some(record => record.type === "attributes")) checkLayout();
-    else scheduleLayout();
+    if (records.some(record => record.type === "childList")) {
+      watchPanel();
+      reattachPanel();
+    }
+    if (records.some(record => record.type === "attributes")) {
+      checkLayout(native?.getAttribute("data-spotify-plus-peek-hidden") === "false");
+    } else scheduleLayout();
   }
 
   function watchPanel() {
@@ -282,12 +268,14 @@ function animateRightSidebar(main: HTMLElement) {
     changes.observe(grid, { childList: true });
     native = grid.querySelector(".Root__right-sidebar");
     if (native) changes.observe(native, { attributeFilter: ["data-spotify-plus-peek-hidden"] });
+    for (let wrapper = native?.parentElement; wrapper && wrapper !== grid; wrapper = wrapper.parentElement)
+      changes.observe(wrapper, { childList: true });
   }
 
   watchPanel();
   resize.observe(main);
   const detach = [
-    listen(window, "resize", checkLayout),
+    listen(window, "resize", measure),
     listen(window, "pointerdown", remember, true),
     listen(window, "click", remember, true),
     listen(window, "keydown", remember, true),
@@ -325,7 +313,7 @@ export function sidebarMotion(mainView: () => HTMLElement | null) {
   function setEnabled(enabled: boolean) {
     if (!!reduced === enabled) return;
     reduced?.removeEventListener("change", reset);
-    reduced = enabled ? matchMedia("(prefers-reduced-motion: reduce)") : undefined;
+    reduced = enabled ? motionPreference() : undefined;
     reduced?.addEventListener("change", reset);
     reset();
   }
