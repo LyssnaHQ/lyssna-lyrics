@@ -486,12 +486,14 @@ export function getHost() {
   function trackCanvas(trackId: string) {
     if (trackId.startsWith("spotify:local:")) return null;
     const trackUri = `spotify:track:${trackId}`;
-    const current = currentTrack();
-    const item = current?.uri === trackUri ? current : upcomingTrack(0);
-    const metadata = item?.uri === trackUri ? item.metadata : undefined;
-    if (metadata?.["canvas.fileId"] || metadata?.["canvas.url"]) {
-      return Promise.resolve({ fileId: metadata["canvas.fileId"], type: metadata["canvas.type"], url: metadata["canvas.url"] });
+    function fromTrack(item?: SpotifyTrack | null): CanvasInfo | undefined {
+      const metadata = item?.uri === trackUri ? item.metadata : undefined;
+      if (metadata?.["canvas.fileId"] || metadata?.["canvas.url"])
+        return { fileId: metadata["canvas.fileId"], type: metadata["canvas.type"], url: metadata["canvas.url"] };
     }
+    // The state, display track and queue can advance in separate updates.
+    const info = fromTrack(currentTrack()) ?? fromTrack(kit?.Player.track) ?? fromTrack(upcomingTrack(0));
+    if (info) return Promise.resolve(info);
     const cached = canvases.get(trackId);
     if (cached) return cached;
     const { definitions, request } = graph();

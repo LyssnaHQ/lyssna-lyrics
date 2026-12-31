@@ -14,7 +14,7 @@ export function useQueuedCanvas(host: Host, view: Window, trackId: string | unde
     if (!enabled || !trackId) return;
     const from = trackId;
     const motion = motionPreference(view);
-    const connection = (view.navigator as Navigator & { connection?: EventTarget & { saveData?: boolean } }).connection;
+    const connection = (view.navigator as Navigator & { connection?: Partial<EventTarget> & { saveData?: boolean } }).connection;
     let target: string | null | undefined;
     let timer: number | undefined;
     function sync() {
@@ -45,7 +45,7 @@ export function useQueuedCanvas(host: Host, view: Window, trackId: string | unde
     const online = listen(view, "online", sync);
     const offline = listen(view, "offline", sync);
     const stopMotion = listen(motion, "change", sync);
-    const stopConnection = connection && listen(connection, "change", sync);
+    connection?.addEventListener?.("change", sync);
     sync();
     return () => {
       view.clearTimeout(timer);
@@ -54,7 +54,7 @@ export function useQueuedCanvas(host: Host, view: Window, trackId: string | unde
       online();
       offline();
       stopMotion();
-      stopConnection?.();
+      connection?.removeEventListener?.("change", sync);
     };
   }, [host, view, trackId, enabled]);
 
