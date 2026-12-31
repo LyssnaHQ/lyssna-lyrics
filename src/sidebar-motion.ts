@@ -1,13 +1,13 @@
 import { findSidebarLayout, nativeControls } from "./creator/review-sidebar";
 import { resetFailedPeekClose } from "./enhancements/features/disablePeek";
-import { HIDE_BUTTON_SELECTOR, isNowPlayingOpen, isQueueOpen } from "./enhancements/features/peek-controls";
+import { HIDE_BUTTON_SELECTOR, isNativeButtonAvailable, isNowPlayingOpen, isQueueOpen } from "./enhancements/features/peek-controls";
 import { findNowPlaying } from "./now-playing";
 import { cancelImmediateEvent, listen } from "./listen";
 import { motionPreference } from "./motion-preference";
 import { slideOffset, startSlide, type Slide } from "./sidebar-slide";
 import { capturePanel } from "./sidebar-snapshot";
 
-const panelClose = HIDE_BUTTON_SELECTOR + ",[data-testid=PanelHeader_CloseButton]";
+const panelClose = HIDE_BUTTON_SELECTOR + ",button[data-testid=PanelHeader_CloseButton]";
 const nowPlayingControl = "[data-testid=control-button-npv],[data-restore-focus-key=now_playing_view]";
 const nowPlayingAction = nowPlayingControl + ",[data-testid=cover-art-button]," + panelClose;
 const closeControl = [
@@ -123,7 +123,7 @@ function animateRightSidebar(main: HTMLElement) {
     // button in the same panel that received the original click.
     const target = button.isConnected && (!owner || owner.contains(button))
       ? button : owner?.querySelector<HTMLButtonElement>(panelClose);
-    if (!target || target.disabled || target.getAttribute("aria-disabled") === "true" || !closesPanel(target)) return;
+    if (!target || !isNativeButtonAvailable(target) || !closesPanel(target)) return;
     motion.releasing = true;
     target.click();
     return target;
@@ -177,7 +177,7 @@ function animateRightSidebar(main: HTMLElement) {
         node.matches("dialog[open], [aria-modal=true], [role=dialog], [role=menu]"))) return;
     const button = keyboard ? undefined : path.find((node): node is HTMLButtonElement =>
       node instanceof HTMLButtonElement && node.matches(controls));
-    if ((!keyboard && !button) || main.closest(nativeCinema)) return;
+    if ((!keyboard && (!button || !isNativeButtonAvailable(button))) || main.closest(nativeCinema)) return;
     if (motion?.releasing) {
       if (event.type === "click" && button?.matches(nativeControls) &&
           motion.panel && rightPanel(main) === motion.panel) slideLive(button, motion.panel, true);
@@ -224,7 +224,10 @@ function animateRightSidebar(main: HTMLElement) {
       return;
     }
     const content = snapshotContent(panel);
-    if (pending && pending.button === button && pending.panel === panel && pending.content === content) return;
+    // A proxy can forward its click to Spotify's header in the same turn.
+    if (pending && pending.panel === panel && pending.content === content &&
+        (pending.button === button || (!event.isTrusted && pending.button?.matches(nowPlayingAction) &&
+          button?.matches(nowPlayingAction)))) return;
     discardSnapshot();
     const moving = motion?.panel === panel ? motion : undefined;
     const offset = moving ? slideOffset(moving, main) : 0;
