@@ -1,5 +1,15 @@
 # Lyssna Lyrics patch notes
 
+## v2.0.0-c686b824
+
+### ✨ Highlights
+
+- Check the date and time used for the countdown under **Settings > Seasonal effects > Event time zone**. The clock updates as you choose a UTC offset.
+
+### 🎤 Lyrics
+
+- Section headings and singer names keep the same blur as they move between the lyrics and the top of the screen.
+
 ## v2.0.0-3ce6ee36
 
 ### ✨ Highlights
