@@ -860,7 +860,7 @@ function startPlugin(host: Host, options: BuildOptions) {
     container.setAttribute("aria-hidden", "true");
     panel.prepend(container);
     const root = host.mount(container);
-    root.render(<NowPlayingBackdrop host={host} panel={panel} />);
+    root.render(<NowPlayingBackdrop host={host} panel={panel} motionVideo={spotifyMotion.video} />);
     backdrop = { panel, container, dispose() { root.unmount(); container.remove(); } };
   }
 

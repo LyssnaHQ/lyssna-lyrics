@@ -6,7 +6,7 @@ import { paintMotion } from "./motion-frames";
 import { spotifyHex } from "./spotify-id";
 import { deleteIfCurrent, setBounded } from "./bounded-cache";
 import { startScriptWorker } from "./inline-assets";
-import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElement, type RefObject } from "react";
 import { createPortal } from "./host-dom";
 import type { Host, Track } from "./host";
 import { catalogueAlbum, spotifySongUri } from "./spotify-song";
@@ -373,22 +373,30 @@ function CoverProgress({ value }: { value?: number }) {
   </div>;
 }
 
+export type MotionSlots = { playbar?: HTMLElement; sidebar?: HTMLElement };
+
 type MotionTarget = {
   playing: boolean;
-  mirror?: HTMLElement;
+  slots?: MotionSlots;
   decoder?: RefObject<HTMLVideoElement | null>;
 };
 
-export function MotionArtwork({ cover, playing, mirror, decoder }: MotionTarget & { cover: MotionCover }) {
-  if (cover.state === "loading") return <>
-    <CoverProgress value={cover.progress} />
-    {mirror && createPortal(<CoverProgress value={cover.progress} />, mirror)}
-  </>;
-  if (cover.state === "ready") return <MotionCanvas key={cover.url} cover={cover} playing={playing} mirror={mirror} decoder={decoder} />;
+// Each portal owns just its output. Adding or removing either destination
+// leaves the other surface and the underlying video at the same position.
+function surfaces(content: ReactElement, slots?: MotionSlots) {
+  return slots ? <>
+    {slots.playbar && createPortal(content, slots.playbar)}
+    {slots.sidebar && createPortal(content, slots.sidebar)}
+  </> : content;
+}
+
+export function MotionArtwork({ cover, ...target }: MotionTarget & { cover: MotionCover }) {
+  if (cover.state === "loading") return surfaces(<CoverProgress value={cover.progress} />, target.slots);
+  if (cover.state === "ready") return <MotionCanvas key={cover.url} cover={cover} {...target} />;
   return null;
 }
 
-function MotionCanvas({ cover, playing, mirror, decoder: shared }: MotionTarget & { cover: ReadyMotionCover }) {
+function MotionCanvas({ cover, playing, slots, decoder: shared }: MotionTarget & { cover: ReadyMotionCover }) {
   const { url, retry } = cover;
   const local = useRef<HTMLVideoElement>(null);
   const decoder = shared ?? local;
@@ -424,8 +432,7 @@ function MotionCanvas({ cover, playing, mirror, decoder: shared }: MotionTarget 
   return failed ? null : <>
     <video ref={decoder} className="motion-cover-decoder" data-motion-cover="" crossOrigin="anonymous"
       preload="auto" muted loop playsInline disablePictureInPicture onError={fail} aria-hidden="true" />
-    <MotionSurface decoder={decoder} />
-    {mirror && createPortal(<MotionSurface decoder={decoder} />, mirror)}
+    {surfaces(<MotionSurface decoder={decoder} />, slots)}
   </>;
 }
 
@@ -433,7 +440,7 @@ function MotionSurface({ decoder }: { decoder: RefObject<HTMLVideoElement | null
   const surface = useRef<HTMLCanvasElement>(null);
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const video = decoder.current;
     const canvas = surface.current;
     if (!video || !canvas || failed) return;

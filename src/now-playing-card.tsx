@@ -1,19 +1,18 @@
 import { readLocal, writeLocal } from "./local-storage";
 import { useTrackLyrics } from "./use-track-lyrics";
-import { useLayoutEffect, useMemo, useState, useSyncExternalStore, type CSSProperties } from "react";
+import { useLayoutEffect, useMemo, useState, useSyncExternalStore, type CSSProperties, type RefObject } from "react";
 import { ChevronUp, FoldVertical, PanelLeftOpen, UnfoldVertical } from "lucide-react";
 import type { Host, Track } from "./host";
-import { createPortal } from "./host-dom";
 import { Ambience } from "./lyssna/ambience";
 import type { Lyrics } from "./lyssna/types";
 import type { Settings } from "./settings";
 import { appFontStyles, useLyricSizeStyles } from "./font-settings";
 import { useReviewerSettings } from "./ttml-reviewer";
 import { useWinter } from "./new-year";
-import { nowPlayingVideo } from "./now-playing";
+import { nowPlayingVideo, type SidebarMotionVideo } from "./now-playing";
 import { usePlayback } from "./playback";
 import { currentWrappedCue, subscribeWrappedCue } from "./wrapped-cue";
-import { MotionArtwork, useAlbumMotionArtwork } from "./motion-artwork";
+import { MotionArtwork, useAlbumMotionArtwork, type MotionSlots } from "./motion-artwork";
 import { useLiveSettings } from "./use-live-settings";
 import { TrackLyrics } from "./track-lyrics";
 
@@ -99,12 +98,15 @@ function NowPlayingLyrics({ track, playing, settings, host, open, expand, durati
   </aside>;
 }
 
-export function NowPlayingBackdrop({ host, panel }: { host: Host; panel: HTMLElement }) {
+export function NowPlayingBackdrop({ host, panel, motionVideo }: {
+  host: Host; panel: HTMLElement; motionVideo: SidebarMotionVideo;
+}) {
   const { track, playing } = usePlayback(host);
   const { settings } = useReviewerSettings(useLiveSettings(), track?.id);
   const enabled = !!track?.cover && settings.npv_ambience;
   const followMotion = settings.apple_animated_artwork !== "off" && !settings.reduce_motion;
-  const findVideo = useMemo(() => nowPlayingVideo(panel, followMotion), [panel, followMotion]);
+  const findVideo = useMemo(() => nowPlayingVideo(panel, followMotion ? motionVideo : undefined),
+    [panel, followMotion, motionVideo]);
 
   useLayoutEffect(() => {
     if (!enabled) return;
@@ -116,17 +118,22 @@ export function NowPlayingBackdrop({ host, panel }: { host: Host; panel: HTMLEle
     brightness={settings.lyrics_background_brightness} findVideo={findVideo} />;
 }
 
-function SpotifyMotionCovers({ host, playbar, sidebar }: { host: Host; playbar?: HTMLElement; sidebar?: HTMLElement }) {
+function SpotifyMotionCovers({ host, decoder, ...slots }: MotionSlots & {
+  host: Host; decoder: RefObject<HTMLVideoElement | null>;
+}) {
   const { track, playing } = usePlayback(host, true);
-  const target = sidebar ?? playbar;
-  const cover = useAlbumMotionArtwork(track, !!target);
-  // Keep the decoder in the sidebar so its ambience can sample the same video.
-  return target ? createPortal(<MotionArtwork cover={cover} playing={playing}
-    mirror={sidebar ? playbar : undefined} />, target) : null;
+  const cover = useAlbumMotionArtwork(track, true);
+  return <MotionArtwork cover={cover} playing={playing} decoder={decoder} slots={slots} />;
 }
 
 export function spotifyMotionCovers(host: Host) {
-  const root = host.mount(document.createElement("div"));
+  // Spotify replaces either cover slot during layout changes. Keep the
+  // decoder connected outside both so a sidebar toggle cannot restart it.
+  const container = document.createElement("div");
+  container.style.cssText = "position:fixed;inset:0 auto auto 0;pointer-events:none";
+  container.setAttribute("aria-hidden", "true");
+  const decoder = { current: null as HTMLVideoElement | null };
+  const root = host.mount(container);
   function slot() {
     const container = document.createElement("div");
     container.className = "lyssna-spotify-motion-cover";
@@ -135,23 +142,32 @@ export function spotifyMotionCovers(host: Host) {
   }
   const playbar = slot();
   const sidebar = slot();
-  let enabled = false;
-
   return {
+    video(panel: HTMLElement) {
+      if (decoder.current && panel.contains(sidebar)) return decoder.current;
+    },
     sync(show: boolean, playbarCover: HTMLElement | null, sidebarCover: HTMLElement | null) {
-      if (enabled === show && playbar.parentElement === playbarCover && sidebar.parentElement === sidebarCover) return;
-      enabled = show;
+      const active = show && !!(playbarCover || sidebarCover);
+      if (container.isConnected === active &&
+          playbar.parentElement === playbarCover && sidebar.parentElement === sidebarCover) return;
       if (playbarCover) {
         if (playbar.parentElement !== playbarCover) playbarCover.append(playbar);
       } else playbar.remove();
       if (sidebarCover) {
         if (sidebar.parentElement !== sidebarCover) sidebarCover.append(sidebar);
       } else sidebar.remove();
-      root.render(show ? <SpotifyMotionCovers host={host}
-        playbar={playbarCover ? playbar : undefined} sidebar={sidebarCover ? sidebar : undefined} /> : null);
+      if (active) {
+        if (!container.isConnected) document.body.append(container);
+        root.render(<SpotifyMotionCovers host={host} decoder={decoder}
+          playbar={playbarCover ? playbar : undefined} sidebar={sidebarCover ? sidebar : undefined} />);
+      } else {
+        root.render(null);
+        container.remove();
+      }
     },
     dispose() {
       root.unmount();
+      container.remove();
       playbar.remove();
       sidebar.remove();
     },
