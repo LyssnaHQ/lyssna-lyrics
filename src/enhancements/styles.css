@@ -443,7 +443,14 @@ html.ll-enhancements-restoreOldDevicePicker button[data-spotify-plus-device-pick
   display: none !important;
 }
 
-.spotify-plus-disable-peek:has([data-spotify-plus-peek-hidden="true"]) :is(#main-view, .Root__main-view):not(:has(~ .lyssna-review-sidebar)) {
+/* Spotify can mount the Peek shell before its panel and visibility marker.
+   Restore the gap only once, and only while the grid leaves it unused. */
+.spotify-plus-disable-peek:has(
+  [data-spotify-plus-peek-hidden="true"],
+  .Root__right-sidebar.Root__right-sidebar-peek.Root__right-sidebar-collapsed,
+  .Root__right-sidebar .Root__right-sidebar-peekContent[aria-hidden="true"]
+):not(:has(.lyssna-review-sidebar:not(.floating)))
+  :is(#main-view, .Root__main-view):not([data-right-sidebar-hidden="true"] *, .Root__main-view #main-view, #main-view .Root__main-view) {
   width: calc(100% + var(--panel-gap));
 }
 

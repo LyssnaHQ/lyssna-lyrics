@@ -336,8 +336,9 @@ function observeSidebar() {
 
   sidebarObserver ??= new MutationObserver(records => {
     // Return the gap to the main view in the same layout.
-    if (observedSidebar && records.some(record => record.attributeName === "aria-hidden" &&
-        (record.target as Element).classList.contains("Root__right-sidebar-peekContent"))) {
+    if (observedSidebar && records.some(record => record.attributeName !== "aria-label" &&
+        (record.attributeName !== "class" || record.target === observedSidebar ||
+          (record.target as Element).classList.contains("Root__right-sidebar-peek")))) {
       syncVisibility(observedSidebar);
     }
     scheduleSync();

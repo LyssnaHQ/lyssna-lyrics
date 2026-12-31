@@ -256,6 +256,12 @@ button > [data-lyssna-release-dot] {
   height: 10px;
   padding: 0;
 }
+/* During a slide the grid item already moves the whole panel. Keep Peek's
+   separate margin and inner transform transitions out of that movement. */
+[data-lyssna-sidebar-slide] .Root__right-sidebar-peek,
+[data-lyssna-sidebar-slide] .Root__right-sidebar-peekContent {
+  transition: none !important;
+}
 .lyssna-review-sidebar {
   grid-area: right-sidebar;
   position: relative;
