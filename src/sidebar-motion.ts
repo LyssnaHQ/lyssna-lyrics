@@ -34,11 +34,15 @@ const slideAttribute = "data-lyssna-sidebar-slide";
 const nativeCinema = "[data-cinema-npv-duringEnter], [data-cinema-npv-postEnter], [data-cinema-npv-preExit]";
 const minPanelWidth = 120;
 
+function peekHidden(panel: Element) {
+  return !!(panel.closest(hiddenPeek) || panel.querySelector(hiddenPeek));
+}
+
 function rightPanel(main: HTMLElement, revealing = false) {
   const panel = document.querySelector<HTMLElement>(".lyssna-review-sidebar:not(.floating)") ??
     document.querySelector<HTMLElement>(".Root__right-sidebar:not(.Root__right-sidebar-collapsed)") ??
     document.getElementById("Desktop_PanelContainer_Id") ?? findNowPlaying();
-  if (!panel || panel.closest(hiddenPeek) || panel.querySelector(hiddenPeek) ||
+  if (!panel || peekHidden(panel) ||
       !(panel.offsetWidth || (revealing && panel.offsetHeight))) return null;
   // The panel and its resize rail can be siblings in Spotify's grid slot.
   let slot = panel;
@@ -75,6 +79,7 @@ function animateRightSidebar(main: HTMLElement, readPanel: Host["rightSidebarPan
   const changes = new MutationObserver(onChange);
   const handoff = new MutationObserver(scheduleLayout);
   let native: Element | null = null;
+  let hidden = false;
   let previous = main.getBoundingClientRect();
   let viewport = window.innerWidth;
   let closedRight: number | undefined;
@@ -369,13 +374,18 @@ function animateRightSidebar(main: HTMLElement, readPanel: Host["rightSidebarPan
   }
 
   function onChange(records: MutationRecord[]) {
-    if (records.some(record => record.type === "childList")) {
+    const replaced = records.some(record => record.type === "childList");
+    if (replaced) {
       watchPanel();
       reattachPanel();
     }
-    if (records.some(record => record.type === "attributes")) {
-      checkLayout(native?.getAttribute("data-spotify-plus-peek-hidden") === "false");
-    } else scheduleLayout();
+    // Native Peek can change the collapse class and aria-hidden in different
+    // turns. Start once, when the last condition hiding the panel clears.
+    const nextHidden = !!native && peekHidden(native);
+    if (hidden !== nextHidden) {
+      hidden = nextHidden;
+      checkLayout(!!native && !hidden);
+    } else if (replaced) scheduleLayout();
   }
 
   function watchPanel() {
@@ -383,12 +393,20 @@ function animateRightSidebar(main: HTMLElement, readPanel: Host["rightSidebarPan
     changes.disconnect();
     changes.observe(grid, { childList: true });
     native = grid.querySelector(".Root__right-sidebar");
-    if (native) changes.observe(native, { attributeFilter: ["data-spotify-plus-peek-hidden"] });
+    if (!native) return;
+    changes.observe(native, { childList: true, attributeFilter: ["class", "data-spotify-plus-peek-hidden"] });
+    // Watch the Peek shell through wrapper replacements, never the list or
+    // lyrics subtree inside its content.
+    const content = native.querySelector(".Root__right-sidebar-peekContent");
+    const peek = content ?? native.querySelector(".Root__right-sidebar-peek");
+    for (let node = peek; node && node !== native; node = node.parentElement)
+      changes.observe(node, { childList: node !== content, attributeFilter: ["class", "aria-hidden"] });
     for (let wrapper = native?.parentElement; wrapper && wrapper !== grid; wrapper = wrapper.parentElement)
       changes.observe(wrapper, { childList: true });
   }
 
   watchPanel();
+  hidden = !!native && peekHidden(native);
   resize.observe(main);
   const detach = [
     listen(window, "resize", () => {
