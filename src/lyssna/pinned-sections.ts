@@ -61,8 +61,6 @@ export function drawPinnedHeadings(
     if (!pin || !shown) return;
     copy.style.translate = `0 ${pin.top}px`;
     copy.style.opacity = `${pin.opacity}`;
-    // Keep the same lyric focus when a heading crosses into the pinned layer.
-    copy.style.setProperty("--blur", originals[index].style.getPropertyValue("--blur"));
     if (!pin.ended) room = Math.max(room, rest + rows[index].height);
   });
   const wanted = `${Math.round(room)}px`;

@@ -21,6 +21,7 @@ interface Layout {
   captions: boolean;
   compact: boolean;
   showSections: boolean;
+  pinSections: boolean;
   reviewQuotes: boolean;
   lineActions: RowProps["action"][];
   highlighter: boolean;
@@ -48,14 +49,15 @@ const linesPerBlock = 32;
  * including headings and countdowns, so unchanged rows skip reconciliation. */
 export function createLyricRows({
   lyrics, ends, gaps, waiting, countdown, rightToLeft, textBlur, reduceMotion, songVoices,
-  captions, compact, showSections, reviewQuotes, lineActions, highlighter, inkFrames, appleStyle, markerStarts,
+  captions, compact, showSections, pinSections, reviewQuotes, lineActions, highlighter, inkFrames, appleStyle, markerStarts,
 }: Layout) {
   const { lines, synced } = lyrics;
   // The Now Playing card uses 1/1.6 of the page's text size.
   const blurScale = !textBlur || !synced || captions ? 0 : compact ? 0.625 : 1;
   const rows: RowProps[] = [];
   const blocks: ReactElement[][] = [];
-  let previous: ReactElement | undefined;
+  let headings: Map<number, ReactElement> | undefined;
+  let previous: { rows: ReactElement; pinned?: ReactElement[] } | undefined;
   let previousGap: number | undefined;
   return ({
     distant, provisional, rowTime, scrollBoundary, active, primary, gapStart, voiceLead, voiceTime, fading,
@@ -131,10 +133,16 @@ export function createLyricRows({
           time={time}
         />
       );
+      // Both layers render the same heading, so its blur transition starts
+      // with the lyric even before scrolling reveals the pinned copy.
+      const heading = showSections && line.section
+        ? <SectionHeading key={`section-${index}`} line={line} blur={blur} voices={voice?.headingVoices} />
+        : null;
+      if (heading && pinSections) (headings ??= new Map()).set(index, heading);
       const node = (
         <Fragment key={`${line.start_ms}-${index}`}>
           {waitingDots(gaps?.before[index])}
-          {showSections && line.section && <SectionHeading line={line} blur={blur} voices={voice?.headingVoices} />}
+          {heading}
           {row}
           {waitingDots(gaps?.after[index])}
         </Fragment>
@@ -153,7 +161,7 @@ export function createLyricRows({
     // The intro can change even when no line changes.
     if (changedBlock < 0 && previous && sameGap) return previous;
     previousGap = gapStart;
-    previous = <>{waitingDots(gaps?.intro)}{blocks.slice()}</>;
+    previous = { rows: <>{waitingDots(gaps?.intro)}{blocks.slice()}</>, pinned: headings && [...headings.values()] };
     return previous;
   };
 }

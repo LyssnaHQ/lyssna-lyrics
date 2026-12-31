@@ -1,4 +1,3 @@
-import { SectionHeading } from "./lyric-row";
 import { drawPinnedHeadings } from "./pinned-sections";
 import { useLatest } from "../component-refs";
 import { preventDefault } from "../listen";
@@ -733,11 +732,11 @@ export function LyricsDisplay({
   const renderRows = useMemo(() => createLyricRows({
     lyrics, ends, gaps, waiting, countdown, rightToLeft,
     textBlur: settings.lyrics_text_blur !== false,
-    reduceMotion: settings.reduce_motion, songVoices, captions, compact, showSections, reviewQuotes,
+    reduceMotion: settings.reduce_motion, songVoices, captions, compact, showSections, pinSections, reviewQuotes,
     lineActions, highlighter, inkFrames, appleStyle, markerStarts,
   }), [lyrics, ends, gaps, rightToLeft, settings.lyrics_text_blur, settings.reduce_motion, songVoices,
-    captions, compact, showSections, reviewQuotes, lineActions, highlighter, inkFrames, appleStyle, markerStarts]);
-  const rows = useMemo(() => renderRows({
+    captions, compact, showSections, pinSections, reviewQuotes, lineActions, highlighter, inkFrames, appleStyle, markerStarts]);
+  const { rows, pinned } = useMemo(() => renderRows({
     distant, provisional, rowTime, scrollBoundary, active, primary, gapStart, voiceLead, voiceTime, fading,
   }), [renderRows, distant, provisional, rowTime, scrollBoundary, active, primary, gapStart,
     voiceLead, voiceTime, fading, tuning.key]);
@@ -766,9 +765,7 @@ export function LyricsDisplay({
         } as CSSProperties
       }
     >
-      {sections.length > 0 && <div ref={pinnedLayer} className="lyric-pinned-sections" aria-hidden="true">
-        {sections.map(i => <SectionHeading key={i} line={lyrics.lines[i]} blur={0} voices={songVoices?.[i]?.headingVoices} />)}
-      </div>}
+      {pinned && <div ref={pinnedLayer} className="lyric-pinned-sections" aria-hidden="true">{pinned}</div>}
       <div
         className="lyric-scroll"
         data-at-end={atEnd}
