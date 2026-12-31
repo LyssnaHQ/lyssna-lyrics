@@ -262,6 +262,14 @@ function cancelTransition() {
   transitionRunner = null;
 }
 
+// If Spotify ignored a deferred close, the visible panel owns the next
+// click. Leave unrelated transitions and new requests alone.
+export function resetFailedPeekClose(button: HTMLButtonElement) {
+  if (button !== proxyButton?.element || desiredOpen !== false) return;
+  cancelTransition();
+  setProxyState();
+}
+
 function closeNativeRightPanel(readPanel: () => string | undefined) {
   const active = readPanel();
   if (active === "disabled") return;
@@ -488,15 +496,14 @@ function affectsPeek(records: MutationRecord[], sidebar?: HTMLElement) {
   return false;
 }
 
+function syncVisibility(sidebar: HTMLElement, panel = findPanel(sidebar)) {
+  if (panel) setAttribute(sidebar, "data-spotify-plus-peek-hidden", String(isPeekHidden(sidebar, panel)));
+}
+
 function observeSidebar() {
   const panel = findPanel();
   const sidebar = findSidebar(panel);
-  if (sidebar && panel) {
-    const hidden = isPeekHidden(sidebar, panel);
-    if (sidebar.dataset.spotifyPlusPeekHidden !== String(hidden)) {
-      sidebar.dataset.spotifyPlusPeekHidden = String(hidden);
-    }
-  }
+  if (sidebar) syncVisibility(sidebar, panel);
   if (sidebar === observedSidebar) return;
 
   delete observedSidebar?.dataset.spotifyPlusPeekHidden;
@@ -507,6 +514,12 @@ function observeSidebar() {
   if (!sidebar) return;
 
   sidebarObserver = new MutationObserver((mutations) => {
+    // Hide the slot and give its gap back to the main view in the same
+    // layout. The proxy button can still wait for the next frame.
+    if (mutations.some(record => record.attributeName === "aria-hidden" &&
+        (record.target as Element).classList.contains("Root__right-sidebar-peekContent"))) {
+      syncVisibility(sidebar);
+    }
     if (!syncScheduled && affectsPeek(mutations, sidebar)) scheduleSync();
   });
   sidebarObserver.observe(sidebar, {
