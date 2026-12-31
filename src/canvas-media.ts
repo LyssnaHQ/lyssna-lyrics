@@ -40,7 +40,8 @@ export function mediaReady(target: EventTarget, name: string, signal: AbortSigna
 
 export async function playCanvasMedia(video: HTMLVideoElement, fileId: string, signal: AbortSignal) {
   if (!/^[a-f0-9]{16,80}$/i.test(fileId) || !globalThis.MediaSource) throw new Error("Canvas media is unavailable");
-  const deadline = AbortSignal.any([signal, AbortSignal.timeout(10_000)]);
+  const failed = new AbortController();
+  const deadline = AbortSignal.any([signal, failed.signal, AbortSignal.timeout(10_000)]);
   const manifest = await getManifest(fileId, deadline);
   const content = manifest.contents?.[0];
   const base = manifest.base_urls?.[0];
@@ -55,15 +56,27 @@ export async function playCanvasMedia(video: HTMLVideoElement, fileId: string, s
   const count = Math.ceil((content.end_time_millis - content.start_time_millis) / step);
   if (!profile || !Number.isFinite(count) || count < 1 || count > 60) throw new Error("Canvas format is unavailable");
 
-  function chunk(template: string, milliseconds = 0) {
+  async function chunk(template: string, milliseconds = 0) {
     const url = new URL(base! + template.replaceAll("{{profile_id}}", String(profile.id))
       .replaceAll("{{file_type}}", profile.file_type).replaceAll("{{segment_timestamp}}", String(Math.round(milliseconds / 1_000))));
     if (url.protocol !== "https:" || url.username || url.password) throw new Error("Invalid Canvas media URL");
-    return fetch(url, { signal: deadline, credentials: "omit" }).then((response) => {
-      if (!response.ok) throw new Error(`Canvas chunk HTTP ${response.status}`);
-      return response.arrayBuffer();
-    });
+    const response = await fetch(url, { signal: deadline, credentials: "omit" });
+    if (!response.ok) throw new Error(`Canvas chunk HTTP ${response.status}`);
+    return response.arrayBuffer();
   }
+
+  // Fetch ahead while the MediaSource opens. Handle every rejection as
+  // soon as it happens, including chunks the decoder hasn't reached yet.
+  const pending: Promise<ArrayBuffer>[] = [];
+  let next = 0;
+  const fill = () => {
+    while (pending.length < 3 && next <= count) {
+      const request = next === 0 ? chunk(init) : chunk(segment, content.start_time_millis + (next - 1) * step);
+      void request.catch(error => failed.abort(error));
+      pending.push(request);
+      next++;
+    }
+  };
 
   const media = new MediaSource();
   const url = URL.createObjectURL(media);
@@ -76,18 +89,18 @@ export async function playCanvasMedia(video: HTMLVideoElement, fileId: string, s
   }
   const removeAbort = onAbort(signal, detach);
   try {
+    fill();
     await mediaReady(media, "sourceopen", deadline, () => { video.src = url; });
     const buffer = media.addSourceBuffer(mime(profile));
-    // Feed the decoder in order without holding a second copy of the full loop.
-    for (let from = 0; from <= count; from += 3) {
-      const batch = await Promise.all(Array.from({ length: Math.min(3, count + 1 - from) }, (_, i) => {
-        const index = from + i;
-        return index === 0 ? chunk(init) : chunk(segment, content.start_time_millis + (index - 1) * step);
-      }));
-      for (const bytes of batch) await mediaReady(buffer, "updateend", deadline, () => buffer.appendBuffer(bytes));
+    // Append in order without waiting for slower, later segments.
+    while (pending.length) {
+      const bytes = await pending.shift()!;
+      await mediaReady(buffer, "updateend", deadline, () => buffer.appendBuffer(bytes));
+      fill();
     }
     media.endOfStream();
   } catch (error) {
+    failed.abort(error);
     removeAbort();
     detach();
     throw error;

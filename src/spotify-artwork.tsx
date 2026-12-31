@@ -133,8 +133,11 @@ export function CanvasArtwork<T extends CanvasInfo | ReadyMotionCover>({ info, c
     const fileId = "state" in info ? undefined : info.fileId;
     let usingDirect = false;
     function useDirect() {
-      if (controller.signal.aborted) return;
+      // A decoder error can arrive while later segments are still loading.
+      // Stop those requests before assigning the direct fallback.
+      controller.abort();
       if (usingDirect || !direct) {
+        video!.removeEventListener("error", useDirect);
         unavailable.current(info);
         if ("state" in info) info.retry?.();
         return;
@@ -144,7 +147,9 @@ export function CanvasArtwork<T extends CanvasInfo | ReadyMotionCover>({ info, c
       video!.src = direct;
     }
     video.addEventListener("error", useDirect);
-    if (fileId) void playCanvasMedia(video, fileId, controller.signal).catch(() => { if (!usingDirect) useDirect(); });
+    if (fileId) void playCanvasMedia(video, fileId, controller.signal).catch(() => {
+      if (!controller.signal.aborted) useDirect();
+    });
     else useDirect();
     return () => {
       video.removeEventListener("error", useDirect);
