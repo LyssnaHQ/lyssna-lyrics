@@ -23,7 +23,7 @@ import { preloadAdminEffects } from "./seasonal-loader";
 import { previewNewYear } from "./new-year";
 import { recoverNewYearVolume } from "./new-year-volume";
 import { startLyssnaPresence } from "./lyssna-presence";
-import { findNowPlaying, findNowPlayingCover, findPlaybarCover, nowPlayingArtistCard, nowPlayingArtwork, nowPlayingPeek, placeNowPlayingPreview } from "./now-playing";
+import { findNowPlaying, findNowPlayingCover, findPlaybarCover, nowPlayingArtistCard, nowPlayingMedia, placeNowPlayingPreview } from "./now-playing";
 import { usePlayback } from "./playback";
 import { pictureInPicture } from "./popout";
 import { startEnhancements } from "./enhancements";
@@ -295,7 +295,7 @@ function startPlugin(host: Host, options: BuildOptions) {
   let restoringRoute = false;
   let restoredFullscreenRoute: string | undefined;
   let unloading = false;
-  const sidebarArtwork = nowPlayingArtwork(host.playing);
+  const sidebarMedia = nowPlayingMedia(host.playing);
 
   function openProfileSettings() {
     openSettings({ page: "settings" });
@@ -360,7 +360,7 @@ function startPlugin(host: Host, options: BuildOptions) {
   function setSidebarCover(cover?: string) {
     if (sidebarCover === cover) return;
     sidebarCover = cover;
-    sidebarArtwork.sync(findNowPlaying(), cover);
+    sidebarMedia.artwork.sync(findNowPlaying(), cover);
   }
 
   async function openDetached(mode: DetachedMode) {
@@ -868,7 +868,6 @@ function startPlugin(host: Host, options: BuildOptions) {
   const motionPrefetch = startMotionArtworkPrefetch(host, () => showSpotifyMotion);
   window.addEventListener(settingsEvent, motionPrefetch.sync);
   const artistCard = nowPlayingArtistCard(host);
-  const peek = nowPlayingPeek(host.playing);
   syncSpotifyMotion = (panel = findNowPlaying()) => {
     const visible = showSpotifyMotion && !immersiveLyrics;
     spotifyMotion.sync(visible, visible ? findPlaybarCover() : null,
@@ -897,11 +896,14 @@ function startPlugin(host: Host, options: BuildOptions) {
         panel.classList.toggle("lyssna-npv-expanded-panel", expanded);
         if (expanded) panel.append(container);
         else placeNowPlayingPreview(panel, container);
+        sidebarMedia.sync(panel);
       };
       card = { panel, container,
         dispose() {
           mounted = false;
+          const expanded = panel.classList.contains("lyssna-npv-expanded-panel");
           panel.classList.remove("lyssna-npv-expanded-panel", "lyssna-npv-replace-lyrics");
+          if (expanded && !disposed) sidebarMedia.sync();
           root.unmount();
           container.remove();
         },
@@ -944,11 +946,11 @@ function startPlugin(host: Host, options: BuildOptions) {
     if (pendingView) restoreView();
     else if (!rememberedView && !switchingLyricsView && host.viewLocation()) rememberView(false);
     dockMainView();
-    const panel = peek.sync();
+    const panel = sidebarMedia.sync();
     syncBackdrop(panel);
     syncNowPlaying(panel);
     artistCard.sync(panel);
-    sidebarArtwork.sync(panel, sidebarCover);
+    sidebarMedia.artwork.sync(panel, sidebarCover);
     syncSpotifyMotion?.(panel);
   }
   const stopHostUpdates = watchHostLayout(syncHost);
@@ -1006,8 +1008,7 @@ function startPlugin(host: Host, options: BuildOptions) {
       motionPrefetch.dispose();
       window.removeEventListener(settingsEvent, motionPrefetch.sync);
       artistCard.dispose();
-      sidebarArtwork.dispose();
-      peek.dispose();
+      sidebarMedia.dispose();
       disposeRuntimeSettings();
       stopPausedSeekbar();
       document.documentElement.classList.remove("lyssna-playback-paused");

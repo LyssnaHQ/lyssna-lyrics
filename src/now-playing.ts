@@ -57,49 +57,67 @@ export function findNowPlaying() {
   return panel && !hiddenPeek(panel) ? panel : null;
 }
 
-/** Spotify can start a new Canvas on every track even inside a hidden Peek.
- * Leave its media source attached and resume only loops we paused. */
-export function nowPlayingPeek(isPlaying: () => boolean) {
+/** Keep native videos attached while covered. A panel and its artwork can
+ * hide the same Canvas, so only the last one to uncover it should resume it. */
+export function nowPlayingMedia(isPlaying: () => boolean) {
   let hidden: HTMLElement | null = null;
-  const paused = new WeakMap<HTMLVideoElement, string>();
+  let overlay: HTMLElement | null = null;
+  const paused = new WeakMap<HTMLVideoElement, { source: string; loop: boolean }>();
   function decorative(video: HTMLVideoElement) {
     return video.muted && video.loop && !video.controls && !video.srcObject &&
       video !== video.ownerDocument.pictureInPictureElement && !!video.closest(canvasSurface);
   }
+  function covered(video: HTMLVideoElement) {
+    return overlay?.contains(video) || (hidden?.contains(video) && decorative(video));
+  }
   function pause(video: HTMLVideoElement) {
-    if (video.paused || !decorative(video)) return;
-    paused.set(video, video.currentSrc || video.src);
+    if (video.paused || !covered(video)) return;
+    paused.set(video, { source: video.currentSrc || video.src, loop: decorative(video) });
     video.pause();
   }
   function onPlay(event: Event) {
     if (event.target instanceof HTMLVideoElement) pause(event.target);
   }
-  function release() {
-    if (!hidden) return;
-    hidden.removeEventListener("play", onPlay, true);
-    hidden.removeEventListener("playing", onPlay, true);
-    for (const video of hidden.querySelectorAll("video")) {
-      if (paused.get(video) === (video.currentSrc || video.src) && video.isConnected && video.paused &&
-          decorative(video) && isPlaying() && !video.closest(".lyssna-npv-album-artwork"))
-        void video.play().catch(ignoreFailure);
-      paused.delete(video);
-    }
-    hidden = null;
-  }
-  return {
-    sync() {
-      const panel = findPanel();
-      const next = panel && hiddenPeek(panel) ? panel : null;
-      if (hidden !== next) {
-        release();
-        hidden = next;
-        hidden?.addEventListener("play", onPlay, true);
-        hidden?.addEventListener("playing", onPlay, true);
+  function watch(previous: HTMLElement | null, next: HTMLElement | null) {
+    if (previous !== next) {
+      previous?.removeEventListener("play", onPlay, true);
+      previous?.removeEventListener("playing", onPlay, true);
+      if (previous) for (const video of previous.getElementsByTagName("video")) {
+        const saved = paused.get(video);
+        if (!saved || covered(video)) continue;
+        paused.delete(video);
+        if (video.isConnected && video.paused && saved.source === (video.currentSrc || video.src) &&
+            (!saved.loop || decorative(video)) && isPlaying())
+          void video.play().catch(ignoreFailure);
       }
-      hidden?.querySelectorAll("video").forEach(pause);
-      return hidden ? null : panel;
+      next?.addEventListener("play", onPlay, true);
+      next?.addEventListener("playing", onPlay, true);
+    }
+    if (next) for (const video of next.getElementsByTagName("video")) pause(video);
+  }
+  function setHidden(next: HTMLElement | null) {
+    const previous = hidden;
+    hidden = next;
+    watch(previous, next);
+  }
+  const artwork = nowPlayingArtwork(next => {
+    const previous = overlay;
+    overlay = next;
+    watch(previous, next);
+  });
+  return {
+    artwork,
+    sync(panel = findPanel()) {
+      const peek = panel && hiddenPeek(panel);
+      // Expanded lyrics hide only the native content. Keep our card mounted.
+      const expanded = panel?.matches(".lyssna-npv-expanded-panel:not(.lyssna-npv-hide-lyrics)");
+      setHidden(peek || expanded ? panel : null);
+      return peek ? null : panel;
     },
-    dispose: release,
+    dispose() {
+      artwork.dispose();
+      setHidden(null);
+    },
   };
 }
 
@@ -238,7 +256,7 @@ export function nowPlayingArtistCard(host: Host) {
   };
 }
 
-export function nowPlayingArtwork(isPlaying: () => boolean) {
+function nowPlayingArtwork(setOverlay: (surface: HTMLElement | null) => void) {
   let shown: { surface: HTMLElement; cover: string; image: HTMLImageElement; clear(): void } | undefined;
 
   function clear() {
@@ -260,29 +278,16 @@ export function nowPlayingArtwork(isPlaying: () => boolean) {
       image.className = "lyssna-npv-album-cover";
       image.alt = "Album artwork";
       image.decoding = "async";
-      const paused = new Set<HTMLVideoElement>();
-      function pause(video: HTMLVideoElement) {
-        if (video.paused) return;
-        paused.add(video);
-        video.pause();
-      }
-      const onPlay = (event: Event) => {
-        if (event.target instanceof HTMLVideoElement) pause(event.target);
-      };
       const show = () => {
         if (shown?.image !== image || !image.naturalWidth) return;
         surface.classList.add("lyssna-npv-album-artwork");
-        surface.addEventListener("play", onPlay, true);
-        surface.querySelectorAll("video").forEach(pause);
+        setOverlay(surface);
       };
       shown = { surface, cover, image, clear() {
         image.removeEventListener("load", show);
-        surface.removeEventListener("play", onPlay, true);
         surface.classList.remove("lyssna-npv-album-artwork");
         image.remove();
-        if (isPlaying()) for (const video of paused) {
-          if (video.isConnected) void video.play().catch(ignoreFailure);
-        }
+        setOverlay(null);
       } };
       image.addEventListener("load", show);
       image.src = cover;
