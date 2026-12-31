@@ -2,32 +2,44 @@ import { useEffect, useState } from "react";
 import type { Host } from "./host";
 import { listen, onVisibilityChange } from "./listen";
 import { motionPreference } from "./motion-preference";
-import { catalogueTrack } from "./spotify-song";
+import { catalogueTrack, isSongUri } from "./spotify-song";
 import { useCanvas } from "./spotify-artwork";
 
 /** Keep one paused Canvas in the same view as the playing track. Wait for
  * skips and queue edits to settle before opening another media source. */
 export function useQueuedCanvas(host: Host, view: Window, trackId: string | undefined, enabled: boolean) {
   const [queued, setQueued] = useState<{ from: string; id: string }>();
+  const [staged, attach] = useState<HTMLVideoElement | null>(null);
+  const gapVideo = !trackId ? staged : null;
+  const watching = enabled && !!(trackId || gapVideo);
   useEffect(() => {
-    setQueued(undefined);
-    if (!enabled || !trackId) return;
+    if (!watching) return setQueued(undefined);
     const from = trackId;
+    if (from) setQueued(item => item?.from === from ? item : undefined);
     const motion = motionPreference(view);
     const connection = (view.navigator as Navigator & { connection?: Partial<EventTarget> & { saveData?: boolean } }).connection;
-    let target: string | null | undefined;
+    let target: string | null | undefined = null;
     let timer: number | undefined;
     function sync() {
       // The host can advance before React commits the new track. Leave
       // its staged video in place for that first render.
       if (host.trackId() !== from) return;
       const allowed = !view.document.hidden && view.navigator.onLine && !connection?.saveData &&
-        !motion.matches && host.playing() && host.repeat() !== "track";
-      const next = allowed ? host.upcomingUri() ?? null : undefined;
+        !motion.matches && host.repeat() !== "track";
+      // Spotify can briefly clear its current item between songs. Retain
+      // only an existing decoded frame. Never start a load in this gap.
+      if (!from) {
+        const uri = host.playbackItemUri();
+        if (!allowed || !gapVideo || gapVideo.error || gapVideo.readyState < gapVideo.HAVE_CURRENT_DATA ||
+            (uri && !isSongUri(uri))) return setQueued(undefined);
+        timer ??= view.setTimeout(() => { if (!host.trackId()) setQueued(undefined); }, 750);
+        return;
+      }
+      const next = allowed && host.playing() ? host.upcomingUri() ?? "" : undefined;
       if (next === target) return;
       target = next;
       view.clearTimeout(timer);
-      if (!allowed) return setQueued(undefined);
+      if (next === undefined) return setQueued(undefined);
       // The queue can advance before the display track, or briefly empty
       // between updates. Keep the old candidate until the change sticks.
       const id = next?.match(catalogueTrack)?.[1];
@@ -56,12 +68,12 @@ export function useQueuedCanvas(host: Host, view: Window, trackId: string | unde
       stopMotion();
       connection?.removeEventListener?.("change", sync);
     };
-  }, [host, view, trackId, enabled]);
+  }, [host, view, trackId, watching, gapVideo]);
 
-  const info = useCanvas(host, queued?.id, !!queued);
-  const next = info && queued && queued.from === trackId && enabled ? { id: queued.id, info } : undefined;
+  const info = useCanvas(host, queued?.id, !!queued && !!(trackId || gapVideo));
+  const next = info && queued && watching && (!trackId || queued.from === trackId) ? { id: queued.id, info } : undefined;
   return {
-    next,
+    next, attach,
     promoted: queued?.id === trackId ? info : undefined,
     discard: () => setQueued(item => item === queued ? undefined : item),
   };
