@@ -11,7 +11,7 @@ import { appFontStyles, useLyricSizeStyles } from "./font-settings";
 import { useReviewerSettings } from "./ttml-reviewer";
 import { useWinter } from "./new-year";
 import { nowPlayingVideo, type SidebarMotionVideo } from "./now-playing";
-import { canBridgeTrackGap, playbackGapMs, usePlayback } from "./playback";
+import { usePlayback, usePlaybackSurface } from "./playback";
 import { currentWrappedCue, subscribeWrappedCue } from "./wrapped-cue";
 import { MotionArtwork, useAlbumMotionArtwork, type MotionSlots } from "./motion-artwork";
 import { useLiveSettings } from "./use-live-settings";
@@ -19,23 +19,6 @@ import { TrackLyrics } from "./track-lyrics";
 
 type NowPlayingMode = "preview" | "expanded" | "collapsed";
 const nowPlayingModeKey = "lyssna-lyrics.v1.now-playing-mode";
-
-// Keep an existing surface through a lookup or a short gap in the player
-// state. Never mount a fresh one until there's content to show.
-function usePanelContent(host: Host, { ready, waiting, betweenSongs }: {
-  ready: boolean; waiting?: boolean; betweenSongs: boolean;
-}) {
-  const [shown, setShown] = useState(ready);
-  const gap = shown && betweenSongs && canBridgeTrackGap(host);
-  const visible = ready || gap || (!!waiting && shown);
-  if (shown !== visible) setShown(visible);
-  useLayoutEffect(() => {
-    if (!gap) return;
-    const timer = window.setTimeout(() => setShown(false), playbackGapMs);
-    return () => window.clearTimeout(timer);
-  }, [gap]);
-  return visible;
-}
 
 export function NowPlayingCard({ host, panel, open, expand }: {
   host: Host; panel: HTMLElement; open: () => void; expand: (expanded: boolean) => void;
@@ -50,7 +33,7 @@ export function NowPlayingCard({ host, panel, open, expand }: {
   const winter = useWinter(window, winterEnabled, settings, track?.id, data.gimmicks?.winter);
   const show = !!track && !settings.lyrics_hide_npv && !data.lyrics?.instrumental;
   const hasLyrics = show && !!data.lyrics?.lines.length;
-  const available = usePanelContent(host, {
+  const available = usePlaybackSurface(host, {
     ready: hasLyrics, waiting: show && data.waiting, betweenSongs: !track && !settings.lyrics_hide_npv,
   });
   const gap = !track && available;
@@ -122,8 +105,8 @@ export function NowPlayingBackdrop({ host, panel, motionVideo }: {
 }) {
   const { track, playing } = usePlayback(host);
   const { settings } = useReviewerSettings(useLiveSettings(), track?.id);
-  const enabled = usePanelContent(host, {
-    ready: !!track?.cover && settings.npv_ambience, betweenSongs: !track && settings.npv_ambience,
+  const enabled = usePlaybackSurface(host, {
+    ready: !!track?.cover && settings.npv_ambience, betweenSongs: !track?.cover && settings.npv_ambience,
   });
   const followMotion = settings.apple_animated_artwork !== "off" && !settings.reduce_motion;
   const findVideo = useMemo(() => nowPlayingVideo(panel, followMotion ? motionVideo : undefined),
@@ -136,8 +119,8 @@ export function NowPlayingBackdrop({ host, panel, motionVideo }: {
   }, [enabled, panel]);
 
   // Retain the blurred texture during a gap without following the old video.
-  return enabled && <Ambience image={track?.cover} animate={!!track && playing} reduceMotion={settings.reduce_motion}
-    brightness={settings.lyrics_background_brightness} findVideo={track ? findVideo : undefined} />;
+  return enabled && <Ambience image={track?.cover} animate={!!track?.cover && playing} reduceMotion={settings.reduce_motion}
+    brightness={settings.lyrics_background_brightness} findVideo={track?.cover ? findVideo : undefined} />;
 }
 
 function SpotifyMotionCovers({ host, decoder, ...slots }: MotionSlots & {

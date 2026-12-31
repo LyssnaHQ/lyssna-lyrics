@@ -25,7 +25,7 @@ import { useQueuedCanvas } from "./use-queued-canvas";
 import { SeasonalEffects } from "./seasonal-loader";
 import { useWinter } from "./new-year";
 import { TrackMetadata } from "./track-metadata";
-import { usePlayback } from "./playback";
+import { usePlayback, usePlaybackSurface } from "./playback";
 import { LyricsPopout } from "./popout";
 import { playbarSelectors } from "./playbar-controls";
 import { quickEffects, QuickEffectPicker, SongSourcePicker, type QuickEffectChoice } from "./quick-effects";
@@ -660,9 +660,15 @@ export function LyricsView({ host, options, close, parent, view = window, fullsc
     requestDisplayFullscreen(parent);
   }
 
-  const canvasBackdrop = displayedCanvas && !narrating &&
+  const ambient = background === "animated" || background === "static";
+  const videoBackdrop = displayedCanvas && !narrating &&
     (background === "animated" || (instrumental && background === "static"));
-  const hasAmbience = artwork && (background === "animated" || background === "static");
+  const surface = usePlaybackSurface(host, {
+    ready: showCreator ? undefined : videoBackdrop ? "canvas" : artwork && ambient ? "cover" : undefined,
+    betweenSongs: !track && !narrating && !showCreator && ambient,
+  }, view);
+  const canvasBackdrop = surface === "canvas";
+  const hasAmbience = surface === "cover";
   const banner = background === "artist" && artistHeader?.uri === artistUri ? artistHeader?.url : undefined;
   const backgroundImage = background === "cover" || background === "artist" ? banner || artwork : undefined;
   const compact = !coverOnly && (narrow || settings.lyrics_compact);
@@ -679,7 +685,7 @@ export function LyricsView({ host, options, close, parent, view = window, fullsc
     <Music aria-hidden="true" /> This track is instrumental, enjoy the vibes!
   </p>;
   const toolbar = <div className={`lyrics-toolbar${settings.liquid_glass ? " liquid-glass" : ""}`} ref={quickToolbar} data-effect-picker={shownQuickPicker?.id}
-    data-mac-ambience={IS_MAC && hasAmbience && !canvasBackdrop || undefined}
+    data-mac-ambience={IS_MAC && hasAmbience || undefined}
     data-vertical={compact && !narrow || undefined} role="toolbar" aria-label="View controls">
     <div className="lyrics-toolbar-actions">
       {([
@@ -763,12 +769,12 @@ export function LyricsView({ host, options, close, parent, view = window, fullsc
     removeRecording: (uri: string) => capture.recordings.remove(uri, true),
   };
   return <>
-    {!showCreator && (canvasBackdrop
-      ? <CanvasBackdrop video={canvasVideo} cover={artwork} brightness={settings.lyrics_background_brightness}
+    {canvasBackdrop
+      ? <CanvasBackdrop video={track ? canvasVideo : null} cover={artwork} brightness={settings.lyrics_background_brightness}
         animate={background === "animated" && !settings.reduce_motion} />
-      : hasAmbience && <Ambience image={artwork} animate={playing && background === "animated"} reduceMotion={settings.reduce_motion}
+      : hasAmbience && <Ambience image={artwork} animate={!!artwork && playing && background === "animated"} reduceMotion={settings.reduce_motion}
         brightness={settings.lyrics_background_brightness}
-        findVideo={background === "animated" && appleCover && motion.state === "ready" ? motionVideo : undefined} />)}
+        findVideo={background === "animated" && appleCover && motion.state === "ready" ? motionVideo : undefined} />}
     {!showCreator && backgroundImage && <img className="lyrics-background" src={backgroundImage}
       style={{ "--artwork-blur": `${settings.lyrics_background_blur}px` } as CSSProperties}
       onError={banner ? () => setArtistHeader((current) => current?.url === banner && current.uri === artistUri ? undefined : current) : undefined} alt="" />}
@@ -835,7 +841,7 @@ export function LyricsView({ host, options, close, parent, view = window, fullsc
           </button>}
           <button type="button" aria-pressed={draftReviewer} onClick={() => setReviewerOverride(!draftReviewer)}>Reviewer mode</button>
         </div>}
-      </> : !queuedCanvas.next && <div className="lyrics-message"><Music2 /><h2>Play something you love</h2><p>Your lyrics will appear here.</p></div>)}
+      </> : !surface && !queuedCanvas.next && <div className="lyrics-message"><Music2 /><h2>Play something you love</h2><p>Your lyrics will appear here.</p></div>)}
       {track && showVisualiser && <SpotifyVisualiser key={track.id} host={host} trackId={track.id}
         opacity={settings.lyrics_visualiser_opacity} lyrics={lyrics} playing={playing} capture={capture} motion={visualiser} read={localPlayback?.read} />}
       {track && !narrating && (settings.lyrics_snowfall || settings.lyrics_new_year_countdown || settings.lyrics_new_year_fireworks) &&

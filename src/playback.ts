@@ -14,6 +14,23 @@ export function canBridgeTrackGap(host: Host) {
   return !uri || isSongUri(uri);
 }
 
+// Preserve an existing surface through a lookup or a short player gap.
+// Store only its mode. Track-specific content must still reset immediately.
+export function usePlaybackSurface<T extends boolean | string | undefined>(host: Host, { ready, waiting, betweenSongs }: {
+  ready: T; waiting?: boolean; betweenSongs: boolean;
+}, view: Window = window) {
+  const [shown, setShown] = useState(ready);
+  const gap = !ready && !!shown && betweenSongs && canBridgeTrackGap(host);
+  const visible = !ready && (gap || waiting) ? shown : ready;
+  if (shown !== visible) setShown(visible);
+  useLayoutEffect(() => {
+    if (!gap) return;
+    const timer = view.setTimeout(() => setShown(ready), playbackGapMs);
+    return () => view.clearTimeout(timer);
+  }, [gap, ready, view]);
+  return visible;
+}
+
 export function waitForPlayer(host: Host, ready: () => boolean, timeout: number): Promise<boolean> {
   if (ready()) return Promise.resolve(true);
   return new Promise((resolve) => {

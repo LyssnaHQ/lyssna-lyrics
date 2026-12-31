@@ -15,7 +15,10 @@ export function CanvasBackdrop({ video, cover, brightness, animate }: {
   }, []);
   useLayoutEffect(() => {
     const canvas = surface.current;
+    // Keep the last blur through an empty player update. A new video
+    // starts with its own cover until its first frame is drawable.
     if (!video || !canvas) return;
+    delete canvas.dataset.painted;
     // This surface only draws video. Let Chromium choose accelerated storage.
     const context = canvas.getContext("2d", { alpha: false });
     if (!context) return;
@@ -113,7 +116,6 @@ export function CanvasBackdrop({ video, cover, brightness, animate }: {
     // measured surface and paint its first frame before the next display.
     if (measured) refresh();
     return () => {
-      reset();
       view.cancelAnimationFrame(resizeFrame);
       observer.disconnect();
       unlisten();
