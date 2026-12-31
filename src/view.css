@@ -3389,6 +3389,13 @@ body:has(> .lyssna-lyrics-host) :is(.Root__main-view, .main-view-panel, #main-vi
   text-shadow: 0 1px 5px #000a;
 }
 
+.lyssna-lyrics-view .lyrics-instrumental-note > svg {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  vertical-align: -0.14em;
+}
+
 .lyssna-lyrics-view .lyrics-page.instrumental-canvas {
   --canvas-width: min(62%, 92vh);
   --instrumental-details-bottom: 22px;
@@ -3444,24 +3451,33 @@ body:has(> .lyssna-lyrics-host) :is(.Root__main-view, .main-view-panel, #main-vi
   grid-template-columns: minmax(0, 1fr);
 }
 
-/* Reserve equal space for the heart and volume even when volume is hidden. */
+/* Keep play centered when volume or DJ is absent and when play changes to pause. */
 .lyssna-lyrics-view.immersive .lyrics-page.instrumental-canvas .lyrics-fullscreen-buttons {
   display: grid;
-  grid-template-columns: minmax(var(--side), 1fr) var(--transport) auto auto auto var(--transport) minmax(var(--side), 1fr);
+  grid-template-columns:
+    minmax(var(--side), 1fr) var(--transport) auto
+    calc(var(--transport) * 1.1)
+    auto var(--transport) minmax(var(--side), 1fr);
   justify-items: center;
 }
 
-.lyssna-lyrics-view.immersive .instrumental-canvas .lyrics-fullscreen-like {
-  justify-self: start;
+.lyssna-lyrics-view.immersive .instrumental-canvas .lyrics-fullscreen-buttons > :is(.lyrics-fullscreen-like, .lyssna-dj) {
+  grid-area: 1 / -2;
+  justify-self: end;
+}
+
+.lyssna-lyrics-view.immersive .instrumental-canvas .lyrics-fullscreen-like ~ .lyssna-dj {
+  margin-inline-end: calc(var(--transport) * 1.6);
 }
 
 .lyssna-lyrics-view.immersive .instrumental-canvas .lyrics-fullscreen-shuffle {
   grid-column: 2;
 }
 
-.lyssna-lyrics-view.immersive .lyrics-page.instrumental-canvas > .lyrics-fullscreen-controls > .lyrics-fullscreen-volume {
+.lyssna-lyrics-view.immersive .lyrics-page.instrumental-canvas:not(.narrow) > .lyrics-fullscreen-controls > .lyrics-fullscreen-volume {
   grid-column: 1;
-  justify-self: end;
+  justify-self: start;
+  width: var(--side);
 }
 
 .lyssna-lyrics-view.immersive .instrumental-canvas .lyrics-instrumental-details {

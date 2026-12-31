@@ -5,7 +5,7 @@ import { motionPreference } from "./motion-preference";
 import { cancelImmediateEvent, listen, onVisibilityChange } from "./listen";
 import { useTrackLyrics } from "./use-track-lyrics";
 import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent, type ReactNode } from "react";
-import { ListMusic, Music2, Settings as GearIcon, X } from "lucide-react";
+import { ListMusic, Music, Music2, Settings as GearIcon, X } from "lucide-react";
 import { type CanvasInfo, type Host } from "./host";
 import { catalogueAlbum, spotifySongUri } from "./spotify-song";
 import { useArtworkColor } from "./lyssna/artwork-color";
@@ -671,7 +671,9 @@ export function LyricsView({ host, options, close, parent, view = window, fullsc
   const artworkDock = immersive && !!track?.cover && !displayedCanvas && !compact && !hideArtwork && !narrating;
   const details = track && <TrackMetadata host={host} track={track} year={year} yearPosition={settings.lyrics_year_position}
     reduceMotion={settings.reduce_motion} orderByWidth={!!canvas} />;
-  const instrumentalNote = <p className="lyrics-instrumental-note rainbow-text">🎵 This track is instrumental, enjoy the vibes!</p>;
+  const instrumentalNote = instrumental && <p className="lyrics-instrumental-note rainbow-text">
+    <Music aria-hidden="true" /> This track is instrumental, enjoy the vibes!
+  </p>;
   const toolbar = <div className={`lyrics-toolbar${settings.liquid_glass ? " liquid-glass" : ""}`} ref={quickToolbar} data-effect-picker={shownQuickPicker?.id}
     data-mac-ambience={IS_MAC && hasAmbience && !canvasBackdrop || undefined}
     data-vertical={compact && !narrow || undefined} role="toolbar" aria-label="View controls">

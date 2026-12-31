@@ -24,6 +24,7 @@ const shortcut = updated(2);
 // Use the SettingRow key or source:<id>. For submenu rows, list their entry rows as parents.
 const revisions: Record<string, BadgeRevision> = {
   escape: updated(1),
+  "fullscreen-volume": updated(1),
   "cloud-settings": updated(4),
   seasonal: updated(3),
   "seasonal-preview": newSeasonal,
