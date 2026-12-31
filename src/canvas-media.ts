@@ -13,9 +13,9 @@ type Manifest = {
   }[];
 };
 
-async function getManifest(fileId: string, signal: AbortSignal) {
+async function getManifest(fileId: string, signal: AbortSignal, priority: () => RequestPriority) {
   const response = await fetchSpotifyMedia((authenticated) =>
-    `/manifests/v9/${authenticated ? "json/sources" : "unauth/json/sources"}/${fileId}/options/supports_drm`, signal);
+    `/manifests/v9/${authenticated ? "json/sources" : "unauth/json/sources"}/${fileId}/options/supports_drm`, signal, priority);
   if (!response.ok) throw new Error(`Canvas manifest HTTP ${response.status}`);
   return await response.json() as Manifest;
 }
@@ -38,11 +38,12 @@ export function mediaReady(target: EventTarget, name: string, signal: AbortSigna
   });
 }
 
-export async function playCanvasMedia(video: HTMLVideoElement, fileId: string, signal: AbortSignal) {
+export async function playCanvasMedia(video: HTMLVideoElement, fileId: string, signal: AbortSignal,
+  priority: () => RequestPriority) {
   if (!/^[a-f0-9]{16,80}$/i.test(fileId) || !globalThis.MediaSource) throw new Error("Canvas media is unavailable");
   const failed = new AbortController();
   const deadline = AbortSignal.any([signal, failed.signal, AbortSignal.timeout(10_000)]);
-  const manifest = await getManifest(fileId, deadline);
+  const manifest = await getManifest(fileId, deadline, priority);
   const content = manifest.contents?.[0];
   const base = manifest.base_urls?.[0];
   const init = manifest.initialization_template;
@@ -60,7 +61,7 @@ export async function playCanvasMedia(video: HTMLVideoElement, fileId: string, s
     const url = new URL(base! + template.replaceAll("{{profile_id}}", String(profile.id))
       .replaceAll("{{file_type}}", profile.file_type).replaceAll("{{segment_timestamp}}", String(Math.round(milliseconds / 1_000))));
     if (url.protocol !== "https:" || url.username || url.password) throw new Error("Invalid Canvas media URL");
-    const response = await fetch(url, { signal: deadline, credentials: "omit" });
+    const response = await fetch(url, { signal: deadline, credentials: "omit", priority: priority() });
     if (!response.ok) throw new Error(`Canvas chunk HTTP ${response.status}`);
     return response.arrayBuffer();
   }

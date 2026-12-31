@@ -100,14 +100,19 @@ export function CanvasArtwork<T extends CanvasInfo | ReadyMotionCover>({ info, c
   const ref = useRef<HTMLVideoElement>(null);
   const frameSelected = useRef(false);
   const unavailable = useCommittedRef(onUnavailable);
+  const queued = preparing === "queue";
+  const priority = useCommittedRef<RequestPriority>(queued ? "low" : "auto");
   const apple = "state" in info;
   function syncFrame(video: HTMLVideoElement) {
-    if (preparing || video.ownerDocument.hidden) { video.pause(); return; }
-    if (heldFrame === undefined && playing) {
-      void video.play().catch(ignoreFailure);
+    if (preparing || video.ownerDocument.hidden) {
+      if (!video.paused || video.autoplay) video.pause();
       return;
     }
-    video.pause();
+    if (heldFrame === undefined && playing) {
+      if (video.paused || video.ended) void video.play().catch(ignoreFailure);
+      return;
+    }
+    if (!video.paused) video.pause();
     if (!Number.isFinite(video.duration) || video.duration <= 0) return;
     if (heldFrame !== undefined) {
       const target = Math.min(heldFrame, Math.max(0, video.duration - 0.001));
@@ -148,7 +153,9 @@ export function CanvasArtwork<T extends CanvasInfo | ReadyMotionCover>({ info, c
       video!.src = direct;
     }
     video.addEventListener("error", useDirect);
-    if (fileId) void playCanvasMedia(video, fileId, controller.signal).catch(() => {
+    // A queued source can become visible between chunks. Change priority
+    // for subsequent requests without restarting the decoder.
+    if (fileId) void playCanvasMedia(video, fileId, controller.signal, () => priority.current).catch(() => {
       if (!controller.signal.aborted) useDirect();
     });
     else useDirect();
@@ -162,7 +169,7 @@ export function CanvasArtwork<T extends CanvasInfo | ReadyMotionCover>({ info, c
         video.load();
       }
     };
-  }, [info, unavailable]);
+  }, [info, unavailable, priority]);
   useLayoutEffect(() => {
     const video = ref.current;
     if (!video) return;
@@ -172,7 +179,6 @@ export function CanvasArtwork<T extends CanvasInfo | ReadyMotionCover>({ info, c
     if (video.hasAttribute("src")) sync();
     if (!preparing) return onVisibilityChange(sync, video.ownerDocument);
   }, [playing, heldFrame, preparing, apple]);
-  const queued = preparing === "queue";
   return <div className={queued ? "lyrics-canvas-preload" : "lyrics-canvas-cover"} aria-hidden={queued || undefined}>
     <video ref={attach} data-canvas-video={queued ? undefined : ""}
     data-motion-cover={apple ? "" : undefined} crossOrigin={apple ? "anonymous" : undefined}

@@ -42,7 +42,8 @@ export async function spotifyAccessToken(forceRefresh = false, platform = spotif
   return token?.accessToken;
 }
 
-export async function fetchSpotifyMedia(path: string | ((authenticated: boolean) => string), signal: AbortSignal) {
+export async function fetchSpotifyMedia(path: string | ((authenticated: boolean) => string), signal: AbortSignal,
+  priority?: () => RequestPriority) {
   const platform = spotifyPlatform();
   const request = (token?: string) => {
     const headers = new Headers({ Accept: "application/json" });
@@ -50,7 +51,7 @@ export async function fetchSpotifyMedia(path: string | ((authenticated: boolean)
     if (platform?.version) headers.set("Spotify-App-Version", platform.version);
     if (platform?.PlatformData?.app_platform) headers.set("App-Platform", platform.PlatformData.app_platform);
     return fetch(`https://spclient.wg.spotify.com${typeof path === "function" ? path(!!token) : path}`,
-      { headers, signal, redirect: "error", credentials: "omit" });
+      { headers, signal, redirect: "error", credentials: "omit", priority: priority?.() });
   };
   const token = await spotifyAccessToken(false, platform, signal);
   let response = await request(token);
