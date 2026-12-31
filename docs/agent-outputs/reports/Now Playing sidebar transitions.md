@@ -1,6 +1,8 @@
 # Keep Now Playing steady through reversals
 
-At `f07786c6`, Lyssna already animates the main slot and sidebar together while Spotify controls the grid ([slide, lines 44-103](https://github.com/LyssnaHQ/lyssna-lyrics/blob/f07786c6c6e753727b53a58f252f2d2227469708/src/sidebar-slide.ts#L44-L103)). Keep that geometry. The remaining risks arise when a second click reaches Spotify, a snapshot replaces the panel, or a song change moves the lyrics card. This review covers source at that revision. The earlier [frame measurements](../PERFORMANCE.md#L3108-L3113) do not establish how often these paths produce visible jumps in Spotify.
+At `f07786c6`, Lyssna already animates the main slot and sidebar together while Spotify controls the grid ([slide, lines 44-103](https://github.com/LyssnaHQ/lyssna-lyrics/blob/f07786c6c6e753727b53a58f252f2d2227469708/src/sidebar-slide.ts#L44-L103)). Keep that geometry. The remaining risks arise when a second click reaches Spotify, a snapshot replaces the panel, or a song change moves the lyrics card. This review covers source at that revision. The earlier [frame measurements](../PERFORMANCE.md#now-playing-width-changes-and-input-handling) do not establish how often these paths produce visible jumps in Spotify.
+
+See [the local changes and build results](../PERFORMANCE.md#spotify-canvas-preloading-and-now-playing) for the follow-up.
 
 ## Two controls can reverse one close
 
