@@ -164,6 +164,12 @@ export function spotifyMotionCovers(host: Host) {
   }
   const playbar = slot();
   const sidebar = slot();
+  let releaseTimer = 0;
+  function release() {
+    releaseTimer = 0;
+    root.render(null);
+    container.remove();
+  }
   return {
     video(panel: HTMLElement) {
       if (decoder.current && panel.contains(sidebar)) return decoder.current;
@@ -178,16 +184,22 @@ export function spotifyMotionCovers(host: Host) {
       if (sidebarCover) {
         if (sidebar.parentElement !== sidebarCover) sidebarCover.append(sidebar);
       } else sidebar.remove();
+      // Both native slots can disappear for a few frames during a panel
+      // swap. Keep the decoder warm once, even if more mutations arrive.
+      if (!active && show && decoder.current && !document.hidden) {
+        releaseTimer ||= window.setTimeout(release, 150);
+        return;
+      }
+      window.clearTimeout(releaseTimer);
+      releaseTimer = 0;
       if (active) {
         if (!container.isConnected) document.body.append(container);
         root.render(<SpotifyMotionCovers host={host} decoder={decoder}
           playbar={playbarCover ? playbar : undefined} sidebar={sidebarCover ? sidebar : undefined} />);
-      } else {
-        root.render(null);
-        container.remove();
-      }
+      } else release();
     },
     dispose() {
+      window.clearTimeout(releaseTimer);
       root.unmount();
       container.remove();
       playbar.remove();
