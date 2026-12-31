@@ -331,7 +331,9 @@ function animateRightSidebar(main: HTMLElement, readPanel: Host["rightSidebarPan
       watchSize();
     }
     let bounds = main.getBoundingClientRect();
-    const resized = previous.left !== bounds.left;
+    // Library can move our left edge without changing the closed right
+    // edge. A running slide already compensates for that movement.
+    const resized = previous.left !== bounds.left && from !== bounds.right && !interrupted?.navigation;
     previous = bounds;
     if (resized || !bounds.width || main.closest(nativeCinema)) {
       closedRight = undefined;
@@ -362,7 +364,12 @@ function animateRightSidebar(main: HTMLElement, readPanel: Host["rightSidebarPan
       previous = bounds = main.getBoundingClientRect();
       space = from - bounds.right;
     }
-    closedRight = opening ? interrupted?.origin ?? from : bounds.right;
+    // When Spotify replaces a live panel, its old origin is the open edge.
+    // Retain the measured closed edge and time the remaining travel against
+    // the full width of the new panel, even if the two widths are equal.
+    if (!interrupted) closedRight = opening ? from : bounds.right;
+    else if (!visible) closedRight = bounds.right;
+    const opposite = interrupted && visible ? closedRight ?? visible.getBoundingClientRect().right : interrupted?.origin;
     // The live slide may have advanced between capture and removal.
     const snapshot = !opening && !visible && pending
       ? { layer: pending.layer, offset: from - pending.origin } : undefined;
@@ -370,7 +377,7 @@ function animateRightSidebar(main: HTMLElement, readPanel: Host["rightSidebarPan
     if (snapshot) document.body.append(snapshot.layer);
     motion = startSlide(main, {
       origin: bounds.right, from: space, panel, snapshot,
-      distance: interrupted ? interrupted.origin - bounds.right : undefined,
+      distance: opposite === undefined ? undefined : opposite - bounds.right,
     });
     watchSize();
     motion.effects[0].onfinish = settle;
