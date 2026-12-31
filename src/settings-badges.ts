@@ -76,7 +76,7 @@ const revisions: Record<string, BadgeRevision> = {
   "submission-playlist-schedule": updated(4),
   experimental_word_sync: updated(5),
   split_existing_words: updated(7),
-  slide_sidebars: updated(4),
+  slide_sidebars: updated(5),
   lyrics_text_blur: newBadge,
   lyrics_sections: updated(2),
   "pinned-footer": updated(2),

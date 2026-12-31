@@ -104,7 +104,7 @@ export const defaults = {
     lyrics_early_scroll_ms: 200,
     lyrics_smooth_scroll: true,
   }),
-  slide_sidebars: false,
+  slide_sidebars: true,
   lyrics_text_blur: true,
   lyrics_compact_snap: true,
   ...synced({
