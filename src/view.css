@@ -1103,7 +1103,7 @@ body:has(> .lyssna-lyrics-host) :is(.Root__main-view, .main-view-panel, #main-vi
 }
 
 .lyssna-npv:not(:has(.lyssna-now-playing-card)),
-.lyssna-npv:not(:has([data-has-lyrics])):has(+ [data-testid="lyrics-npv-section"]) {
+.lyssna-npv:not(:has([data-has-lyrics], .lyssna-now-playing-card[aria-busy="true"])):has(+ [data-testid="lyrics-npv-section"]) {
   display: none;
 }
 

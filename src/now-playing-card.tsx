@@ -31,20 +31,26 @@ export function NowPlayingCard({ host, panel, open, expand }: {
   const data = useTrackLyrics(settings.lyrics_hide_npv ? null : track, duration, window, settings, host,
     { seasonal: winterEnabled && !settings.lyrics_snow_all });
   const winter = useWinter(window, winterEnabled, settings, track?.id, data.gimmicks?.winter);
-  const hasLyrics = !!data.lyrics?.lines.length && !data.lyrics.instrumental;
-  const replaceNative = !settings.lyrics_hide_npv && (hasLyrics || data.waiting);
+  const show = !!track && !settings.lyrics_hide_npv && !data.lyrics?.instrumental;
+  const hasLyrics = show && !!data.lyrics?.lines.length;
+  // Retain the previous card's placement through a lookup, never its
+  // lyrics. A fresh panel still waits for lyrics before expanding.
+  const [hadLyrics, setHadLyrics] = useState(false);
+  const available = hasLyrics || (show && data.waiting && hadLyrics);
+  if (hadLyrics !== available) setHadLyrics(available);
+  const replaceNative = show && (hasLyrics || data.waiting);
   useLayoutEffect(() => {
     panel.classList.toggle("lyssna-npv-replace-lyrics", replaceNative);
   }, [panel, replaceNative]);
 
-  if (!track || settings.lyrics_hide_npv || data.lyrics?.instrumental || (!hasLyrics && settings.lyrics_hide_npv_empty)) return null;
-  return <NowPlayingLyrics key={track.id} track={track} playing={playing} settings={settings} host={host} open={open} expand={expand}
-    duration={duration} lyrics={data.lyrics} waiting={data.waiting} hasLyrics={hasLyrics} winter={winter} />;
+  if (!show || (!available && settings.lyrics_hide_npv_empty)) return null;
+  return <NowPlayingLyrics track={track} playing={playing} settings={settings} host={host} open={open} expand={expand}
+    duration={duration} lyrics={data.lyrics} waiting={data.waiting} available={available} winter={winter} />;
 }
 
-function NowPlayingLyrics({ track, playing, settings, host, open, expand, duration, lyrics, waiting, hasLyrics, winter }: {
+function NowPlayingLyrics({ track, playing, settings, host, open, expand, duration, lyrics, waiting, available, winter }: {
   track: Track; playing: boolean; settings: Settings; host: Host; open: () => void; expand: (expanded: boolean) => void;
-  duration: number; lyrics?: Lyrics; waiting: boolean; hasLyrics: boolean; winter: boolean;
+  duration: number; lyrics?: Lyrics; waiting: boolean; available: boolean; winter: boolean;
 }) {
   const fonts = appFontStyles(settings);
   const lyricSizeStyles = useLyricSizeStyles(window, settings.lyric_size, true);
@@ -53,7 +59,8 @@ function NowPlayingLyrics({ track, playing, settings, host, open, expand, durati
     const saved = readLocal(nowPlayingModeKey);
     return saved === "expanded" || saved === "collapsed" ? saved : "preview";
   });
-  const expanded = mode === "expanded" && hasLyrics;
+  const hasLyrics = !!lyrics?.lines.length;
+  const expanded = mode === "expanded" && available;
   const collapsed = mode === "collapsed";
 
   useLayoutEffect(() => {
@@ -70,7 +77,7 @@ function NowPlayingLyrics({ track, playing, settings, host, open, expand, durati
   const expandLabel = expanded ? "Exit expanded lyrics" : "Expand lyrics";
   const collapseLabel = collapsed ? "Show lyrics" : "Collapse lyrics";
   return <aside className={`lyssna-now-playing-card lyric-preview${expanded ? " expanded" : ""}${collapsed ? " collapsed" : ""}${settings.reduce_motion ? " reduce-motion" : ""}`}
-    aria-label="Lyssna Lyrics preview" data-has-lyrics={hasLyrics || undefined}
+    aria-label="Lyssna Lyrics preview" aria-busy={waiting && !hasLyrics || undefined} data-has-lyrics={hasLyrics || undefined}
     data-frost={winter && settings.lyrics_snow_frost || undefined}
     data-icy-glow={winter && settings.lyrics_snow_glow || undefined}
     style={{ ...fonts, ...lyricSizeStyles } as CSSProperties}>
@@ -79,14 +86,14 @@ function NowPlayingLyrics({ track, playing, settings, host, open, expand, durati
       <div className="lyssna-now-playing-actions">
         <button type="button" className="lyric-card-control" aria-label="Open lyrics" title="Open lyrics" onClick={open}><PanelLeftOpen size={18} /></button>
         <button type="button" className="lyric-card-control" aria-label={expandLabel} title={expandLabel} aria-pressed={expanded}
-          disabled={!hasLyrics} onClick={() => change(expanded ? "preview" : "expanded")}>
+          disabled={!expanded && !hasLyrics} onClick={() => change(expanded ? "preview" : "expanded")}>
           {expanded ? <FoldVertical size={18} /> : <UnfoldVertical size={18} />}
         </button>
         <button type="button" className="lyric-card-control lyric-card-toggle" aria-label={collapseLabel} title={collapseLabel}
           aria-expanded={!collapsed} onClick={() => change(collapsed ? "preview" : "collapsed")}><ChevronUp size={18} /></button>
       </div>
     </header>
-    {!collapsed && <div className="lyssna-now-playing-lines" data-scroll-size-contained=""><TrackLyrics track={track} host={host}
+    {!collapsed && <div className="lyssna-now-playing-lines" data-scroll-size-contained=""><TrackLyrics key={track.id} track={track} host={host}
       playing={playing} settings={settings} compact duration={duration} lyrics={lyrics} waiting={waiting}
       wrappedCue={wrappedCue} /></div>}
   </aside>;

@@ -79,6 +79,7 @@ const revisions: Record<string, BadgeRevision> = {
   experimental_word_sync: updated(5),
   split_existing_words: updated(7),
   slide_sidebars: updated(6),
+  lyrics_hide_npv_empty: updated(1),
   lyrics_text_blur: updated(3),
   lyrics_sections: updated(4),
   "pinned-footer": updated(2),
