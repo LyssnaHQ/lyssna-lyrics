@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { Host } from "./host";
 import { listen, onVisibilityChange } from "./listen";
-import { readArtworkColor } from "./lyssna/artwork-color";
+import { watchArtworkColor } from "./lyssna/artwork-color";
 import { motionPreference } from "./motion-preference";
 import { canBridgeTrackGap, playbackGapMs } from "./playback";
 import { catalogueTrack } from "./spotify-song";
@@ -23,6 +23,14 @@ export function useQueuedCanvas(host: Host, view: Window, trackId: string | unde
     let target: string | null | undefined = null;
     let timer: number | undefined;
     let deadline = 0;
+    let waitingForCover: string | undefined;
+    let stopCover: (() => void) | undefined;
+    function prepareCover(id?: string) {
+      stopCover?.();
+      const cover = id && host.upcomingCover(id);
+      waitingForCover = cover ? undefined : id;
+      stopCover = cover ? watchArtworkColor(cover) : undefined;
+    }
     function sync() {
       // The host can advance before React commits the new track. Leave
       // its staged video in place for that first render.
@@ -38,7 +46,12 @@ export function useQueuedCanvas(host: Host, view: Window, trackId: string | unde
         return;
       }
       const next = allowed && host.playing() ? host.upcomingUri() ?? "" : undefined;
-      if (next === target && timer === undefined) return;
+      if (next === target && timer === undefined) {
+        // The queue can supply artwork later than the track URI.
+        if (waitingForCover) prepareCover(waitingForCover);
+        return;
+      }
+      if (next !== target) prepareCover();
       if (next === undefined) {
         target = undefined;
         view.clearTimeout(timer);
@@ -68,8 +81,7 @@ export function useQueuedCanvas(host: Host, view: Window, trackId: string | unde
         sync();
         if (target !== next) return;
         if (!id || id === from) return setQueued(undefined);
-        const cover = host.upcomingCover(id);
-        if (cover) void readArtworkColor(cover, true);
+        prepareCover(id);
         setQueued(item => item?.from === from && item.id === id ? item : { from, id });
       }, delay);
     }
@@ -82,6 +94,7 @@ export function useQueuedCanvas(host: Host, view: Window, trackId: string | unde
     sync();
     return () => {
       view.clearTimeout(timer);
+      stopCover?.();
       unwatch();
       stopVisibility();
       online();

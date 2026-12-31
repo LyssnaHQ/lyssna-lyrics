@@ -1,5 +1,5 @@
 import { ignoreFailure } from "../ignore-failure";
-import { setBounded } from "../bounded-cache";
+import { deleteIfCurrent, setBounded } from "../bounded-cache";
 import { useEffect, useState } from "react";
 import { drawLocalArtwork, isLocalArtwork } from "./local-artwork";
 
@@ -73,18 +73,21 @@ export function headerColor(pixels: Uint8ClampedArray): Rgb {
   ]);
 }
 
-const cache = new Map<string, string | Promise<string | undefined>>();
+type ColorRequest = {
+  image?: HTMLImageElement;
+  result: Promise<string | undefined>;
+  users: number;
+};
+const cache = new Map<string, string | ColorRequest>();
 
-async function sampleColor(url: string, preload: boolean) {
+async function sampleColor(url: string, image?: HTMLImageElement) {
   const size = 24;
   let context: CanvasRenderingContext2D | undefined;
-  if (isLocalArtwork(url)) {
+  if (!image) {
     context = (await drawLocalArtwork(url, document, size, true))?.context;
   } else {
-    const image = new Image();
     image.crossOrigin = "anonymous";
     image.decoding = "async";
-    if (preload) image.fetchPriority = "low";
     image.src = url;
     await image.decode();
     const canvas = document.createElement("canvas");
@@ -99,18 +102,45 @@ async function sampleColor(url: string, preload: boolean) {
 
 // Share work across a queue handoff. Retain only the sampled colour, and
 // keep generated artwork and large inline images out of the shared cache.
-export function readArtworkColor(url: string, preload = false) {
+function readArtworkColor(url: string, preload: boolean) {
   const cached = cache.get(url);
   if (cached) return cached;
-  const pending = sampleColor(url, preload).catch(ignoreFailure).then(color => {
-    if (cache.get(url) === pending) {
+  const image = isLocalArtwork(url) ? undefined : new Image();
+  if (image && preload) image.fetchPriority = "low";
+  const result = sampleColor(url, image).catch(ignoreFailure).then(color => {
+    request.image = undefined;
+    if (cache.get(url) === request) {
       if (color) cache.set(url, color);
       else cache.delete(url);
     }
     return color;
   });
-  if (!url.startsWith("data:") && url.length <= 2048) setBounded(cache, url, pending, 64);
-  return pending;
+  const request: ColorRequest = { image, result, users: 0 };
+  if (!url.startsWith("data:") && url.length <= 2048) setBounded(cache, url, request, 64);
+  return request;
+}
+
+export function watchArtworkColor(url: string, receive?: (color: string) => void) {
+  const request = readArtworkColor(url, !receive);
+  if (typeof request === "string") {
+    receive?.(request);
+    return;
+  }
+  request.users++;
+  if (receive) {
+    if (request.image) request.image.fetchPriority = "auto";
+    void request.result.then(color => { if (color) receive?.(color); });
+  }
+  return () => {
+    receive = undefined;
+    if (--request.users || !request.image) return;
+    // The foreground effect can claim this preload in the same React commit.
+    queueMicrotask(() => {
+      if (request.users || !request.image) return;
+      deleteIfCurrent(cache, url, request);
+      request.image.removeAttribute("src");
+    });
+  };
 }
 
 /** Header colour for an artwork URL, or undefined until it is known. */
@@ -120,11 +150,7 @@ export function useArtworkColor(url?: string) {
   const color = sample?.url === url ? sample?.color : typeof cached === "string" ? cached : undefined;
   useEffect(() => {
     if (!url || color) return;
-    let live = true;
-    void Promise.resolve(readArtworkColor(url)).then(value => {
-      if (live && value) setSample({ url, color: value });
-    });
-    return () => { live = false; };
+    return watchArtworkColor(url, value => setSample({ url, color: value }));
   }, [url, color]);
   return color;
 }
