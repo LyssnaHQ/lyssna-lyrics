@@ -484,18 +484,18 @@ export function getHost() {
   const upcomingUri = (index = 0, item = upcomingTrack(index)) =>
     item?.uri ?? spice?.Queue?.nextTracks?.[index]?.uri ?? kit?.Queue?.next?.[index]?.uri;
 
-  function trackCanvas(trackId: string) {
-    if (trackId.startsWith("spotify:local:")) return null;
-    const trackUri = `spotify:track:${trackId}`;
-    function fromTrack(item?: SpotifyTrack | null): CanvasInfo | undefined {
-      const metadata = item?.uri === trackUri ? item.metadata : undefined;
-      if (metadata?.["canvas.fileId"] || metadata?.["canvas.url"])
-        return { fileId: metadata["canvas.fileId"], type: metadata["canvas.type"], url: metadata["canvas.url"] };
-    }
+  function canvasFromTrack(trackUri: string, item?: SpotifyTrack | null): CanvasInfo | undefined {
+    const metadata = item?.uri === trackUri ? item.metadata : undefined;
+    if (metadata?.["canvas.fileId"] || metadata?.["canvas.url"])
+      return { fileId: metadata["canvas.fileId"], type: metadata["canvas.type"], url: metadata["canvas.url"] };
+  }
+  function canvasMetadata(trackUri: string) {
     // The state, display track and queue can advance in separate updates.
-    const info = fromTrack(currentTrack()) ?? fromTrack(kit?.Player.track) ?? fromTrack(upcomingTrack(0));
-    if (info) return Promise.resolve(info);
-    const cached = canvases.get(trackId);
+    return canvasFromTrack(trackUri, currentTrack()) ?? canvasFromTrack(trackUri, kit?.Player.track) ??
+      canvasFromTrack(trackUri, upcomingTrack(0));
+  }
+  function queryCanvas(trackUri: string) {
+    const cached = canvases.get(trackUri);
     if (cached) return cached;
     const { definitions, request } = graph();
     if (!definitions?.canvas || !request) return;
@@ -504,10 +504,10 @@ export function getHost() {
       if (!result.data?.trackUnion) throw new Error("Canvas lookup returned no track");
       return result.data.trackUnion.canvas ?? null;
     }).catch(() => {
-      deleteIfCurrent(canvases, trackId, pending);
+      deleteIfCurrent(canvases, trackUri, pending);
       return undefined;
     });
-    return setBounded(canvases, trackId, pending, 50);
+    return setBounded(canvases, trackUri, pending, 50);
   }
   function artistHeader(artistUri: string, trackId: string) {
     const cached = artistHeaders.get(artistUri);
@@ -939,7 +939,8 @@ export function getHost() {
     artistHeader,
     artistGalleryPhoto,
     releaseYear,
-    trackCanvas,
+    canvasMetadata,
+    queryCanvas,
     navigate(path: string) {
       const routes = history();
       if (!routes) return false;

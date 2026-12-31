@@ -38,9 +38,13 @@ export function mediaReady(target: EventTarget, name: string, signal: AbortSigna
   });
 }
 
+export function canStreamCanvas(fileId?: string) {
+  return !!fileId && /^[a-f0-9]{16,80}$/i.test(fileId) && !!globalThis.MediaSource;
+}
+
 export async function playCanvasMedia(video: HTMLVideoElement, fileId: string, signal: AbortSignal,
   priority: () => RequestPriority) {
-  if (!/^[a-f0-9]{16,80}$/i.test(fileId) || !globalThis.MediaSource) throw new Error("Canvas media is unavailable");
+  if (!canStreamCanvas(fileId)) throw new Error("Canvas media is unavailable");
   const failed = new AbortController();
   const deadline = AbortSignal.any([signal, failed.signal, AbortSignal.timeout(10_000)]);
   const manifest = await getManifest(fileId, deadline, priority);

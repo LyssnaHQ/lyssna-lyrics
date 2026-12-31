@@ -7,7 +7,7 @@ import type { CanvasInfo, Host } from "./host";
 import type { ReadyMotionCover } from "./motion-artwork";
 import { LyricsVisualiser } from "./lyssna/lyrics-visualiser";
 import { VISUALISER_BARS, type VisualiserFrame } from "./lyssna/visualiser-frame";
-import { playCanvasMedia } from "./canvas-media";
+import { canStreamCanvas, playCanvasMedia } from "./canvas-media";
 import type { SpotifyCapture } from "./creator/spotify-capture";
 import { useSavedSpectrum } from "./creator/use-saved-spectrum";
 import { estimateBars, lyricAccents } from "./visualiser-estimate";
@@ -57,7 +57,7 @@ export function useCanvas(host: Host, trackId: string | undefined, enabled: bool
   const [canvas, setCanvas] = useState<{ trackId: string; info: CanvasInfo }>();
   const current = canvas?.trackId === trackId ? canvas?.info : undefined;
   useEffect(() => {
-    if (!enabled || !trackId) {
+    if (!enabled || !trackId || trackId.startsWith("spotify:local:")) {
       setCanvas(undefined);
       return;
     }
@@ -67,21 +67,32 @@ export function useCanvas(host: Host, trackId: string | undefined, enabled: bool
     }
     if (current) return;
     setCanvas(undefined);
+    const uri = `spotify:track:${trackId}`;
     let active = true;
     let timer: number | undefined;
+    const accept = (info?: CanvasInfo | null) => {
+      if (!info) return false;
+      if (info.type && !/^VIDEO(?:_|$)/i.test(info.type)) return true;
+      if (!canStreamCanvas(info.fileId) && !canvasUrl(info.url)) return false;
+      active = false;
+      setCanvas({ trackId, info });
+      return true;
+    };
+    if (accept(host.canvasMetadata(uri))) return;
+    // The player can fill in the same queue item after an empty response.
+    // Only watch unresolved playback items. Never replace a working decoder.
+    const unwatch = host.trackId() === trackId || host.upcomingUri() === uri
+      ? host.watchControls(() => { if (active) accept(host.canvasMetadata(uri)); })
+      : undefined;
     async function lookup(retry: boolean) {
-      const info = await host.trackCanvas(trackId!);
       if (!active) return;
-      if (info && (!info.type || /^VIDEO(?:_|$)/i.test(info.type)) && (info.fileId || canvasUrl(info.url))) {
-        setCanvas({ trackId: trackId!, info });
-      } else if (info === undefined && retry) {
-        timer = window.setTimeout(() => void lookup(false), 1_500);
-      } else {
-        setCanvas((old) => old?.trackId === trackId ? undefined : old);
-      }
+      const info = await host.queryCanvas(uri);
+      if (!active) return;
+      if (info === undefined && retry) timer = window.setTimeout(() => void lookup(false), 1_500);
+      else accept(info);
     }
     void lookup(true);
-    return () => { active = false; window.clearTimeout(timer); };
+    return () => { active = false; window.clearTimeout(timer); unwatch?.(); };
   }, [host, trackId, enabled, promoted, current]);
   return enabled ? promoted ?? current : undefined;
 }
@@ -89,7 +100,8 @@ export function useCanvas(host: Host, trackId: string | undefined, enabled: bool
 function canvasUrl(value?: string) {
   try {
     const url = new URL(value ?? "");
-    if (url.protocol === "https:" && /\.(?:scdn\.co|spotifycdn\.(?:com|net))$/i.test(url.hostname)) return url.href;
+    if (url.protocol === "https:" && !url.username && !url.password &&
+        /\.(?:scdn\.co|spotifycdn\.(?:com|net))$/i.test(url.hostname)) return url.href;
   } catch { /* Keep the cover when Spotify has no usable Canvas URL. */ }
 }
 
