@@ -1,5 +1,19 @@
 type Clip = Pick<DOMRect, "top" | "right" | "bottom" | "left">;
 
+function copyTextStyle(style: CSSStyleDeclaration, css: CSSStyleDeclaration) {
+  // Variable fonts and OpenType features can prevent shorthand serialization.
+  style.font = css.font || `${css.fontStyle} ${css.fontWeight} ${css.fontSize}/${css.lineHeight} ${css.fontFamily}`;
+  style.fontVariant = css.fontVariant;
+  style.fontVariationSettings = css.fontVariationSettings;
+  style.fontFeatureSettings = css.fontFeatureSettings;
+  style.direction = css.direction;
+  style.letterSpacing = css.letterSpacing;
+  style.whiteSpace = css.whiteSpace;
+  style.textAlign = css.textAlign;
+  style.textShadow = css.textShadow;
+  style.textTransform = css.textTransform;
+}
+
 // Preserve the source aspect ratio so the browser applies the same crop
 // as the live player. Keep only the pixels needed at the displayed size.
 function captureFrame(node: HTMLVideoElement | HTMLCanvasElement, box: DOMRect, css: CSSStyleDeclaration) {
@@ -52,9 +66,7 @@ export function capturePanel(panel: HTMLElement, offset = 0) {
     const style = layer.style;
     style.cssText = `position:absolute;box-sizing:border-box;pointer-events:none;
       left:${(box.left - origin.left) / zoom}px;top:${(box.top - origin.top) / zoom}px;
-      width:${box.width / zoom}px;height:${box.height / zoom}px;
-      color:${css.color};font:${css.font};letter-spacing:${css.letterSpacing};
-      white-space:${css.whiteSpace};text-align:${css.textAlign}`;
+      width:${box.width / zoom}px;height:${box.height / zoom}px;color:${css.color}`;
     // Only non-inherited defaults can be omitted. Images use the original
     // background clip and origin when the copy adds its artwork.
     const image = node instanceof HTMLImageElement;
@@ -65,6 +77,8 @@ export function capturePanel(panel: HTMLElement, offset = 0) {
     if (css.borderRadius !== "0px") style.borderRadius = css.borderRadius;
     if (css.isolation === "isolate") style.isolation = "isolate";
     if (css.maskImage !== "none") style.mask = css.mask;
+    if (css.filter !== "none") style.filter = css.filter;
+    if (css.backdropFilter !== "none") style.backdropFilter = css.backdropFilter;
     if (node !== panel && css.clipPath !== "none") style.clipPath = css.clipPath;
     if (css.padding !== "0px") style.padding = css.padding;
     if (css.opacity !== "1") style.opacity = css.opacity;
@@ -90,6 +104,7 @@ export function capturePanel(panel: HTMLElement, offset = 0) {
       if (frame) layer.append(frame);
     } else if (node instanceof SVGSVGElement) {
       const icon = node.cloneNode(true) as SVGSVGElement;
+      copyTextStyle(style, css);
       icon.style.cssText = `width:100%;height:100%;fill:${css.fill};stroke:${css.stroke}`;
       layer.append(icon);
     } else {
@@ -101,9 +116,16 @@ export function capturePanel(panel: HTMLElement, offset = 0) {
         top: cropY ? Math.max(clip.top, box.top) : clip.top,
         bottom: cropY ? Math.min(clip.bottom, box.bottom) : clip.bottom,
       };
+      // Child boxes already have absolute geometry. Only read font and
+      // text effects on the elements that actually draw the text.
+      let text = false;
       for (let child = (node.shadowRoot ?? node).firstChild; child; child = child.nextSibling) {
         if (child instanceof Element) copy(child, layer, box, clip);
-        else if (child.nodeType === Node.TEXT_NODE) layer.append(child.textContent ?? "");
+        else if (child.nodeType === Node.TEXT_NODE && child.textContent) {
+          if (!text) copyTextStyle(style, css);
+          text = true;
+          layer.append(child.textContent);
+        }
       }
     }
   }
