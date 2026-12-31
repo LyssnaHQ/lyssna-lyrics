@@ -21,6 +21,7 @@ import { appFontStyles, useLyricSizeStyles } from "./font-settings";
 import { useReviewerSettings } from "./ttml-reviewer";
 import { refreshLyrics } from "./lyric-sources";
 import { CanvasArtwork, CanvasBackdrop, placeholderArtwork, SpotifyVisualiser, TrackArtwork, useCanvas } from "./spotify-artwork";
+import { useQueuedCanvas } from "./use-queued-canvas";
 import { SeasonalEffects } from "./seasonal-loader";
 import { useWinter } from "./new-year";
 import { TrackMetadata } from "./track-metadata";
@@ -336,7 +337,9 @@ export function LyricsView({ host, options, close, parent, view = window, fullsc
   const instrumentalCanvasAllowed = instrumental && !narrow && !settings.lyrics_hide_artwork &&
     !settings.reduce_motion && !motionPreference(view).matches;
   const canvasEnabled = settings.canvas_lyrics && !hideArtwork && (!coverOnly || instrumentalCanvasAllowed);
-  const canvasInfo = useCanvas(host, track?.id, canvasEnabled);
+  const queuedCanvas = useQueuedCanvas(host, view, trackId, settings.canvas_lyrics && !settings.lyrics_hide_artwork &&
+    !showCreator && !localPlayback && !settings.reduce_motion && playing);
+  const canvasInfo = useCanvas(host, trackId, canvasEnabled, queuedCanvas.promoted);
   const [unavailableCanvas, setUnavailableCanvas] = useState<CanvasInfo>();
   const [unavailableMotion, setUnavailableMotion] = useState<ReadyMotionCover>();
   const spotifyCanvas = canvasInfo === unavailableCanvas ? undefined : canvasInfo;
@@ -354,8 +357,9 @@ export function LyricsView({ host, options, close, parent, view = window, fullsc
   const motionDecoder = useRef<HTMLVideoElement>(null);
   const motionVideo = useCallback(() => motionDecoder.current, []);
   const [canvasVideo, setCanvasVideo] = useState<HTMLVideoElement | null>(null);
-  const [canvasFrame, setCanvasFrame] = useState<{ video: HTMLVideoElement; seconds: number }>();
-  const heldFrame = canvasFrame && canvasFrame.video === canvasVideo ? canvasFrame.seconds : undefined;
+  const [canvasFrame, setCanvasFrame] = useState<{ video: HTMLVideoElement; trackId?: string; seconds: number }>();
+  const heldFrame = canvasFrame && canvasFrame.video === canvasVideo && canvasFrame.trackId === trackId
+    ? canvasFrame.seconds : undefined;
   useEffect(() => { setCanvasFrame((frame) => frame?.video === canvasVideo ? frame : undefined); }, [canvasVideo]);
   useEffect(() => setUnavailableCanvas(undefined), [track?.id, canvasEnabled]);
   useLayoutEffect(() => { onSidebarCover?.(displayedCanvas ? track?.cover : undefined); }, [displayedCanvas, track?.cover, onSidebarCover]);
@@ -792,10 +796,14 @@ export function LyricsView({ host, options, close, parent, view = window, fullsc
       {narrating && <DJInterlude playing={playing} reduceMotion={settings.reduce_motion} />}
       {!narrating && (track ? <>
         <div className="lyrics-album">
+          {/* Keep both videos as keyed siblings so promotion preserves the buffered element. */}
+          {displayedCanvas && <CanvasArtwork key={spotifyCanvas ? track.id : `${track.id}:${displayedCanvas.url}`}
+            info={displayedCanvas} cover={artwork ?? ""} playing={playing && !settings.reduce_motion}
+            onUnavailable={canvasUnavailable} onVideo={setCanvasVideo} heldFrame={heldFrame} />}
+          {queuedCanvas.next && <CanvasArtwork key={queuedCanvas.next.id} info={queuedCanvas.next.info}
+            cover="" playing={false} preparing onUnavailable={queuedCanvas.discard} />}
           {artworkDock ? playback : <>
-            {displayedCanvas ? <CanvasArtwork key={`${track.id}:${spotifyCanvas?.fileId ?? displayedCanvas.url}`}
-              info={displayedCanvas} cover={artwork ?? ""} playing={playing && !settings.reduce_motion}
-              onUnavailable={canvasUnavailable} onVideo={setCanvasVideo} heldFrame={heldFrame} /> : renderCover()}
+            {!displayedCanvas && renderCover()}
             {instrumentalCanvas ? <div className="lyrics-instrumental-details">{details}{instrumentalNote}</div> : details}
           </>}
         </div>
@@ -849,7 +857,7 @@ export function LyricsView({ host, options, close, parent, view = window, fullsc
     {settingsPage && <SettingsPanel {...settingsPanelProps} key={settingsPage} close={closeSettings}
       initialSubmenu={settingsPage === "storage" ? "storage" : undefined}
       canvasFrame={{ video: canvasVideo, heldFrame,
-        hold: (seconds) => { if (canvasVideo) setCanvasFrame({ video: canvasVideo, seconds }); },
+        hold: (seconds) => { if (canvasVideo) setCanvasFrame({ video: canvasVideo, trackId, seconds }); },
         release: () => setCanvasFrame(undefined) }} />}
     {firstUploadNotice}
     {submission && <SubmissionNotice key={submission.id} feedback={submission.feedback} style={fonts}

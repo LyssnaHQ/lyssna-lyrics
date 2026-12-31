@@ -195,7 +195,7 @@ type SpotiKit = {
     request?(definition: unknown, variables: Record<string, unknown>): Promise<CatalogueResult>;
   };
   URI?: object;
-  Queue?: { next: { title: string; artist: string; image: string }[] };
+  Queue?: { next: { uri?: string; title: string; artist: string; image: string }[] };
   Player: {
     track: SpotifyTrack | null;
     state: PlayerState | null;
@@ -479,10 +479,15 @@ export function getHost() {
       return { source: { uri: context.uri }, track };
     }
   }
+  const upcomingTrack = (index: number) => playerState()?.nextItems?.[index] ?? spice?.Queue?.nextTracks?.[index]?.contextTrack;
+  const upcomingUri = (index = 0, item = upcomingTrack(index)) =>
+    item?.uri ?? spice?.Queue?.nextTracks?.[index]?.uri ?? kit?.Queue?.next?.[index]?.uri;
+
   function trackCanvas(trackId: string) {
     if (trackId.startsWith("spotify:local:")) return null;
     const trackUri = `spotify:track:${trackId}`;
-    const item = currentTrack();
+    const current = currentTrack();
+    const item = current?.uri === trackUri ? current : upcomingTrack(0);
     const metadata = item?.uri === trackUri ? item.metadata : undefined;
     if (metadata?.["canvas.fileId"] || metadata?.["canvas.url"]) {
       return Promise.resolve({ fileId: metadata["canvas.fileId"], type: metadata["canvas.type"], url: metadata["canvas.url"] });
@@ -939,16 +944,15 @@ export function getHost() {
       else routes.replace(path);
       return true;
     },
+    upcomingUri,
     upcomingLyrics(index = 0) {
-      const queued = spice?.Queue?.nextTracks?.[index];
-      const item = playerState()?.nextItems?.[index] ?? queued?.contextTrack;
-      const uri = item?.uri ?? queued?.uri;
-      const id = uri?.match(catalogueTrack)?.[1];
+      const item = upcomingTrack(index);
+      const id = upcomingUri(index, item)?.match(catalogueTrack)?.[1];
       if (!id) return;
       return { id, isrc: normalizeIsrc(item?.metadata?.isrc), duration: Number(item?.metadata?.duration) || 0 };
     },
     upcomingAlbum() {
-      const next = playerState()?.nextItems?.[0] ?? spice?.Queue?.nextTracks?.[0]?.contextTrack;
+      const next = upcomingTrack(0);
       const uri = next?.album?.uri ?? next?.metadata?.album_uri;
       const playing = currentTrack();
       if (uri && uri !== (playing?.album?.uri ?? playing?.metadata?.album_uri))

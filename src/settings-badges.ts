@@ -104,7 +104,7 @@ const revisions: Record<string, BadgeRevision> = {
   showPlaylistMenuCoverArt: updated(2),
   playlistOverrideFolderIds: updated(1),
   dragPlaylistColumns: updated(2),
-  canvas_lyrics: updated(1),
+  canvas_lyrics: updated(2),
   hideAccountMenuItem: updated(1),
   restoreOldShareMenu: updated(1),
   starryNightBottomBar: newBadge,

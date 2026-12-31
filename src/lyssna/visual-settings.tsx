@@ -149,7 +149,7 @@ export function visualSections(settings: Settings, onSettings: (patch: Partial<S
         flag(
           "canvas_lyrics",
           "Canvas in lyrics",
-          "Show Spotify Canvas or Apple Music animated artwork. Choose Animated artwork as the background to blur the video around the edges.",
+          "Show Spotify Canvas or Apple Music animated artwork. Lyssna prepares the next Spotify Canvas during playback. Choose Animated artwork as the background to blur the edges.",
           "video background ambient blur",
         ),
         canvas,

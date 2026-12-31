@@ -1,4 +1,4 @@
-import { useEffect, useRef, type CSSProperties } from "react";
+import { useLayoutEffect, useRef, type CSSProperties } from "react";
 import { listen } from "./listen";
 import { IS_MAC } from "./platform";
 import { cappedFps } from "./lyssna/frame-cap";
@@ -9,7 +9,11 @@ export function CanvasBackdrop({ video, cover, brightness, animate }: {
 }) {
   const surface = useRef<HTMLCanvasElement>(null);
   const light = Math.min(1, (166 / 255) * brightness / 100);
-  useEffect(() => {
+  useLayoutEffect(() => {
+    const canvas = surface.current!;
+    return () => { canvas.width = canvas.height = 0; };
+  }, []);
+  useLayoutEffect(() => {
     const canvas = surface.current;
     if (!video || !canvas) return;
     // This surface only draws video. Let Chromium choose accelerated storage.
@@ -80,12 +84,14 @@ export function CanvasBackdrop({ video, cover, brightness, animate }: {
     const unlisten = listen(canvas, "contextrestored", redraw);
     const observer = new ResizeObserver(resize);
     observer.observe(canvas);
+    // A queued video may already have delivered loadeddata. Reuse the
+    // measured surface and paint its first frame before the next display.
+    if (width === frameWidth && height) refresh();
     return () => {
       reset();
       observer.disconnect();
       unlisten();
       unwatch();
-      canvas.width = canvas.height = 0;
     };
   }, [animate, light, video]);
 

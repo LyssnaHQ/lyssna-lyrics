@@ -1,0 +1,62 @@
+import { useEffect, useState } from "react";
+import type { Host } from "./host";
+import { listen, onVisibilityChange } from "./listen";
+import { motionPreference } from "./motion-preference";
+import { catalogueTrack } from "./spotify-song";
+import { useCanvas } from "./spotify-artwork";
+
+/** Keep one paused Canvas in the same view as the playing track. Wait for
+ * skips and queue edits to settle before opening another media source. */
+export function useQueuedCanvas(host: Host, view: Window, trackId: string | undefined, enabled: boolean) {
+  const [queued, setQueued] = useState<{ from: string; id: string }>();
+  useEffect(() => {
+    setQueued(undefined);
+    if (!enabled || !trackId) return;
+    const from = trackId;
+    const motion = motionPreference(view);
+    const connection = (view.navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
+    let target: string | undefined;
+    let timer: number | undefined;
+    function sync() {
+      // The host can advance before React commits the new track. Leave
+      // its staged video in place for that first render.
+      if (host.trackId() !== from) return;
+      const next = !view.document.hidden && view.navigator.onLine && !connection?.saveData &&
+        !motion.matches && host.playing() && host.repeat() !== "track" ? host.upcomingUri() : undefined;
+      if (next === target) return;
+      target = next;
+      view.clearTimeout(timer);
+      setQueued(undefined);
+      const id = next?.match(catalogueTrack)?.[1];
+      if (!id || id === from) return;
+      const remaining = host.duration() - host.position();
+      timer = view.setTimeout(() => {
+        if (host.trackId() !== from) return;
+        sync();
+        if (target === next) setQueued({ from, id });
+      }, remaining > 0 && remaining < 15_000 ? 250 : 2_500);
+    }
+    const unwatch = host.watchControls(sync);
+    const stopVisibility = onVisibilityChange(sync, view.document);
+    const online = listen(view, "online", sync);
+    const offline = listen(view, "offline", sync);
+    const stopMotion = listen(motion, "change", sync);
+    sync();
+    return () => {
+      view.clearTimeout(timer);
+      unwatch();
+      stopVisibility();
+      online();
+      offline();
+      stopMotion();
+    };
+  }, [host, view, trackId, enabled]);
+
+  const info = useCanvas(host, queued?.id, !!queued);
+  const next = info && queued && queued.from === trackId && enabled ? { id: queued.id, info } : undefined;
+  return {
+    next,
+    promoted: queued?.id === trackId ? info : undefined,
+    discard: () => setQueued(item => item === queued ? undefined : item),
+  };
+}
