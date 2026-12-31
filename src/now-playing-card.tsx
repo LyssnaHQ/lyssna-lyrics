@@ -4,13 +4,14 @@ import { useLayoutEffect, useMemo, useState, useSyncExternalStore, type CSSPrope
 import { ChevronUp, FoldVertical, PanelLeftOpen, UnfoldVertical } from "lucide-react";
 import type { Host, Track } from "./host";
 import { Ambience } from "./lyssna/ambience";
+import { LyricsSkeleton } from "./lyssna/renderer";
 import type { Lyrics } from "./lyssna/types";
 import type { Settings } from "./settings";
 import { appFontStyles, useLyricSizeStyles } from "./font-settings";
 import { useReviewerSettings } from "./ttml-reviewer";
 import { useWinter } from "./new-year";
 import { nowPlayingVideo, type SidebarMotionVideo } from "./now-playing";
-import { usePlayback } from "./playback";
+import { canBridgeTrackGap, playbackGapMs, usePlayback } from "./playback";
 import { currentWrappedCue, subscribeWrappedCue } from "./wrapped-cue";
 import { MotionArtwork, useAlbumMotionArtwork, type MotionSlots } from "./motion-artwork";
 import { useLiveSettings } from "./use-live-settings";
@@ -35,25 +36,31 @@ export function NowPlayingCard({ host, panel, open, expand }: {
   // Retain the previous card's placement through a lookup, never its
   // lyrics. A fresh panel still waits for lyrics before expanding.
   const [hadLyrics, setHadLyrics] = useState(false);
-  const available = hasLyrics || (show && data.waiting && hadLyrics);
+  const gap = !track && hadLyrics && !settings.lyrics_hide_npv && canBridgeTrackGap(host);
+  const available = hasLyrics || gap || (show && data.waiting && hadLyrics);
   if (hadLyrics !== available) setHadLyrics(available);
-  const replaceNative = show && (hasLyrics || data.waiting);
+  useLayoutEffect(() => {
+    if (!gap) return;
+    const timer = window.setTimeout(() => setHadLyrics(false), playbackGapMs);
+    return () => window.clearTimeout(timer);
+  }, [gap]);
+  const replaceNative = gap || (show && (hasLyrics || data.waiting));
   useLayoutEffect(() => {
     panel.classList.toggle("lyssna-npv-replace-lyrics", replaceNative);
   }, [panel, replaceNative]);
 
-  if (!show || (!available && settings.lyrics_hide_npv_empty)) return null;
+  if ((!show && !gap) || (!available && settings.lyrics_hide_npv_empty)) return null;
   return <NowPlayingLyrics track={track} playing={playing} settings={settings} host={host} open={open} expand={expand}
-    duration={duration} lyrics={data.lyrics} waiting={data.waiting} available={available} winter={winter} />;
+    duration={duration} lyrics={track ? data.lyrics : undefined} waiting={gap || data.waiting} available={available} winter={winter} />;
 }
 
 function NowPlayingLyrics({ track, playing, settings, host, open, expand, duration, lyrics, waiting, available, winter }: {
-  track: Track; playing: boolean; settings: Settings; host: Host; open: () => void; expand: (expanded: boolean) => void;
+  track: Track | null; playing: boolean; settings: Settings; host: Host; open: () => void; expand: (expanded: boolean) => void;
   duration: number; lyrics?: Lyrics; waiting: boolean; available: boolean; winter: boolean;
 }) {
   const fonts = appFontStyles(settings);
   const lyricSizeStyles = useLyricSizeStyles(window, settings.lyric_size, true);
-  const wrappedCue = useSyncExternalStore(subscribeWrappedCue, () => currentWrappedCue(host, track.id));
+  const wrappedCue = useSyncExternalStore(subscribeWrappedCue, () => track ? currentWrappedCue(host, track.id) : undefined);
   const [mode, setMode] = useState<NowPlayingMode>(() => {
     const saved = readLocal(nowPlayingModeKey);
     return saved === "expanded" || saved === "collapsed" ? saved : "preview";
@@ -92,9 +99,11 @@ function NowPlayingLyrics({ track, playing, settings, host, open, expand, durati
           aria-expanded={!collapsed} onClick={() => change(collapsed ? "preview" : "collapsed")}><ChevronUp size={18} /></button>
       </div>
     </header>
-    {!collapsed && <div className="lyssna-now-playing-lines" data-scroll-size-contained=""><TrackLyrics key={track.id} track={track} host={host}
-      playing={playing} settings={settings} compact duration={duration} lyrics={lyrics} waiting={waiting}
-      wrappedCue={wrappedCue} /></div>}
+    {!collapsed && <div className="lyssna-now-playing-lines" data-scroll-size-contained="">
+      {track ? <TrackLyrics key={track.id} track={track} host={host}
+        playing={playing} settings={settings} compact duration={duration} lyrics={lyrics} waiting={waiting}
+        wrappedCue={wrappedCue} /> : settings.lyrics_skeleton && <LyricsSkeleton />}
+    </div>}
   </aside>;
 }
 

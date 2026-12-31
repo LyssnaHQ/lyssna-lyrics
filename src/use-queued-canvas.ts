@@ -3,7 +3,8 @@ import type { Host } from "./host";
 import { listen, onVisibilityChange } from "./listen";
 import { readArtworkColor } from "./lyssna/artwork-color";
 import { motionPreference } from "./motion-preference";
-import { catalogueTrack, isSongUri } from "./spotify-song";
+import { canBridgeTrackGap, playbackGapMs } from "./playback";
+import { catalogueTrack } from "./spotify-song";
 import { useCanvas } from "./spotify-artwork";
 
 /** Keep one paused Canvas in the same view as the playing track. Wait for
@@ -31,10 +32,9 @@ export function useQueuedCanvas(host: Host, view: Window, trackId: string | unde
       // Spotify can briefly clear its current item between songs. Retain
       // only an existing decoded frame. Never start a load in this gap.
       if (!from) {
-        const uri = host.playbackItemUri();
         if (!allowed || !gapVideo || gapVideo.error || gapVideo.readyState < gapVideo.HAVE_CURRENT_DATA ||
-            (uri && !isSongUri(uri))) return setQueued(undefined);
-        timer ??= view.setTimeout(() => { if (!host.trackId()) setQueued(undefined); }, 750);
+            !canBridgeTrackGap(host)) return setQueued(undefined);
+        timer ??= view.setTimeout(() => { if (!host.trackId()) setQueued(undefined); }, playbackGapMs);
         return;
       }
       const next = allowed && host.playing() ? host.upcomingUri() ?? "" : undefined;

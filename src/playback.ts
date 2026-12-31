@@ -4,6 +4,15 @@ import type { Host } from "./host";
 import { watchPlaybackFrames } from "./playback-frames";
 import { isLocalArtwork } from "./lyssna/local-artwork";
 import { findLocalPlaybarArtwork, findPlaybarCover } from "./now-playing";
+import { isSongUri } from "./spotify-song";
+
+// A queue handoff can clear the display track for one or more updates.
+// Only bridge that gap while Spotify hasn't selected a non-song item.
+export const playbackGapMs = 750;
+export function canBridgeTrackGap(host: Host) {
+  const uri = host.playbackItemUri();
+  return !uri || isSongUri(uri);
+}
 
 export function waitForPlayer(host: Host, ready: () => boolean, timeout: number): Promise<boolean> {
   if (ready()) return Promise.resolve(true);
