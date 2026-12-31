@@ -21,9 +21,10 @@ export function CanvasBackdrop({ video, cover, brightness, animate }: {
     if (!context) return;
     const page = video.ownerDocument;
     const view = page.defaultView ?? window;
-    const frameWidth = 80;
     const retention = 0.7;
     let { width, height } = canvas;
+    let measured = width > 0 && height > 0;
+    let resizeFrame = 0;
     let lastDraw = -Infinity;
     let backdropFps = IS_MAC ? 15 : 30;
     let drawCost = 0;
@@ -31,7 +32,7 @@ export function CanvasBackdrop({ video, cover, brightness, animate }: {
     // Sample the video already playing in the foreground at a small size.
     const draw = (now: number, fps?: number) => {
       if (fps && now - lastDraw < 1000 / cappedFps(backdropFps) - 1) return;
-      if (page.hidden || video.readyState < video.HAVE_CURRENT_DATA) return;
+      if (!measured || page.hidden || !video.isConnected || video.readyState < video.HAVE_CURRENT_DATA) return;
       const { videoWidth, videoHeight } = video;
       if (!videoWidth || !videoHeight) return;
       const scale = 1.3 * Math.max(width / videoWidth, height / videoHeight);
@@ -67,7 +68,7 @@ export function CanvasBackdrop({ video, cover, brightness, animate }: {
       lastDraw = -Infinity;
       delete canvas.dataset.painted;
     };
-    const { stop, refresh, unwatch } = watchArtwork(video, () => animate, draw, "emptied", reset);
+    const { stop, refresh, unwatch } = watchArtwork(video, () => measured && animate, draw, "emptied", reset);
 
     // Resizing or restoring the context clears its filter, opacity and pixels.
     const redraw = () => {
@@ -75,20 +76,45 @@ export function CanvasBackdrop({ video, cover, brightness, animate }: {
       refresh();
     };
     const resize = ([{ contentRect }]: ResizeObserverEntry[]) => {
-      const nextHeight = Math.max(1, Math.round(frameWidth * contentRect.height / Math.max(1, contentRect.width)));
-      if (width === frameWidth && height === nextHeight) return;
-      if (width !== frameWidth) canvas.width = width = frameWidth;
-      canvas.height = height = nextHeight;
-      redraw();
+      view.cancelAnimationFrame(resizeFrame);
+      const { width: w, height: h } = contentRect;
+      if (!w || !h) {
+        measured = false;
+        return stop();
+      }
+      // Keep the normal 80px sample width. Bound portrait surfaces too,
+      // even when the main column shrinks to a sliver during a slide.
+      const scale = Math.min(80 / w, 240 / h);
+      const nextWidth = Math.max(1, Math.round(w * scale));
+      const nextHeight = Math.max(1, Math.round(h * scale));
+      if (width === nextWidth && height === nextHeight) {
+        if (!measured) {
+          measured = true;
+          refresh();
+        }
+        return;
+      }
+      const apply = () => {
+        measured = true;
+        if (width !== nextWidth) canvas.width = width = nextWidth;
+        if (height !== nextHeight) canvas.height = height = nextHeight;
+        redraw();
+      };
+      if (!measured) return apply();
+      // Stretch the existing blur until a full frame passes without resizing.
+      resizeFrame = view.requestAnimationFrame(() => {
+        resizeFrame = view.requestAnimationFrame(apply);
+      });
     };
     const unlisten = listen(canvas, "contextrestored", redraw);
     const observer = new ResizeObserver(resize);
     observer.observe(canvas);
     // A queued video may already have delivered loadeddata. Reuse the
     // measured surface and paint its first frame before the next display.
-    if (width === frameWidth && height) refresh();
+    if (measured) refresh();
     return () => {
       reset();
+      view.cancelAnimationFrame(resizeFrame);
       observer.disconnect();
       unlisten();
       unwatch();
@@ -98,6 +124,6 @@ export function CanvasBackdrop({ video, cover, brightness, animate }: {
   return <div className="lyrics-canvas-backdrop" aria-hidden="true"
     style={{ "--canvas-backdrop-brightness": light } as CSSProperties}>
     {cover && <img src={cover} alt="" />}
-    <canvas ref={surface} data-css-blur={IS_MAC || undefined} />
+    <canvas ref={surface} width={0} height={0} data-css-blur={IS_MAC || undefined} />
   </div>;
 }
