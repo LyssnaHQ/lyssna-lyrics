@@ -8,10 +8,10 @@ import type { Line } from "./types";
 import { headingArtists, singerInkWeight, type HeadingVoice } from "./voice-colors";
 
 export const SectionHeading = memo(function SectionHeading({ line, blur, voices }: {
-  line: Line; blur: number; voices?: readonly HeadingVoice[];
+  line: Line; blur?: number; voices?: readonly HeadingVoice[];
 }) {
   return <div className={`lyric-section${line.opposite ? " opposite" : ""}`}
-    dir="auto" style={{ "--blur": `${blur}px` } as CSSProperties}>
+    dir="auto" style={blur === undefined ? undefined : { "--blur": `${blur}px` } as CSSProperties}>
     <span className="rainbow-text">{line.section}{voices?.length ? " · " : ""}</span>
     {voices?.length ? headingArtists(voices).map(({ before, name, rgb }, index) => <Fragment key={index}>
       {before && <span className="rainbow-text">{before}</span>}

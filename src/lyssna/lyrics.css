@@ -455,6 +455,8 @@
   text-align: var(--lyric-align);
   overflow-wrap: anywhere;
   color: rgb(255 255 255 / 0.55);
+}
+.lyric-scroll > .lyric-section {
   filter: blur(calc(var(--blur) / 2));
   transition: filter 0.5s cubic-bezier(0.61, 1, 0.88, 1);
 }
@@ -476,13 +478,6 @@
 }
 .lyric-pinned-sections > .lyric-section[data-shown] {
   visibility: visible;
-}
-.lyric-pinned-sections > .lyric-section[data-ended] {
-  opacity: 0 !important;
-  visibility: hidden;
-  transition:
-    opacity 0.3s ease,
-    visibility 0s linear 0.3s;
 }
 .lyric-section-voice {
   color: color-mix(in srgb, rgb(var(--voice-rgb)) 28%, white);
@@ -658,7 +653,7 @@
 }
 /* Clear focus blur immediately while browsing. Resume the usual filter
    transition when playback takes over the scroll position again. */
-.lyrics-display[data-following="false"] > :is(.lyric-scroll, .lyric-pinned-sections) > :is(.lyric-line, .lyric-section) {
+.lyrics-display[data-following="false"] > .lyric-scroll > :is(.lyric-line, .lyric-section) {
   --blur: 0px !important;
   transition-property: opacity;
 }

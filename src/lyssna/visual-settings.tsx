@@ -344,7 +344,7 @@ export function visualSections(settings: Settings, onSettings: (patch: Partial<S
           "hover highlight",
         ),
         <SettingRow key="lyrics_sections" label="Sections and singers"
-          help='"Only colors" hides headings and names. Choose custom singer colors in TTML Creator by opening a section heading.'
+          help='Only the current section can stay pinned at the top. "Only colors" hides headings and names. Choose singer colors by opening a section heading in TTML Creator.'
           keywords="song sections singers artists chorus verse glow colors"
         >
           <Dropdown className="settings-select section-display-select" aria-label="Sections and singers" value={settings.lyrics_section_display}
@@ -413,7 +413,7 @@ export function visualSections(settings: Settings, onSettings: (patch: Partial<S
         flag(
           "lyrics_text_blur",
           "Lyric text blur",
-          "Blur lines and section headings away from the line being sung. Off keeps all lyric text sharp.",
+          "Blur lines and headings away from the line being sung. Pinned headings stay sharp, even while moving. Off keeps all text sharp.",
           "blur blurry focus sharp clear text inactive lines",
         ),
       ], true],

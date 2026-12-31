@@ -1,4 +1,4 @@
-import { drawPinnedHeadings } from "./pinned-sections";
+import { drawPinnedHeading, timedSections } from "./pinned-sections";
 import { useLatest } from "../component-refs";
 import { preventDefault } from "../listen";
 import { useVoiceFade } from "./use-voice-fade";
@@ -22,6 +22,7 @@ import { LyricCredits } from "../credits";
 import type { PositionFrame } from "../playback";
 import { followLyricFrames, SEEK_JUMP_MS } from "./lyric-frames";
 import { resolveSongVoices } from "./voice-colors";
+import { SectionHeading } from "./lyric-row";
 import { createLyricRows } from "./lyric-rows";
 import { useDistantRows } from "./use-distant-rows";
 
@@ -318,35 +319,36 @@ export function LyricsDisplay({
     ?? (captions ? followActive.at(-1) : undefined)
     ?? introLead;
   const pinnedLayer = useRef<HTMLDivElement>(null);
-  const sections = useMemo(() => pinSections && showSections
-    ? lyrics.lines.flatMap((line, index) => line.section ? [index] : [])
-    : [], [pinSections, showSections, lyrics.lines]);
-  const sungSection = useRef(-1);
-  if (sections.length && lyrics.synced) {
-    const reached = gap && lyrics.lines[gap.after + 1]?.section ? Math.max(primary, gap.after + 1) : primary;
-    // Overlapping vocals keep the earlier section active until they finish.
-    const unfinished = cueLine ? -1 : lyrics.lines.findIndex((line, i) =>
-      i < reached && line.start_ms <= lyricTime && lyricTime < ends[i]);
-    sungSection.current = sections.findLastIndex(i => i <= (unfinished < 0 ? reached : unfinished));
-  } else sungSection.current = -1;
-  const drawPinned = useCallback(() => {
-    if (scroll.current && pinnedLayer.current)
-      drawPinnedHeadings(scroll.current, pinnedLayer.current, sungSection.current);
-  }, []);
-  useLayoutEffect(drawPinned);
+  const sections = useMemo(() => pinSections && showSections && lyrics.synced
+    ? timedSections(lyrics.lines, ends) : [], [pinSections, showSections, lyrics.synced, lyrics.lines, ends]);
+  // Follow playback even when scrolling ahead. During overlaps, the earlier
+  // section keeps its heading until its last vocal finishes.
+  const currentSection = selected === undefined
+    ? sections.findIndex(({ start, end }) => start <= lyricTime && lyricTime < end)
+    : sections.findLastIndex(({ index }) => index <= selected);
+  const pinnedLine = sections[currentSection]?.index;
+  const drawPinned = useRef<() => void>(undefined);
   useLayoutEffect(() => {
     const container = scroll.current;
     const layer = pinnedLayer.current;
     if (!container || !layer) return;
-    const observer = new ResizeObserver(drawPinned);
+    const headings = container.querySelectorAll<HTMLElement>(":scope > .lyric-section");
+    const heading = headings[currentSection];
+    if (!heading) return;
+    const next = headings[currentSection + 1];
+    const draw = () => drawPinnedHeading(container, layer, heading, next);
+    drawPinned.current = draw;
+    const observer = new ResizeObserver(draw);
     observer.observe(container);
-    for (const copy of layer.children) observer.observe(copy);
+    observer.observe(heading);
     return () => {
+      drawPinned.current = undefined;
       observer.disconnect();
       container.style.removeProperty("--section-room");
-      for (const row of container.querySelectorAll("[data-pinned]")) row.removeAttribute("data-pinned");
+      heading.removeAttribute("data-pinned");
     };
-  }, [sections, drawPinned]);
+  }, [sections, currentSection]);
+  useLayoutEffect(() => { drawPinned.current?.(); });
   const backing = useMemo(() => {
     // Active indices are in display order. Most lines have no later harmony.
     if (!followActive.length || followActive[followActive.length - 1] <= primary) return;
@@ -732,11 +734,11 @@ export function LyricsDisplay({
   const renderRows = useMemo(() => createLyricRows({
     lyrics, ends, gaps, waiting, countdown, rightToLeft,
     textBlur: settings.lyrics_text_blur !== false,
-    reduceMotion: settings.reduce_motion, songVoices, captions, compact, showSections, pinSections, reviewQuotes,
+    reduceMotion: settings.reduce_motion, songVoices, captions, compact, showSections, reviewQuotes,
     lineActions, highlighter, inkFrames, appleStyle, markerStarts,
   }), [lyrics, ends, gaps, rightToLeft, settings.lyrics_text_blur, settings.reduce_motion, songVoices,
-    captions, compact, showSections, pinSections, reviewQuotes, lineActions, highlighter, inkFrames, appleStyle, markerStarts]);
-  const { rows, pinned } = useMemo(() => renderRows({
+    captions, compact, showSections, reviewQuotes, lineActions, highlighter, inkFrames, appleStyle, markerStarts]);
+  const rows = useMemo(() => renderRows({
     distant, provisional, rowTime, scrollBoundary, active, primary, gapStart, voiceLead, voiceTime, fading,
   }), [renderRows, distant, provisional, rowTime, scrollBoundary, active, primary, gapStart,
     voiceLead, voiceTime, fading, tuning.key]);
@@ -765,12 +767,14 @@ export function LyricsDisplay({
         } as CSSProperties
       }
     >
-      {pinned && <div ref={pinnedLayer} className="lyric-pinned-sections" aria-hidden="true">{pinned}</div>}
+      {pinnedLine !== undefined && <div ref={pinnedLayer} className="lyric-pinned-sections" aria-hidden="true">
+        <SectionHeading line={lyrics.lines[pinnedLine]} voices={songVoices?.[pinnedLine]?.headingVoices} />
+      </div>}
       <div
         className="lyric-scroll"
         data-at-end={atEnd}
         onScroll={(event) => {
-          drawPinned();
+          drawPinned.current?.();
           const node = event.currentTarget;
           const writersEnd = hasScrollingWriters ? scrollingCredits.current : null;
           const bounds = scrollBounds.current;
