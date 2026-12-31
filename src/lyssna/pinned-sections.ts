@@ -51,14 +51,6 @@ export function drawPinnedHeadings(
   }));
   const pins = pinHeadings(rows, height, current);
   const rest = restTop(height);
-  const blurs = originals.map((row, index) => {
-    // Sharpens on its way up, from the blur it has among the lyrics.
-    const away = Math.max(0, rows[index].top - rest);
-    return pins[index] && away
-      ? (parseFloat(getComputedStyle(row).getPropertyValue("--blur")) || 0) *
-          Math.min(1, away / (rows[index].height + height * FADE))
-      : 0;
-  });
   let room = 0;
   pins.forEach((pin, index) => {
     const copy = copies[index];
@@ -69,7 +61,8 @@ export function drawPinnedHeadings(
     if (!pin || !shown) return;
     copy.style.translate = `0 ${pin.top}px`;
     copy.style.opacity = `${pin.opacity}`;
-    copy.style.setProperty("--blur", `${blurs[index]}px`);
+    // Keep the same lyric focus when a heading crosses into the pinned layer.
+    copy.style.setProperty("--blur", originals[index].style.getPropertyValue("--blur"));
     if (!pin.ended) room = Math.max(room, rest + rows[index].height);
   });
   const wanted = `${Math.round(room)}px`;

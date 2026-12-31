@@ -196,7 +196,7 @@ export function TrackLyrics(options: TrackLyricsProps) {
             {gravityCredits}
             {upNext}
           </div>} />
-        : <LyricsDisplay pinSections={sizeSurface === "page"} lyrics={rendered} positionMs={time} playing={playing} settings={settings}
+        : <LyricsDisplay pinSections={fullView} lyrics={rendered} positionMs={time} playing={playing} settings={settings}
           frameConsumer={frameConsumer} offset={offset} provisional={waiting}
           onSeek={seek} compact={compact} writers={fallbackWriters} upNext={upNext} syncPrompt={syncPrompt}
           reviewQuotes={!!onReviewQuote} followCue={wrappedCue} />}

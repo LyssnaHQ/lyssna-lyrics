@@ -473,7 +473,6 @@
   inset-inline: 0;
   margin: 0;
   visibility: hidden;
-  transition: none;
 }
 .lyric-pinned-sections > .lyric-section[data-shown] {
   visibility: visible;
@@ -659,7 +658,7 @@
 }
 /* Clear focus blur immediately while browsing. Resume the usual filter
    transition when playback takes over the scroll position again. */
-.lyrics-display[data-following="false"] > .lyric-scroll > :is(.lyric-line, .lyric-section) {
+.lyrics-display[data-following="false"] > :is(.lyric-scroll, .lyric-pinned-sections) > :is(.lyric-line, .lyric-section) {
   --blur: 0px !important;
   transition-property: opacity;
 }
