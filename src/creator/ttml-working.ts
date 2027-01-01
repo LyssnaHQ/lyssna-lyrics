@@ -1,6 +1,4 @@
-import { tryReadLocal } from "../local-storage";
 import { listen } from "../listen";
-import { saveCreatorPreference } from "./preference-event";
 import { useMemo, useSyncExternalStore } from "react";
 import type { SongDraftPreview } from "./review-editor";
 import { toLyrics } from "./preview-lyrics";
@@ -27,20 +25,6 @@ export function dismissDraft(uri: string, everywhere = false) {
   dismissed.set(uri, { scope, lines: live.get(uri)?.lines });
   window.dispatchEvent(new CustomEvent(liveDraftChanged, { detail: uri }));
 }
-
-const SHOW_KEY = "lyssna.ttml-show-preview";
-
-export function showsPreview() {
-  return tryReadLocal(SHOW_KEY) !== "0";
-}
-
-export function setShowsPreview(on: boolean) {
-  saveCreatorPreference(SHOW_KEY, on ? "1" : "0");
-  shown = on;
-  window.dispatchEvent(new Event(liveDraftChanged));
-}
-
-let shown = showsPreview();
 
 // Detached previews follow the open editor, including its initial lyrics.
 export function showLive(uri: string, draft: LiveDraft) {
@@ -81,7 +65,7 @@ function draftPreview(uri: string | undefined, detached: boolean) {
   if (!uri) return null;
   const dismissal = dismissed.get(uri);
   const draft = live.get(uri);
-  if (!detached && (!shown || dismissal)) return null;
+  if (!detached && dismissal) return null;
   if (detached && dismissal?.scope === "all" && (!draft?.edited || draft.lines === dismissal.lines)) return null;
   const preview = (detached ? draft : undefined) ?? working.get(uri);
   if (!preview?.lines.length) return null;

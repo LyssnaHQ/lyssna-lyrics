@@ -100,7 +100,7 @@ export function LyricsView({ host, options, close, parent, view = window, fullsc
   fullscreenRequest?: FullscreenRequest;
   settingsRequest?: SettingsRequest;
   openCreator?(): void;
-  closeCreator?(): void;
+  closeCreator?(reason?: "preview"): void;
   reviewEditor?: ReviewEditor;
   reviewPreview?: ReviewPreview;
   onDismissReviewPreview?(): void;

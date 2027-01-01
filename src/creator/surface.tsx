@@ -112,7 +112,7 @@ function creatorScale(view: Window) {
 }
 
 type SurfaceProps = {
-  host: Host; view: Window; settings: Settings; close: () => void; previewing: boolean; reviewing: boolean;
+  host: Host; view: Window; settings: Settings; close: (reason?: "preview") => void; previewing: boolean; reviewing: boolean;
   capture: SpotifyCapture;
   renderSettings: RenderCreatorSettings;
   reviewEditor: ReviewEditor;

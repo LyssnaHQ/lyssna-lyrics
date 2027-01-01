@@ -215,13 +215,13 @@ function startPlugin(host: Host, options: BuildOptions) {
     button?.sync?.(controls);
     playbarButtons.sync(controls, showPlaybarPopout, showPlaybarCinema && host.developerMode !== false, creatorEnabled || creatorOpen, creatorOpen);
   }
-  function setCreator(open: boolean, previewDraft = true) {
+  function setCreator(open: boolean, mode: "auto" | "preview" | "skip" = "auto") {
     if (creatorOpen === open) return;
     capture.setRecordingMode(open, autoRecord);
     if (!open) {
       reviewEditor.cancel();
       const uri = host.trackUri();
-      if (previewDraft && uri) publishDraftPreview(uri);
+      if (mode !== "skip" && uri) publishDraftPreview(uri, mode === "preview");
     }
     creatorOpen = open;
     button?.setActive(!!close && !open);
@@ -646,7 +646,7 @@ function startPlugin(host: Host, options: BuildOptions) {
     if (close) {
       if (mode === "review-edit") setCreator(true);
       else if (mode === "review-preview") {
-        if (creatorOpen) setCreator(false, false);
+        if (creatorOpen) setCreator(false, "skip");
         else renderMainView?.();
       }
       else if (mode === "creator") setCreator(!creatorOpen);
@@ -719,8 +719,8 @@ function startPlugin(host: Host, options: BuildOptions) {
       }
       rememberView(true, remember ? next : undefined);
     };
-    const closeCreator = () => {
-      setCreator(false);
+    const closeCreator = (reason?: "preview") => {
+      setCreator(false, reason);
       window.requestAnimationFrame(() => {
         if (sidebar) sidebarButton(sidebar.kind)?.focus();
         else playbarButtons?.focusCreator();

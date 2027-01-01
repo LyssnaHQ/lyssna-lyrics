@@ -51,7 +51,6 @@ import {
   Copy,
   Download,
   Eye,
-  EyeOff,
   FileInput,
   History,
   Ellipsis,
@@ -93,13 +92,7 @@ import { FormatFailure, type FormatOptions, type FormatReport } from "./format-r
 import { applySongDraftToReview, matchesReview, resumeReviewLines, reviewMetadata, reviewTtmlWithEdits, useReviewComments, type ReviewEditor, type ReviewRevision } from "./review-editor";
 import { creatorWordQuote, matchingReviewLines } from "./review-quotes";
 import { resendSync } from "./resend-sync";
-import {
-  dismissSubmittedDraft,
-  publishDraftPreview,
-  setShowsPreview,
-  showLive,
-  showsPreview,
-} from "./ttml-working";
+import { dismissSubmittedDraft, showLive } from "./ttml-working";
 import { TOUR_KEY, TtmlTour } from "./ttml-tour";
 import { OffsetCalibration } from "./ttml-offset-calibration";
 import { normalizeSongPart, songPartKey, voicesOf } from "./song-parts";
@@ -363,7 +356,7 @@ export function TtmlCreator({
   renderSettings: RenderCreatorSettings;
   barSlot?: HTMLElement | null;
   playbar?: CreatorPlaybarSlots;
-  onClose?: () => void;
+  onClose?: (reason?: "preview") => void;
   instrumentalAction?: ReactNode;
   reviewEditor: ReviewEditor;
   localIsrc?: string;
@@ -1057,19 +1050,16 @@ export function TtmlCreator({
       </div>}
     </span>
   );
-  const [previewOn, setPreviewOn] = useState(showsPreview);
-  const renderPreviewToggle = () => (
+  const renderPreviewButton = () => (
     <button
-      aria-pressed={previewOn}
-      className={previewOn ? "active" : ""}
-      title="Show this draft on the Lyrics page, even before anything is saved"
+      title={here ? "Show this draft on the Lyrics page, even before anything is saved" : "Play this song to preview it"}
+      disabled={!here || !lines.length}
       onClick={() => {
-        if (!previewOn && track) publishDraftPreview(track.uri, true);
-        setShowsPreview(!previewOn);
-        setPreviewOn(!previewOn);
+        if (!toLyrics(lines).lines.length) return notify("Add timing to a line before previewing.");
+        onClose?.("preview");
       }}
     >
-      {previewOn ? <Eye size={15} /> : <EyeOff size={15} />}
+      <Eye size={15} />
       Show preview
     </button>
   );
@@ -2911,7 +2901,7 @@ export function TtmlCreator({
   if (pendingReview && (!matchesReview(activeReview, pendingReview.submission) || activeReview?.submitterId !== pendingReview.submitterId)) return (
     <section className="ttml-creator empty" aria-label="TTML Creator">
       <p role="status">Opening submitted lyrics…</p>
-      {onClose && <button onClick={onClose}>Back to lyrics</button>}
+      {onClose && <button onClick={() => onClose()}>Back to lyrics</button>}
     </section>
   );
 
@@ -2925,7 +2915,7 @@ export function TtmlCreator({
           <History size={15} />
           Saves
         </button>
-        {onClose && <button onClick={onClose}>Back to lyrics</button>}
+        {onClose && <button onClick={() => onClose()}>Back to lyrics</button>}
         {savesDialog}
       </section>
     );
@@ -3024,7 +3014,7 @@ export function TtmlCreator({
           </div>
         )}
         <div className="ttml-actions">
-          {!barSlot && onClose && <button onClick={onClose} title="Close TTML Creator" aria-label="Close TTML Creator">
+          {!barSlot && onClose && <button onClick={() => onClose()} title="Close TTML Creator" aria-label="Close TTML Creator">
             <X size={15} />
             <span className="ttml-label">Close</span>
           </button>}
@@ -3210,7 +3200,7 @@ export function TtmlCreator({
             }}
           />
           <div className="ttml-write-actions">
-            {showShortcut("preview") && renderPreviewToggle()}
+            {showShortcut("preview") && renderPreviewButton()}
             {renderDraftActions()}
             {(lines.length > 0 || !!text.trim()) && renderSeed()}
             <button
@@ -3458,7 +3448,7 @@ export function TtmlCreator({
               ))}
               </>}
               <span className="ttml-edit-tools">
-                {showShortcut("preview") && renderPreviewToggle()}
+                {showShortcut("preview") && renderPreviewButton()}
                 {!textLocked && renderEditActions()}
               </span>
             </div>
