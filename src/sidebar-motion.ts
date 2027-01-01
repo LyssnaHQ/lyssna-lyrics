@@ -10,6 +10,7 @@ import { startSlide, type Slide } from "./sidebar-slide";
 import { capturePanel } from "./sidebar-snapshot";
 
 const panelClose = HIDE_BUTTON_SELECTOR + ",button[data-testid=PanelHeader_CloseButton]";
+const panelShell = "aside, [role=complementary]";
 const reviewPanel = ".lyssna-review-sidebar:not(.floating)";
 const reviewToggle = "[data-lyssna-whats-new-active],[aria-label^='Lyssna clipboard'][aria-pressed=true]";
 const nowPlayingControl = "[data-testid=control-button-npv],[data-restore-focus-key=now_playing_view]";
@@ -66,7 +67,7 @@ type Snapshot = {
 function snapshotContent(panel: HTMLElement) {
   // Spotify can keep two panels mounted. Neither the hidden one nor our
   // nested lyrics preview owns the slide or its close button.
-  const content = findElement(panel, "aside, [role=complementary]", isSidebarPanelAvailable);
+  const content = findElement(panel, panelShell, isSidebarPanelAvailable);
   if (content) return content;
   for (const child of panel.children) if (isSidebarPanelAvailable(child)) return child;
   return null;
@@ -168,15 +169,22 @@ function animateRightSidebar(main: HTMLElement, readPanel: Host["rightSidebarPan
     return !!next.active && next.active !== closing.active && !!next.native === !!closing.native;
   }
 
-  // Spotify can restore the previous panel in the same grid slot. Watch
-  // only the panel shell during the handoff, avoiding lyrics and list rows.
+  // The outgoing panel can hide a frame before its sibling is revealed.
+  // Include both shells and their wrappers, never the list or lyrics rows.
   function watchHandoff(panel: HTMLElement) {
     handoff.disconnect();
     if (!motion?.closing?.active) return;
-    for (let node: Element | null = snapshotContent(panel) ?? panel; node; node = node.parentElement) {
-      handoff.observe(node, { childList: true, attributeFilter: ["aria-label", "aria-hidden", "hidden", "inert"] });
-      if (node === panel) break;
+    const watched = new Set<Element>();
+    function watch(shell: Element) {
+      for (let node: Element | null = shell; node && !watched.has(node); node = node.parentElement) {
+        watched.add(node);
+        handoff.observe(node, { childList: true, attributeFilter: ["aria-label", "aria-hidden", "hidden", "inert"] });
+        if (node === panel) break;
+      }
     }
+    for (const shell of panel.querySelectorAll(panelShell))
+      if (!shell.closest(".lyssna-now-playing-card")) watch(shell);
+    if (!watched.size) watch(snapshotContent(panel) ?? panel);
   }
 
   function sendClose() {
