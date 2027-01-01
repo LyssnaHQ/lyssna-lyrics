@@ -236,7 +236,7 @@ function animateRightSidebar(main: HTMLElement, readPanel: Host["rightSidebarPan
     if (button) {
       motion.button = button;
       if (panel.contains(button) && button.matches(panelClose))
-        motion.owner = button.closest("aside, #Desktop_PanelContainer_Id");
+        motion.owner = button.closest(panelShell + ", #Desktop_PanelContainer_Id");
       if (native && panel.contains(native)) {
         motion.closing = nativePanelState(panel, readPanel);
         watchHandoff(panel);
@@ -341,6 +341,9 @@ function animateRightSidebar(main: HTMLElement, readPanel: Host["rightSidebarPan
       return slideLive(visible, undefined, motion.releasing ? undefined : movingRight(motion));
     if (motion?.releasing) {
       const panel = motion.panel;
+      // A fresh slot can reopen the same panel after the close was sent.
+      // It has no running effect to keep its edge aligned with the main view.
+      if (visible && visible !== panel && visible.offsetWidth >= minPanelWidth) return slideLive(visible);
       // Peek can hide its content before the outer slot gives up its
       // column. Keep the final frame until ResizeObserver sees it shrink.
       if (panel?.isConnected && (!visible || visible === panel) && panel.offsetWidth >= minPanelWidth) return;
@@ -423,14 +426,19 @@ function animateRightSidebar(main: HTMLElement, readPanel: Host["rightSidebarPan
   // Spotify can replace the outer grid item while keeping the panel and
   // its controls. Move the running effect before the replacement is painted.
   function reattachPanel() {
-    if (!motion?.panel || motion.panel.isConnected || !motion.content?.isConnected) return;
+    if (!motion?.panel || motion.panel.isConnected) return;
+    // A new resize rail or Peek wrapper can replace the first child even
+    // when the aside that owns the pending close survived the move.
+    const anchor = motion.owner?.isConnected ? motion.owner : motion.content;
+    if (!anchor?.isConnected) return;
     const panel = rightPanel(main, !motion.releasing);
     const effect = motion.effects.at(-1)?.effect;
-    if (!panel?.contains(motion.content) || !(effect instanceof KeyframeEffect) || effect.target !== motion.panel) return;
+    if (!panel?.contains(anchor) || !(effect instanceof KeyframeEffect) || effect.target !== motion.panel) return;
     effect.target = panel;
     motion.panel = panel;
-    watchSize();
+    motion.content = panel.firstElementChild;
     watchHandoff(panel);
+    return true;
   }
 
   function onChange(records: MutationRecord[]) {
@@ -438,10 +446,11 @@ function animateRightSidebar(main: HTMLElement, readPanel: Host["rightSidebarPan
     if (replaced) {
       const previousNavigation = navigation;
       watchPanel();
-      reattachPanel();
-      if (motion && navigation !== previousNavigation) {
-        // A new Library column can shift the main slot immediately, then
-        // continue resizing on its own timeline.
+      const moved = reattachPanel();
+      if (motion?.panel && !grid?.hasAttribute(slideAttribute)) holdPeek(motion.panel);
+      if (motion && (moved || navigation !== previousNavigation)) {
+        // Either column can shift the main slot immediately, then continue
+        // resizing on its own timeline.
         motion.syncWidth();
         watchSize();
       }
