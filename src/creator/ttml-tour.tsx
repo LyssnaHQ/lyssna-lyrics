@@ -138,7 +138,7 @@ function steps(keys: KeyMap): Step[] {
     {
       title: "Word options",
       target: ".ttml-unit.selected",
-      body: "Right-click a word to split it, replace it everywhere, join it to the word before, or move it to a new line.",
+      body: "Right-click a word to split, replace or move it. Select adjacent words and right-click any of them to join them while keeping their splits and timing.",
       tryIt: "Right-click a word",
       passes: (event) =>
         event.type === "contextmenu" &&

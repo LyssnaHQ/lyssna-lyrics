@@ -1,5 +1,5 @@
 import type { CreatorLine, CreatorUnit, Cursor } from "./ttml-creator-model";
-import { selectedUnitsByLine } from "./creator-selection";
+import { noWords, selectedUnitsByLine } from "./creator-selection";
 
 export function wordBounds(units: CreatorUnit[], index: number) {
   let start = index;
@@ -187,6 +187,27 @@ export function firstAdjacentWord(selected: Cursor[], line: number) {
   const ordered = inReadingOrder(selected);
   const first = ordered[0];
   if (ordered.every((part, i) => part.unit === first.unit + i)) return first;
+}
+
+// The spectrogram and word menu share the same selection. Count each
+// split word once, even when only some of its syllables were picked.
+export function createGapLookup(lines: CreatorLine[], group: Cursor[], inGroup: (at: Cursor) => boolean) {
+  let gaps: Cursor[] | undefined;
+  return (at: Cursor) => {
+    if (group.length < 2 || !inGroup(at)) return noWords;
+    if (gaps) return gaps;
+    gaps = [];
+    let previousLine = -1, previousEnd = 0;
+    for (const { line, unit } of inReadingOrder(group)) {
+      const units = lines[line]?.units;
+      if (!units?.[unit] || (line === previousLine && unit < previousEnd)) continue;
+      const { start, end } = wordBounds(units, unit);
+      if (line === previousLine && start === previousEnd) gaps.push({ line, unit: start });
+      previousLine = line;
+      previousEnd = end;
+    }
+    return gaps;
+  };
 }
 
 function gather(lines: CreatorLine[], from: Cursor[]) {

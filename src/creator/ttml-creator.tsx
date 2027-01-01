@@ -7,8 +7,8 @@ import { artistLabel } from "../spotify-song";
 import { tryReadLocal } from "../local-storage";
 import { downloadBlob } from "../download";
 import { blurOnEnter, cancelEvent, cancelImmediateEvent, captureKeys, listen, preventDefault, stopPropagation } from "../listen";
-import { firstAdjacentWord } from "./word-placement";
-import { createGapLookup, indexSelection, lineRange, noLines, noWords, pickLines, selectedLineIndexes, selectRange, toggleWord } from "./creator-selection";
+import { createGapLookup, firstAdjacentWord } from "./word-placement";
+import { indexSelection, lineRange, noLines, noWords, pickLines, selectedLineIndexes, selectRange, toggleWord } from "./creator-selection";
 import { attachLineClipboard } from "./line-clipboard";
 import { attachEditShortcuts, attachEmDash, editorSelection, shortcutId, shortcutOverlays, shortcutTargets } from "./edit-shortcuts";
 import { problems, useRowTiming } from "./timing-progress";
@@ -1670,15 +1670,15 @@ export function TtmlCreator({
     const line = lines[at.line];
     const unit = line?.units[at.unit];
     if (!line || !unit) return [];
-    const gaps = selectedWordGaps(at);
+    const chosen = group.length > 1 && inGroup(at);
+    const gaps = chosen ? selectedWordGaps(at) : at.unit > 0 && !unit.joined ? [at] : noWords;
     const joins: MenuAction[] = [];
     if (gaps.length) joins.push({
-      icon: Link2, label: "Remove spaces",
+      icon: Link2, label: "Join words & keep splits",
       run: () => setStructure(removeSpaces(lines, gaps)),
     });
-    if (at.unit > 0) joins.push({
-      icon: unit.joined ? Space : Link2,
-      label: unit.joined ? "Space before this syllable" : "Join to the word before",
+    if (at.unit > 0 && unit.joined) joins.push({
+      icon: Space, label: "Space before this syllable",
       run: () => setStructure(toggleJoin(lines, at)),
     });
     const following = line.units[at.unit + 1];
@@ -1695,7 +1695,6 @@ export function TtmlCreator({
       { icon: TimerOff, label: "Clear word timing", run: () => setLines(clearTiming(lines, at)) },
     ], ...(joins.length ? [joins] : []), insertActions(at.line), ...commentActions(at.line, at.unit)];
     const suggestion = suggestSplit(unit.text, learned, unit);
-    const chosen = group.length > 1 && inGroup(at);
     return [
       [
         ...moveToPlayhead(at.line),
