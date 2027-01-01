@@ -9,10 +9,10 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } fr
 import { BookOpen, Check, ChevronRight, Info, type LucideIcon } from "lucide-react";
 import { subscribeLyssnaAccount } from "../lyssna-account";
 import { readActAs, subscribeActAs } from "../lyssna-act-as";
-import { dictionaryModerator, saveSplit } from "./shared-dictionary";
-import { syllableGuide } from "./syllable-guide";
-import { cutAt, dictionaryToken, fitSplitToTiming, suggestSplit } from "./ttml-syllables";
-import { type CreatorUnit, splitDetails, suggestUnitSplit, wordDirection } from "./ttml-creator-model";
+import { dictionaryModerator } from "./shared-dictionary";
+import { SharedSplit, SplitPoints } from "./split-editor";
+import { dictionaryToken, fitSplitToTiming, suggestSplit } from "./ttml-syllables";
+import { type CreatorUnit, splitDetails, suggestUnitSplit } from "./ttml-creator-model";
 
 type SingerChoice = { label: string; checked: boolean; run: () => void };
 export type MenuAction = {
@@ -259,77 +259,6 @@ function useSplitPoints(suggestion: number[], original?: number[]) {
   const [manual, setOffsets] = useState(() => original && new Set(original));
   const offsets = manual ?? new Set(suggestion.length ? suggestion : original);
   return { offsets, setOffsets };
-}
-
-function SplitPoints({ word, cuts, onChange, disabled }: {
-  word: string; cuts: Set<number>; onChange(cuts: Set<number>): void; disabled?: boolean;
-}) {
-  const [direction, setDirection] = useState(() => wordDirection(word));
-  return <>
-    <div className="ttml-splitter" dir={direction} aria-label="Split points">
-    {Array.from(word, (char, i) => <span className="ttml-split-char" key={i}>
-      {i > 0 && <button type="button" className={`ttml-split-gap${cuts.has(i) ? " on" : ""}`}
-        disabled={disabled} aria-label={`Split before letter ${i + 1}`} aria-pressed={cuts.has(i)}
-        onClick={() => {
-          const next = new Set(cuts);
-          if (!next.delete(i)) next.add(i);
-          onChange(next);
-        }} />}
-      {char}
-    </span>)}
-    </div>
-    <div className="ttml-dialog-row end">
-      <button type="button" disabled={disabled} onClick={() => setDirection(direction === "ltr" ? "rtl" : "ltr")}>
-        {direction === "ltr" ? "Show right to left" : "Show left to right"}
-      </button>
-    </div>
-  </>;
-}
-
-function SharedSplit({ account, word, initial, onBack, onSaved }: {
-  account: string; word: string; initial: number[]; onBack(): void; onSaved(): void;
-}) {
-  const [cuts, setCuts] = useState(() => new Set(initial));
-  const [note, setNote] = useState("");
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
-  const [saved, setSaved] = useState(false);
-  const parts = cutAt(word, [...cuts]);
-  const current = syllableGuide().dictionary[word] === undefined ? undefined : cutAt(word, suggestSplit(word));
-  const save = async () => {
-    if (saving || saved || dictionaryModerator() !== account || readActAs()) return;
-    setSaving(true);
-    setError("");
-    try {
-      await saveSplit(account, word, parts, note);
-      setSaved(true);
-      onSaved();
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Couldn't save the shared split.");
-    } finally { setSaving(false); }
-  };
-  return <>
-    <h3>Shared syllable dictionary</h3>
-    <p className="ttml-dialog-note"><Info size={16} />
-      Changes apply to everyone using Lyssna. Your draft stays unchanged.</p>
-    <SplitPoints word={word} cuts={cuts} onChange={setCuts} disabled={saving || saved} />
-    {saved ? <p role="status">Saved <strong>{parts.join("/")}</strong> for everyone.</p> : <>
-      <div className="ttml-dialog-row">
-        <span>{current ? `Current split: ${current.join("/")}` : "No shared entry"}</span>
-        <button type="button" disabled={saving || !cuts.size} onClick={() => setCuts(new Set())}>Keep whole</button>
-      </div>
-      <label className="ttml-field">Reason (optional)
-        <input value={note} maxLength={300} disabled={saving} onChange={event => setNote(event.target.value)} />
-      </label>
-      {error && <p role="alert">{error}</p>}
-    </>}
-    <div className="ttml-dialog-row end">
-      <button type="button" disabled={saving} onClick={onBack}>Back to split</button>
-      {!saved && <button className="primary" type="button" disabled={saving || current?.join("/") === parts.join("/")} onClick={save}>
-        {saving ? "Saving..." : `${current ? "Update" : "Add"} ${parts.join("/")} for everyone`}
-      </button>}
-    </div>
-  </>;
 }
 
 export function SplitDialog({

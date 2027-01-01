@@ -1,4 +1,5 @@
 // Keep the panel styles together for the bundle compressor.
+import dialogCss from "./editor-dialogs.css?inline";
 import css from "./ttml-creator.css?inline&panel";
 import barCss from "./ttml-bar.css?inline&panel";
 import submitCss from "./submit-check.css?inline&panel";
@@ -63,7 +64,7 @@ import type { CreatorState, PlayerRequest, Track } from "./types";
 import { meterStyles } from "../plugin-styles";
 import { useRecordingKey } from "./recording-meter";
 
-const surfaceStyles = `${css}\n${barCss}\n${submitCss}\n${meterStyles}`;
+const surfaceStyles = `${dialogCss}\n${css}\n${barCss}\n${submitCss}\n${meterStyles}`;
 
 function CreatorPreviewLyrics({ lyrics, ...props }: ComponentProps<typeof LyricsDisplay>) {
   const displayed = useLyricLanguageDisplay(lyrics, props.settings);
