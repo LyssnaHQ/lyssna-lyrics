@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v2.0.0-e1b08e66
+
+### ✨ Highlights
+
+- Korean, Japanese, and Chinese lyrics now load missing characters automatically. No font installation needed.
+
 ## v2.0.0-1153dcb1
 
 ### ✨ Highlights
