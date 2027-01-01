@@ -157,28 +157,36 @@ export function CanvasArtwork<T extends CanvasInfo | ReadyMotionCover>({ info, c
       unavailable.current(info);
       retry?.();
     }
-    function playDirect(url: string) {
-      video!.addEventListener("error", fail, { once: true });
+    function playDirect(url: string, onError = fail) {
+      video!.addEventListener("error", onError, { once: true });
       frameSelected.current = false;
       video!.src = url;
+    }
+    function lookupDirect(failed?: string) {
+      const fallback = "state" in info ? undefined : info.fallback?.(failed);
+      if (!fallback) return fail();
+      void fallback.then(next => {
+        if (!active) return;
+        const url = next && canvasUrl(next.url, next.type);
+        if (!url || url === failed) return fail();
+        retry = next.retry ?? retry;
+        playDirect(url);
+      }, fail);
+    }
+    function refreshDirect() {
+      // A signed queue URL can expire. Evict only its own cache entry,
+      // then allow one different URL on this decoder.
+      retry?.();
+      retry = undefined;
+      lookupDirect(direct);
     }
     function useDirect() {
       // A decoder error can arrive while later segments are still loading.
       // Stop those requests before assigning the direct fallback.
       video!.removeEventListener("error", useDirect);
       controller.abort();
-      if (direct) return playDirect(direct);
-      // A player item may only identify the stream. Ask for a direct URL
-      // once, only after that stream fails, and keep the same video node.
-      const fallback = "state" in info ? undefined : info.fallback?.();
-      if (!fallback) return fail();
-      void fallback.then(next => {
-        if (!active) return;
-        const url = next && canvasUrl(next.url, next.type);
-        if (!url) return fail();
-        retry = next.retry ?? retry;
-        playDirect(url);
-      }, fail);
+      if (direct) playDirect(direct, refreshDirect);
+      else lookupDirect();
     }
     if (canStreamCanvas(fileId)) {
       video.addEventListener("error", useDirect);
@@ -187,11 +195,12 @@ export function CanvasArtwork<T extends CanvasInfo | ReadyMotionCover>({ info, c
       void playCanvasMedia(video, fileId, controller.signal, () => priority.current).catch(() => {
         if (!controller.signal.aborted) useDirect();
       });
-    } else if (direct) playDirect(direct);
+    } else if (direct) playDirect(direct, "state" in info ? fail : refreshDirect);
     else fail();
     return () => {
       active = false;
       video.removeEventListener("error", useDirect);
+      video.removeEventListener("error", refreshDirect);
       video.removeEventListener("error", fail);
       video.pause();
       controller.abort();

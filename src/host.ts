@@ -103,7 +103,7 @@ export type CanvasInfo = {
   type?: string;
   url?: string;
   retry?: () => void;
-  fallback?: () => Promise<CanvasInfo | null | undefined> | undefined;
+  fallback?: (failedUrl?: string) => Promise<CanvasInfo | null | undefined> | undefined;
 };
 type CanvasLookup = { pending: Promise<CanvasInfo | null | undefined>; info?: CanvasInfo };
 type PlayerState = {
@@ -544,9 +544,11 @@ export function getHost() {
       if (value !== undefined) return value;
     }
   }
-  function directCanvas(trackUri: string): Promise<CanvasInfo> | undefined {
-    const url = matchingArtwork(trackUri, ({ metadata }) =>
-      metadata && canvasUrl(metadata["canvas.url"], metadata["canvas.type"]));
+  function directCanvas(trackUri: string, failedUrl?: string): Promise<CanvasInfo> | undefined {
+    const url = matchingArtwork(trackUri, ({ metadata }) => {
+      const value = metadata && canvasUrl(metadata["canvas.url"], metadata["canvas.type"]);
+      if (value !== failedUrl) return value;
+    });
     if (url) return Promise.resolve({ url });
   }
   // An explicit still image ends the search. Incomplete video metadata
@@ -560,7 +562,7 @@ export function getHost() {
       if (!metadata?.["canvas.fileId"] && !metadata?.["canvas.url"]) return;
       return usableCanvas({
         fileId: metadata["canvas.fileId"], type: metadata["canvas.type"], url: metadata["canvas.url"],
-        fallback: () => directCanvas(trackUri) ?? queryCanvas(trackUri),
+        fallback: failed => directCanvas(trackUri, failed) ?? queryCanvas(trackUri),
       });
     });
     return info === undefined ? canvases.get(trackUri)?.info : info;
@@ -586,7 +588,7 @@ export function getHost() {
       // Leave newer lookups and other mounted decoders alone.
       const retry = () => { deleteIfCurrent(canvases, trackUri, entry); };
       entry.info = { fileId: info.fileId, type: info.type, url: info.url, retry,
-        fallback: () => directCanvas(trackUri) };
+        fallback: failed => directCanvas(trackUri, failed) ?? (failed ? queryCanvas(trackUri) : undefined) };
       return entry.info;
     }).catch(() => {
       deleteIfCurrent(canvases, trackUri, entry);
