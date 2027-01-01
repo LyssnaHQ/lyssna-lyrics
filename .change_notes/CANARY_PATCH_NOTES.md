@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v2.0.0-d97384c5
+
+### ✨ Highlights
+
+- In **TTML Creator**, **Join words & keep splits** now works on two or more adjacent words.
+
 ## v2.0.0-d7f93a95
 
 ### ✨ Highlights
