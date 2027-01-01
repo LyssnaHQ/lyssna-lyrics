@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v2.0.0-e65b1c73
+
+### 🛠️ Fixes
+
+- **TTML Creator** now finishes wider recording recovery when a retry take also drops audio, and keeps unverified silent sections from replacing saved audio.
+
 ## v2.0.0-c7ea386a
 
 ### 🛠️ Fixes
