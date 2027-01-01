@@ -1,4 +1,5 @@
 import { ignoreFailure } from "../ignore-failure";
+import { useCommittedRef } from "../component-refs";
 import { preventDefault } from "../listen";
 import { watchAmbience } from "./ambience-clock";
 import { memo, useEffect, useRef, useState, type CSSProperties } from "react";
@@ -25,14 +26,16 @@ export const Ambience = memo(function Ambience({
     surface = useRef<HTMLCanvasElement>(null),
     clock = useRef<ReturnType<typeof watchAmbience> | null>(null),
     following = useRef<HTMLVideoElement | null>(null),
-    artwork = useRef(source),
+    artwork = useCommittedRef(source),
+    restoreCover = useRef<() => void>(undefined),
+    lookup = useCommittedRef(findVideo),
     motion = useRef(false);
+  const followVideo = !!findVideo;
   motion.current = animate && !reduceMotion;
   // A GPU reset, as a game can cause, loses the canvas's WebGL context and
   // leaves a flat colour. Each loss swaps in a fresh canvas and renderer.
   const [generation, setGeneration] = useState(0);
   const [loadedLocalCover, setLoadedLocalCover] = useState<{ source: string; generation: number }>();
-  artwork.current = source;
 
   async function loadCover(engine: Kawarp, url: string, page: Document, current: () => boolean) {
     if (!isLocalArtwork(url)) return engine.loadImage(url);
@@ -87,7 +90,7 @@ export const Ambience = memo(function Ambience({
   useEffect(() => {
     const canvas = surface.current;
     const watching = clock.current;
-    if (!findVideo || !canvas || !watching) return;
+    if (!followVideo || !canvas || !watching) return;
     const { engine } = watching;
     const failed = new WeakMap<HTMLVideoElement, string>();
     let followingSource = "";
@@ -96,17 +99,12 @@ export const Ambience = memo(function Ambience({
       following.current = null;
       delete surface.current?.dataset.source;
       engine.unloadVideo();
-      const cover = artwork.current;
-      if (cover)
-        void loadCover(engine, cover, canvas.ownerDocument, () =>
-          clock.current === watching && artwork.current === cover && !following.current)
-          .then(loaded => { if (loaded) clock.current?.restart(); })
-          .catch(ignoreFailure);
+      restoreCover.current?.();
     };
     let waiting = false;
     const look = (linked = false): boolean | void => {
       if (waiting) return;
-      const video = findVideo();
+      const video = lookup.current?.();
       if (!video || video.error || video.readyState === video.HAVE_NOTHING) return stopFollowing();
       // Spotify can reuse the same element for a different song. The old
       // sample history and any upload failure belong to the previous URL.
@@ -156,26 +154,33 @@ export const Ambience = memo(function Ambience({
       watching.follow();
       stopFollowing();
     };
+  }, [followVideo, generation, lookup]);
+  // A new panel provides a new lookup, but can still contain the same
+  // decoder. Recheck its identity before discarding the sample history.
+  useEffect(() => {
+    if (findVideo) clock.current?.checkVideo();
   }, [findVideo, generation]);
   useEffect(() => {
     const watching = clock.current;
-    if (!source || !surface.current || !watching) return;
-    let cancelled = false;
+    const canvas = surface.current;
+    if (!source || !canvas || !watching) return;
     const { engine } = watching;
-    // stopFollowing can start an image load even if the video was already
-    // playing when this source arrived. Cancel that request on song change too.
-    if (following.current) return () => engine.cancelImage();
-    void loadCover(engine, source, surface.current.ownerDocument, () =>
-      !cancelled && clock.current === watching && artwork.current === source && !following.current)
-      .then(loaded => {
-        if (loaded && !cancelled) clock.current?.restart();
-      })
-      .catch(ignoreFailure);
+    const current = (): boolean => restoreCover.current === show && artwork.current === source && !following.current;
+    const show = () => {
+      // A song change can stop the old video before this effect switches
+      // covers. Leave the new request to the owner of the new source.
+      if (!current()) return;
+      void loadCover(engine, source, canvas.ownerDocument, current)
+        .then(loaded => { if (loaded && current()) watching.restart(); })
+        .catch(ignoreFailure);
+    };
+    restoreCover.current = show;
+    show();
     return () => {
-      cancelled = true;
+      restoreCover.current = undefined;
       engine.cancelImage();
     };
-  }, [source, generation]);
+  }, [source, generation, artwork]);
   useEffect(() => clock.current?.restart(), [animate, reduceMotion]);
   return (
     <div

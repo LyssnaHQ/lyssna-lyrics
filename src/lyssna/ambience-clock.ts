@@ -84,7 +84,6 @@ export function watchAmbience(
   function follow(next?: () => boolean | void) {
     search = next;
     scheduleSearch();
-    checkVideo();
   }
 
   function restart() {
@@ -172,5 +171,5 @@ export function watchAmbience(
     for (const remove of detach) remove();
     engine.dispose();
   }
-  return { engine, restart, follow, stop };
+  return { engine, restart, follow, checkVideo, stop };
 }
