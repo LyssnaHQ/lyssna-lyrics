@@ -20,7 +20,8 @@ import { CreatorSurface, LoadTtml, SettingsPanel } from "./lazy-panels";
 import { appFontStyles, useLyricSizeStyles } from "./font-settings";
 import { useReviewerSettings } from "./ttml-reviewer";
 import { refreshLyrics } from "./lyric-sources";
-import { CanvasArtwork, CanvasBackdrop, placeholderArtwork, SpotifyVisualiser, TrackArtwork, useCanvas } from "./spotify-artwork";
+import { CanvasArtwork, placeholderArtwork, SpotifyVisualiser, TrackArtwork, useCanvas } from "./spotify-artwork";
+import { CanvasBackdrop, createCanvasSource } from "./canvas-backdrop";
 import { useQueuedCanvas } from "./use-queued-canvas";
 import { SeasonalEffects } from "./seasonal-loader";
 import { useWinter } from "./new-year";
@@ -356,8 +357,14 @@ export function LyricsView({ host, options, close, parent, view = window, fullsc
   const instrumentalCanvas = instrumental ? displayedCanvas : undefined;
   const motionDecoder = useRef<HTMLVideoElement>(null);
   const motionVideo = useCallback(() => motionDecoder.current, []);
-  const [canvasVideo, setCanvasVideo] = useState<HTMLVideoElement | null>(null);
+  const [canvasSource] = useState(createCanvasSource);
   const [canvasFrame, setCanvasFrame] = useState<{ video: HTMLVideoElement; trackId?: string; seconds: number }>();
+  // Only the frame picker and an existing freeze need the decoder in React.
+  const pickingFrame = showSettings || !!canvasFrame;
+  const canvasVideo = useSyncExternalStore<HTMLVideoElement | null | undefined>(
+    pickingFrame ? canvasSource.subscribe : noSubscription,
+    pickingFrame ? canvasSource.read : noSnapshot,
+  ) ?? null;
   const heldFrame = canvasFrame && canvasFrame.video === canvasVideo && canvasFrame.trackId === trackId
     ? canvasFrame.seconds : undefined;
   useEffect(() => { setCanvasFrame((frame) => frame?.video === canvasVideo ? frame : undefined); }, [canvasVideo]);
@@ -775,7 +782,7 @@ export function LyricsView({ host, options, close, parent, view = window, fullsc
   };
   return <>
     {canvasBackdrop
-      ? <CanvasBackdrop video={track ? canvasVideo : null} cover={artwork} brightness={settings.lyrics_background_brightness}
+      ? <CanvasBackdrop source={canvasSource} cover={artwork} brightness={settings.lyrics_background_brightness}
         animate={background === "animated" && !settings.reduce_motion} />
       : hasAmbience && <Ambience image={artwork} animate={!!artwork && playing && background === "animated"} reduceMotion={settings.reduce_motion}
         brightness={settings.lyrics_background_brightness}
@@ -809,7 +816,7 @@ export function LyricsView({ host, options, close, parent, view = window, fullsc
         {/* Keep both videos as keyed siblings, even across an empty player update. */}
         {track && displayedCanvas && <CanvasArtwork key={spotifyCanvas ? track.id : `${track.id}:${displayedCanvas.url}`}
           info={displayedCanvas} cover={artwork ?? ""} playing={playing && !settings.reduce_motion}
-          onUnavailable={canvasUnavailable} onVideo={setCanvasVideo} heldFrame={heldFrame} />}
+          onUnavailable={canvasUnavailable} onVideo={canvasSource.attach} heldFrame={heldFrame} />}
         {queuedCanvas.next && <CanvasArtwork key={queuedCanvas.next.id} info={queuedCanvas.next.info}
           cover="" playing={false} preparing="queue" onUnavailable={queuedCanvas.discard} onVideo={queuedCanvas.attach} />}
         {track && (artworkDock ? playback : <>

@@ -1,11 +1,38 @@
 import { useLayoutEffect, useRef, type CSSProperties } from "react";
+import { createChangeListeners } from "./change-listeners";
 import { listen } from "./listen";
 import { IS_MAC } from "./platform";
 import { cappedFps } from "./lyssna/frame-cap";
 import { watchArtwork } from "./watch-artwork";
 
-export function CanvasBackdrop({ video, cover, brightness, animate }: {
-  video: HTMLVideoElement | null; cover?: string; brightness: number; animate: boolean;
+// The foreground video and backdrop are siblings. Connect them during
+// ref attachment so a promotion can paint without rendering lyrics again.
+export function createCanvasSource() {
+  const { subscribe, notify } = createChangeListeners();
+  let video: HTMLVideoElement | null = null;
+  return {
+    subscribe,
+    read: () => video,
+    attach(next: HTMLVideoElement | null) {
+      if (video === next) return;
+      video = next;
+      notify();
+    },
+    follow(start: (video: HTMLVideoElement) => (() => void) | undefined) {
+      let stop: (() => void) | undefined;
+      function sync() {
+        stop?.();
+        stop = video ? start(video) : undefined;
+      }
+      sync();
+      const remove = subscribe(sync);
+      return () => { remove(); stop?.(); };
+    },
+  };
+}
+
+export function CanvasBackdrop({ source, cover, brightness, animate }: {
+  source: ReturnType<typeof createCanvasSource>; cover?: string; brightness: number; animate: boolean;
 }) {
   const surface = useRef<HTMLCanvasElement>(null);
   const light = Math.min(1, (166 / 255) * brightness / 100);
@@ -13,11 +40,11 @@ export function CanvasBackdrop({ video, cover, brightness, animate }: {
     const canvas = surface.current!;
     return () => { canvas.width = canvas.height = 0; };
   }, []);
-  useLayoutEffect(() => {
+  useLayoutEffect(() => source.follow(video => {
     const canvas = surface.current;
     // Keep the last blur through an empty player update. A new video
     // starts with its own cover until its first frame is drawable.
-    if (!video || !canvas) return;
+    if (!canvas) return;
     delete canvas.dataset.painted;
     // This surface only draws video. Let Chromium choose accelerated storage.
     const context = canvas.getContext("2d", { alpha: false });
@@ -125,7 +152,7 @@ export function CanvasBackdrop({ video, cover, brightness, animate }: {
       unlisten();
       unwatch();
     };
-  }, [animate, light, video]);
+  }), [animate, light, source]);
 
   return <div className="lyrics-canvas-backdrop" aria-hidden="true"
     style={{ "--canvas-backdrop-brightness": light } as CSSProperties}>

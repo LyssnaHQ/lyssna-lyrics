@@ -221,8 +221,6 @@ export function CanvasArtwork<T extends CanvasInfo | ReadyMotionCover>({ info, c
     aria-label={apple ? "Apple Music animated artwork" : "Spotify Canvas"} /></div>;
 }
 
-export { CanvasBackdrop } from "./canvas-backdrop";
-
 export function SpotifyVisualiser({ host, trackId, playing, opacity, capture, motion, lyrics, read }: {
   host: Host; trackId: string; playing: boolean; opacity: number; capture: SpotifyCapture;
   motion: RefObject<VisualiserFrame | null>; lyrics?: Lyrics; read?: () => number;
