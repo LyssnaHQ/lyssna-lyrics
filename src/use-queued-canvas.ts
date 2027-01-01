@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useCommittedRef } from "./component-refs";
 import type { Host } from "./host";
 import { listen, onVisibilityChange } from "./listen";
@@ -13,8 +13,14 @@ import { useCanvas } from "./spotify-artwork";
 export function useQueuedCanvas(host: Host, view: Window, trackId: string | undefined, playing: boolean, enabled: boolean) {
   const [queued, setQueued] = useState<{ from: string; id: string }>();
   const candidate = useCommittedRef(queued);
-  const [staged, attach] = useState<HTMLVideoElement | null>(null);
-  const gapVideo = !trackId ? staged : null;
+  // Attaching a hidden video doesn't change the playing view. Only consult
+  // the last committed attachment when playback enters a gap, and never
+  // carry an older candidate across a simultaneous queue edit.
+  const staged = useRef<{ item: typeof queued; video: HTMLVideoElement } | null>(null);
+  const attach = useCallback((video: HTMLVideoElement | null) => {
+    staged.current = video ? { item: queued, video } : null;
+  }, [queued]);
+  const gapVideo = !trackId && queued && staged.current?.item === queued ? staged.current.video : null;
   // Let sync distinguish an ordinary pause from a pending promotion
   // before dropping a candidate already attached to this view.
   const watching = enabled && (trackId ? playing || !!queued : !!gapVideo);
