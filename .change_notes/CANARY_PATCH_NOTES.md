@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v2.0.0-92ca02b0
+
+### ✍️ TTML Creator
+
+- **Show preview** now opens your timed draft on the Lyrics page, even before you save it.
+- Closing the editor now previews changes to section headings and singer assignments, including sections fetched from Genius.
+
 ## v2.0.0-fc3538f5
 
 ### 🛠️ Fixes
