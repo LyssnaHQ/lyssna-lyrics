@@ -433,6 +433,7 @@ export function getHost() {
   const canvases = new Map<string, CanvasLookup>();
   const analyses = new Map<string, Promise<AudioAnalysis | null>>();
   const currentTrack = () => kit?.Player.state?.item ?? kit?.Player.track ?? spice?.Player.data?.item;
+  let orderedQueue: PlaybackQueue | undefined;
   // SpotiKit can expose a newer display track than the queue state.
   // Keep the same priority for metadata, identity checks and audio capture.
   const displayTrack = () => kit?.Player.track ?? currentTrack();
@@ -446,6 +447,8 @@ export function getHost() {
     if (!song || song.local || song.cover) return song;
     const state = currentTrack();
     if (state && state !== display && state.uri === display?.uri) song.cover = albumArtwork(state);
+    const current = orderedQueue?.current;
+    if (!song.cover && current && current.uri === display?.uri) song.cover = albumArtwork(current);
     if (queuedCover?.id === song.id) playingCover = queuedCover;
     if (playingCover?.id === song.id) song.cover ||= playingCover.url;
     return song;
@@ -509,7 +512,6 @@ export function getHost() {
   }
   // Queue edits can arrive without a player update. Spotify's ordered
   // queue already excludes hidden entries and puts manual picks first.
-  let orderedQueue: PlaybackQueue | undefined;
   function upcomingTrack(index: number) {
     const state = playerState();
     const item = state?.item ?? currentTrack();
@@ -525,14 +527,26 @@ export function getHost() {
   const upcomingUri = (index = 0, item = upcomingTrack(index)) =>
     item === null ? undefined : item?.uri ?? spice?.Queue?.nextTracks?.[index]?.uri ?? kit?.Queue?.next?.[index]?.uri;
 
-  function directCanvas(trackUri: string): Promise<CanvasInfo> | undefined {
-    // A stream ID can arrive before the direct URL, or on a different
-    // player item. Recheck each matching source only if streaming fails.
-    function direct(item?: SpotifyTrack | null) {
-      const metadata = item?.uri === trackUri ? item.metadata : undefined;
-      return metadata && canvasUrl(metadata["canvas.url"], metadata["canvas.type"]);
+  // Queue order determines the candidate. The player, display and raw
+  // queue can supply different metadata for that same URI at different times.
+  function matchingArtwork<T>(uri: string, read: (item: SpotifyTrack) => T | undefined) {
+    const state = currentTrack();
+    if (state?.uri === uri) {
+      const value = read(state);
+      if (value !== undefined) return value;
     }
-    const url = direct(currentTrack()) ?? direct(kit?.Player.track) ?? direct(upcomingTrack(0));
+    const player = playerState();
+    const next = orderedQueue?.queued?.[0] ?? orderedQueue?.nextUp?.[0];
+    for (const item of [kit?.Player.track, player?.item, orderedQueue?.current, next,
+      player?.nextItems?.[0], spice?.Queue?.nextTracks?.[0]?.contextTrack]) {
+      if (item?.uri !== uri || item === state) continue;
+      const value = read(item);
+      if (value !== undefined) return value;
+    }
+  }
+  function directCanvas(trackUri: string): Promise<CanvasInfo> | undefined {
+    const url = matchingArtwork(trackUri, ({ metadata }) =>
+      metadata && canvasUrl(metadata["canvas.url"], metadata["canvas.type"]));
     if (url) return Promise.resolve({ url });
   }
   // An explicit still image ends the search. Incomplete video metadata
@@ -541,28 +555,15 @@ export function getHost() {
     if (!videoCanvas(info.type)) return null;
     if (canStreamCanvas(info.fileId) || canvasUrl(info.url)) return info;
   }
-  function canvasFromTrack(trackUri: string, item?: SpotifyTrack | null) {
-    const metadata = item?.uri === trackUri ? item.metadata : undefined;
-    if (metadata?.["canvas.fileId"] || metadata?.["canvas.url"]) {
+  function canvasMetadata(trackUri: string) {
+    const info = matchingArtwork(trackUri, ({ metadata }) => {
+      if (!metadata?.["canvas.fileId"] && !metadata?.["canvas.url"]) return;
       return usableCanvas({
         fileId: metadata["canvas.fileId"], type: metadata["canvas.type"], url: metadata["canvas.url"],
         fallback: () => directCanvas(trackUri) ?? queryCanvas(trackUri),
       });
-    }
-  }
-  function canvasMetadata(trackUri: string) {
-    // The state, display track and queue can advance in separate updates.
-    // Prefer fresh metadata, then reuse a completed lookup synchronously.
-    const state = currentTrack();
-    const current = canvasFromTrack(trackUri, state);
-    if (current !== undefined) return current;
-    const display = kit?.Player.track;
-    if (display && display !== state) {
-      const info = canvasFromTrack(trackUri, display);
-      if (info !== undefined) return info;
-    }
-    const queued = canvasFromTrack(trackUri, upcomingTrack(0));
-    return queued === undefined ? canvases.get(trackUri)?.info : queued;
+    });
+    return info === undefined ? canvases.get(trackUri)?.info : info;
   }
   function queryCanvas(trackUri: string) {
     const cached = canvases.get(trackUri);
@@ -1036,8 +1037,10 @@ export function getHost() {
     upcomingUri,
     upcomingCover(trackId: string) {
       const uri = `spotify:track:${trackId}`;
-      const next = upcomingTrack(0);
-      let url = next?.uri === uri ? spotifyImageUrl(albumArtwork(next)) : undefined;
+      let url = matchingArtwork(uri, item => {
+        const cover = albumArtwork(item);
+        if (cover) return spotifyImageUrl(cover);
+      });
       if (!url) {
         const queued = kit?.Queue?.next?.[0];
         if (queued?.uri === uri) url = spotifyImageUrl(queued.image);
