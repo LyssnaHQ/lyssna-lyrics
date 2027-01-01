@@ -45,7 +45,6 @@ export function startSlide(main: HTMLElement, {
   const viewport = window.innerWidth;
   const moving = panel ?? snapshot?.layer;
   const edge = moving?.getBoundingClientRect();
-  const scale = moving?.currentCSSZoom || 1;
   const movingStart = from !== 0 || to === 0;
   const movingEnd = to !== 0;
   const size = (shift: number, shifted: boolean) => {
@@ -63,26 +62,41 @@ export function startSlide(main: HTMLElement, {
     const crop = { overflowX: "clip" };
     effects.push(placement.layout.animate([crop, crop], options));
   }
+  let syncClip: ((width: number, scale: number) => void) | undefined;
   if (moving && edge) {
     // Chromium snaps each edge to a device pixel when it paints a layer.
     // Clip any fraction left over so the panel stays out of the gutter.
     const pixels = window.devicePixelRatio;
-    const paintedWidth = (Math.round(edge.right * pixels) - Math.round(edge.left * pixels)) / pixels;
+    const end = Math.round(edge.right * pixels);
     // Rounding a CSS pixel before rasterization can also cost half the
     // difference between a CSS and a device pixel on a scaled display.
-    const extra = Math.max(0, edge.width - paintedWidth, 0.5 - 0.5 / pixels);
+    const overflow = (width: number) => {
+      const paintedWidth = (end - Math.round((edge.right - width) * pixels)) / pixels;
+      return Math.max(0, width - paintedWidth, 0.5 - 0.5 / pixels);
+    };
+    let extra = overflow(edge.width);
+    let scale = moving.currentCSSZoom || 1;
     const position = (shift: number, shifted: boolean) => {
       const offset = (value: number) => panel && shifted
         ? `calc(100% + ${(value - edge.width) / scale}px)` : value / scale + "px";
       return {
         translate: offset(shift),
-        clipPath: `inset(-100% ${offset(Math.max(0, shift + extra))} -100% -100%)`,
+        // Keep the signed offset. If a narrower replacement grows again,
+        // the same width delta must reach both translation and clipping.
+        clipPath: `inset(-100% ${offset(shift + extra)} -100% -100%)`,
       };
     };
     const start = snapshot ? snapshot.offset : from;
-    effects.push(moving.animate([
-      position(start, movingStart), position(start + to - from, movingEnd),
-    ], options));
+    const positions = () => [position(start, movingStart), position(start + to - from, movingEnd)];
+    const movement = moving.animate(positions(), options);
+    effects.push(movement);
+    syncClip = (width, zoom) => {
+      const next = overflow(width);
+      if (next === extra && zoom === scale) return;
+      extra = next;
+      scale = zoom;
+      if (movement.effect instanceof KeyframeEffect) movement.effect.setKeyframes(positions());
+    };
   }
   // Keep compositor transforms and layout on the same timeline, even
   // when Spotify finishes mounting the panel partway through a frame.
@@ -104,6 +118,7 @@ export function startSlide(main: HTMLElement, {
         }
       }
       if (!current || !edge) return;
+      syncClip?.(current, this.panel?.currentCSSZoom || 1);
       const delta = current - edge.width;
       this.origin = origin - delta;
       this.from = movingStart ? from + delta : from;
