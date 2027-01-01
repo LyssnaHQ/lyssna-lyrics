@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v2.0.0-1a824be3
+
+### 🛠️ Fixes
+
+- **TTML Creator** now keeps wider recovery active across replay restarts during a retry, so wide repairs actually run.
+- Starting a recording now pauses playback during setup, returns to the position where recording started, then starts playback once capture is ready. Cancelling restores playback.
+
 ## v2.0.0-d9502fa1
 
 ### 🛠️ Fixes
