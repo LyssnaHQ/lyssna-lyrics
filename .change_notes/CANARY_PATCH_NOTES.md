@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v2.0.0-65589658
+
+### ✨ Highlights
+
+- Split suggestions now come only from the Lyssna dictionary. You can still split any word manually.
+
 ## v2.0.0-d97384c5
 
 ### ✨ Highlights
