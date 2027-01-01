@@ -64,6 +64,7 @@ export function nowPlayingMedia(isPlaying: () => boolean) {
   let hidden: HTMLElement | null = null;
   let overlay: HTMLElement | null = null;
   const paused = new Map<HTMLVideoElement, { source: string; loop: boolean }>();
+  let resuming = false;
   function decorative(video: HTMLVideoElement) {
     return video.muted && video.loop && !video.controls && !video.srcObject &&
       video !== video.ownerDocument.pictureInPictureElement && !!video.closest(canvasSurface);
@@ -79,6 +80,16 @@ export function nowPlayingMedia(isPlaying: () => boolean) {
   function onPlay(event: Event) {
     if (event.target instanceof HTMLVideoElement) pause(event.target);
   }
+  function resumeVisible() {
+    resuming = false;
+    for (const [video, saved] of paused) {
+      if (video.isConnected && covered(video)) continue;
+      paused.delete(video);
+      if (video.isConnected && video.paused && saved.source === (video.currentSrc || video.src) &&
+          (!saved.loop || decorative(video)) && isPlaying())
+        void video.play().catch(ignoreFailure);
+    }
+  }
   function watch(previous: HTMLElement | null, next: HTMLElement | null) {
     if (previous !== next) {
       if (previous && previous !== hidden && previous !== overlay) {
@@ -88,14 +99,13 @@ export function nowPlayingMedia(isPlaying: () => boolean) {
       next?.addEventListener("play", onPlay, true);
       next?.addEventListener("playing", onPlay, true);
     }
-    // Spotify can move a video in either direction without a play event.
-    // Reconcile only the videos we paused and forget detached nodes.
-    if (paused.size) for (const [video, saved] of paused) {
+    // A panel move can uncover a video and place it under another cover
+    // in the same commit. Resume only after both placements have settled.
+    if (!resuming && paused.size) for (const video of paused.keys()) {
       if (video.isConnected && covered(video)) continue;
-      paused.delete(video);
-      if (video.isConnected && video.paused && saved.source === (video.currentSrc || video.src) &&
-          (!saved.loop || decorative(video)) && isPlaying())
-        void video.play().catch(ignoreFailure);
+      resuming = true;
+      queueMicrotask(resumeVisible);
+      break;
     }
     if (hidden?.isConnected) for (const video of hidden.getElementsByTagName("video")) pause(video);
     if (overlay?.isConnected && !hidden?.contains(overlay))
