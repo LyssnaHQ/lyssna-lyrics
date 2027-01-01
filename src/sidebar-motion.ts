@@ -353,7 +353,10 @@ function animateRightSidebar(main: HTMLElement, readPanel: Host["rightSidebarPan
     const mounting = revealing && !interrupted && space >= 0;
     const scale = zoom();
     if (!mounting && Math.abs(space) < (interrupted ? 1 : minPanelWidth) * scale) return;
-    const opening = mounting || space > 0;
+    // A narrower replacement can move the main edge to the right while
+    // the sidebar is still open. Keep the new panel on the same timeline
+    // as the main slot, including when it starts left of its resting edge.
+    const opening = mounting || space > 0 || !!(interrupted && visible);
     // Resizing a wide sidebar can give the main view as much space as
     // closing one. Don't animate or learn a closed edge while it's open.
     if (!opening && !interrupted) {
@@ -363,7 +366,7 @@ function animateRightSidebar(main: HTMLElement, readPanel: Host["rightSidebarPan
         return;
       }
     }
-    const panel = opening ? rightPanel(main, mounting) ?? undefined : undefined;
+    const panel = opening ? visible ?? rightPanel(main, mounting) ?? undefined : undefined;
     if (opening && (!panel || (!interrupted && Math.abs(panel.getBoundingClientRect().width - space) > 64 * scale))) return;
     // A snapshot close leaves the collapsed Peek strip in the grid. Its
     // negative margin can still be transitioning when we learn the closed
