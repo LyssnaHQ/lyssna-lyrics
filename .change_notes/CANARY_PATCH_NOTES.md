@@ -1,5 +1,13 @@
 # Lyssna Lyrics patch notes
 
+## v2.0.0-6cc7fc68
+
+### ✨ Highlights
+
+- Enable **Interactive menu in lyrics** to copy lines, words or split suggestions. Moderators and admins can edit dictionary splits.
+- Short endings fit on fewer lines. Stretched words stay together, while repeated sounds can wrap.
+- The scroll-to-current button stays gray unless Liquid Glass is on.
+
 ## v2.0.0-e4f50c8a
 
 ### ✨ Highlights
