@@ -89,6 +89,7 @@ function movingRight(slide: Slide) {
 function animateRightSidebar(main: HTMLElement, readPanel: Host["rightSidebarPanel"]) {
   const placement = findSidebarLayout(main);
   const grid = placement?.layout;
+  const parent = main.parentElement;
   const zoom = () => (placement?.mainSlot ?? main).currentCSSZoom || 1;
   const measure = () => checkLayout();
   const resize = new ResizeObserver(() => {
@@ -467,12 +468,19 @@ function animateRightSidebar(main: HTMLElement, readPanel: Host["rightSidebarPan
     listen(window, "click", remember, true),
     listen(window, "keydown", remember, true),
   ];
-  return () => {
-    changes.disconnect();
-    for (const remove of detach) remove();
-    discardSnapshot();
-    if (main.isConnected) sendClose();
-    stop();
+  return {
+    // A reparented main view is still connected, but the old grid no
+    // longer receives Peek changes or supplies the right zoom and slot.
+    attached: () => main.isConnected && (placement
+      ? placement.mainSlot.parentElement === grid && placement.mainSlot.contains(main)
+      : main.parentElement === parent),
+    dispose() {
+      changes.disconnect();
+      for (const remove of detach) remove();
+      discardSnapshot();
+      if (main.isConnected) sendClose();
+      stop();
+    },
   };
 }
 
@@ -480,20 +488,18 @@ function animateRightSidebar(main: HTMLElement, readPanel: Host["rightSidebarPan
 // an initially missing main view and replacements during navigation.
 export function sidebarMotion(mainView: Host["mainView"], readPanel: Host["rightSidebarPanel"]) {
   let reduced: MediaQueryList | undefined;
-  let main: HTMLElement | null = null;
-  let stop: (() => void) | undefined;
+  let controller: ReturnType<typeof animateRightSidebar> | undefined;
 
   function sync() {
-    if (!reduced || main?.isConnected || reduced.matches) return;
-    stop?.();
-    main = mainView();
-    stop = main ? animateRightSidebar(main, readPanel) : undefined;
+    if (!reduced || reduced.matches || controller?.attached()) return;
+    controller?.dispose();
+    const main = mainView();
+    controller = main ? animateRightSidebar(main, readPanel) : undefined;
   }
 
   function reset() {
-    stop?.();
-    stop = undefined;
-    main = null;
+    controller?.dispose();
+    controller = undefined;
     sync();
   }
 
