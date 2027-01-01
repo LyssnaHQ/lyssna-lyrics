@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v2.0.0-245e3279
+
+### 🛠️ Fixes
+
+- **TTML Creator** now checks nearby recording gaps together during wider retries and gives each pass more time to verify the audio before rewinding again.
+
 ## v2.0.0-c0195bfe
 
 ### 🛠️ Fixes
