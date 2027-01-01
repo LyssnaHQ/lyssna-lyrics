@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v2.0.0-d7f93a95
+
+### ✨ Highlights
+
+- Finished lyrics no longer jump up after scrolling stops.
+
 ## v2.0.0-0102a71d
 
 ### ✨ Highlights
