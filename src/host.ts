@@ -8,7 +8,7 @@ import { checkLocalPlayback, getConnectDevicesApi, isLocalDevice, requireLocalPl
 import { hosts } from "./host-react";
 import { normalizeIsrc } from "./spotify-track-metadata";
 import { spotifyImageUrl } from "./spotify-image";
-import { canvasUrl } from "./canvas-media";
+import { canStreamCanvas, canvasUrl, videoCanvas } from "./canvas-media";
 import { catalogueAlbum, catalogueId, cataloguePlaylist, catalogueTrack, isSongUri, localSongTags, spotifySongKey } from "./spotify-song";
 import type { SpotifyImage } from "./spotify-album";
 import { albumArtwork, artwork, playbackTrack, type SpotifyTrack } from "./playback-track";
@@ -516,20 +516,34 @@ export function getHost() {
     const url = direct(currentTrack()) ?? direct(kit?.Player.track) ?? direct(upcomingTrack(0));
     if (url) return Promise.resolve({ url });
   }
-  function canvasFromTrack(trackUri: string, item?: SpotifyTrack | null): CanvasInfo | undefined {
+  // An explicit still image ends the search. Incomplete video metadata
+  // can still be filled in by a different item with the same URI.
+  function usableCanvas(info: CanvasInfo) {
+    if (!videoCanvas(info.type)) return null;
+    if (canStreamCanvas(info.fileId) || canvasUrl(info.url)) return info;
+  }
+  function canvasFromTrack(trackUri: string, item?: SpotifyTrack | null) {
     const metadata = item?.uri === trackUri ? item.metadata : undefined;
     if (metadata?.["canvas.fileId"] || metadata?.["canvas.url"]) {
-      return {
+      return usableCanvas({
         fileId: metadata["canvas.fileId"], type: metadata["canvas.type"], url: metadata["canvas.url"],
         fallback: () => directCanvas(trackUri) ?? queryCanvas(trackUri),
-      };
+      });
     }
   }
   function canvasMetadata(trackUri: string) {
     // The state, display track and queue can advance in separate updates.
     // Prefer fresh metadata, then reuse a completed lookup synchronously.
-    return canvasFromTrack(trackUri, currentTrack()) ?? canvasFromTrack(trackUri, kit?.Player.track) ??
-      canvasFromTrack(trackUri, upcomingTrack(0)) ?? canvases.get(trackUri)?.info;
+    const state = currentTrack();
+    const current = canvasFromTrack(trackUri, state);
+    if (current !== undefined) return current;
+    const display = kit?.Player.track;
+    if (display && display !== state) {
+      const info = canvasFromTrack(trackUri, display);
+      if (info !== undefined) return info;
+    }
+    const queued = canvasFromTrack(trackUri, upcomingTrack(0));
+    return queued === undefined ? canvases.get(trackUri)?.info : queued;
   }
   function queryCanvas(trackUri: string) {
     const cached = canvases.get(trackUri);
@@ -541,10 +555,17 @@ export function getHost() {
       if (!result.data?.trackUnion) throw new Error("Canvas lookup returned no track");
       const canvas = result.data.trackUnion.canvas;
       if (!canvas) return null;
+      const info = usableCanvas(canvas);
+      if (!info) {
+        // Don't retry an unsupported format on a timer or cache an
+        // incomplete source that could improve by the time playback starts.
+        if (info === undefined) deleteIfCurrent(canvases, trackUri, entry);
+        return null;
+      }
       // A failed preload must not pin an expired URL for the actual song.
       // Leave newer lookups and other mounted decoders alone.
       const retry = () => { deleteIfCurrent(canvases, trackUri, entry); };
-      entry.info = { fileId: canvas.fileId, type: canvas.type, url: canvas.url, retry,
+      entry.info = { fileId: info.fileId, type: info.type, url: info.url, retry,
         fallback: () => directCanvas(trackUri) };
       return entry.info;
     }).catch(() => {

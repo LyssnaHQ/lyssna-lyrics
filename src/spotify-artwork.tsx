@@ -8,7 +8,7 @@ import type { CanvasInfo, Host } from "./host";
 import type { ReadyMotionCover } from "./motion-artwork";
 import { LyricsVisualiser } from "./lyssna/lyrics-visualiser";
 import { VISUALISER_BARS, type VisualiserFrame } from "./lyssna/visualiser-frame";
-import { canStreamCanvas, canvasUrl, playCanvasMedia, videoCanvas } from "./canvas-media";
+import { canStreamCanvas, canvasUrl, playCanvasMedia } from "./canvas-media";
 import type { SpotifyCapture } from "./creator/spotify-capture";
 import { useSavedSpectrum } from "./creator/use-saved-spectrum";
 import { estimateBars, lyricAccents } from "./visualiser-estimate";
@@ -54,12 +54,6 @@ export function TrackArtwork({ src, alternate, className = "cover", placeholder,
   </div>;
 }
 
-function usableCanvas(info?: CanvasInfo | null) {
-  if (!info) return;
-  if (!videoCanvas(info.type)) return null;
-  if (canStreamCanvas(info.fileId) || canvasUrl(info.url)) return info;
-}
-
 export function useCanvas(host: Host, trackId: string | undefined, enabled: boolean, promoted?: CanvasInfo) {
   const uri = enabled && trackId && !trackId.startsWith("spotify:local:") ? `spotify:track:${trackId}` : undefined;
   const [canvas, setCanvas] = useState<{ uri: string; info: CanvasInfo }>();
@@ -67,7 +61,7 @@ export function useCanvas(host: Host, trackId: string | undefined, enabled: bool
   // Select a known video on the first render, before mounting a fallback
   // background or starting an animated album lookup. Network work stays below.
   const ready = useMemo(() => {
-    if (uri) return promoted ?? current ?? usableCanvas(host.canvasMetadata(uri));
+    if (uri) return promoted ?? current ?? host.canvasMetadata(uri);
   }, [host, uri, promoted, current]);
   useEffect(() => {
     // Promotion lasts one render. Pin that exact source before the queue
@@ -77,8 +71,7 @@ export function useCanvas(host: Host, trackId: string | undefined, enabled: bool
     if (!uri || ready !== undefined) return;
     let active = true;
     let timer: number | undefined;
-    const accept = (candidate?: CanvasInfo | null) => {
-      const info = usableCanvas(candidate);
+    const accept = (info?: CanvasInfo | null) => {
       if (!info) return;
       active = false;
       setCanvas({ uri, info });
