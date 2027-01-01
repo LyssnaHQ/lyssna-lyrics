@@ -13,7 +13,7 @@ import { lyricsChanged, parseLocalTtml } from "./local-lyrics";
 import { hasLyssnaSession, lyssnaAccess, lyssnaAccountRequest, lyssnaSessionIdentity } from "./lyssna-account";
 import { lyssnaRequest, responseProblem } from "./lyssna-api";
 import type { Line, Lyrics, LyssnaContributor, LyssnaReviewer } from "./lyssna/types";
-import { normalizeIsrc, spotifyTrackMetadata } from "./spotify-track-metadata";
+import { lyricTrackLength, normalizeIsrc, spotifyTrackMetadata } from "./spotify-track-metadata";
 import { knownCalendar, localGimmickTime, parseSongGimmicks, rememberCalendar, type SongGimmicks } from "./lyssna-gimmicks";
 
 // What the lyrics route answers: Lyssna's lyrics (a song), Apple Music's through Lyssna (an apple_id), or a
@@ -275,12 +275,7 @@ function withLength(path: string, duration: number) {
   return `${path}${path.includes("?") ? "&" : "?"}duration_ms=${Math.round(duration)}`;
 }
 
-type LookupTrack = Pick<Track, "id" | "isrc" | "local">;
-// The length of the track: the player's, else Spotify's metadata for it.
-async function trackLength(track: LookupTrack, duration: number) {
-  if (duration > 0 || track.local) return duration;
-  return (await spotifyTrackMetadata(track.id).catch(ignoreFailure))?.duration_ms ?? 0;
-}
+type LookupTrack = Pick<Track, "id" | "isrc" | "local" | "dj">;
 
 export function revalidateLyssnaSong(trackId: string, isrc?: string, submitted?: SubmittedRevision) {
   const normalizedIsrc = normalizeIsrc(isrc) ?? trackIsrc.get(trackId);
@@ -668,19 +663,17 @@ export function readSeasonalCalendar(reconnected = false) {
 
 type AppleHint = { isrc: string; timing: NonNullable<Lyrics["available"]>["apple_music"]; checkedAt?: number };
 
-async function readAppleLyrics(track: Track, isrc: string | undefined, duration: number, onGimmicks?: ReportGimmicks,
+async function readAppleLyrics(track: Track, isrc: string | undefined, length: number, onGimmicks?: ReportGimmicks,
   hint?: AppleHint, allowSearch?: () => boolean) {
   // A known recording and duration are enough for the first lookup. Only
   // wait for Spotify's alternate recording IDs if the primary one misses.
-  let length = duration;
   let missedIsrc: string | undefined;
-  if (isrc && duration > 0) {
+  if (isrc && length > 0) {
     const lyrics = await byId("isrc", isrc);
     if (lyrics !== null) return lyrics;
     missedIsrc = isrc;
   }
   const metadata = track.local ? undefined : await spotifyTrackMetadata(track.id);
-  if (!(duration > 0)) length = metadata?.duration_ms ?? 0;
   const codes = [...new Set([isrc, ...(metadata?.isrcs ?? [])].filter((code): code is string => !!code))].slice(0, 4);
   if (!codes.length && !track.local) {
     const response = await lyssnaRequest(`/v1/tracks/spotify/${track.id}`).catch(ignoreFailure);
@@ -745,8 +738,8 @@ export async function readLyssnaLyrics(track: Track, lookupIsrc: Host["lookupIsr
     if (onGimmicks) void readSeasonalCalendar().then(calendar => { if (calendar) onGimmicks(calendar); });
     return null;
   }
-  if (source === "apple_music") return readAppleLyrics(track, isrc, duration, onGimmicks, appleHint, allowSearch);
-  const length = await trackLength(track, duration);
+  const length = await lyricTrackLength(track, duration);
+  if (source === "apple_music") return readAppleLyrics(track, isrc, length, onGimmicks, appleHint, allowSearch);
   const answer = await readTrackPath(track.id, trackLyricsPath(track.id, isrc, uncurated, length));
   if (answer?.gimmicks) onGimmicks?.(answer.gimmicks);
   const value = answer?.value;
@@ -759,7 +752,7 @@ export async function preloadLyssnaTrack(track: LookupTrack, lookupIsrc: Host["l
   uncurated: boolean, current: () => boolean) {
   if (track.local || !catalogueId.test(track.id)) return;
   const isrc = await trackCode(track, lookupIsrc);
-  const length = await trackLength(track, duration);
+  const length = await lyricTrackLength(track, duration);
   if (!current() || !validDuration(length)) return;
   // Two queued songs, each with two duration aliases for both review modes.
   trimCache(preloadAliases, 4);
@@ -785,7 +778,7 @@ export async function readLyssnaTrack(track: Track, lookupIsrc: Host["lookupIsrc
     if (onGimmicks) void readSeasonalCalendar().then(calendar => { if (calendar) onGimmicks(calendar); });
     return { community: null };
   }
-  const length = await trackLength(track, duration);
+  const length = await lyricTrackLength(track, duration);
   const answer = await readTrackPath(track.id, trackLyricsPath(track.id, isrc, false, length));
   if (answer?.gimmicks) onGimmicks?.(answer.gimmicks);
   const value = answer?.value;

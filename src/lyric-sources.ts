@@ -11,6 +11,7 @@ import { within } from "./request-timeout";
 import type { AppleSyncPreference, Settings } from "./settings";
 import { applyRecentApproval, clearLyssnaCache, lyssnaAppleSource, preloadLyssnaTrack, readLyssnaLyrics, readLyssnaSongwriters, readLyssnaTrack, revalidateLyssnaSong, submittedLyricsPreview, type SubmittedRevision } from "./lyssna-provider";
 import { localTrackIsrc } from "./local-track-isrc";
+import { lyricTrackLength } from "./spotify-track-metadata";
 import type { SongGimmicks } from "./lyssna-gimmicks";
 
 export const lyricSources = {
@@ -69,7 +70,7 @@ export function enabledSources(settings: SourceSettings) {
 }
 
 // Keep the next song on Lyssna. Third-party fallbacks wait for playback.
-export async function preloadQueuedLyrics(track: Pick<Track, "id" | "isrc"> & { duration: number },
+export async function preloadQueuedLyrics(track: Pick<Track, "id" | "isrc" | "dj"> & { duration: number },
   host: Host, settings: SourceSettings & Pick<Settings, "lyrics_display_uncurated">, current: () => boolean) {
   const sources = enabledSources(settings);
   const preferred = songLyricSource(track);
@@ -285,7 +286,10 @@ export async function readRecordingLyrics(track: Track, duration: number, source
         ? { ...track, isrc: await lookupIsrc(track.id, track.isrc).catch(ignoreFailure) } : track;
       if (id === "lrcred" && !sourceTrack.isrc) return;
       const key = id === "lrcred" ? `lrcred:${sourceTrack.isrc}` : id;
-      const lyrics = await readCached(track.id, key, () => remoteReaders[id](sourceTrack, duration, AbortSignal.timeout(7_000)), 30_000);
+      const lyrics = await readCached(track.id, key, async () => {
+        const length = track.dj && id !== "lrcred" ? await lyricTrackLength(track, duration) : duration;
+        return remoteReaders[id](sourceTrack, length, AbortSignal.timeout(7_000));
+      }, 30_000);
       return id === "lrcred" && lyrics?.timing_by_model && !allowLrcRedAi ? undefined : lyrics;
     }
   }

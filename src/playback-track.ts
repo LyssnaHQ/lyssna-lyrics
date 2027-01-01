@@ -28,6 +28,7 @@ export type Track = {
   year?: string;
   isrc?: string;
   local?: true;
+  dj?: boolean;
 };
 
 export function artwork(url: string) {

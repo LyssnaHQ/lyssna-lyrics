@@ -3,7 +3,7 @@ import { ignoreFailure } from "./ignore-failure";
 import { catalogueId } from "./spotify-song";
 import { bytesToHex } from "./hex";
 import { deleteIfCurrent, setBounded } from "./bounded-cache";
-import type { TtmlTrack } from "./host";
+import type { Track, TtmlTrack } from "./host";
 import { spotifyHex, spotifyId } from "./spotify-id";
 import { fetchSpotifyMedia } from "./spotify-media";
 
@@ -173,6 +173,14 @@ function normalize(raw: NativeTrack, id: string): TrackMetadata {
         ? [{ url: `https://i.scdn.co/image/${file_id}`, width, height }] : []),
     },
   };
+}
+
+// DJ can shorten both the playing and queued items. Match lyrics to the
+// original recording by ID, omitting the length if Spotify can't supply it.
+export async function lyricTrackLength(track: Pick<Track, "id" | "local" | "dj">, duration: number) {
+  if (track.local || (!track.dj && duration > 0)) return duration;
+  const length = (await spotifyTrackMetadata(track.id))?.duration_ms;
+  return isNumber(length) && Number.isFinite(length) && length > 0 ? length : 0;
 }
 
 export function spotifyTrackMetadata(id: string) {

@@ -28,8 +28,11 @@ function useQueuePreload({ track, host, settings, view = window }: LyricPlayback
       const preload = async () => {
         for (const [index, next] of upcoming.entries()) {
           if (!next || seen.has(next.id)) continue;
-          const current = () => active && !view.document.hidden && navigator.onLine &&
-            host.repeat() !== "track" && host.upcomingLyrics(index)?.id === next.id;
+          const current = () => {
+            if (!active || view.document.hidden || !navigator.onLine || host.repeat() === "track") return false;
+            const queued = host.upcomingLyrics(index);
+            return queued?.id === next.id && queued.dj === next.dj;
+          };
           if (!current()) break;
           seen.add(next.id);
           await preloadQueuedLyrics(next, host, { lyrics_source_order, lyrics_sources_disabled, lyrics_display_uncurated },
@@ -39,7 +42,7 @@ function useQueuePreload({ track, host, settings, view = window }: LyricPlayback
       void preload();
     }, 350);
     return () => { active = false; view.clearTimeout(timer); };
-  }, [nearEnd, host, lyrics_source_order, lyrics_sources_disabled, lyrics_display_uncurated, track.id, view]);
+  }, [nearEnd, host, lyrics_source_order, lyrics_sources_disabled, lyrics_display_uncurated, track.id, track.dj, view]);
 }
 
 function useUpNext(host: Host, trackId: string, second?: number) {

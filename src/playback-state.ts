@@ -3,7 +3,7 @@ import type { Host, Track } from "./host";
 type Snapshot = { track: Track | null; playing: boolean; narrating: boolean };
 
 function sameTrack(old: Track | null, next: Track | null) {
-  return next?.id === old?.id && next?.cover === old?.cover &&
+  return next?.id === old?.id && next?.dj === old?.dj && next?.cover === old?.cover &&
     next?.title === old?.title && next?.artist === old?.artist && next?.artists === old?.artists &&
     next?.artistUri === old?.artistUri && next?.album === old?.album && next?.year === old?.year &&
     next?.isrc === old?.isrc && next?.albumUri === old?.albumUri && next?.albumUpc === old?.albumUpc;

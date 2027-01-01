@@ -20,7 +20,7 @@ export function useTrackLyrics(song: Track | null, duration: number, view: Windo
   // The player can fill in artwork, year and links after lyrics are ready.
   // Preserve the current lines and lookup until a search field changes.
   const track = useMemo(() => song, [song?.id, song?.isrc, song?.title, song?.artist, song?.artists, song?.album,
-    song?.local, song?.local && song.albumUri]);
+    song?.dj, song?.local, song?.local && song.albumUri]);
   const captions = !!preloadedLyrics;
   const [result, setResult] = useState<{ track: Track; sourceKey: string; lyrics?: Lyrics; syncVersions?: SyncVersions; waiting: boolean }>();
   const [season, setSeason] = useState<{ trackId: string; gimmicks: SongGimmicks }>();

@@ -445,7 +445,9 @@ export function getHost() {
   function track() {
     const display = displayTrack();
     const song = playbackTrack(display);
-    if (!song || song.local || song.cover) return song;
+    if (!song || song.local) return song;
+    if (isDJContext(playerState()?.context)) song.dj = true;
+    if (song.cover) return song;
     const state = currentTrack();
     if (state && state !== display && state.uri === display?.uri) song.cover = albumArtwork(state);
     const current = readQueue?.()?.current;
@@ -1063,7 +1065,8 @@ export function getHost() {
       const item = upcomingTrack(index);
       const id = upcomingUri(index, item)?.match(catalogueTrack)?.[1];
       if (!id) return;
-      return { id, isrc: normalizeIsrc(item?.metadata?.isrc), duration: Number(item?.metadata?.duration) || 0 };
+      return { id, isrc: normalizeIsrc(item?.metadata?.isrc), duration: Number(item?.metadata?.duration) || 0,
+        dj: isDJContext(playerState()?.context) };
     },
     upcomingAlbum() {
       const next = upcomingTrack(0);
