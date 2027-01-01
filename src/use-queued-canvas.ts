@@ -21,10 +21,19 @@ export function useQueuedCanvas(host: Host, view: Window, trackId: string | unde
   const attach = useCallback((video: HTMLVideoElement | null) => {
     staged.current = video ? { item: queued, video } : null;
   }, [queued]);
-  const gapVideo = !trackId && queued && staged.current?.item === queued ? staged.current.video : null;
+  const video = !trackId && queued && staged.current?.item === queued ? staged.current.video : null;
+  const gapVideo = video && !video.error && video.readyState >= video.HAVE_CURRENT_DATA ? video : null;
   // Let sync distinguish an ordinary pause from a pending promotion
   // before dropping a candidate already attached to this view.
-  const watching = enabled && (trackId ? playing || !!queued : !!gapVideo);
+  const watching = enabled && (!!queued || (!!trackId && playing));
+  // The queue listener restarts on an empty player update. Keep its
+  // in-flight cover until the next display track can claim the request,
+  // including for songs with artwork but no Canvas.
+  const stopCover = useRef<(() => void) | undefined>(undefined);
+  useEffect(() => () => {
+    stopCover.current?.();
+    stopCover.current = undefined;
+  }, [host, view, watching]);
   useEffect(() => {
     if (!watching) return setQueued(undefined);
     const from = trackId;
@@ -35,12 +44,11 @@ export function useQueuedCanvas(host: Host, view: Window, trackId: string | unde
     let timer: number | undefined;
     let deadline = 0;
     let waitingForCover: string | undefined;
-    let stopCover: (() => void) | undefined;
     function prepareCover(id?: string) {
-      stopCover?.();
+      stopCover.current?.();
       const cover = id && host.upcomingCover(id);
       waitingForCover = cover ? undefined : id;
-      stopCover = cover ? watchArtworkColor(cover) : undefined;
+      stopCover.current = cover ? watchArtworkColor(cover) : undefined;
     }
     function sync() {
       // The host can advance before React commits the new track. Leave
@@ -48,11 +56,9 @@ export function useQueuedCanvas(host: Host, view: Window, trackId: string | unde
       if (host.trackId() !== from) return;
       const allowed = !view.document.hidden && view.navigator.onLine && !connection?.saveData &&
         !motion.matches && host.repeat() !== "track";
-      // Spotify can briefly clear its current item between songs. Retain
-      // only an existing decoded frame. Never start a load in this gap.
+      // Never start a load in the gap. Only hold an existing frame or cover.
       if (!from) {
-        if (!allowed || !gapVideo || gapVideo.error || gapVideo.readyState < gapVideo.HAVE_CURRENT_DATA ||
-            !canBridgeTrackGap(host)) return setQueued(undefined);
+        if (!allowed || !(gapVideo || stopCover.current) || !canBridgeTrackGap(host)) return setQueued(undefined);
         timer ??= view.setTimeout(() => { if (!host.trackId()) setQueued(undefined); }, playbackGapMs);
         return;
       }
@@ -134,7 +140,6 @@ export function useQueuedCanvas(host: Host, view: Window, trackId: string | unde
     sync();
     return () => {
       view.clearTimeout(timer);
-      stopCover?.();
       unwatch();
       stopVisibility();
       online();
@@ -144,11 +149,13 @@ export function useQueuedCanvas(host: Host, view: Window, trackId: string | unde
     };
   }, [host, view, trackId, watching, gapVideo, candidate]);
 
-  const info = useCanvas(host, queued?.id, !!queued && !!(trackId || gapVideo));
-  const next = info && queued && watching && (!trackId || queued.from === trackId) ? { id: queued.id, info } : undefined;
+  const preparing = watching && !!queued && (trackId ? queued.from === trackId : !!gapVideo);
+  const promoting = !!queued && queued.id === trackId;
+  const info = useCanvas(host, queued?.id, preparing || promoting);
+  const next = info && preparing ? { id: queued.id, info } : undefined;
   return {
     next, attach,
-    promoted: queued?.id === trackId ? info : undefined,
+    promoted: promoting ? info : undefined,
     discard: () => setQueued(item => item === queued ? undefined : item),
   };
 }
