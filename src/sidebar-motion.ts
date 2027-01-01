@@ -73,6 +73,13 @@ type Motion = Slide & {
   releasing?: boolean;
 };
 
+// A replacement may have resized the grid before we hear about it. Read
+// the last slide's eased edge without measuring against the incoming slot.
+function movingRight(slide: Slide) {
+  const progress = slide.effects[0].effect?.getComputedTiming().progress ?? 0;
+  return slide.origin + slide.from + (slide.to - slide.from) * progress;
+}
+
 function animateRightSidebar(main: HTMLElement, readPanel: Host["rightSidebarPanel"]) {
   const placement = findSidebarLayout(main);
   const grid = placement?.layout;
@@ -198,13 +205,12 @@ function animateRightSidebar(main: HTMLElement, readPanel: Host["rightSidebarPan
     }, 1800);
   }
 
-  function slideLive(panel: HTMLElement, button?: HTMLButtonElement) {
+  function slideLive(panel: HTMLElement, button?: HTMLButtonElement, current = main.getBoundingClientRect().right) {
     discardSnapshot();
-    const current = main.getBoundingClientRect();
     const moving = !!motion;
     stop();
-    const origin = holdPeek(panel) || moving ? main.getBoundingClientRect().right : current.right;
-    const from = current.right - origin;
+    const origin = holdPeek(panel) || moving ? main.getBoundingClientRect().right : current;
+    const from = current - origin;
     const right = panel.getBoundingClientRect().right;
     const target = closedRight !== undefined && Math.abs(closedRight - right) <= 64 * zoom() ? closedRight : right;
     const distance = Math.max(0, target - origin);
@@ -307,13 +313,16 @@ function animateRightSidebar(main: HTMLElement, readPanel: Host["rightSidebarPan
       if (!motion?.releasing) {
         if (motion?.button && main.isConnected) finish();
         else settle();
+        return;
       }
-      return;
+      // A simultaneous panel removal or replacement may be the last
+      // resize we receive while waiting for Spotify to finish closing.
     }
     const visible = motion || pending ? rightPanel(main, !!motion?.panel && !motion.releasing) : null;
     // The host can restore a different panel before our close is sent or
     // in a replacement slot. Give it the remaining travel from this frame.
-    if (motion?.closing && visible && changedPanel(visible)) return slideLive(visible);
+    if (motion?.closing && visible && changedPanel(visible))
+      return slideLive(visible, undefined, motion.releasing ? undefined : movingRight(motion));
     if (motion?.releasing) {
       const panel = motion.panel;
       // Peek can hide its content before the outer slot gives up its
@@ -329,11 +338,7 @@ function animateRightSidebar(main: HTMLElement, readPanel: Host["rightSidebarPan
       discardSnapshot();
     if (interrupted) {
       if ((visible ?? undefined) === interrupted.panel) return;
-      // The new grid can already have replaced the visible panel. Recover
-      // the edge from the eased animation time before removing the copy.
-      const progress = interrupted.effects[0].effect?.getComputedTiming().progress ?? 0;
-      const offset = interrupted.from + (interrupted.to - interrupted.from) * progress;
-      from = interrupted.origin + offset;
+      from = movingRight(interrupted);
       stop();
       watchSize();
     }
