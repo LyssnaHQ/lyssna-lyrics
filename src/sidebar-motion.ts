@@ -1,4 +1,5 @@
 import { findSidebarLayout, nativeControls, nativePanelState } from "./creator/review-sidebar";
+import { findElement } from "./enhancements/dom";
 import { resetFailedPeekClose } from "./enhancements/features/disablePeek";
 import { HIDE_BUTTON_SELECTOR, isNativeButtonAvailable, isNowPlayingOpen, isQueueOpen } from "./enhancements/features/peek-controls";
 import type { Host } from "./host";
@@ -9,12 +10,14 @@ import { startSlide, type Slide } from "./sidebar-slide";
 import { capturePanel } from "./sidebar-snapshot";
 
 const panelClose = HIDE_BUTTON_SELECTOR + ",button[data-testid=PanelHeader_CloseButton]";
+const reviewPanel = ".lyssna-review-sidebar:not(.floating)";
+const reviewToggle = "[data-lyssna-whats-new-active],[aria-label^='Lyssna clipboard'][aria-pressed=true]";
 const nowPlayingControl = "[data-testid=control-button-npv],[data-restore-focus-key=now_playing_view]";
 const nowPlayingAction = nowPlayingControl + ",[data-testid=cover-art-button]," + panelClose;
 const closeControl = [
   panelClose,
   "[aria-label^='Close clipboard']", "[aria-label^='Close What']",
-  "[data-lyssna-whats-new-active]", "[aria-label^='Lyssna clipboard'][aria-pressed=true]",
+  reviewToggle,
 ].join(",");
 const controls = nativeControls + "," + closeControl +
   ",[aria-label*='close' i],[data-testid=close-button],[title=Close]";
@@ -39,7 +42,7 @@ function peekHidden(panel: Element) {
 }
 
 function rightPanel(main: HTMLElement, revealing = false) {
-  const panel = document.querySelector<HTMLElement>(".lyssna-review-sidebar:not(.floating)") ??
+  const panel = document.querySelector<HTMLElement>(reviewPanel) ??
     document.querySelector<HTMLElement>(".Root__right-sidebar:not(.Root__right-sidebar-collapsed)") ??
     document.getElementById("Desktop_PanelContainer_Id") ?? findNowPlaying();
   if (!panel || peekHidden(panel) ||
@@ -170,7 +173,7 @@ function animateRightSidebar(main: HTMLElement, readPanel: Host["rightSidebarPan
     // The header can re-render during a slide. Only recover a close
     // button in the same panel that received the original click.
     const target = button.isConnected && (!owner || owner.contains(button))
-      ? button : owner?.querySelector<HTMLButtonElement>(panelClose);
+      ? button : findElement(owner ?? undefined, panelClose, isNativeButtonAvailable);
     if (!target || !isNativeButtonAvailable(target) || !closesPanel(target)) return;
     motion.releasing = true;
     target.click();
@@ -242,7 +245,10 @@ function animateRightSidebar(main: HTMLElement, readPanel: Host["rightSidebarPan
       scheduleLayout();
     const panel = rightPanel(main);
     if (!panel) return;
-    if (button && !nativeButton && !button.matches(closeControl) && !path.includes(panel)) return;
+    // Header closes belong to their own panel, including inside shadow DOM.
+    // Only the matching docked sidebar can claim an external Lyssna toggle.
+    if (button && !nativeButton && !path.includes(panel) &&
+        !(button.matches(reviewToggle) && panel.matches(reviewPanel))) return;
     // One deferred close can be reversed from either the header or the
     // playbar. Sending that second click to Spotify would close it again.
     if (button && event.type === "click" && event.isTrusted && motion?.button &&
