@@ -25,7 +25,9 @@ import { creatorOwnsRepeat } from "./repeat";
 import { repeatedBlocks, wholeBlocks } from "./recording-blocks";
 import { v4HeadMs } from "./recording-timeline";
 import { gapRecovery, gapSeek } from "./recording-gaps";
-import { createRecordingRetry, retryLeadMs, urgentTailMs, type RecordingTrack, type RecordingRewind } from "./recording-retry";
+import {
+  createRecordingRetry, retryLeadMs, urgentTailMs, type RecordingApproach, type RecordingTrack, type RecordingRewind,
+} from "./recording-retry";
 import { trackCapture } from "./capture-sessions";
 import { recordingRoute, recoverRecordingOutput, watchOutputGuard } from "./recording-output";
 import { confirmRecordingVolume, recordingVolume } from "./recording-volume";
@@ -77,6 +79,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
   let stoppingSession: Promise<void> | undefined;
   let transportRevision = 0;
   let rewind: (RecordingRewind & { revision: number }) | undefined;
+  let recoveryApproach: RecordingApproach | undefined;
   let recordingAllowed = false;
   let autoRecording = false;
   let retriesBlocked = false;
@@ -293,6 +296,9 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
     sync: syncRecordingTrack,
     revision: () => transportRevision,
     localPlaybackCheckMs,
+    approach(next) {
+      recoveryApproach = next;
+    },
     moved(retry) {
       transportRevision++;
       rewind = retry && Number.isFinite(retry.ms) ? { ...retry, revision: transportRevision } : undefined;
@@ -306,6 +312,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
 
   async function start(scope: string, outputId?: string) {
     if (session || stoppingSession) return;
+    recoveryApproach = undefined;
     const devices = view.navigator.mediaDevices;
     if (!devices?.getDisplayMedia) {
       publish({ retryMissing: state.retryMissing, status: "idle", scope, skipComplete: false, message: "This Spotify client doesn't support audio sharing." });
@@ -802,6 +809,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
         if (!recovery.acceptPosition(ms)) return;
         const playback = { uri, ms, transportRevision };
         const switched = !!lastUri && lastUri !== uri;
+        if (switched) recoveryApproach = undefined;
         const recordingResumed = recordedRevision !== recordingRevision;
         lastUri = uri;
         recordedRevision = recordingRevision;
@@ -874,10 +882,14 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
             const opening = starting && ms < songStartMs && (resumeAt === undefined || resumeAt === 0) && !recordingTrack?.hasAudio;
             // Only a new take needs the display metadata.
             const song = host.track();
+            const approach = recoveryApproach?.uri === uri &&
+              Math.abs(ms - recoveryApproach.target) <= recoveryApproach.tolerance ? recoveryApproach : undefined;
+            if (approach) recoveryApproach = undefined;
+            const retryRecovery = approach ? approach.recovery : cut?.recovery;
             replay = { id: ++nextReplayId, uri, duration, from: toFrame(from), resumeAt, resumed, opening, verification: cut?.gaps,
               pass: {
                 report: (event, fields) => logDiagnostic?.("creator", event, fields),
-                recovery: cut?.recovery,
+                recovery: retryRecovery,
                 track: song?.title && song.artists && spotifySongUri(song.id) === uri ? {
                   uri, title: song.title, artists: song.artists, album: song.album, cover: song.cover, duration,
                 } : undefined,
@@ -1073,6 +1085,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
           manualGap = { uri, start: gap.start, end: gap.end, attempt };
           if ((position > 0 && position < songStartMs && current > gap.end) || gapMode)
             rewind = { ms: current, seek: position, revision: transportRevision, recovery: gapMode };
+          recoveryApproach = { uri, target: position, tolerance: 1000, recovery: gapMode };
           logDiagnostic?.("creator", "recording-manual-seek", {
             startMs: gap.start, endMs: gap.end, seekMs: position, attempt: attempt + 1,
             strategy: gapMode ? "wide" : "ordinary", reachMs: gapMode?.reachMs,
@@ -1153,6 +1166,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
         recovery.cancel();
         recovery.defer();
       }
+      recoveryApproach = undefined;
       transportRevision++;
       if (deletedTrack) {
         deletedTrack.restartRequestedUntil = position !== undefined && position >= 0 && position < songStartMs
@@ -1161,6 +1175,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
     },
     setLocalAudio(active: boolean) {
       usingLocalAudio = active;
+      recoveryApproach = undefined;
       spectrumAt = 0;
       transportRevision++;
       syncProcessing?.();

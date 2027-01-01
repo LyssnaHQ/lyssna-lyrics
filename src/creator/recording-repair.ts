@@ -9,6 +9,10 @@ import { tileRange, type RecordingTile as Tile } from "./recording-store";
 import { channels } from "./recording-tiles";
 import { mergeRanges, unrecordedRanges, v4TailMs, type Range } from "./recording-timeline";
 
+// Capture alignment jitters by a few frames between retries. Edge anchors
+// use a stable coarse boundary so two independent takes cover the same span.
+const recoveryEdgeGridMs = 20;
+
 // A full probe step can skip the only distinct onset between silence and
 // a dropout. Try overlapping windows close to the gap first on either side.
 function* shoulderSteps(probe: number, rate: number, span: number) {
@@ -295,20 +299,33 @@ export async function inspectGap(store: IDBObjectStore, key: string, rate: numbe
     }
     const leftFound = before !== undefined, rightFound = after !== undefined;
     let anchor: "start" | "end" | undefined;
-    if (wide && before === undefined && after !== undefined &&
-        check.leftStart === check.leftBoundary && first <= check.leftStart + after) {
-      // The take covers the whole saved section start and agrees with a
-      // reliable end window. Replace that unverified start as well.
-      before = after;
-      fillStart = check.leftStart;
-      anchor = "start";
+    const edgeGrid = Math.round(rate * recoveryEdgeGridMs / 1000);
+    if (wide && before === undefined && after !== undefined && check.leftStart === check.leftBoundary) {
+      // The take agrees with a reliable end window. Anchor its coverage
+      // start to a stable boundary, even when capture began a little late.
+      const coveredStart = first - after;
+      const startGrid = Math.min(edgeGrid, Math.max(1, check.start - check.leftBoundary));
+      const startBoundary = check.leftBoundary +
+        Math.max(1, Math.ceil(Math.max(0, coveredStart - check.leftBoundary) / startGrid)) * startGrid;
+      if (coveredStart <= startBoundary && startBoundary <= check.start) {
+        before = after;
+        fillStart = startBoundary;
+        anchor = "start";
+      }
     }
-    if (wide && after === undefined && before !== undefined &&
-        check.rightEnd === check.rightBoundary && lastFresh >= check.rightBoundary + before) {
-      // Mirror the starting strategy at the end of a saved section.
-      after = before;
-      join = check.rightBoundary;
-      anchor = "end";
+    if (wide && after === undefined && before !== undefined && check.rightEnd === check.rightBoundary) {
+      const coveredEnd = lastFresh - before;
+      if (coveredEnd >= check.end) {
+        // Mirror the starting strategy at the end of a saved section.
+        const endGrid = Math.min(edgeGrid, Math.max(1, check.rightBoundary - check.end));
+        const endBoundary = check.rightBoundary -
+          Math.max(1, Math.ceil(Math.max(0, check.rightBoundary - coveredEnd) / endGrid)) * endGrid;
+        if (endBoundary >= check.end) {
+          after = before;
+          join = endBoundary;
+          anchor = "end";
+        }
+      }
     }
     if (wide && after === undefined && anchor !== "end" &&
         !check.closed &&

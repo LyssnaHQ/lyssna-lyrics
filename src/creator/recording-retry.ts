@@ -16,6 +16,7 @@ const seekTimeoutMs = 2000;
 const settleMs = 1500;
 
 export type RecordingRewind = { ms: number; seek: number; gaps?: BlockGap[]; recovery?: GapRecovery };
+export type RecordingApproach = { uri: string; target: number; tolerance: number; recovery?: GapRecovery };
 
 type SeekRequest = { revision: number; target?: number; tolerance: number; rewind?: RecordingRewind };
 
@@ -42,6 +43,7 @@ type Actions = {
   revision(): number;
   localPlaybackCheckMs(): number;
   moved(rewind?: RecordingRewind): void;
+  approach(approach?: RecordingApproach): void;
   notice(status: "checking" | "failed" | "clear"): void;
 };
 
@@ -54,6 +56,7 @@ export function createRecordingRetry(host: Host, view: Window, actions: Actions)
     plan = undefined;
     if (old?.timer !== undefined) view.clearTimeout(old.timer);
     old?.controller?.abort();
+    actions.approach(undefined);
   }
 
   // Save a late interruption until the editor releases playback. Keep
@@ -317,6 +320,9 @@ export function createRecordingRetry(host: Host, view: Window, actions: Actions)
       if (retry) request.rewind = {
         ms: position, seek: to, gaps: track.blockGaps?.slice(), recovery: gapRecovery(attempt),
       };
+      // Capture can begin the replay before the seek is accepted. Tag the
+      // approach now as well as carrying it through the accepted rewind.
+      actions.approach({ uri: track.uri, target: to, tolerance: request.tolerance, recovery: request.rewind?.recovery });
       return true;
     }).then(() => {
       if (plan !== work || work.seeking !== request) return;
