@@ -330,6 +330,23 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
     let flushReceivedAudio: ((drain: boolean) => Promise<void>) | undefined;
     let stopping: Promise<void> | undefined;
     let untrack: (() => void) | undefined;
+    const startUri = host.trackUri();
+    const startPosition = host.position();
+    const startControl = startUri && Number.isFinite(startPosition) && startPosition >= 0 ? {
+      uri: startUri, position: Math.round(startPosition), wasPlaying: host.playing() && !host.paused(),
+      pauseIssued: false, paused: false, armed: false, restoreIssued: false,
+    } : undefined;
+    async function restoreStartPlayback() {
+      if (!startControl?.wasPlaying || !startControl.pauseIssued || startControl.restoreIssued) return;
+      startControl.restoreIssued = true;
+      // The pause command can land after stop runs. Wait for it on this track
+      // before restoring the playback state the user had before recording.
+      for (let wait = 0; wait < 200 && host.trackUri() === startControl.uri &&
+          host.playing() && !host.paused(); wait++)
+        await new Promise<void>(resolve => view.setTimeout(resolve, 10));
+      if (host.trackUri() === startControl.uri && host.paused())
+        await host.toggleIf(() => host.trackUri() === startControl.uri && host.paused());
+    }
     const recordingCleared = (event: Event) => {
       playlist.stop();
       recordings.resetRepairs();
@@ -359,6 +376,8 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
       view.clearInterval(visualiserTimer);
       view.removeEventListener(savedAudioCleared, recordingCleared);
       view.removeEventListener("pagehide", leaving);
+      // A cancelled or failed start must not leave playback paused.
+      void restoreStartPlayback();
       const restoring = route?.stop();
       route = undefined;
       stopDeviceWatch();
@@ -404,6 +423,20 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
       if (!here) {
         await stop(localPlaybackMessage);
         return;
+      }
+      if (startControl?.wasPlaying) {
+        startControl.pauseIssued = true;
+        await host.toggleIf(() => host.trackUri() === startControl.uri && host.playing() && !host.paused());
+        for (let wait = 0; wait < 100 && host.playing() && !host.paused() && session === active; wait++)
+          await new Promise<void>(resolve => view.setTimeout(resolve, 10));
+        if (session !== active) {
+          await restoreStartPlayback();
+          return;
+        }
+        startControl.paused = host.paused() || !host.playing();
+        logDiagnostic?.("creator", "capture-arming", {
+          positionMs: startControl.position, paused: startControl.paused, wasPlaying: startControl.wasPlaying,
+        });
       }
       // Capture Spotify's normal output before the share picker can change it.
       route = recordingRoute(host, outputId, message => {
@@ -522,7 +555,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
         }
       };
       setStatus("live");
-      setMessage("");
+      setMessage(startControl ? "Preparing recording. Playback will start when capture is ready." : "");
       function musicTrackUri() {
         if (!recordingAllowed || !volume || usingLocalAudio || host.djNarrating()) return;
         if (syncProcessing && (!route?.locked() || volume < recordingVolume - 0.0001)) return;
@@ -810,6 +843,8 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
         const playback = { uri, ms, transportRevision };
         const switched = !!lastUri && lastUri !== uri;
         if (switched) recoveryApproach = undefined;
+        if (recoveryApproach && (recoveryApproach.uri !== uri ||
+            Math.abs(ms - recoveryApproach.target) > recoveryApproach.tolerance)) recoveryApproach = undefined;
         const recordingResumed = recordedRevision !== recordingRevision;
         lastUri = uri;
         recordedRevision = recordingRevision;
@@ -884,7 +919,6 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
             const song = host.track();
             const approach = recoveryApproach?.uri === uri &&
               Math.abs(ms - recoveryApproach.target) <= recoveryApproach.tolerance ? recoveryApproach : undefined;
-            if (approach) recoveryApproach = undefined;
             const retryRecovery = approach ? approach.recovery : cut?.recovery;
             replay = { id: ++nextReplayId, uri, duration, from: toFrame(from), resumeAt, resumed, opening, verification: cut?.gaps,
               pass: {
@@ -895,6 +929,10 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
                 } : undefined,
               }, offsets: [], sampledAt: -Infinity, pending: [], leading: [], heard: false };
             replayWindows.set(replay.id, replay);
+            if (approach || retryRecovery) logDiagnostic?.("creator", "capture-v4-recovery", {
+              pass: replay.id, strategy: retryRecovery ? "wide" : "ordinary",
+              reachMs: retryRecovery?.reachMs, matchedApproach: !!approach,
+            });
             // Watch one packet ahead of the retry window, allowing for clock skew.
             const alertFrom = state.retryMissing ? toFrame(audioMs + duration - ms - urgentTailMs - 150) : undefined;
             const overlap = resumed?.leadFrames ? resumed.leadFrames - resumed.early + 1 : undefined;
@@ -998,6 +1036,21 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
         const stopInput = input.watch();
         stopWatching = () => { stopInput(); stopControls(); };
         syncWorklet(true);
+        if (startControl && !startControl.armed && session === active && host.trackUri() === startControl.uri) {
+          startControl.armed = true;
+          await host.seek(startControl.position).catch(ignoreFailure);
+          if (session !== active) return;
+          if (host.trackUri() === startControl.uri) {
+            startControl.restoreIssued = true;
+            await host.toggleIf(() => host.trackUri() === startControl.uri && host.paused());
+            if (session !== active) return;
+            logDiagnostic?.("creator", "capture-armed", {
+              positionMs: startControl.position, playing: host.playing() && !host.paused(),
+            });
+            setMessage("");
+          }
+        }
+        if (session !== active) return;
         timer = view.setInterval(() => {
           const clock = syncWorklet(true);
           if (!diagnosticLoggingEnabled() || queuedAudio || reportedStall) return;
