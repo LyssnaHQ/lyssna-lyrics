@@ -3425,21 +3425,24 @@ body:has(> .lyssna-lyrics-host) :is(.Root__main-view, .main-view-panel, #main-vi
   pointer-events: none;
 }
 
-.lyssna-lyrics-view .lyrics-canvas-backdrop > :is(img, canvas) {
+.lyssna-lyrics-view .lyrics-canvas-backdrop::before,
+.lyssna-lyrics-view .lyrics-canvas-backdrop > canvas {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
 }
 
-.lyssna-lyrics-view .lyrics-canvas-backdrop > img {
-  object-fit: cover;
+/* A promoted frame can paint during attachment. Only resolve the image
+   when the backdrop actually needs a fallback. */
+.lyssna-lyrics-view .lyrics-canvas-backdrop:not(:has(> canvas[data-painted]))::before {
+  content: "";
+  background: var(--canvas-backdrop-cover, none) center / cover no-repeat;
   transform: scale(1.3);
   filter: blur(36px) saturate(2.5) brightness(var(--canvas-backdrop-brightness));
 }
 
-.lyssna-lyrics-view .lyrics-canvas-backdrop > canvas:not([data-painted]),
-.lyssna-lyrics-view .lyrics-canvas-backdrop:has(canvas[data-painted]) > img {
+.lyssna-lyrics-view .lyrics-canvas-backdrop > canvas:not([data-painted]) {
   visibility: hidden;
 }
 

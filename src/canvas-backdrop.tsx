@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type CSSProperties } from "react";
+import { useLayoutEffect, useMemo, useRef, type CSSProperties } from "react";
 import { createChangeListeners } from "./change-listeners";
 import { listen } from "./listen";
 import { IS_MAC } from "./platform";
@@ -36,6 +36,7 @@ export function CanvasBackdrop({ source, cover, brightness, animate }: {
 }) {
   const surface = useRef<HTMLCanvasElement>(null);
   const light = Math.min(1, (166 / 255) * brightness / 100);
+  const fallback = useMemo(() => cover && `url(${JSON.stringify(cover)})`, [cover]);
   useLayoutEffect(() => {
     const canvas = surface.current!;
     return () => { canvas.width = canvas.height = 0; };
@@ -49,6 +50,7 @@ export function CanvasBackdrop({ source, cover, brightness, animate }: {
     // This surface only draws video. Let Chromium choose accelerated storage.
     const context = canvas.getContext("2d", { alpha: false });
     if (!context) return;
+    let lost = context.isContextLost?.() ?? false;
     const page = video.ownerDocument;
     const view = page.defaultView ?? window;
     const retention = 0.7;
@@ -62,7 +64,7 @@ export function CanvasBackdrop({ source, cover, brightness, animate }: {
     // Sample the video already playing in the foreground at a small size.
     const draw = (now: number, fps?: number) => {
       if (fps && now - lastDraw < 1000 / cappedFps(backdropFps) - 1) return;
-      if (!measured || page.hidden || !video.isConnected || video.readyState < video.HAVE_CURRENT_DATA) return;
+      if (lost || !measured || page.hidden || !video.isConnected || video.readyState < video.HAVE_CURRENT_DATA) return;
       const { videoWidth, videoHeight } = video;
       if (!videoWidth || !videoHeight) return;
       const scale = 1.3 * Math.max(width / videoWidth, height / videoHeight);
@@ -102,7 +104,7 @@ export function CanvasBackdrop({ source, cover, brightness, animate }: {
       lastDraw = -Infinity;
       delete canvas.dataset.painted;
     };
-    const { stop, refresh, unwatch } = watchArtwork(video, () => measured && animate, draw, "emptied", reset);
+    const { stop, refresh, unwatch } = watchArtwork(video, () => !lost && measured && animate, draw, "emptied", reset);
 
     // Resizing or restoring the context clears its filter, opacity and pixels.
     const redraw = () => {
@@ -140,7 +142,8 @@ export function CanvasBackdrop({ source, cover, brightness, animate }: {
         resizeFrame = view.requestAnimationFrame(apply);
       });
     };
-    const unlisten = listen(canvas, "contextrestored", redraw);
+    const stopLoss = listen(canvas, "contextlost", () => { lost = true; reset(); });
+    const stopRestore = listen(canvas, "contextrestored", () => { lost = false; redraw(); });
     const observer = new ResizeObserver(resize);
     observer.observe(canvas);
     // A queued video may already have delivered loadeddata. Reuse the
@@ -149,14 +152,14 @@ export function CanvasBackdrop({ source, cover, brightness, animate }: {
     return () => {
       view.cancelAnimationFrame(resizeFrame);
       observer.disconnect();
-      unlisten();
+      stopLoss();
+      stopRestore();
       unwatch();
     };
   }), [animate, light, source]);
 
   return <div className="lyrics-canvas-backdrop" aria-hidden="true"
-    style={{ "--canvas-backdrop-brightness": light } as CSSProperties}>
-    {cover && <img src={cover} alt="" />}
+    style={{ "--canvas-backdrop-brightness": light, "--canvas-backdrop-cover": fallback } as CSSProperties}>
     <canvas ref={surface} width={0} height={0} data-css-blur={IS_MAC || undefined} />
   </div>;
 }
