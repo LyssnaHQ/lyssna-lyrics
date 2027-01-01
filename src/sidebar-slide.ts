@@ -16,7 +16,6 @@ export type Slide = {
   content?: Element | null;
   syncWidth(): void;
   copy?: HTMLElement;
-  navigation?: Element | null;
 };
 
 type SlideOptions = {
@@ -36,8 +35,7 @@ export function startSlide(main: HTMLElement, {
   const options = distance === undefined ? timing : remainingTiming(to - from, distance);
   const placement = findSidebarLayout(main);
   const slot = placement?.mainSlot ?? main;
-  const navigation = placement?.layout.querySelector(":scope > .Root__nav-bar");
-  const initialLeft = navigation ? slot.getBoundingClientRect().left : 0;
+  const initialLeft = placement ? slot.getBoundingClientRect().left : 0;
   const zoom = slot.currentCSSZoom || 1;
   const width = parseFloat(getComputedStyle(slot).width);
   // The closed edge follows the viewport. The open edge follows the
@@ -103,14 +101,14 @@ export function startSlide(main: HTMLElement, {
   const start = performance.now();
   for (const effect of effects) effect.startTime = start;
   return {
-    effects, origin, from, to, panel, navigation, content: panel?.firstElementChild,
+    effects, origin, from, to, panel, content: panel?.firstElementChild,
     copy: snapshot?.layer,
     // CSS follows late panel measurements automatically. Record the same
     // endpoints before a host-driven removal makes the old panel unmeasurable.
     syncWidth() {
       const current = this.panel?.getBoundingClientRect().width;
       // Keep the viewport-based endpoint aligned if Library resizes too.
-      if (navigation && slot.isConnected && widthEffect instanceof KeyframeEffect) {
+      if (placement && slot.isConnected && widthEffect instanceof KeyframeEffect) {
         const left = slot.getBoundingClientRect().left;
         if (left !== previousLeft) {
           previousLeft = left;

@@ -103,6 +103,7 @@ function animateRightSidebar(main: HTMLElement, readPanel: Host["rightSidebarPan
     scheduleLayout();
   });
   let native: Element | null = null;
+  let navigation: Element | null = null;
   let hidden = false;
   let previous = main.getBoundingClientRect();
   let viewport = window.innerWidth;
@@ -135,7 +136,7 @@ function animateRightSidebar(main: HTMLElement, readPanel: Host["rightSidebarPan
     observeFrame = window.requestAnimationFrame(() => {
       if (!motion) return resize.observe(main);
       if (motion.panel) resize.observe(motion.panel);
-      if (motion.navigation) resize.observe(motion.navigation);
+      if (navigation) resize.observe(navigation);
     });
   }
 
@@ -360,7 +361,7 @@ function animateRightSidebar(main: HTMLElement, readPanel: Host["rightSidebarPan
     let bounds = main.getBoundingClientRect();
     // Library can move our left edge without changing the closed right
     // edge. A running slide already compensates for that movement.
-    const resized = previous.left !== bounds.left && from !== bounds.right && !interrupted?.navigation;
+    const resized = previous.left !== bounds.left && from !== bounds.right && !(interrupted && placement);
     previous = bounds;
     if (resized || !bounds.width || main.closest(nativeCinema)) {
       closedRight = undefined;
@@ -435,8 +436,15 @@ function animateRightSidebar(main: HTMLElement, readPanel: Host["rightSidebarPan
   function onChange(records: MutationRecord[]) {
     const replaced = records.some(record => record.type === "childList");
     if (replaced) {
+      const previousNavigation = navigation;
       watchPanel();
       reattachPanel();
+      if (motion && navigation !== previousNavigation) {
+        // A new Library column can shift the main slot immediately, then
+        // continue resizing on its own timeline.
+        motion.syncWidth();
+        watchSize();
+      }
     }
     // Native Peek can change the collapse class and aria-hidden in different
     // turns. Start once, when the last condition hiding the panel clears.
@@ -451,6 +459,7 @@ function animateRightSidebar(main: HTMLElement, readPanel: Host["rightSidebarPan
     if (!grid) return;
     changes.disconnect();
     changes.observe(grid, { childList: true });
+    navigation = grid.querySelector(":scope > .Root__nav-bar");
     native = grid.querySelector(".Root__right-sidebar");
     if (!native) return;
     changes.observe(native, { childList: true, attributeFilter: ["class", "data-spotify-plus-peek-hidden"] });
