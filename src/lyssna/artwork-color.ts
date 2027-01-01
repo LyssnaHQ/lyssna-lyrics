@@ -4,17 +4,23 @@ import { useEffect, useState } from "react";
 import { drawLocalArtwork, isLocalArtwork } from "./local-artwork";
 
 type Rgb = [number, number, number];
+type Hsl = { hue: number; saturation: number; lightness: number };
+type Bucket = { weight: number; red: number; green: number; blue: number };
 
-function toHsl([r, g, b]: Rgb): Rgb {
+function readHsl(r: number, g: number, b: number, out: Hsl) {
   const red = r / 255,
     green = g / 255,
     blue = b / 255;
   const max = Math.max(red, green, blue),
     min = Math.min(red, green, blue),
     lightness = (max + min) / 2;
-  if (max === min) return [0, 0, lightness];
+  out.lightness = lightness;
+  if (max === min) {
+    out.hue = out.saturation = 0;
+    return;
+  }
   const delta = max - min;
-  const saturation =
+  out.saturation =
     lightness > 0.5 ? delta / (2 - max - min) : delta / (max + min);
   const hue =
     max === red
@@ -22,11 +28,14 @@ function toHsl([r, g, b]: Rgb): Rgb {
       : max === green
         ? (blue - red) / delta + 2
         : (red - green) / delta + 4;
-  return [hue / 6, saturation, lightness];
+  out.hue = hue / 6;
 }
 
-function toRgb([h, s, l]: Rgb): Rgb {
-  if (!s) return [l * 255, l * 255, l * 255].map(Math.round) as Rgb;
+function toRgb(h: number, s: number, l: number): Rgb {
+  if (!s) {
+    const gray = Math.round(l * 255);
+    return [gray, gray, gray];
+  }
   const q = l < 0.5 ? l * (1 + s) : l + s - l * s,
     p = 2 * l - q;
   const channel = (t: number) => {
@@ -46,31 +55,33 @@ function toRgb([h, s, l]: Rgb): Rgb {
  * common vivid hue, darkened enough for white text to stay readable.
  */
 export function headerColor(pixels: Uint8ClampedArray): Rgb {
-  const buckets = new Map<number, { weight: number; sum: Rgb }>();
+  const buckets = new Map<number, Bucket>();
+  const color = { hue: 0, saturation: 0, lightness: 0 };
   for (let index = 0; index + 3 < pixels.length; index += 4) {
     if (pixels[index + 3] < 128) continue;
-    const rgb: Rgb = [pixels[index], pixels[index + 1], pixels[index + 2]];
-    const [hue, saturation, lightness] = toHsl(rgb);
+    const r = pixels[index], g = pixels[index + 1], b = pixels[index + 2];
+    readHsl(r, g, b, color);
+    const { hue, saturation, lightness } = color;
     // Favour saturated mid-tones; near-white and near-black say little.
     const weight =
       0.05 + saturation * (1 - Math.abs(lightness - 0.5) * 1.6) ** 2;
     const key = saturation < 0.12 ? -1 : Math.round(hue * 12) % 12;
-    const bucket = buckets.get(key) ?? { weight: 0, sum: [0, 0, 0] };
+    let bucket = buckets.get(key);
+    if (!bucket) {
+      bucket = { weight: 0, red: 0, green: 0, blue: 0 };
+      buckets.set(key, bucket);
+    }
     bucket.weight += weight;
-    bucket.sum = bucket.sum.map(
-      (value, channel) => value + rgb[channel] * weight,
-    ) as Rgb;
-    buckets.set(key, bucket);
+    bucket.red += r * weight;
+    bucket.green += g * weight;
+    bucket.blue += b * weight;
   }
-  const best = [...buckets.values()].sort((a, b) => b.weight - a.weight)[0];
+  // Ties go to the first hue encountered, as with a stable descending sort.
+  let best: Bucket | undefined;
+  for (const bucket of buckets.values()) if (!best || bucket.weight > best.weight) best = bucket;
   if (!best) return [83, 83, 83];
-  const average = best.sum.map((value) => value / best.weight) as Rgb;
-  const [hue, saturation, lightness] = toHsl(average);
-  return toRgb([
-    hue,
-    Math.min(saturation, 0.62),
-    Math.min(Math.max(lightness, 0.22), 0.38),
-  ]);
+  readHsl(best.red / best.weight, best.green / best.weight, best.blue / best.weight, color);
+  return toRgb(color.hue, Math.min(color.saturation, 0.62), Math.min(Math.max(color.lightness, 0.22), 0.38));
 }
 
 type ColorRequest = {
