@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v2.0.0-0102a71d
+
+### ✨ Highlights
+
+- Korean lyrics load their font earlier to prevent boxes on the first word.
+
 ## v2.0.0-e1b08e66
 
 ### ✨ Highlights
