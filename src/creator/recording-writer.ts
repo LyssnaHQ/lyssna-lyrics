@@ -12,6 +12,7 @@ import { requestResult } from "../indexed-db";
 import type { DiagnosticFields } from "../diagnostics";
 import { forgetRecording, indexRecording, recordingCode, recordingKey, resolveRecording } from "./recording-identity";
 import { matchReplayPass } from "./recording-overlap";
+import type { GapRecovery } from "./recording-alignment";
 import { inspectGap } from "./recording-repair";
 import type { GapCheck, RepairEvidence } from "./recording-probes";
 import { coverage, mergeRanges, partialSpans, recordingTimeline } from "./recording-timeline";
@@ -26,6 +27,7 @@ export type RecordingPass = {
   freshKey?: string;
   check?: GapCheck | null;
   placement?: { offsetMs: number; correlation?: number };
+  recovery?: GapRecovery;
 };
 
 export type ReplayPacket = {

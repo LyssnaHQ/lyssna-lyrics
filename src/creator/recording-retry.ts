@@ -1,9 +1,9 @@
 import { logDiagnostic } from "../diagnostics";
 import type { Host } from "../host";
 import type { RecordingGap, RecordingUpdate } from "./captured-replay";
-import { captureBlockFrames, recordingProbeMs } from "./recording-alignment";
+import { captureBlockFrames, recordingProbeMs, type GapRecovery } from "./recording-alignment";
 import {
-  attemptsFor, gapSeek, interruptedRange, maxGapRetries, maxTrackRetries, urgentTailMs, verificationPosition,
+  attemptsFor, gapRecovery, gapSeek, interruptedRange, maxGapAttempts, maxTrackRetries, urgentTailMs, verificationPosition,
   type Interruption, type RecordingTrack,
 } from "./recording-gaps";
 import { verificationSeek, type BlockGap } from "./recording-blocks";
@@ -15,7 +15,7 @@ const lookupTimeoutMs = 8000;
 const seekTimeoutMs = 2000;
 const settleMs = 1500;
 
-export type RecordingRewind = { ms: number; seek: number; gaps?: BlockGap[] };
+export type RecordingRewind = { ms: number; seek: number; gaps?: BlockGap[]; recovery?: GapRecovery };
 
 type SeekRequest = { revision: number; target?: number; tolerance: number; rewind?: RecordingRewind };
 
@@ -186,7 +186,7 @@ export function createRecordingRetry(host: Host, view: Window, actions: Actions)
       view.clearTimeout(work.timer);
       work.timer = undefined;
       work.controller = undefined;
-      const available = (gap: RecordingGap) => attemptsFor(track, gap) < maxGapRetries;
+      const available = (gap: RecordingGap) => attemptsFor(track, gap) < maxGapAttempts;
       if (interruptions) {
         const urgent = interruptedRange(track, gaps, interruptions, available);
         // An old take may already cover this loss, or this gap may have
@@ -306,13 +306,17 @@ export function createRecordingRetry(host: Host, view: Window, actions: Actions)
       if (retry) {
         track.attempts.push(gap);
         actions.notice("checking");
+        const recovery = gapRecovery(attempt);
         logDiagnostic?.("creator", "recording-retry", {
           startMs: gap.start, endMs: gap.end, seekMs: to, attempt: attempt + 1,
+          strategy: recovery ? "wide" : "ordinary", reachMs: recovery?.reachMs,
         });
       }
       entered();
       track.lastPosition = undefined;
-      if (retry) request.rewind = { ms: position, seek: to, gaps: track.blockGaps?.slice() };
+      if (retry) request.rewind = {
+        ms: position, seek: to, gaps: track.blockGaps?.slice(), recovery: gapRecovery(attempt),
+      };
       return true;
     }).then(() => {
       if (plan !== work || work.seeking !== request) return;

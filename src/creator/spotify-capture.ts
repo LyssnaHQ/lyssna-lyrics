@@ -24,7 +24,7 @@ import { autoRecordPlaylist } from "./auto-record-playlist";
 import { creatorOwnsRepeat } from "./repeat";
 import { repeatedBlocks, wholeBlocks } from "./recording-blocks";
 import { v4HeadMs } from "./recording-timeline";
-import { gapSeek } from "./recording-gaps";
+import { gapRecovery, gapSeek } from "./recording-gaps";
 import { createRecordingRetry, retryLeadMs, urgentTailMs, type RecordingTrack, type RecordingRewind } from "./recording-retry";
 import { trackCapture } from "./capture-sessions";
 import { recordingRoute, recoverRecordingOutput, watchOutputGuard } from "./recording-output";
@@ -877,6 +877,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
             replay = { id: ++nextReplayId, uri, duration, from: toFrame(from), resumeAt, resumed, opening, verification: cut?.gaps,
               pass: {
                 report: (event, fields) => logDiagnostic?.("creator", event, fields),
+                recovery: cut?.recovery,
                 track: song?.title && song.artists && spotifySongUri(song.id) === uri ? {
                   uri, title: song.title, artists: song.artists, album: song.album, cover: song.cover, duration,
                 } : undefined,
@@ -1062,6 +1063,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
         const attempt = manualGap?.uri === uri && manualGap.start === gap.start && manualGap.end === gap.end
           ? manualGap.attempt + 1 : 0;
         const position = gapSeek(gap, duration, attempt, gap.seek);
+        const gapMode = gapRecovery(attempt);
         phase = "seek";
         let sent = false;
         await host.seek(position, () => {
@@ -1069,10 +1071,11 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
           sent = true;
           transportRevision++;
           manualGap = { uri, start: gap.start, end: gap.end, attempt };
-          if (position > 0 && position < songStartMs && current > gap.end)
-            rewind = { ms: current, seek: position, revision: transportRevision };
+          if ((position > 0 && position < songStartMs && current > gap.end) || gapMode)
+            rewind = { ms: current, seek: position, revision: transportRevision, recovery: gapMode };
           logDiagnostic?.("creator", "recording-manual-seek", {
             startMs: gap.start, endMs: gap.end, seekMs: position, attempt: attempt + 1,
+            strategy: gapMode ? "wide" : "ordinary", reachMs: gapMode?.reachMs,
           });
           return true;
         });

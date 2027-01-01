@@ -1,15 +1,17 @@
 import type { RecordingPass, ReplayPacket } from "./captured-replay";
 import { pcm24, pcm24Bytes, pcm24Scale } from "./pcm24";
-import { captureBlockFrames, maxBlockGap, minimumShoulderMs, shoulderOffset } from "./recording-alignment";
+import { captureBlockFrames, maxBlockGap, minimumShoulderMs, shoulderOffset, type GapRecovery } from "./recording-alignment";
 import { mixRecordedMono, replayMono } from "./recording-pcm";
 import { channels } from "./recording-tiles";
 import type { Range } from "./recording-timeline";
 
 export type GapCheck = {
   leftStart: number;
+  leftBoundary: number;
   start: number;
   end: number;
   rightEnd: number;
+  rightBoundary: number;
   islands?: Range[];
   extended?: boolean;
   nextGap?: number;
@@ -19,8 +21,10 @@ export type GapCheck = {
 
 export const endOf = (packet: ReplayPacket) => packet.startFrame + packet.samples.length / channels;
 
-export function pendingGaps(timeline: Range[], from: number, probe: number, radius: number, total: number, rate: number) {
+export function pendingGaps(timeline: Range[], from: number, probe: number, radius: number, total: number, rate: number,
+  recovery?: GapRecovery) {
   const minimum = Math.round(rate * minimumShoulderMs / 1000);
+  const reach = recovery ? Math.round(rate * recovery.reachMs / 1000) : 9 * probe;
   let next: GapCheck | null = null;
   for (let i = timeline.length - 1; i > 0; i--) {
     const right = timeline[i];
@@ -43,10 +47,10 @@ export function pendingGaps(timeline: Range[], from: number, probe: number, radi
         (short || i !== 1 || left.start !== 0 || left.end < minimum)) continue;
     // Wide gaps use exact stereo verification only. No need to hold
     // alternative alignment windows for those.
-    const span = wide ? probe : 9 * probe;
+    const span = recovery ? reach : wide ? probe : 9 * probe;
     next = {
-      leftStart: Math.max(left.start, left.end - span),
-      rightEnd: Math.min(right.end, right.start + span),
+      leftStart: Math.max(left.start, left.end - span), leftBoundary: left.start,
+      rightEnd: Math.min(right.end, right.start + span), rightBoundary: right.end,
       start: left.end, end: right.start, nextGap: timeline[i + 1] ? right.end : undefined,
       probes: [], next, islands: j === i - 1 ? undefined : timeline.slice(j + 1, i),
     };
@@ -90,7 +94,7 @@ export function exactRests(check: GapCheck) {
 
 export type RepairEvidence = {
   key: string; start: number; end: number; placement: RecordingPass["placement"]; samples: Int32Array;
-  rests?: number[];
+  frames: number; rests?: number[];
 };
 
 // Keep identical saved audio, including silence, in place.
@@ -155,14 +159,16 @@ export function confirmed(history: RepairEvidence[], key: string, pass: Recordin
       samples[at + 1] += packet.samples[index + 1];
     }
   }
-  const previous = history.findIndex(item => item.key === key && item.start === check.start && item.end === check.end);
+  const frames = last - first;
+  const previous = history.findIndex(item => item.key === key && item.start === check.start &&
+    item.end === check.end && item.frames === frames);
   if (previous >= 0) {
     const [prior] = history.splice(previous, 1);
     if (prior.placement !== pass.placement && rests?.length === prior.rests?.length &&
         (!rests || rests.every((frame, i) => frame === prior.rests![i])) && sameTake(prior.samples, samples)) return true;
   }
   if (history.length === 4) history.shift();
-  history.push({ key, start: check.start, end: check.end, placement: pass.placement, samples, rests });
+  history.push({ key, start: check.start, end: check.end, placement: pass.placement, samples, frames, rests });
   return false;
 }
 

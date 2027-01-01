@@ -1,5 +1,5 @@
 import type { RecordingGap } from "./captured-replay";
-import { minimumShoulderMs, recordingProbeMs, recordingSearchMs } from "./recording-alignment";
+import { minimumShoulderMs, recordingProbeMs, recordingSearchMs, type GapRecovery } from "./recording-alignment";
 import { songStartMs } from "./recording-clock";
 import type { BlockGap } from "./recording-blocks";
 
@@ -7,6 +7,10 @@ export const maxGapRetries = 3;
 export const maxTrackRetries = 12;
 export const retryLeadMs = 65;
 export const urgentTailMs = 2000;
+// After the ordinary retries, first survey a wider contiguous section, then
+// repeat a wider survey so two independent takes can confirm its boundaries.
+const recoveryReachMs = [10_000, 30_000, 30_000];
+export const maxGapAttempts = maxGapRetries + recoveryReachMs.length;
 
 export type RecordingTrack = {
   uri: string;
@@ -32,11 +36,24 @@ export type Interruption = {
 // Whole seconds land on identical capture block boundaries at 48 kHz.
 // Keep the first seek and leave enough lead for alignment on short openings.
 export function gapSeek(gap: RecordingGap, duration: number, attempt: number, base: number) {
+  const recovery = gapRecovery(attempt);
+  if (recovery) {
+    // Start enough before the gap to reach back across its entire recovery
+    // window. Later surveys move slightly earlier without losing that reach.
+    const target = Math.max(0, gap.start - recovery.reachMs);
+    const shift = [0, 53, 127][Math.max(0, attempt - maxGapRetries) % 3];
+    return target >= shift ? target - shift : 0;
+  }
   if (!attempt || gap.end >= duration || gap.end - gap.start > recordingSearchMs) return base;
   const shifts = [0, 53, 127];
   const shift = shifts[attempt % shifts.length];
   if (base >= songStartMs + shift) return base - shift;
   return base === 0 && gap.start >= 2 * recordingSearchMs + shift ? shift : base;
+}
+
+export function gapRecovery(attempt: number): GapRecovery | undefined {
+  if (attempt < maxGapRetries) return;
+  return { reachMs: recoveryReachMs[Math.min(attempt - maxGapRetries, recoveryReachMs.length - 1)] };
 }
 
 export function attemptsFor(track: RecordingTrack, gap: RecordingGap) {

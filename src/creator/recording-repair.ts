@@ -13,11 +13,22 @@ import { mergeRanges, unrecordedRanges, v4TailMs, type Range } from "./recording
 // a dropout. Try overlapping windows close to the gap first on either side.
 function* shoulderSteps(probe: number, rate: number, span: number) {
   const limit = span - probe;
+  const visited = new Set<number>();
   for (const ms of [minimumShoulderMs, 20, recordingProbeMs / 2]) {
     const step = Math.round(rate * ms / 1000);
-    if (step <= limit) yield step;
+    if (step > 0 && step <= limit && !visited.has(step)) {
+      visited.add(step);
+      yield step;
+    }
   }
-  for (let step = probe; step <= limit; step += probe) yield step;
+  for (let step = probe; step <= limit; step += probe) {
+    if (visited.has(step)) continue;
+    visited.add(step);
+    yield step;
+  }
+  // The farthest window is often the only one left when the nearer edge
+  // is damaged. It need not line up with a whole-probe multiple.
+  if (limit > 0 && !visited.has(limit)) yield limit;
 }
 
 function readTiles(store: IDBObjectStore, key: string, start: number, end: number, rate: number) {
@@ -121,10 +132,12 @@ export async function inspectGap(store: IDBObjectStore, key: string, rate: numbe
   const total = Math.ceil(rate * duration / 1000);
   const probe = Math.round(rate * recordingProbeMs / 1000);
   const radius = Math.round(rate * recordingSearchMs / 1000);
+  const recovery = pass.recovery;
+  const wide = !!recovery;
   let neighbors: Tile[] | undefined;
   const last = endOf(packets[packets.length - 1]);
   let pending: GapCheck | null | undefined = pass.check === undefined
-    ? pendingGaps(await layout(), packets[0].startFrame, probe, radius, total, rate)
+    ? pendingGaps(await layout(), packets[0].startFrame, probe, radius, total, rate, recovery)
     : stageChecks(pass.check, last + radius);
   if (!pending) return;
   let offsetMs = pass.placement?.offsetMs ?? 0;
@@ -140,7 +153,7 @@ export async function inspectGap(store: IDBObjectStore, key: string, rate: numbe
     const check: GapCheck = current;
     current = check.next;
     collectProbes(check, incoming, radius);
-    if (check.end - check.start > radius || check.start - check.leftStart < probe || check.rightEnd - check.end < probe) {
+    if (!wide && (check.end - check.start > radius || check.start - check.leftStart < probe || check.rightEnd - check.end < probe)) {
       // Preserve ordinary writes outside the correlation search.
       if (last >= Math.min(check.rightEnd, check.end + probe)) {
         pending = current;
@@ -162,13 +175,15 @@ export async function inspectGap(store: IDBObjectStore, key: string, rate: numbe
           samples: packet.samples.subarray((check.end - packet.startFrame) * channels) };
       } else packets.splice(i, 1);
     }
-    const ready = (check.extended ? check.rightEnd : check.end + probe) + radius;
+    const ready = wide
+      ? Math.min(check.end + probe + radius, total - Math.round(rate * v4TailMs / 1000))
+      : (check.extended ? check.rightEnd : check.end + probe) + radius;
     if (last < Math.min(ready, check.nextGap ?? Infinity, total - Math.round(rate * v4TailMs / 1000))) continue;
     pending = current;
     removed += await repair(check);
     // A shifted section changes the next gap's coordinates. Re-read it
     // before inspecting more audio instead of carrying stale boundaries.
-    if (pending === undefined) break;
+    if (pending === undefined || pending === check) break;
   }
   if (fills.length) {
     packets.push(...fills);
@@ -225,57 +240,94 @@ export async function inspectGap(store: IDBObjectStore, key: string, rate: numbe
     const tiles = neighbors;
     const left = stereoRange(tiles, check.start - probe, check.start, rate);
     const right = stereoRange(tiles, check.end, check.end + probe, rate);
-    if (!left || !right) return 0;
+    // A wider recovery can replace an unverified edge up to the start or
+    // end of its saved section. Ordinary repairs still require both shoulders.
+    if (!wide && (!left || !right)) return 0;
     const match = shoulderMatcher(check, probe, radius, rate);
-    let after = match(right, 0, check.end - first);
+    const lastFresh = endOf(check.probes.at(-1)!);
+    let after = right ? match(right, 0, check.end - first) : undefined;
     let join = check.end;
     let extended: Uint8Array | undefined;
     const minSpan = probe + Math.round(rate * minimumShoulderMs / 1000);
-    if (after === undefined && check.rightEnd - check.end >= minSpan) {
-      if (last < Math.min(check.rightEnd + radius, check.nextGap ?? Infinity, total - Math.round(rate * v4TailMs / 1000))) {
-        check.extended = true;
+    const rightSection = check.rightEnd - check.end;
+    // Wait until the fresh take covers the search reach before scanning
+    // its saved right shoulder. Immediate matches bypass this wait.
+    const rightSpan = rightSection;
+    if (after === undefined && rightSection >= (wide ? probe : minSpan)) {
+      const rightReady = Math.min(check.rightEnd + radius, check.nextGap ?? Infinity, total - Math.round(rate * v4TailMs / 1000));
+      if (lastFresh < rightReady) {
+        if (!wide) check.extended = true;
         pending = check;
         return 0;
       }
-      extended = stereoRange(tiles, check.end, check.rightEnd, rate) ??
-        await pcmRange(store, key, check.end, check.rightEnd, rate);
-      if (!extended) return 0;
-      for (const i of shoulderSteps(probe, rate, check.rightEnd - check.end)) {
-        after = match(extended, i, check.end + i - first);
-        if (after === undefined) continue;
-        join = check.end + i + Math.floor(probe / 2);
+      if (rightSpan >= probe) {
+        extended = stereoRange(tiles, check.end, check.rightEnd, rate) ??
+          await pcmRange(store, key, check.end, check.rightEnd, rate);
+        if (extended) for (const i of shoulderSteps(probe, rate, rightSpan)) {
+          after = match(extended, i, check.end + i - first);
+          if (after === undefined) continue;
+          join = check.end + i + Math.floor(probe / 2);
+          break;
+        }
+      }
+    }
+    let before = left ? match(left, 0, check.start - probe - first) : undefined;
+    let fillStart = check.start;
+    // Search toward the section start when the edge beside the gap is
+    // damaged. A wider pass uses every frame its take can reach.
+    const leftStart = wide ? Math.max(check.leftStart, first - radius) : check.leftStart;
+    const leftSection = check.start - leftStart;
+    if (before === undefined && (after !== undefined || wide) && leftSection >= (wide ? probe : minSpan)) {
+      const earlier = stereoRange(tiles, leftStart, check.start, rate) ??
+        await pcmRange(store, key, leftStart, check.start, rate);
+      if (earlier) for (const step of shoulderSteps(probe, rate, leftSection)) {
+        const end = check.start - step;
+        if (!wide && end - probe + radius < first) break;
+        before = match(earlier, end - probe - leftStart, end - probe - first);
+        if (before === undefined) continue;
+        const from = end - Math.floor(probe / 2);
+        if (!agrees(check, earlier.subarray((from - leftStart) * 6), from + before, check.start + before)) fillStart = from;
         break;
       }
     }
-    let before = match(left, 0, check.start - probe - first);
-    let fillStart = check.start;
-    if (before === undefined && after !== undefined && check.start - check.leftStart >= minSpan) {
-      const earlier = stereoRange(tiles, check.leftStart, check.start, rate) ??
-        await pcmRange(store, key, check.leftStart, check.start, rate);
-      if (!earlier) return 0;
-      for (const step of shoulderSteps(probe, rate, check.start - check.leftStart)) {
-        const end = check.start - step;
-        if (end - probe + radius < first) break;
-        before = match(earlier, end - probe - check.leftStart, end - probe - first);
-        if (before === undefined) continue;
-        const from = end - Math.floor(probe / 2);
-        if (!agrees(check, earlier.subarray((from - check.leftStart) * 6), from + before, check.start + before)) fillStart = from;
-        break;
-      }
+    const leftFound = before !== undefined, rightFound = after !== undefined;
+    let anchor: "start" | "end" | undefined;
+    if (wide && before === undefined && after !== undefined &&
+        check.leftStart === check.leftBoundary && first <= check.leftStart + after) {
+      // The take covers the whole saved section start and agrees with a
+      // reliable end window. Replace that unverified start as well.
+      before = after;
+      fillStart = check.leftStart;
+      anchor = "start";
+    }
+    if (wide && after === undefined && before !== undefined &&
+        check.rightEnd === check.rightBoundary && lastFresh >= check.rightBoundary + before) {
+      // Mirror the starting strategy at the end of a saved section.
+      after = before;
+      join = check.rightBoundary;
+      anchor = "end";
+    }
+    if (wide && after === undefined && anchor !== "end" &&
+        lastFresh < Math.min(check.rightEnd + radius, check.nextGap ?? Infinity, total - Math.round(rate * v4TailMs / 1000))) {
+      pending = check;
+      return 0;
     }
     if (before === undefined || after === undefined || Math.abs(after - before) > radius) {
       pass.report?.("recording-gap-unmatched", {
         startMs: check.start * 1000 / rate, endMs: check.end * 1000 / rate,
-        leftMatched: before !== undefined, rightMatched: after !== undefined,
+        leftMatched: leftFound, rightMatched: rightFound,
         leftOffsetMs: before === undefined ? null : before * 1000 / rate,
         rightOffsetMs: after === undefined ? null : after * 1000 / rate,
         leadMs: (check.start - first) * 1000 / rate, trailMs: (endOf(check.probes.at(-1)!) - check.end) * 1000 / rate,
+        strategy: wide ? "wide" : "ordinary", reachMs: recovery?.reachMs,
       });
       return 0;
     }
     const rests = replayRests(check, fillStart + before, join + after, probe);
+    const wideReplace = wide && (before !== after || fillStart !== check.start || join !== check.end || !!check.islands);
     let verifyRest = false;
-    if (rests) {
+    if (rests && !wideReplace) {
+      if (!left || !right) return 0;
       if (before !== after || join !== check.end || fillStart !== check.start) return 0;
       const width = check.end - check.start;
       verifyRest = !!check.islands || rests.length !== 2 || Math.abs(rests[0]) > 1 || Math.abs(rests[1] - width) > 1;
@@ -296,7 +348,7 @@ export async function inspectGap(store: IDBObjectStore, key: string, rate: numbe
     const islands = check.islands;
     if (!part || timeline[index - 1 - (islands?.length ?? 0)]?.end !== check.start) return 0;
     if (extended && agrees(check, extended, check.end + after, join + after)) join = check.end;
-    if (part.end - join <= Math.abs(after - before)) return 0;
+    if (part.end - join < Math.abs(after - before)) return 0;
     let replaceIslands = false;
     if (islands) {
       if (before !== after) return 0;
@@ -314,7 +366,7 @@ export async function inspectGap(store: IDBObjectStore, key: string, rate: numbe
     const replaced = check.start - fillStart + join - check.end + interior;
     if (verifyRest && !replaced && islands && !before && rests?.length === 2 * (islands.length + 1) &&
         exactRests(check)?.length === islands.length + 1 &&
-        agrees(check, left, check.start - probe, check.start) && agrees(check, right, check.end, check.end + probe)) {
+        agrees(check, left!, check.start - probe, check.start) && agrees(check, right!, check.end, check.end + probe)) {
       // All rest boundaries, both shoulders and the audio between them
       // already agreed exactly on a second independent take.
       verifyRest = false;
@@ -325,7 +377,10 @@ export async function inspectGap(store: IDBObjectStore, key: string, rate: numbe
       const from = fillStart + before - shoulder, to = fillEnd + before + shoulder;
       if (fillEnd <= fillStart || from < first || to > endOf(check.probes.at(-1)!)) return 0;
       if (!confirmed(history ??= evidence.slice(), key, pass, check, from, to, verifyRest ? rests : undefined)) {
-        pass.report?.("recording-gap-confirming", { startMs: check.start * 1000 / rate, endMs: check.end * 1000 / rate });
+        pass.report?.("recording-gap-confirming", {
+          startMs: check.start * 1000 / rate, endMs: check.end * 1000 / rate,
+          strategy: wide ? "wide" : "ordinary", reachMs: recovery?.reachMs,
+        });
         return 0;
       }
     }
@@ -366,6 +421,7 @@ export async function inspectGap(store: IDBObjectStore, key: string, rate: numbe
     pass.report?.("recording-gap-aligned", {
       startMs: check.start * 1000 / rate, endMs: check.end * 1000 / rate,
       shiftMs: (after - before) * 1000 / rate, removedFrames: removed, replacedMs: replaced * 1000 / rate,
+      strategy: wide ? "wide" : "ordinary", reachMs: recovery?.reachMs, anchor: anchor ?? "both",
     });
     // Re-anchor this pass to the left shoulder, then fill from the uninterrupted take.
     offsetMs -= before * 1000 / rate;
