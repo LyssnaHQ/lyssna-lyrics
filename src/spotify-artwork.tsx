@@ -1,6 +1,7 @@
 import { ignoreFailure } from "./ignore-failure";
 import { useCommittedRef } from "./component-refs";
 import { onVisibilityChange } from "./listen";
+import { playbackState } from "./playback-state";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { Music2 } from "lucide-react";
 import type { CanvasInfo, Host } from "./host";
@@ -85,7 +86,7 @@ export function useCanvas(host: Host, trackId: string | undefined, enabled: bool
     // The player can fill in the same queue item after an empty response.
     // Only watch unresolved playback items. Never replace a working decoder.
     const unwatch = host.trackId() === trackId || host.upcomingUri() === uri
-      ? host.watchControls(() => { if (active) accept(host.canvasMetadata(uri)); })
+      ? playbackState(host).subscribe(() => { if (active) accept(host.canvasMetadata(uri)); })
       : undefined;
     if (unwatch && active) accept(host.canvasMetadata(uri));
     const lookup = async (retry: boolean) => {

@@ -5,6 +5,7 @@ import { listen, onVisibilityChange } from "./listen";
 import { watchArtworkColor } from "./lyssna/artwork-color";
 import { motionPreference } from "./motion-preference";
 import { canBridgeTrackGap, playbackGapMs } from "./playback";
+import { playbackState } from "./playback-state";
 import { catalogueTrack } from "./spotify-song";
 import { useCanvas } from "./spotify-artwork";
 
@@ -124,7 +125,7 @@ export function useQueuedCanvas(host: Host, view: Window, trackId: string | unde
         setQueued(current => current === item ? undefined : current);
       }, playbackGapMs);
     }
-    const unwatch = host.watchControls(sync);
+    const unwatch = playbackState(host).subscribe(sync);
     const stopVisibility = onVisibilityChange(sync, view.document);
     const online = listen(view, "online", sync);
     const offline = listen(view, "offline", sync);

@@ -1,7 +1,8 @@
-import { useEffect, useLayoutEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useCommittedRef } from "./component-refs";
 import type { Host } from "./host";
 import { watchPlaybackFrames } from "./playback-frames";
+import { playbackState } from "./playback-state";
 import { isLocalArtwork } from "./lyssna/local-artwork";
 import { findLocalPlaybarArtwork, findPlaybarCover } from "./now-playing";
 import { isSongUri } from "./spotify-song";
@@ -95,24 +96,10 @@ function useLocalCover(track: ReturnType<Host["track"]>) {
 }
 
 export function usePlayback(host: Host, watchNarration = false) {
-  const [track, setTrack] = useState(host.track);
-  const [playing, setPlaying] = useState(host.playing);
-  const [narrating, setNarrating] = useState(() => watchNarration && host.djNarrating());
+  const state = playbackState(host);
+  const { track, playing, narrating: narration } = useSyncExternalStore(state.subscribe, state.snapshot);
+  const narrating = watchNarration && narration;
   const cover = useLocalCover(track);
-  useEffect(() => {
-    const update = () => {
-      const next = host.track();
-      setTrack((old) => next?.id === old?.id && next?.cover === old?.cover &&
-        next?.title === old?.title && next?.artist === old?.artist && next?.artists === old?.artists && next?.album === old?.album &&
-        next?.artistUri === old?.artistUri && next?.year === old?.year &&
-        next?.isrc === old?.isrc && next?.albumUri === old?.albumUri && next?.albumUpc === old?.albumUpc ? old : next);
-      setPlaying(host.playing());
-      if (watchNarration) setNarrating(host.djNarrating());
-    };
-    const unwatch = watchNarration ? host.watchControls(update) : host.watch(update);
-    update();
-    return unwatch;
-  }, [host, watchNarration]);
   const displayTrack = useMemo(() => track && cover !== undefined && cover !== track.cover ? { ...track, cover } : track, [track, cover]);
   return { track: narrating ? null : displayTrack, playing, narrating };
 }

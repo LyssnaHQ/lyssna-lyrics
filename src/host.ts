@@ -1147,12 +1147,14 @@ export function getHost() {
       events.addListener("action", onAction);
       return () => { active = false; events.removeListener?.("action", onAction); };
     },
-    watchControls(listener: () => void): Removal {
-      if (kit) return kit.Player.on("state", listener);
+    watchControls(listener: () => void, includeTrack = false): Removal {
+      // The display item and the player state can arrive independently.
+      if (kit) return includeTrack ? this.watch(listener, true) : kit.Player.on("state", listener);
       const events = spice?.Player.origin?._events;
       if (!events?.removeListener) return this.watch(listener, true);
+      const stopTrack = includeTrack ? this.watch(listener) : undefined;
       events.addListener("update", listener);
-      return () => events.removeListener?.("update", listener);
+      return () => { stopTrack?.(); events.removeListener?.("update", listener); };
     },
     watchVolume(listener: (volume: number) => void): Removal {
       const playback = (kit?.Platform.PlaybackAPI ?? spice?.Platform?.PlaybackAPI) as PlaybackAPI | undefined;
