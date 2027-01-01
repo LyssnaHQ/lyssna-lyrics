@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v2.0.0-59bda4fa
+
+### ✨ Highlights
+
+- Right-clicking a lyric to edit a split now opens the TTML Creator split editor.
+
 ## v2.0.0-6cc7fc68
 
 ### ✨ Highlights
