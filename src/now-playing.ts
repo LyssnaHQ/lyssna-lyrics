@@ -62,7 +62,7 @@ export function findNowPlaying() {
 export function nowPlayingMedia(isPlaying: () => boolean) {
   let hidden: HTMLElement | null = null;
   let overlay: HTMLElement | null = null;
-  const paused = new WeakMap<HTMLVideoElement, { source: string; loop: boolean }>();
+  const paused = new Map<HTMLVideoElement, { source: string; loop: boolean }>();
   function decorative(video: HTMLVideoElement) {
     return video.muted && video.loop && !video.controls && !video.srcObject &&
       video !== video.ownerDocument.pictureInPictureElement && !!video.closest(canvasSurface);
@@ -80,20 +80,25 @@ export function nowPlayingMedia(isPlaying: () => boolean) {
   }
   function watch(previous: HTMLElement | null, next: HTMLElement | null) {
     if (previous !== next) {
-      previous?.removeEventListener("play", onPlay, true);
-      previous?.removeEventListener("playing", onPlay, true);
-      if (previous) for (const video of previous.getElementsByTagName("video")) {
-        const saved = paused.get(video);
-        if (!saved || covered(video)) continue;
-        paused.delete(video);
-        if (video.isConnected && video.paused && saved.source === (video.currentSrc || video.src) &&
-            (!saved.loop || decorative(video)) && isPlaying())
-          void video.play().catch(ignoreFailure);
+      if (previous && previous !== hidden && previous !== overlay) {
+        previous.removeEventListener("play", onPlay, true);
+        previous.removeEventListener("playing", onPlay, true);
       }
       next?.addEventListener("play", onPlay, true);
       next?.addEventListener("playing", onPlay, true);
     }
-    if (next) for (const video of next.getElementsByTagName("video")) pause(video);
+    // Spotify can move a video in either direction without a play event.
+    // Reconcile only the videos we paused and forget detached nodes.
+    if (paused.size) for (const [video, saved] of paused) {
+      if (video.isConnected && covered(video)) continue;
+      paused.delete(video);
+      if (video.isConnected && video.paused && saved.source === (video.currentSrc || video.src) &&
+          (!saved.loop || decorative(video)) && isPlaying())
+        void video.play().catch(ignoreFailure);
+    }
+    if (hidden?.isConnected) for (const video of hidden.getElementsByTagName("video")) pause(video);
+    if (overlay?.isConnected && !hidden?.contains(overlay))
+      for (const video of overlay.getElementsByTagName("video")) pause(video);
   }
   function setHidden(next: HTMLElement | null) {
     const previous = hidden;
