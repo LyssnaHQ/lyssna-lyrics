@@ -104,6 +104,7 @@ const revisions: Record<string, BadgeRevision> = {
   "source:unison": updated(3),
   "source:lrclib": updated(1),
   performanceIdleLayers: { revision: 1, parents: performanceSettings },
+  lyssnaPerformanceFixes: updated(1, performanceSettings),
   disablePeek: updated(3),
   showPlaylistMenuCoverArt: updated(2),
   playlistOverrideFolderIds: updated(1),

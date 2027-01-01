@@ -967,7 +967,7 @@ function startPlugin(host: Host, options: BuildOptions) {
     if (main && mainContainer.parentElement !== main) main.append(mainContainer);
     view.classList.toggle("lyssna-full-window", mainContainer.parentElement === document.body);
   }
-  function syncHost() {
+  function syncHost(includeSidebar = true) {
     if (unloading) return;
     slides.sync();
     wrapped.sync();
@@ -982,6 +982,7 @@ function startPlugin(host: Host, options: BuildOptions) {
     if (pendingView) restoreView();
     else if (!rememberedView && !switchingLyricsView && host.viewLocation()) rememberView(false);
     dockMainView();
+    if (!includeSidebar) return;
     const panel = sidebarMedia.sync();
     syncBackdrop(panel);
     syncNowPlaying(panel);
