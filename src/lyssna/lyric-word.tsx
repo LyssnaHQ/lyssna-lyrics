@@ -24,8 +24,9 @@ export function appleWordTiming(group: AnimatedWord[]) {
 const noLetters: readonly string[] = [];
 
 export function animatedLetters(word: AnimatedWord, text: string, appleTiming?: ReturnType<typeof appleWordTiming>) {
-  if (appleTiming?.ripple) return splitGraphemes(text);
-  return !appleTiming && isEmphasis(word, text) ? Array.from(text) : noLetters;
+  const animate = appleTiming ? appleTiming.ripple : isEmphasis(word, text);
+  // Keep Hangul jamo and combining marks in the same span as their base.
+  return animate ? splitGraphemes(text) : noLetters;
 }
 
 /** Shared static text; LyricAnimator drives its syllables and held letters. */
