@@ -73,15 +73,11 @@ export function useCanvas(host: Host, trackId: string | undefined, enabled: bool
     if (uri) return promoted ?? current ?? usableCanvas(host.canvasMetadata(uri));
   }, [host, uri, promoted, current]);
   useEffect(() => {
-    if (!uri || ready === null) {
-      setCanvas(undefined);
-      return;
-    }
-    if (ready) {
-      if (current !== ready) setCanvas({ uri, info: ready });
-      return;
-    }
-    setCanvas(undefined);
+    // Promotion lasts one render. Pin that exact source before the queue
+    // advances, but don't mirror an immediate metadata hit back into state.
+    if (uri && promoted && promoted !== current) setCanvas({ uri, info: promoted });
+    else if (!current) setCanvas(undefined);
+    if (!uri || ready !== undefined) return;
     let active = true;
     let timer: number | undefined;
     const accept = (candidate?: CanvasInfo | null) => {
@@ -105,7 +101,7 @@ export function useCanvas(host: Host, trackId: string | undefined, enabled: bool
     };
     void lookup(true);
     return () => { active = false; window.clearTimeout(timer); unwatch?.(); };
-  }, [host, trackId, uri, ready, current]);
+  }, [host, trackId, uri, ready, current, promoted]);
   return ready ?? undefined;
 }
 
