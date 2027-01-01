@@ -120,10 +120,13 @@ type PlayerState = {
   nextItems?: SpotifyTrack[];
 };
 type PlayerAction = { data?: { action?: string }; defaultPrevented?: boolean };
+type PlaybackQueue = { current: SpotifyTrack | null; queued: SpotifyTrack[]; nextUp: SpotifyTrack[] };
+type QueueUpdate = { data?: PlaybackQueue };
 type PlayerAPI = {
   pause?(): Promise<void>;
   resume?(): Promise<void>;
   _state?: PlayerState | null;
+  getQueue?(): PlaybackQueue;
   addToQueue?(items: { uri: string }[]): Promise<void>;
   sendSignal?(signal: string, parameters?: string): unknown;
   setRepeat?(mode: number): unknown;
@@ -133,9 +136,11 @@ type PlayerAPI = {
   skipTo?(item: SpotifyTrack): unknown;
   _events?: {
     addListener(event: "update", listener: () => void): void;
+    addListener(event: "queue_update", listener: (event: QueueUpdate) => void): void;
     addListener(event: "action", listener: (event: PlayerAction) => void): void;
     removeListener?: {
       (event: "update", listener: () => void): void;
+      (event: "queue_update", listener: (event: QueueUpdate) => void): void;
       (event: "action", listener: (event: PlayerAction) => void): void;
     };
   };
@@ -502,9 +507,23 @@ export function getHost() {
       return { source: { uri: context.uri }, track };
     }
   }
-  const upcomingTrack = (index: number) => playerState()?.nextItems?.[index] ?? spice?.Queue?.nextTracks?.[index]?.contextTrack;
+  // Queue edits can arrive without a player update. Spotify's ordered
+  // queue already excludes hidden entries and puts manual picks first.
+  let orderedQueue: PlaybackQueue | undefined;
+  function upcomingTrack(index: number) {
+    const state = playerState();
+    const item = state?.item ?? currentTrack();
+    const current = orderedQueue?.current;
+    if (current?.uri && current.uri === item?.uri && (!current.uid || !item.uid || current.uid === item.uid) &&
+        Array.isArray(orderedQueue?.queued) && Array.isArray(orderedQueue.nextUp)) {
+      const { queued, nextUp } = orderedQueue;
+      // An explicitly empty queue must not fall back to a removed song.
+      return (index < queued.length ? queued[index] : nextUp[index - queued.length]) ?? null;
+    }
+    return state?.nextItems?.[index] ?? spice?.Queue?.nextTracks?.[index]?.contextTrack;
+  }
   const upcomingUri = (index = 0, item = upcomingTrack(index)) =>
-    item?.uri ?? spice?.Queue?.nextTracks?.[index]?.uri ?? kit?.Queue?.next?.[index]?.uri;
+    item === null ? undefined : item?.uri ?? spice?.Queue?.nextTracks?.[index]?.uri ?? kit?.Queue?.next?.[index]?.uri;
 
   function directCanvas(trackUri: string): Promise<CanvasInfo> | undefined {
     // A stream ID can arrive before the direct URL, or on a different
@@ -1040,11 +1059,12 @@ export function getHost() {
         return { uri, upc: next?.album?.upc ?? next?.metadata?.album_upc };
     },
     upcoming() {
+      const track = upcomingTrack(0);
+      if (track === null) return;
       const next = kit?.Queue?.next[0];
-      if (next) return { title: next.title, artist: next.artist, image: artwork(next.image ?? "") };
-      const nextTrack = spice?.Queue?.nextTracks?.[0];
-      const track = nextTrack?.contextTrack;
-      const local = localSongTags(track?.uri ?? nextTrack?.uri ?? "");
+      if (next && (!next.uri || !track?.uri || next.uri === track.uri))
+        return { title: next.title, artist: next.artist, image: artwork(next.image ?? "") };
+      const local = localSongTags(track?.uri ?? spice?.Queue?.nextTracks?.[0]?.uri ?? "");
       const title = track?.name || track?.metadata?.title || local?.title;
       if (title) {
         const image = track ? albumArtwork(track) : "";
@@ -1167,6 +1187,27 @@ export function getHost() {
       };
       events.addListener("action", onAction);
       return () => { active = false; events.removeListener?.("action", onAction); };
+    },
+    watchQueue(listener: () => void): Removal {
+      const api = playerAPI() ?? queuePlayer;
+      const events = api?._events;
+      if (!events?.addListener || !events.removeListener) return () => {};
+      const update = (event: QueueUpdate) => {
+        orderedQueue = event.data;
+        listener();
+      };
+      try {
+        orderedQueue = api?.getQueue?.();
+        events.addListener("queue_update", update);
+      } catch {
+        // Older clients may expose only the player state's nextItems.
+        orderedQueue = undefined;
+        return () => {};
+      }
+      return () => {
+        events.removeListener?.("queue_update", update);
+        orderedQueue = undefined;
+      };
     },
     watchControls(listener: () => void, includeTrack = false): Removal {
       // The display item and the player state can arrive independently.

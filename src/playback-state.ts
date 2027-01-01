@@ -44,7 +44,9 @@ function createPlaybackState(host: Host) {
 
   function subscribe(notify: () => void) {
     if (!listeners.size) {
-      stop = host.watchControls(update, true);
+      const stopPlayer = host.watchControls(update, true);
+      const stopQueue = host.watchQueue(update);
+      stop = () => { stopPlayer(); stopQueue(); };
       dirty = true;
     }
     listeners.add(notify);
