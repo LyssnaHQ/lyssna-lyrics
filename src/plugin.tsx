@@ -24,7 +24,7 @@ import { previewNewYear } from "./new-year";
 import { recoverNewYearVolume } from "./new-year-volume";
 import { startLyssnaPresence } from "./lyssna-presence";
 import { findNowPlaying, findNowPlayingCover, findPlaybarCover, nowPlayingArtistCard, nowPlayingMedia, placeNowPlayingPreview } from "./now-playing";
-import { usePlayback } from "./playback";
+import { syncLocalCovers, usePlayback } from "./playback";
 import { pictureInPicture } from "./popout";
 import { startEnhancements } from "./enhancements";
 import { recoverExports } from "./creator/stored-export";
@@ -972,6 +972,7 @@ function startPlugin(host: Host, options: BuildOptions) {
     slides.sync();
     wrapped.sync();
     syncPlaybar();
+    syncLocalCovers();
     uploadAs.sync();
     // Both controls use the same navigation row during this layout pass.
     const nav = connection?.sync();

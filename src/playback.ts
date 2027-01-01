@@ -1,11 +1,12 @@
 import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
-import { noSnapshot, noSubscription } from "./change-listeners";
+import { createChangeListeners, noSnapshot, noSubscription } from "./change-listeners";
 import { useCommittedRef } from "./component-refs";
 import type { Host, Track } from "./host";
 import { watchPlaybackFrames } from "./playback-frames";
 import { playbackState } from "./playback-state";
 import { isLocalArtwork } from "./lyssna/local-artwork";
-import { findLocalPlaybarArtwork, findPlaybarCover } from "./now-playing";
+import { findLocalPlaybarArtwork } from "./now-playing";
+import { playbarSelectors } from "./playbar-controls";
 import { isSongUri } from "./spotify-song";
 
 // A queue handoff can clear the display track for one or more updates.
@@ -55,6 +56,8 @@ export function waitForPlayer(host: Host, ready: () => boolean, timeout: number)
 // Lyrics, the sidebar and its background share the normalized track.
 // Probe embedded artwork and observe the playbar once for all of them.
 const localCovers = new WeakMap<Track, ReturnType<typeof createLocalCover>>();
+const { subscribe: watchReplacement, notify: syncLocalCovers } = createChangeListeners();
+export { syncLocalCovers };
 
 function createLocalCover(track: Track) {
   const listeners = new Set<() => void>();
@@ -65,23 +68,48 @@ function createLocalCover(track: Track) {
     let observer: MutationObserver | undefined;
     let playbar: Element | null = null;
     let image: HTMLImageElement | undefined;
-    function update() {
-      if (!active) return;
-      const cover = findLocalPlaybarArtwork(track) ?? "";
+    let unwatch: (() => void) | undefined;
+    function show(cover: string) {
       if (cover === displayed.cover) return;
       displayed = cover === track.cover ? track : { ...track, cover };
       for (const notify of listeners) notify();
     }
-    function watchPlaybar() {
-      if (!active) return;
-      update();
-      playbar = findPlaybarCover()?.closest(".main-nowPlayingBar-left") ??
-        document.querySelector(".main-nowPlayingBar-nowPlayingBar, [data-testid='now-playing-bar']");
-      if (!playbar) return;
-      observer = new MutationObserver(update);
-      observer.observe(playbar, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["src", "srcset"] });
+    function update() {
+      if (!active || !playbar?.isConnected) return;
+      // Narrow the observer if only the outer bar existed at first.
+      if (!playbar.matches(".main-nowPlayingBar-left") && playbar.querySelector(".main-nowPlayingBar-left")) {
+        detach();
+        return attach();
+      }
+      show(findLocalPlaybarArtwork(track, playbar) ?? "");
+    }
+    function detach() {
+      observer?.disconnect();
+      playbar?.removeEventListener("load", update, true);
+      playbar?.removeEventListener("error", update, true);
+      playbar = null;
+    }
+    function attach() {
+      if (playbar?.isConnected) return;
+      detach();
+      playbar = document.querySelector(".main-nowPlayingBar-left") ??
+        document.querySelector(`.main-nowPlayingBar-nowPlayingBar, ${playbarSelectors.bar}`);
+      if (!playbar) {
+        if (displayed === track) show("");
+        return;
+      }
+      observer ??= new MutationObserver(update);
+      observer.observe(playbar, { childList: true, subtree: true, characterData: true, attributeFilter: ["src", "srcset"] });
       playbar.addEventListener("load", update, true);
       playbar.addEventListener("error", update, true);
+      show(findLocalPlaybarArtwork(track, playbar) ?? "");
+    }
+    function watchPlaybar() {
+      if (!active) return;
+      image = undefined;
+      // Reuse the host's layout observer for a late or replaced playbar.
+      unwatch = watchReplacement(attach);
+      attach();
     }
     if (track.cover) {
       image = new Image();
@@ -93,9 +121,8 @@ function createLocalCover(track: Track) {
     return () => {
       active = false;
       image?.removeAttribute("src");
-      observer?.disconnect();
-      playbar?.removeEventListener("load", update, true);
-      playbar?.removeEventListener("error", update, true);
+      unwatch?.();
+      detach();
     };
   }
   function subscribe(notify: () => void) {
