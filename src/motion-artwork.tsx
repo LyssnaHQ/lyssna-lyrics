@@ -2,6 +2,7 @@ import { isString } from "./value-types";
 import { ignoreFailure } from "./ignore-failure";
 import { onAbort, onVisibilityChange } from "./listen";
 import { useLatest } from "./component-refs";
+import { watchArtworkQueue } from "./artwork-queue";
 import { paintMotion } from "./motion-frames";
 import { spotifyHex } from "./spotify-id";
 import { deleteIfCurrent, setBounded } from "./bounded-cache";
@@ -239,31 +240,36 @@ const albumId = (uri?: string) => catalogueAlbum.exec(uri ?? "")?.[1];
 export function startMotionArtworkPrefetch(host: Host, enabled: () => boolean) {
   let target: string | undefined;
   let timer: number | undefined;
-  if (!motionArtworkFormat(window)) return { sync() {}, dispose() {} };
-  function sync() {
-    const next = enabled() && host.playing() && !document.hidden ? host.upcomingAlbum() : undefined;
-    const wanted = albumId(next?.uri);
+  let queue: ReturnType<typeof watchArtworkQueue> | undefined;
+  const format = motionArtworkFormat(window);
+  const upcoming = () => queue?.allowed() && host.playing() ? host.upcomingAlbum() : undefined;
+  function update() {
+    const wanted = albumId(upcoming()?.uri);
     if (wanted === target) return;
     target = wanted;
     window.clearTimeout(timer);
-    if (!wanted) return;
+    if (!wanted || recentCovers.has(`${wanted}:${format}`)) return;
     timer = window.setTimeout(async () => {
+      // A queue edit can change the target or fill in its UPC while we wait.
+      const next = upcoming();
+      if (albumId(next?.uri) !== wanted) return update();
       const upc = normalizeUpc(next?.upc) ?? await albumUpc(wanted);
-      if (upc && target === wanted) void coverForUpc(upc);
+      if (upc && target === wanted && albumId(upcoming()?.uri) === wanted) void coverForUpc(upc);
     }, 2500);
   }
-  const unwatch = host.watchControls(sync);
-  const stopVisibility = onVisibilityChange(sync);
+  function dispose() {
+    target = undefined;
+    window.clearTimeout(timer);
+    queue?.stop();
+    queue = undefined;
+  }
+  function sync() {
+    if (!format || !enabled()) return dispose();
+    queue ??= watchArtworkQueue(host, window, update);
+    update();
+  }
   sync();
-  return {
-    sync,
-    dispose() {
-      target = undefined;
-      window.clearTimeout(timer);
-      stopVisibility();
-      unwatch();
-    },
-  };
+  return { sync, dispose };
 }
 
 export function useAlbumMotionArtwork(track: Track | null | undefined, enabled: boolean, view: Window = window) {

@@ -1,11 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { watchArtworkQueue } from "./artwork-queue";
 import { useCommittedRef } from "./component-refs";
 import type { Host } from "./host";
-import { listen, onVisibilityChange } from "./listen";
 import { watchArtworkColor } from "./lyssna/artwork-color";
-import { motionPreference } from "./motion-preference";
 import { canBridgeTrackGap, playbackGapMs } from "./playback";
-import { playbackState } from "./playback-state";
 import { catalogueTrack } from "./spotify-song";
 import { useCanvas } from "./spotify-artwork";
 
@@ -38,8 +36,6 @@ export function useQueuedCanvas(host: Host, view: Window, trackId: string | unde
     if (!watching) return setQueued(undefined);
     const from = trackId;
     if (from) setQueued(item => item?.from === from ? item : undefined);
-    const motion = motionPreference(view);
-    const connection = (view.navigator as Navigator & { connection?: Partial<EventTarget> & { saveData?: boolean } }).connection;
     let target: string | null | undefined = null;
     let timer: number | undefined;
     let deadline = 0;
@@ -54,8 +50,7 @@ export function useQueuedCanvas(host: Host, view: Window, trackId: string | unde
       // The host can advance before React commits the new track. Leave
       // its staged video in place for that first render.
       if (host.trackId() !== from) return;
-      const allowed = !view.document.hidden && view.navigator.onLine && !connection?.saveData &&
-        !motion.matches && host.repeat() !== "track";
+      const allowed = queue.allowed();
       // Never start a load in the gap. Only hold an existing frame or cover.
       if (!from) {
         if (!allowed || !(gapVideo || stopCover.current) || !canBridgeTrackGap(host)) return setQueued(undefined);
@@ -131,21 +126,11 @@ export function useQueuedCanvas(host: Host, view: Window, trackId: string | unde
         setQueued(current => current === item ? undefined : current);
       }, playbackGapMs);
     }
-    const unwatch = playbackState(host).subscribe(sync);
-    const stopVisibility = onVisibilityChange(sync, view.document);
-    const online = listen(view, "online", sync);
-    const offline = listen(view, "offline", sync);
-    const stopMotion = listen(motion, "change", sync);
-    connection?.addEventListener?.("change", sync);
+    const queue = watchArtworkQueue(host, view, sync);
     sync();
     return () => {
       view.clearTimeout(timer);
-      unwatch();
-      stopVisibility();
-      online();
-      offline();
-      stopMotion();
-      connection?.removeEventListener?.("change", sync);
+      queue.stop();
     };
   }, [host, view, trackId, watching, gapVideo, candidate]);
 
