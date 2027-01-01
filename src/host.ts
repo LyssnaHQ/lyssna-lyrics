@@ -72,6 +72,7 @@ type PlaybackToggle = { getValue(): Promise<boolean>; setValue(value: boolean): 
 type HeaderImages = { sources?: ImageSource[] };
 type TrackCredit = { name?: string; role?: string };
 type CatalogueResult = {
+  errors?: unknown[];
   data?: { trackUnion?: { playability?: { playable?: boolean; reason?: string }; canvas?: CanvasInfo | null; creditsTrait?: {
     contributors?: { items?: TrackCredit[] };
   } }; albumUnion?: {
@@ -573,9 +574,15 @@ export function getHost() {
     const { definitions, request } = graph();
     if (!definitions?.canvas || !request) return;
     const definition = definitions.canvas;
-    const pending = Promise.resolve().then(() => request(definition, { trackUri })).then((result) => {
-      if (!result.data?.trackUnion) throw new Error("Canvas lookup returned no track");
-      const canvas = result.data.trackUnion.canvas;
+    // Spotify's GraphQL API takes no abort signal. Bound the shared wait
+    // so a stalled preload cannot block a later foreground lookup.
+    let timer: number | undefined;
+    const pending = Promise.race([
+      Promise.resolve().then(() => request(definition, { trackUri })),
+      new Promise<never>((_, reject) => { timer = window.setTimeout(reject, 10_000); }),
+    ]).then((result) => {
+      const canvas = result.data?.trackUnion?.canvas;
+      if (canvas === undefined || (!canvas && result.errors?.length)) throw new Error("Incomplete Canvas lookup");
       if (!canvas) return null;
       const info = usableCanvas(canvas);
       if (!info) {
@@ -593,7 +600,7 @@ export function getHost() {
     }).catch(() => {
       deleteIfCurrent(canvases, trackUri, entry);
       return undefined;
-    });
+    }).finally(() => window.clearTimeout(timer));
     const entry: CanvasLookup = { pending };
     return setBounded(canvases, trackUri, entry, 50).pending;
   }
