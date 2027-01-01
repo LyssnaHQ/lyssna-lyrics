@@ -8,7 +8,7 @@ import type { CanvasInfo, Host } from "./host";
 import type { ReadyMotionCover } from "./motion-artwork";
 import { LyricsVisualiser } from "./lyssna/lyrics-visualiser";
 import { VISUALISER_BARS, type VisualiserFrame } from "./lyssna/visualiser-frame";
-import { canStreamCanvas, canvasUrl, playCanvasMedia } from "./canvas-media";
+import { canStreamCanvas, canvasUrl, playCanvasMedia, watchCanvasVideo } from "./canvas-media";
 import type { SpotifyCapture } from "./creator/spotify-capture";
 import { useSavedSpectrum } from "./creator/use-saved-spectrum";
 import { estimateBars, lyricAccents } from "./visualiser-estimate";
@@ -151,6 +151,7 @@ export function CanvasArtwork<T extends CanvasInfo | ReadyMotionCover>({ info, c
     const fileId = "state" in info ? undefined : info.fileId;
     let active = true;
     let retry = info.retry;
+    let watching: ReturnType<typeof watchCanvasVideo> | undefined;
     function fail() {
       if (!active) return;
       active = false;
@@ -158,9 +159,10 @@ export function CanvasArtwork<T extends CanvasInfo | ReadyMotionCover>({ info, c
       retry?.();
     }
     function playDirect(url: string, onError = fail) {
-      video!.addEventListener("error", onError, { once: true });
+      watching = watchCanvasVideo(video!, onError);
       frameSelected.current = false;
       video!.src = url;
+      if (!apple) watching.waitForFrame(10_000);
     }
     function lookupDirect(failed?: string) {
       const fallback = "state" in info ? undefined : info.fallback?.(failed);
@@ -183,25 +185,24 @@ export function CanvasArtwork<T extends CanvasInfo | ReadyMotionCover>({ info, c
     function useDirect() {
       // A decoder error can arrive while later segments are still loading.
       // Stop those requests before assigning the direct fallback.
-      video!.removeEventListener("error", useDirect);
       controller.abort();
       if (direct) playDirect(direct, refreshDirect);
       else lookupDirect();
     }
     if (canStreamCanvas(fileId)) {
-      video.addEventListener("error", useDirect);
+      watching = watchCanvasVideo(video, useDirect);
       // A queued source can become visible between chunks. Change priority
       // for subsequent requests without restarting the decoder.
-      void playCanvasMedia(video, fileId, controller.signal, () => priority.current).catch(() => {
-        if (!controller.signal.aborted) useDirect();
+      void playCanvasMedia(video, fileId, controller.signal, () => priority.current).then(() => {
+        if (!controller.signal.aborted && video.readyState < video.HAVE_CURRENT_DATA) watching?.waitForFrame(4_000);
+      }, () => {
+        if (!controller.signal.aborted) watching?.fail();
       });
     } else if (direct) playDirect(direct, "state" in info ? fail : refreshDirect);
     else fail();
     return () => {
       active = false;
-      video.removeEventListener("error", useDirect);
-      video.removeEventListener("error", refreshDirect);
-      video.removeEventListener("error", fail);
+      watching?.stop();
       video.pause();
       controller.abort();
       // Aborting an attached MediaSource already detaches and resets it.

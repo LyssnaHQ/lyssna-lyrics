@@ -52,6 +52,44 @@ export function canvasUrl(value?: string, type?: string) {
   } catch { /* Keep the cover when Spotify has no usable Canvas URL. */ }
 }
 
+// A successful download need not produce a decodable frame. Keep watching
+// for playback errors after startup, but only time the first visible load.
+export function watchCanvasVideo(video: HTMLVideoElement, onError: () => void) {
+  const page = video.ownerDocument;
+  const view = page.defaultView ?? window;
+  let timer: number | undefined;
+  let delay: number;
+  function ready() {
+    view.clearTimeout(timer);
+    page.removeEventListener("visibilitychange", schedule);
+    video.removeEventListener("loadeddata", ready);
+  }
+  function stop() {
+    ready();
+    video.removeEventListener("error", fail);
+  }
+  function fail() {
+    stop();
+    onError();
+  }
+  function schedule() {
+    view.clearTimeout(timer);
+    if (!page.hidden) timer = view.setTimeout(() => {
+      if (page.hidden) return;
+      if (video.readyState < video.HAVE_CURRENT_DATA) fail();
+      else ready();
+    }, delay);
+  }
+  function waitForFrame(ms: number) {
+    delay = ms;
+    video.addEventListener("loadeddata", ready);
+    page.addEventListener("visibilitychange", schedule);
+    schedule();
+  }
+  video.addEventListener("error", fail);
+  return { waitForFrame, fail, stop };
+}
+
 export async function playCanvasMedia(video: HTMLVideoElement, fileId: string, signal: AbortSignal,
   priority: () => RequestPriority) {
   if (!canStreamCanvas(fileId)) throw new Error("Canvas media is unavailable");
@@ -144,7 +182,7 @@ export async function playCanvasMedia(video: HTMLVideoElement, fileId: string, s
   } catch (error) {
     failed.abort(error);
     removeAbort();
-    detach();
+    if (!signal.aborted) detach();
     throw error;
   }
 }
