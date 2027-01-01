@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v2.0.0-72ee9839
+
+### 🛠️ Fixes
+
+- Starting audio sharing while Spotify is paused now keeps your place and waits for **Play**. Use **Pause** to pause recording without ending the share.
+
 ## v2.0.0-1a824be3
 
 ### 🛠️ Fixes
