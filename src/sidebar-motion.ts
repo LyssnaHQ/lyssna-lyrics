@@ -101,9 +101,10 @@ function animateRightSidebar(main: HTMLElement, readPanel: Host["rightSidebarPan
     pending = undefined;
   }
 
-  function holdPeek(panel: HTMLElement) {
+  function holdPeek(panel: Element) {
     if (!grid || !native || !panel.contains(native) ||
-        !(native.matches(".Root__right-sidebar-peek") || native.querySelector(".Root__right-sidebar-peek"))) return false;
+        !(native.matches(".Root__right-sidebar-peek") ||
+          native.querySelector(".Root__right-sidebar-peek, .Root__right-sidebar-peekContent"))) return false;
     grid.setAttribute(slideAttribute, "");
     return true;
   }
@@ -358,9 +359,11 @@ function animateRightSidebar(main: HTMLElement, readPanel: Host["rightSidebarPan
     }
     const panel = opening ? rightPanel(main, mounting) ?? undefined : undefined;
     if (opening && (!panel || (!interrupted && Math.abs(panel.getBoundingClientRect().width - space) > 64 * scale))) return;
-    if (panel && holdPeek(panel)) {
-      // Cancelling Spotify's in-flight margin transition can change the
-      // available width. Use its final edge for both animations.
+    // A snapshot close leaves the collapsed Peek strip in the grid. Its
+    // negative margin can still be transitioning when we learn the closed
+    // edge. Measure the final margin on both opening and closing.
+    const peek = panel ?? (!visible ? native : null);
+    if (peek && holdPeek(peek)) {
       previous = bounds = main.getBoundingClientRect();
       space = from - bounds.right;
     }
