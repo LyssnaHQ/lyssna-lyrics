@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v2.0.0-d9502fa1
+
+### 🛠️ Fixes
+
+- **TTML Creator** now applies wider recording recovery to the replay that starts after a retry seek. Edge replacements use stable boundaries, so slightly different retry captures can agree and recover sections that the ordinary retries missed.
+
 ## v2.0.0-e65b1c73
 
 ### 🛠️ Fixes
