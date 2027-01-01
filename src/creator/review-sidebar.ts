@@ -15,7 +15,6 @@ export const nativeControls = `button:is(
   [aria-label="Show Now Playing view" i], [data-spotify-plus-disable-peek=true]
 )`;
 
-const hiddenPanel = '[hidden], [inert], [aria-hidden="true"], .Root__right-sidebar-collapsed, [data-spotify-plus-peek-hidden="true"]';
 const panelSelector = 'aside[aria-label], #Desktop_PanelContainer_Id, [role="complementary"][aria-label]';
 const nativeCloseGraceMs = 1000;
 const panelKinds = new Set([
@@ -28,12 +27,17 @@ export function reviewPanelKind(value?: string) {
   return panelKinds.has(kind) ? kind : "other";
 }
 
+export function isSidebarPanelAvailable(panel: Element) {
+  // The nested lyrics preview also uses an aside with an accessible name.
+  return !panel.closest('[hidden], [inert], [aria-hidden="true"], .Root__right-sidebar-collapsed, [data-spotify-plus-peek-hidden="true"], .lyssna-now-playing-card');
+}
+
 function activePanel(sidebar: HTMLElement | null) {
   // Read Spotify's panel state from its markup even while Review covers the native slot.
-  if (!sidebar || sidebar.closest(hiddenPanel)) return;
+  if (!sidebar || !isSidebarPanelAvailable(sidebar)) return;
   if (sidebar.matches(panelSelector)) return sidebar;
   for (const panel of sidebar.querySelectorAll<HTMLElement>(panelSelector)) {
-    if (!panel.closest(hiddenPanel)) return panel;
+    if (isSidebarPanelAvailable(panel)) return panel;
   }
 }
 

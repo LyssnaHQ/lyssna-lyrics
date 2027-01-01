@@ -1,4 +1,4 @@
-import { findSidebarLayout, nativeControls, nativePanelState } from "./creator/review-sidebar";
+import { findSidebarLayout, isSidebarPanelAvailable, nativeControls, nativePanelState } from "./creator/review-sidebar";
 import { findElement } from "./enhancements/dom";
 import { resetFailedPeekClose } from "./enhancements/features/disablePeek";
 import { HIDE_BUTTON_SELECTOR, isNativeButtonAvailable, isNowPlayingOpen, isQueueOpen } from "./enhancements/features/peek-controls";
@@ -25,11 +25,12 @@ const controls = nativeControls + "," + closeControl +
 const activeControls = closeControl + "," + nativeControls +
   ":is([aria-pressed=true],[data-active=true],.main-genericButton-buttonActive)";
 
-function closesPanel(button: HTMLButtonElement) {
+function closesPanel(button: HTMLButtonElement, panel: HTMLElement) {
   // Queue can keep the old Now Playing DOM mounted during the handoff.
-  const nowPlaying = button.matches(nowPlayingControl);
-  if (nowPlaying && isQueueOpen()) return false;
-  return button.matches(activeControls) || (nowPlaying && !!findNowPlaying());
+  if (!button.matches(nowPlayingControl)) return button.matches(activeControls);
+  if (isQueueOpen()) return false;
+  const view = findNowPlaying();
+  return view ? panel.contains(view) && isSidebarPanelAvailable(view) : button.matches(activeControls);
 }
 
 const hiddenPeek = ".Root__right-sidebar-collapsed, [data-spotify-plus-peek-hidden=true], .Root__right-sidebar-peekContent[aria-hidden=true]";
@@ -63,7 +64,12 @@ type Snapshot = {
 };
 
 function snapshotContent(panel: HTMLElement) {
-  return panel.querySelector("aside, [role=complementary]") ?? panel.firstElementChild;
+  // Spotify can keep two panels mounted. Neither the hidden one nor our
+  // nested lyrics preview owns the slide or its close button.
+  const content = findElement(panel, "aside, [role=complementary]", isSidebarPanelAvailable);
+  if (content) return content;
+  for (const child of panel.children) if (isSidebarPanelAvailable(child)) return child;
+  return null;
 }
 
 type Motion = Slide & {
@@ -181,7 +187,7 @@ function animateRightSidebar(main: HTMLElement, readPanel: Host["rightSidebarPan
     // button in the same panel that received the original click.
     const target = button.isConnected && (!owner || owner.contains(button))
       ? button : findElement(owner ?? undefined, panelClose, isNativeButtonAvailable);
-    if (!target || !isNativeButtonAvailable(target) || !closesPanel(target)) return;
+    if (!target || !isNativeButtonAvailable(target) || !closesPanel(target, panel)) return;
     motion.releasing = true;
     target.click();
     return target;
@@ -273,7 +279,7 @@ function animateRightSidebar(main: HTMLElement, readPanel: Host["rightSidebarPan
         return;
       }
     }
-    if (button && closesPanel(button)) {
+    if (button && closesPanel(button, panel)) {
       if (event.type === "pointerdown") return;
       // With an unknown collapsed width, let the host reveal that width first.
       if (event.isTrusted && (closedRight !== undefined ||
