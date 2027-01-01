@@ -337,17 +337,26 @@ export function startReleaseNotices(host: Host, options: BuildOptions, notificat
   const canary = options.channel === "canary" && !options.hiddenVersion;
   const interval = canary ? canaryCheckInterval : checkInterval;
   const publicTestChannel = options.channel !== "stable" && !options.hiddenVersion;
+  const betaSeries = (build: string) => options.channel === "beta" && !options.hiddenVersion
+    ? /^(\d+\.\d+\.\d+)-[a-f0-9]{7,40}$/i.exec(build)?.[1] : undefined;
   const patchNotes = canary ? canaryNotesUrl : options.patchNotesUrl;
   // Keep the in-app Markdown feed separate from the page opened in a browser.
   const historyUrl = publicTestChannel
-    ? `https://github.com/LyssnaHQ/lyssna-lyrics/blob/master/.change_notes/${canary ? "CANARY_PATCH_NOTES.md" : "PATCH_NOTES.md"}`
+    ? `https://github.com/LyssnaHQ/lyssna-lyrics/blob/master/.change_notes/${canary || betaSeries(version) ? "CANARY_PATCH_NOTES.md" : "PATCH_NOTES.md"}`
     : patchNotes;
   function notesFor(to: string): { url: string | undefined; mode: PatchNotesMode } {
-    if (publicTestChannel && /^\d+\.\d+\.\d+$/.test(to)) return { url: canaryNotesUrl, mode: "release" };
+    // Beta can skip many Canary builds. Show just the promoted entry.
+    if (betaSeries(to) || (publicTestChannel && /^\d+\.\d+\.\d+$/.test(to)))
+      return { url: canaryNotesUrl, mode: "release" };
     return { url: patchNotes, mode: canary ? "canary" : "range" };
   }
-  // The Canary manifest is authoritative because commit hashes don't sort by release order.
-  const hasUpdate = (next: string, current: string) => canary ? next !== current : compareVersions(next, current) > 0;
+  // The channel manifest orders development builds with the same base
+  // version. Commit hashes have no chronological order.
+  function hasUpdate(next: string, current: string) {
+    const series = betaSeries(next);
+    if (canary || (series && series === betaSeries(current))) return next !== current;
+    return compareVersions(next, current) > 0;
+  }
   const controller = new AbortController();
   const previewWindow = window as PreviewWindow;
   const { mount, container } = noticeSurface();
