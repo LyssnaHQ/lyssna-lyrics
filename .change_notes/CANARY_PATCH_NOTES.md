@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v2.0.0-fc3538f5
+
+### 🛠️ Fixes
+
+- **TTML Creator** now checks closer to short recording gaps and varies where retries start, helping recover missing audio near the start and end of songs.
+
 ## v2.0.0-59bda4fa
 
 ### ✨ Highlights
