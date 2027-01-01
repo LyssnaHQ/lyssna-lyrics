@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v2.0.0-0013a6fd
+
+### ✨ Highlights
+
+- **Canvas** preloads the next song's video for smoother transitions.
+- **Now Playing** slides more smoothly and keeps artwork and lyrics in place.
+
 ## v2.0.0-472b7250
 
 ### ✨ Highlights
