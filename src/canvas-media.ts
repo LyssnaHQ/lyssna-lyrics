@@ -1,4 +1,5 @@
 import { onAbort } from "./listen";
+import { ignoreFailure } from "./ignore-failure";
 import { fetchSpotifyMedia } from "./spotify-media";
 type Profile = { id: number; file_type: string; video_codec: string; video_height: number; video_bitrate: number };
 type Manifest = {
@@ -38,8 +39,8 @@ export function mediaReady(target: EventTarget, name: string, signal: AbortSigna
   });
 }
 
-export function canStreamCanvas(fileId?: string) {
-  return !!fileId && /^[a-f0-9]{16,80}$/i.test(fileId) && !!globalThis.MediaSource;
+export function canStreamCanvas(fileId?: string): fileId is string {
+  return !!fileId && /^[a-f0-9]{16,80}$/i.test(fileId) && typeof globalThis.MediaSource?.isTypeSupported === "function";
 }
 
 export function videoCanvas(type?: string) {
@@ -61,11 +62,12 @@ export async function playCanvasMedia(video: HTMLVideoElement, fileId: string, s
   const failed = new AbortController();
   const deadline = AbortSignal.any([signal, failed.signal, AbortSignal.timeout(10_000)]);
   const manifest = await getManifest(fileId, deadline, priority);
+  deadline.throwIfAborted();
   const content = manifest.contents?.[0];
-  const base = manifest.base_urls?.[0];
+  const bases = Array.isArray(manifest.base_urls) ? [...new Set(manifest.base_urls.filter(Boolean))] : [];
   const init = manifest.initialization_template;
   const segment = manifest.segment_template;
-  if (!content || !base || !init || !segment) throw new Error("Incomplete Canvas manifest");
+  if (!content || !bases.length || !init || !segment) throw new Error("Incomplete Canvas manifest");
 
   const mime = (profile: Profile) => `video/webm; codecs="${profile.video_codec}"`;
   const profile = content.profiles.filter((item) => item.file_type === "webm" && MediaSource.isTypeSupported(mime(item)))
@@ -74,13 +76,30 @@ export async function playCanvasMedia(video: HTMLVideoElement, fileId: string, s
   const count = Math.ceil((content.end_time_millis - content.start_time_millis) / step);
   if (!profile || !Number.isFinite(count) || count < 1 || count > 60) throw new Error("Canvas format is unavailable");
 
+  let preferred = 0;
   async function chunk(template: string, milliseconds = 0) {
-    const url = new URL(base! + template.replaceAll("{{profile_id}}", String(profile.id))
-      .replaceAll("{{file_type}}", profile.file_type).replaceAll("{{segment_timestamp}}", String(Math.round(milliseconds / 1_000))));
-    if (url.protocol !== "https:" || url.username || url.password) throw new Error("Invalid Canvas media URL");
-    const response = await fetch(url, { signal: deadline, credentials: "omit", priority: priority() });
-    if (!response.ok) throw new Error(`Canvas chunk HTTP ${response.status}`);
-    return response.arrayBuffer();
+    const path = template.replaceAll("{{profile_id}}", String(profile.id))
+      .replaceAll("{{file_type}}", profile.file_type).replaceAll("{{segment_timestamp}}", String(Math.round(milliseconds / 1_000)));
+    // Retry just this segment using Spotify's other locations. Keep the
+    // same deadline and prefer a working alternate for subsequent chunks.
+    const first = preferred;
+    for (let attempt = 0; attempt < bases.length; attempt++) {
+      const index = (first + attempt) % bases.length;
+      try {
+        const url = new URL(bases[index] + path);
+        if (url.protocol !== "https:" || url.username || url.password) continue;
+        const response = await fetch(url, { signal: deadline, credentials: "omit", priority: priority() });
+        if (!response.ok) {
+          void response.body?.cancel().catch(ignoreFailure);
+          continue;
+        }
+        const bytes = await response.arrayBuffer();
+        if (!bytes.byteLength) continue;
+        if (attempt) preferred = index;
+        return bytes;
+      } catch { deadline.throwIfAborted(); }
+    }
+    throw new Error("Canvas segment is unavailable");
   }
 
   // Fetch ahead while the MediaSource opens. Handle every rejection as

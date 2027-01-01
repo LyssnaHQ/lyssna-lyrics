@@ -186,7 +186,7 @@ export function CanvasArtwork<T extends CanvasInfo | ReadyMotionCover>({ info, c
         playDirect(url);
       }, fail);
     }
-    if (fileId) {
+    if (canStreamCanvas(fileId)) {
       video.addEventListener("error", useDirect);
       // A queued source can become visible between chunks. Change priority
       // for subsequent requests without restarting the decoder.
