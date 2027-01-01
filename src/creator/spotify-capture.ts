@@ -53,6 +53,8 @@ const silentPlaybackLimitMs = 8000;
 const retryMessage = "Checking missing audio. Playback may jump back to retry.";
 const retryFailedMessage = "Some audio is still missing. Use Skip to missing to try again.";
 const dropoutMessage = "Possible audio dropout. Use Skip to missing to record the gap again.";
+const pausedMessage = "Recording paused. Press Play to record.";
+const preparingMessage = "Preparing recording.";
 const visualiserInterval = 20;
 const seekSettlingMs = 160;
 // Spotify's confirmed pause position can trail its extrapolated clock.
@@ -332,20 +334,23 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
     let untrack: (() => void) | undefined;
     const startUri = host.trackUri();
     const startPosition = host.position();
-    const startControl = startUri && Number.isFinite(startPosition) && startPosition >= 0 ? {
-      uri: startUri, position: Math.round(startPosition), wasPlaying: host.playing() && !host.paused(),
-      pauseIssued: false, paused: false, armed: false, restoreIssued: false,
-    } : undefined;
-    async function restoreStartPlayback() {
-      if (!startControl?.wasPlaying || !startControl.pauseIssued || startControl.restoreIssued) return;
-      startControl.restoreIssued = true;
-      // The pause command can land after stop runs. Wait for it on this track
-      // before restoring the playback state the user had before recording.
-      for (let wait = 0; wait < 200 && host.trackUri() === startControl.uri &&
+    const wasPlaying = !!startUri && Number.isFinite(startPosition) && startPosition >= 0 && host.playing() && !host.paused();
+    let pauseIssued = false;
+    let restoringPlayback: Promise<void> | undefined;
+    function restoreStartPlayback(ready = false) {
+      return restoringPlayback ??= resumeSetupPause(ready).catch(ignoreFailure);
+    }
+    async function resumeSetupPause(ready: boolean) {
+      if (!pauseIssued) return;
+      // Only cancellation can race the initial pause. Once ready, respect
+      // any playback the user already started while the picker was open.
+      for (let wait = 0; !ready && wait < 200 && host.trackUri() === startUri &&
           host.playing() && !host.paused(); wait++)
         await new Promise<void>(resolve => view.setTimeout(resolve, 10));
-      if (host.trackUri() === startControl.uri && host.paused())
-        await host.toggleIf(() => host.trackUri() === startControl.uri && host.paused());
+      const stillPaused = () => host.trackUri() === startUri && host.paused();
+      if (!stillPaused()) return;
+      if (ready) await host.seek(Math.round(startPosition), () => session === active && stillPaused()).catch(ignoreFailure);
+      await host.toggleIf(stillPaused);
     }
     const recordingCleared = (event: Event) => {
       playlist.stop();
@@ -377,7 +382,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
       view.removeEventListener(savedAudioCleared, recordingCleared);
       view.removeEventListener("pagehide", leaving);
       // A cancelled or failed start must not leave playback paused.
-      void restoreStartPlayback();
+      const playback = restoreStartPlayback();
       const restoring = route?.stop();
       route = undefined;
       stopDeviceWatch();
@@ -399,7 +404,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
         return flushReplay();
       };
       const saved = finishing ? finishing.then(finish, finish) : finish();
-      stopping = stoppingSession = Promise.all([saved, restoring]).then(() => {}).finally(() => {
+      stopping = stoppingSession = Promise.all([saved, restoring, playback]).then(() => {}).finally(() => {
         recordings.resetRepairs();
         untrack?.();
         stoppingSession = undefined;
@@ -424,18 +429,17 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
         await stop(localPlaybackMessage);
         return;
       }
-      if (startControl?.wasPlaying) {
-        startControl.pauseIssued = true;
-        await host.toggleIf(() => host.trackUri() === startControl.uri && host.playing() && !host.paused());
-        for (let wait = 0; wait < 100 && host.playing() && !host.paused() && session === active; wait++)
+      if (wasPlaying) {
+        await host.toggleIf(() => {
+          if (session !== active || host.trackUri() !== startUri || !host.playing() || host.paused()) return false;
+          pauseIssued = true;
+          return true;
+        });
+        for (let wait = 0; pauseIssued && wait < 100 && host.playing() && !host.paused() && session === active; wait++)
           await new Promise<void>(resolve => view.setTimeout(resolve, 10));
-        if (session !== active) {
-          await restoreStartPlayback();
-          return;
-        }
-        startControl.paused = host.paused() || !host.playing();
+        if (session !== active) return;
         logDiagnostic?.("creator", "capture-arming", {
-          positionMs: startControl.position, paused: startControl.paused, wasPlaying: startControl.wasPlaying,
+          positionMs: startPosition, paused: host.paused(), wasPlaying, pauseIssued,
         });
       }
       // Capture Spotify's normal output before the share picker can change it.
@@ -555,7 +559,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
         }
       };
       setStatus("live");
-      setMessage(startControl ? "Preparing recording. Playback will start when capture is ready." : "");
+      setMessage(preparingMessage);
       function musicTrackUri() {
         if (!recordingAllowed || !volume || usingLocalAudio || host.djNarrating()) return;
         if (syncProcessing && (!route?.locked() || volume < recordingVolume - 0.0001)) return;
@@ -1025,9 +1029,11 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
           setMessage("This client couldn't start audio recording. Live visualizer only.");
         };
         source.connect(node).connect(output).connect(audioContext.destination);
+        const playbackMessage = () => recordingAllowed && !usingLocalAudio && host.paused() ? pausedMessage : "";
         const syncWorklet = (checkVolume = false) => {
           // The volume event can be missing even after a successful lock.
           if (checkVolume === true) updateCaptureVolume(host.volume());
+          if (!state.message || state.message === pausedMessage) setMessage(playbackMessage());
           syncRecordingTrack();
           return captureClock();
         };
@@ -1036,21 +1042,12 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
         const stopInput = input.watch();
         stopWatching = () => { stopInput(); stopControls(); };
         syncWorklet(true);
-        if (startControl && !startControl.armed && session === active && host.trackUri() === startControl.uri) {
-          startControl.armed = true;
-          await host.seek(startControl.position).catch(ignoreFailure);
-          if (session !== active) return;
-          if (host.trackUri() === startControl.uri) {
-            startControl.restoreIssued = true;
-            await host.toggleIf(() => host.trackUri() === startControl.uri && host.paused());
-            if (session !== active) return;
-            logDiagnostic?.("creator", "capture-armed", {
-              positionMs: startControl.position, playing: host.playing() && !host.paused(),
-            });
-            setMessage("");
-          }
-        }
+        await restoreStartPlayback(true);
         if (session !== active) return;
+        logDiagnostic?.("creator", "capture-armed", {
+          positionMs: host.position(), playing: host.playing() && !host.paused(),
+        });
+        if (state.message === preparingMessage) setMessage(playbackMessage());
         timer = view.setInterval(() => {
           const clock = syncWorklet(true);
           if (!diagnosticLoggingEnabled() || queuedAudio || reportedStall) return;
@@ -1070,6 +1067,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
         }, 250);
       } catch {
         if (session === active) {
+          void restoreStartPlayback(true);
           stopWatching?.();
           stopWatching = undefined;
           syncProcessing = undefined;
