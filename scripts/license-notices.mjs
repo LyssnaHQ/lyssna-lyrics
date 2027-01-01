@@ -10,7 +10,6 @@ const files = [
   "vendor/dictionary-en-4.0.0/LICENSE",
   "vendor/nspell-2.1.5/LICENSE",
   "vendor/openh264-kmp-1.0.1-fixed.2.7.0/LICENSE",
-  "vendor/compromise-speech/LICENSE",
   "src/fonts/Inter-OFL.txt",
   "src/fonts/Vazirmatn-OFL.txt",
   "src/fonts/NotoSansCJK-OFL.txt",

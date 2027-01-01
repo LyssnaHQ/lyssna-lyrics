@@ -71,8 +71,8 @@ export {
   appendWords, deletePicked, duplicateLine, editUnit, insertBlankLine,
   insertLineCopies, removeLine, removeLines, replaceMatching,
 } from "./text-edits";
-export { adjustSplit, mergeNext, mergeSegments, splitDetails, splitMatching, splitUnit } from "./unit-splits";
-export { romajiSyllables, sameReadings, setUnitRoman, splitReadings } from "./reading-edits";
+export { adjustSplit, mergeNext, mergeSegments, splitDetails, splitMatching, splitUnit, suggestUnitSplit } from "./unit-splits";
+export { sameReadings, setUnitRoman, splitReadings } from "./reading-edits";
 export { toLyrics } from "./preview-lyrics";
 export { lyricsDifferForPreview } from "./preview-changes";
 export {

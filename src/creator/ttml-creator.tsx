@@ -168,6 +168,7 @@ import {
   setLineText,
   fixSplits,
   splitAllWords,
+  suggestUnitSplit,
   splitJapanese,
   splitMatching,
   replaceMatching,
@@ -247,7 +248,8 @@ import {
 } from "./ttml-saves";
 import { SelectionToolbar } from "./selection-toolbar";
 import { type SaveList, SavesDialog } from "./ttml-saves-dialog";
-import { SPLITS_KEY, cutAt, fitSplitToTiming, readLearnedSplits, suggestSplit } from "./ttml-syllables";
+import { cutAt, fitSplitToTiming } from "./ttml-syllables";
+import { subscribeSyllables, syllableGuide } from "./syllable-guide";
 import {
   type MenuAction,
   type SplitChoice,
@@ -450,13 +452,10 @@ export function TtmlCreator({
   const [joinedLines] = useState(() => new WeakSet<CreatorLine | CreatorLine[]>());
   const joinWords = useCallback((input: CreatorLine[], previous?: CreatorLine[]) =>
     joinEnabled.current ? joinHyphenated(input, joinedLines, previous) : input, [joinedLines]);
-  const [learned, setLearned] = useState(readLearnedSplits);
+  useSyncExternalStore(subscribeSyllables, syllableGuide);
   const [assist, setAssist] = useState<DraftAssist>();
   const record = useCallback((features: DraftAssist["features"], page?: DraftAssist["genius"]) =>
     setAssist(previous => recordAssist(previous, features, page)), []);
-  const splitSyllables = useCallback((draft: CreatorLine[]) =>
-    splitAllWords(draft, learned),
-  [learned]);
   const { matchFor, fetchGenius, clearLyrics } = useGeniusRequests(host, playing?.uri, localIsrc);
   useEffect(() => {
     if (!track && playing) setTrack(playing);
@@ -505,14 +504,14 @@ export function TtmlCreator({
     if (automationPaused || !autoSplit || reviewing || draftPreview || !initial || initial.stored ||
         initial.uri !== track?.uri || initial.lines.length || linesRef.current.length) return draft;
     try {
-      const next = splitSyllables(draft);
+      const next = splitAllWords(draft);
       if (next !== draft) record(["auto_split"]);
       return next;
     } catch (error) {
       console.error("[Lyssna Lyrics] Could not split syllables:", error);
       return draft;
     }
-  }, [automationPaused, autoSplit, reviewing, draftPreview, track?.uri, splitSyllables, joinWords]);
+  }, [automationPaused, autoSplit, reviewing, draftPreview, track?.uri, joinWords]);
   const [romanizationMode, setRomanizationMode] = useState<LanguageMode>(() => {
     const mode = tryReadLocal(creatorRomanizationKey);
     return mode === "inline" || mode === "replace" ? mode : "off";
@@ -1343,7 +1342,7 @@ export function TtmlCreator({
     setCursor((cursor) => clampCursor(next, cursor));
   }, [lines, setLines]);
   const splitDraft = (japanese = false) => {
-    const next = japanese ? splitJapanese(lines) : splitSyllables(lines);
+    const next = japanese ? splitJapanese(lines) : splitAllWords(lines);
     if (next === lines) {
       notify(japanese ? "No Japanese words to split per symbol." : "No words to split into syllables.");
       return;
@@ -1353,7 +1352,7 @@ export function TtmlCreator({
     notify(japanese ? "Split Japanese words per symbol." : "Split words into syllables.");
   };
   const fixDraftSplits = () => {
-    const { lines: fixed, count } = fixSplits(lines, learned);
+    const { lines: fixed, count } = fixSplits(lines);
     if (!count) {
       notify("No splits to fix.");
       return;
@@ -1694,7 +1693,7 @@ export function TtmlCreator({
       { icon: Play, label: "Play from this word", disabled: unit.start === undefined, run: () => playUnit(at) },
       { icon: TimerOff, label: "Clear word timing", run: () => setLines(clearTiming(lines, at)) },
     ], ...(joins.length ? [joins] : []), insertActions(at.line), ...commentActions(at.line, at.unit)];
-    const suggestion = suggestSplit(unit.text, learned, unit);
+    const suggestion = fitSplitToTiming(unit.text, suggestUnitSplit(line.units, at.unit), unit);
     return [
       [
         ...moveToPlayhead(at.line),
@@ -1703,14 +1702,13 @@ export function TtmlCreator({
         }] : []),
         { icon: Scissors, label: "Split word…", run: () => syncRoman && unit.roman ? setSplittingReading(at) : setSplitting(at) },
         ...(!syncRoman && unit.roman ? [{ icon: Scissors, label: "Split reading…", run: () => setSplittingReading(at) }] : []),
-        {
+        ...(suggestion.length ? [{
           icon: Wand2, label: "Auto-segment word",
-          disabled: !suggestion.length,
           run: () => {
             record(["auto_split"]);
             restructure(splitUnit(lines, at, cutAt(unit.text, suggestion)));
           },
-        },
+        }] : []),
         {
           icon: Replace, label: "Replace word…",
           run: () => setReplacing(at),
@@ -1768,11 +1766,6 @@ export function TtmlCreator({
     const unit = lines[at.line]?.units[at.unit];
     setSplitting(null);
     if (!unit) return;
-    if (choice.learned) {
-      const next = { ...learned, [choice.learned.key]: choice.learned.offsets };
-      setLearned(next);
-      saveCreatorPreference(SPLITS_KEY, JSON.stringify(next));
-    }
     if (choice.automatic) record(["auto_split"]);
     if (at.adjust) {
       restructure(adjustSplit(lines, at, choice.offsets));
@@ -1785,8 +1778,8 @@ export function TtmlCreator({
         ? splitMatching(
             lines,
             unit.text,
-            (match) => cutAt(match.text, choice.automatic
-              ? fitSplitToTiming(match.text, choice.automatic, match)
+            (match, units, index) => cutAt(match.text, choice.automatic
+              ? fitSplitToTiming(match.text, suggestUnitSplit(units, index), match)
               : choice.offsets),
             choice.ignoreCase,
           )
@@ -1894,7 +1887,7 @@ export function TtmlCreator({
       return;
     }
     const joined = automation.hyphens ? joinHyphenated(input) : input;
-    const prepared = autoSplit ? splitSyllables(joined) : joined;
+    const prepared = autoSplit ? splitAllWords(joined) : joined;
     if (prepared !== joined) record(["auto_split"]);
     if (seed) {
       setAppleOriginal(seed.appleOriginal);
@@ -2981,14 +2974,14 @@ export function TtmlCreator({
         onClick={() => setTranslatePrompt(true)} title="Fill missing English translations using Genius and Google Translate">
         <Languages size={15} />{translating ? "Translating..." : "Auto translate"}
       </button>}
-      {showShortcut("split") && <button onClick={() => splitDraft()} title="Split whole words using their timing, the syllable dictionary and your saved splits. Very fast words stay whole.">
+      {showShortcut("split") && <button onClick={() => splitDraft()} title="Split words using the Lyssna dictionary. Words with no entry or too little time stay whole.">
         <Wand2 size={15} /> Split all syllables
       </button>}
       {showShortcut("japanese") && rowTiming.hasJapanese && <button onClick={() => splitDraft(true)} title="Split Japanese by symbol while preserving small kana, long vowels, and word readings">
         <Languages size={15} /> Split Japanese per symbol
       </button>}
       {showFixSplits && <button type="button" disabled={!lines.length} onClick={fixDraftSplits}
-        title="Correct existing splits using saved splits, the dictionary and speech suggestions. Whole words stay intact.">
+        title="Match existing splits to the Lyssna dictionary while keeping the original timing.">
         <Scissors size={15} /> {fixSplitsLabel}
       </button>}
     </>;
@@ -4010,12 +4003,6 @@ export function TtmlCreator({
           adjust={splitting.adjust}
           units={lines[splitting.line].units}
           index={splitting.unit}
-          learned={learned}
-          onForget={(key) => {
-            const { [key]: _forgotten, ...next } = learned;
-            setLearned(next);
-            saveCreatorPreference(SPLITS_KEY, JSON.stringify(next));
-          }}
           onClose={() => setSplitting(null)}
           onConfirm={(choice) => confirmSplit(splitting, choice)}
         />
@@ -4064,11 +4051,6 @@ export function TtmlCreator({
           onPrimaryShare={value => {
             setPrimaryShare(value);
             saveCreatorPreference(PRIMARY_SHARE_KEY, value === defaultPrimaryShare ? null : String(value));
-          }}
-          learnedCount={Object.keys(learned).length}
-          onForgetSplits={() => {
-            saveCreatorPreference(SPLITS_KEY, null);
-            setLearned({});
           }}
           timingAssistance={timingAssistance}
           onTimingAssistance={changeTimingAssistance}

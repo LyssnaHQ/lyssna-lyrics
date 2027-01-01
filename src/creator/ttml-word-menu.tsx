@@ -1,5 +1,4 @@
 import { isBoolean } from "../value-types";
-import { codePointCount } from "../code-points";
 import { focusFirstButton, focusWithoutScroll } from "../focus";
 import { readLocalJson, writeLocalJson } from "../local-storage";
 import { listen, preventDefault, stopPropagation } from "../listen";
@@ -12,8 +11,8 @@ import { cachedLyssnaProfile, lyssnaAccountRequest, lyssnaNeedsStaffAccess, subs
 import { readActAs, subscribeActAs } from "../lyssna-act-as";
 import { consumeProblem, lyssnaResponseError } from "../lyssna-api";
 import { syllableGuide } from "./syllable-guide";
-import { type LearnedSplits, cutAt, fitSplitToTiming, learnedKey, learnFrom, normalizeApostrophes, suggestSplit } from "./ttml-syllables";
-import { type CreatorUnit, romajiSyllables, splitDetails, wordDirection } from "./ttml-creator-model";
+import { cutAt, dictionaryToken, fitSplitToTiming, suggestSplit } from "./ttml-syllables";
+import { type CreatorUnit, splitDetails, suggestUnitSplit, wordDirection } from "./ttml-creator-model";
 
 type SingerChoice = { label: string; checked: boolean; run: () => void };
 export type MenuAction = {
@@ -41,6 +40,7 @@ export function WordMenu({
   const submenu = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState<{ label: string; trigger: HTMLButtonElement; focus: boolean }>();
   const choices = open && groups.flat().find(action => action.label === open.label)?.submenu;
+  const actionCount = groups.reduce((total, group) => total + group.length, 0);
   const [place, setPlace] = useState({ left: x, top: y });
   useLayoutEffect(() => {
     const box = element.current?.getBoundingClientRect();
@@ -49,7 +49,7 @@ export function WordMenu({
       left: Math.max(8, Math.min(x, window.innerWidth - box.width - 8)),
       top: Math.max(8, Math.min(y, window.innerHeight - box.height - 8)),
     });
-  }, [window, x, y]);
+  }, [window, x, y, actionCount]);
   useLayoutEffect(() => {
     const panel = submenu.current;
     const menu = element.current?.getBoundingClientRect();
@@ -153,10 +153,9 @@ function saveChoices(key: string, choices: Record<string, boolean>) {
 
 export interface SplitChoice {
   offsets: number[];
-  automatic?: number[];
+  automatic: boolean;
   applyAll: boolean;
   ignoreCase: boolean;
-  learned?: { key: string; offsets: number[] };
 }
 
 export interface ReplaceChoice {
@@ -259,6 +258,14 @@ function dictionaryModerator() {
     ? profile.id : undefined;
 }
 
+// Keep manual edits fixed while a dictionary refresh updates automatic choices.
+// If the entry disappears, restore the draft's original boundaries.
+function useSplitPoints(suggestion: number[], original?: number[]) {
+  const [manual, setOffsets] = useState(() => original && new Set(original));
+  const offsets = manual ?? new Set(suggestion.length ? suggestion : original);
+  return { offsets, setOffsets };
+}
+
 function SplitPoints({ word, cuts, onChange, disabled }: {
   word: string; cuts: Set<number>; onChange(cuts: Set<number>): void; disabled?: boolean;
 }) {
@@ -293,9 +300,7 @@ function SharedSplit({ account, word, initial, onBack, onSaved }: {
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
   const parts = cutAt(word, [...cuts]);
-  const entry = syllableGuide().dictionary[word];
-  let at = 0;
-  const current = entry === undefined ? undefined : cutAt(word, (Array.isArray(entry) ? entry : [entry]).map(n => at += n));
+  const current = syllableGuide().dictionary[word] === undefined ? undefined : cutAt(word, suggestSplit(word));
   const save = async () => {
     if (saving || saved || dictionaryModerator() !== account || readActAs()) return;
     setSaving(true);
@@ -322,7 +327,7 @@ function SharedSplit({ account, word, initial, onBack, onSaved }: {
   return <>
     <h3>Shared syllable dictionary</h3>
     <p className="ttml-dialog-note"><Info size={16} />
-      Changes apply to everyone using Lyssna. This does not edit your draft or personal splits.</p>
+      Changes apply to everyone using Lyssna. Your draft stays unchanged.</p>
     <SplitPoints word={word} cuts={cuts} onChange={setCuts} disabled={saving || saved} />
     {saved ? <p role="status">Saved <strong>{parts.join("/")}</strong> for everyone.</p> : <>
       <div className="ttml-dialog-row">
@@ -347,16 +352,12 @@ export function SplitDialog({
   adjust = false,
   units,
   index,
-  learned,
-  onForget,
   onConfirm,
   onClose,
 }: {
   adjust?: boolean;
   units: CreatorUnit[];
   index: number;
-  learned: LearnedSplits;
-  onForget: (key: string) => void;
   onConfirm: (choice: SplitChoice) => void;
   onClose: () => void;
 }) {
@@ -366,51 +367,33 @@ export function SplitDialog({
   const details = splitDetails(units, index);
   const { start, end } = details;
   const whole = details.word.text;
-  const sharedKey = normalizeApostrophes(learnedKey(whole));
+  const token = dictionaryToken(whole);
+  const sharedKey = token.key;
   const canShare = moderator && !acting && sharedKey.length <= 40 && /^[a-z]+(?:'[a-z]+)*$/.test(sharedKey);
   const unit = adjust ? details.word : units[index];
   const word = unit.text;
-  const key = learnedKey(word);
-  const [full, setFull] = useState(() => suggestSplit(word, learned));
+  const full = adjust ? suggestSplit(whole) : suggestUnitSplit(units, index);
   const suggestion = fitSplitToTiming(word, full, unit);
-  const [offsets, setOffsets] = useState<Set<number>>(
-    () => new Set(adjust ? details.cuts : suggestion),
-  );
+  const { offsets, setOffsets } = useSplitPoints(suggestion, adjust ? details.cuts : undefined);
   const [options, setOptions] = useState(() =>
     loadChoices(SPLIT_KEY, {
       applyAll: false,
-      remember: true,
       ignoreCase: true,
     }),
   );
-  const suggested =
+  const suggested = suggestion.length > 0 &&
     offsets.size === suggestion.length &&
     suggestion.every((at) => offsets.has(at));
   const update = (patch: Partial<typeof options>) =>
     setOptions((current) => ({ ...current, ...patch }));
   const confirm = () => {
     const list = [...offsets].sort((a, b) => a - b);
-    let custom: SplitChoice["learned"];
-    if (options.remember) {
-      // Compare full rules so a short word's timing never becomes a saved override.
-      const saved = learned[key];
-      const defaults = suggestSplit(word, {});
-      const choice = learnFrom(word, suggested ? full : list);
-      const matches = (cuts: number[]) => cuts.length === choice.offsets.length &&
-        cuts.every((cut, index) => cut === choice.offsets[index]);
-      if (matches(learnFrom(word, defaults).offsets)) {
-        if (Array.isArray(saved)) onForget(key);
-      } else if (!Array.isArray(saved) || !matches(saved)) {
-        custom = choice;
-      }
-    }
     saveChoices(SPLIT_KEY, options);
     onConfirm({
       offsets: list,
-      automatic: suggested ? full : undefined,
+      automatic: suggested,
       applyAll: !adjust && options.applyAll,
       ignoreCase: options.ignoreCase,
-      learned: custom,
     });
   };
   useDialogEscape(onClose);
@@ -425,10 +408,7 @@ export function SplitDialog({
       >
         {canShare && shared?.account === moderator ? <SharedSplit account={moderator} word={sharedKey} initial={shared.cuts}
           onBack={() => setShared(undefined)} onSaved={() => {
-            if (end - start !== 1 || Array.isArray(learned[key])) return;
-            const next = suggestSplit(word, {});
-            setFull(next);
-            setOffsets(new Set(fitSplitToTiming(word, next, unit)));
+            if (end - start === 1) setOffsets(undefined);
           }} /> : <>
         <h3>{adjust ? "Adjust split" : "Split word"}</h3>
         <p className="ttml-dialog-note">
@@ -441,39 +421,21 @@ export function SplitDialog({
             : "After splitting, the new syllables evenly divide the original word's start and end time."}
         </p>
         <SplitPoints word={word} cuts={offsets} onChange={setOffsets} />
-        <div className="ttml-dialog-row end">
+        {(canShare || suggestion.length > 0) && <div className="ttml-dialog-row end">
           {canShare && <button type="button" onClick={() => {
-            let at = 0;
             const cuts = adjust || end - start === 1 ? suggested ? full : [...offsets].sort((a, b) => a - b)
-              : units.slice(start, end - 1).map(part => at += codePointCount(part.text));
-            setShared({ account: moderator, cuts: learnFrom(whole, cuts).offsets });
+              : details.cuts;
+            setShared({ account: moderator, cuts: cuts.filter(at => at > token.start && at < token.end)
+              .map(at => at - token.start) });
           }}><BookOpen size={15} /> Shared dictionary</button>}
-          <button
-            disabled={!suggestion.length || suggested}
-            onClick={() => setOffsets(new Set(suggestion))}
-            title={
-              suggestion.length
-                ? "Fill in the suggested syllable splits"
-                : full.length ? "Too fast for an automatic split" : "No syllable split found for this word"
-            }
+          {suggestion.length > 0 && <button
+            disabled={suggested}
+            onClick={() => setOffsets(undefined)}
+            title="Use splits from the Lyssna dictionary"
           >
             Syllable split
-          </button>
-          {Array.isArray(learned[key]) && (
-            <button
-              type="button"
-              title="Stop suggesting the split you saved for this word"
-              onClick={() => {
-                onForget(key);
-                const fresh = suggestSplit(word, {});
-                setFull(fresh);
-                setOffsets(new Set(fitSplitToTiming(word, fresh, unit)));
-              }}
-            >
-              Forget split
-            </button>
-          )}
-        </div>
+          </button>}
+        </div>}
         {!adjust && <label className="ttml-check">
           <input
             type="checkbox"
@@ -482,14 +444,6 @@ export function SplitDialog({
           />
           {suggested ? "Split all identical words using each word's timing" : "Apply this split to all identical words"}
         </label>}
-        <label className="ttml-check">
-          <input
-            type="checkbox"
-            checked={options.remember}
-            onChange={(event) => update({ remember: event.target.checked })}
-          />
-          Remember custom splits
-        </label>
         {!adjust && <label className={`ttml-check${options.applyAll ? "" : " off"}`}>
           <input
             type="checkbox"
@@ -532,16 +486,17 @@ export function ReadingSplitDialog({
 }) {
   const [everywhere, setEverywhere] = useState(true);
   const chars = Array.from(reading.replace(/\|/g, ""));
-  const [offsets, setOffsets] = useState<Set<number>>(() => {
-    const given = new Set<number>();
+  const [original] = useState(() => {
+    const given: number[] = [];
     let at = 0;
     for (const char of reading) {
-      if (char === "|") given.add(at);
+      if (char === "|") given.push(at);
       else at++;
     }
     return given;
   });
-  const suggestion = romajiSyllables(chars.join(""));
+  const suggestion = suggestSplit(chars.join(""));
+  const { offsets, setOffsets } = useSplitPoints(suggestion, original);
 
   const confirm = () =>
     onConfirm(
@@ -566,13 +521,12 @@ export function ReadingSplitDialog({
         </p>
         <SplitPoints word={chars.join("")} cuts={offsets} onChange={setOffsets} />
         <div className="ttml-dialog-row end">
-          <button
-            disabled={!suggestion.length}
-            onClick={() => setOffsets(new Set(suggestion))}
-            title="Split where each syllable starts"
+          {suggestion.length > 0 && <button
+            onClick={() => setOffsets(undefined)}
+            title="Use splits from the Lyssna dictionary"
           >
             Syllable split
-          </button>
+          </button>}
           <button
             disabled={!offsets.size}
             onClick={() => setOffsets(new Set())}

@@ -93,25 +93,32 @@ export function supportedPreferences(cloud: SettingsRecord): SettingsRecord {
     result.lyrics_animator = Object.fromEntries(Object.entries(cloud.lyrics_animator)
       .filter(([key]) => ["preset", "detail", "custom", "saved", "selected"].includes(key)));
   }
-  const creator: SettingsRecord = {};
-  if (isRecord(cloud.creator)) {
-    for (const { group, child } of creatorFields()) {
-      const value = cloud.creator[group];
-      if (!child) creator[group] = value;
-      else if (isRecord(value)) ((creator[group] ??= {}) as SettingsRecord)[child] = value[child];
-    }
-    const options: Record<string, readonly string[]> = {
-      keys: KEY_ACTIONS,
-      split_options: ["applyAll", "remember", "ignoreCase"],
-      replace_options: ["replaceAll", "matchCase"],
-    };
-    for (const [key, ids] of Object.entries(options)) {
-      const map = creator[key];
-      if (isRecord(map)) creator[key] = Object.fromEntries(Object.entries(map).filter(([id]) => ids.includes(id)));
-    }
-  }
-  result.creator = creator;
+  result.creator = supportedCreator(cloud.creator);
   return result;
+}
+
+// Filter before comparing snapshots. An older client's fields must never
+// become deletions when a newer client stops syncing them.
+export function supportedCreator(source: unknown): SettingsRecord {
+  const creator: SettingsRecord = {};
+  if (!isRecord(source)) return creator;
+  for (const { group, child } of creatorFields()) {
+    if (!Object.hasOwn(source, group)) continue;
+    const value = source[group];
+    if (!child) creator[group] = value;
+    else if (isRecord(value) && Object.hasOwn(value, child))
+      ((creator[group] ??= {}) as SettingsRecord)[child] = value[child];
+  }
+  const options: Record<string, readonly string[]> = {
+    keys: KEY_ACTIONS,
+    split_options: ["applyAll", "ignoreCase"],
+    replace_options: ["replaceAll", "matchCase"],
+  };
+  for (const [key, ids] of Object.entries(options)) {
+    const map = creator[key];
+    if (isRecord(map)) creator[key] = Object.fromEntries(Object.entries(map).filter(([id]) => ids.includes(id)));
+  }
+  return creator;
 }
 
 function creatorValues(cloud?: SettingsRecord) {
@@ -142,7 +149,7 @@ export const cloudDefaults = { ...pluginValues(defaults), lyrics_animator: { cus
 
 export function localPreferences(): SettingsRecord {
   const values = pluginValues(readSettings());
-  values.creator = creatorValues();
+  values.creator = supportedCreator(creatorValues());
   return values;
 }
 
@@ -161,6 +168,6 @@ export function applyPreferences(cloud: SettingsRecord) {
       }
     } else target[key] = value;
   }
-  creatorValues(isRecord(cloud.creator) ? cloud.creator : {});
+  creatorValues(supportedCreator(cloud.creator));
   if (JSON.stringify(current) !== JSON.stringify(next)) saveSettings(next);
 }

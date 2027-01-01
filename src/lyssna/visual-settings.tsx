@@ -267,7 +267,7 @@ export function visualSections(settings: Settings, onSettings: (patch: Partial<S
             disabled={!trackId} canReset={offset !== 0} onChange={changeSongOffset} onReset={() => changeSongOffset(0)} />
         </SettingRow>,
         <SettingRow key="experimental_word_sync" label="Experimental word sync"
-          help="Estimate timing for line-synced or plain lyrics. Syllables uses TTML Creator's split guide for Spotify, LRCLIB, Apple Music and lrc.red."
+          help="Estimate timing for line-synced or plain lyrics. Syllables uses the Lyssna dictionary for Spotify, LRCLIB, Apple Music and lrc.red."
           keywords="word timing estimate split syllables">
           <Dropdown className="settings-select" aria-label="Experimental word sync"
             value={!settings.experimental_word_sync ? "off" : settings.estimate_syllables ? "syllables" : "words"}
@@ -281,7 +281,7 @@ export function visualSections(settings: Settings, onSettings: (patch: Partial<S
         (settings.experimental_word_sync && settings.estimate_syllables || includeDependentRows) ? flag(
           "split_existing_words",
           "Auto split syllables on existing word syncs",
-          "Split whole or partially split words and correct misplaced syllable breaks during playback for Apple Music, lrc.red and LRCLIB. Lyssna and Unison syncs keep their original syllables.",
+          "Use the Lyssna dictionary to split words and correct syllable breaks during playback for Apple Music, lrc.red and LRCLIB. Lyssna and Unison syncs keep their original syllables.",
           "experimental word sync syllables",
         ) : null,
         flag(

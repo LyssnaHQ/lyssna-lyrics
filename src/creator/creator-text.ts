@@ -3,7 +3,7 @@ import { lyricDirection } from "../lyssna/text-direction";
 import { lineTimingOnly } from "./line-timing";
 import type { CreatorLine, CreatorUnit } from "./ttml-creator-model";
 import { bareSongPart, normalizeSongPart, songSection, type SongSection } from "./song-parts";
-import { plainDraftWords, repeatedPieces, symbolPieces } from "./ttml-syllables";
+import { plainDraftWords, symbolPieces } from "./ttml-syllables";
 
 /** "eigh-" runs straight on into the next word, with no space. */
 export const runsOn = (text: string) => text.endsWith("-") && /[\p{L}\p{N}’']-$/u.test(text);
@@ -94,7 +94,7 @@ export function textUnits(body: string, editing: boolean, cache?: DraftCache) {
 }
 
 function splitDraftWords(words: string[], editing: boolean, splits?: Map<string, string[]>) {
-  if (words.length === 1 && !/[|-]/.test(words[0])) {
+  if (words.length === 1 && !words[0].includes("|")) {
     return symbolPieces(words[0], splits).map((text, i) => ({ text, joined: i > 0 }));
   }
 
@@ -109,11 +109,9 @@ function splitDraftWords(words: string[], editing: boolean, splits?: Map<string,
         joined = true;
         continue;
       }
-      for (const piece of symbolPieces(part, splits)) {
-        for (const text of repeatedPieces(piece)) {
-          units.push({ text, joined });
-          joined = true;
-        }
+      for (const text of symbolPieces(part, splits)) {
+        units.push({ text, joined });
+        joined = true;
       }
     }
   }

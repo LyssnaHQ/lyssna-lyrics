@@ -2,10 +2,7 @@ import { hasKana } from "./creator-text";
 export { hasKana };
 import type { CreatorLine, CreatorUnit } from "./ttml-creator-model";
 import { divided } from "./unit-splits";
-import {
-  correctIng, correctedSplit, cutAt, learnedKey, refineBeats, splitSuggestion, suggestSplit, symbolPieces,
-  type LearnedSplits, type SplitSuggestion,
-} from "./ttml-syllables";
+import { cutAt, recutSplit, refineBeats, suggestSplit, symbolPieces } from "./ttml-syllables";
 
 // Preserve untouched lines and the original draft when there is nothing to split.
 function splitLines(lines: CreatorLine[], split: (units: CreatorUnit[]) => CreatorUnit[]) {
@@ -35,44 +32,37 @@ function expand(units: CreatorUnit[], parts: (unit: CreatorUnit) => string[] | C
 
 // A single source span can contain several words, including the start or end
 // of a word that continues in another span. Separate them before grouping beats.
-function separateWords(unit: CreatorUnit, learned: LearnedSplits) {
-  if (unit.roman || !/\S\s+\S/u.test(unit.text) || Array.isArray(learned[learnedKey(unit.text)])) return;
+function separateWords(unit: CreatorUnit) {
+  if (unit.roman || !/\S\s+\S/u.test(unit.text)) return;
   const words = unit.text.trim().split(/\s+/u);
   if (words.some(word => !/[\p{L}\p{N}]/u.test(word))) return;
   if (unit.start !== undefined && unit.end !== undefined && unit.end - unit.start < words.length) return;
   return words.map(text => ({ text, joined: false }));
 }
 
-/** Refine each timed piece independently, keeping all existing boundaries. */
-export function splitAllWords(
-  lines: CreatorLine[],
-  learned: LearnedSplits,
-): CreatorLine[] {
-  const suggestions = new Map<string, SplitSuggestion>();
+/** Only look up whole words, even when the draft already has several beats. */
+export function splitAllWords(lines: CreatorLine[]): CreatorLine[] {
+  const suggestions = new Map<string, number[]>();
   return splitLines(lines, original => {
-    const input = expand(original, unit => separateWords(unit, learned));
+    const input = expand(original, separateWords);
     let output: CreatorUnit[] | undefined;
     for (let first = 0, end; first < input.length; first = end) {
       end = first + 1;
       while (input[end]?.joined) end++;
       let beats: string[][] | undefined;
-      let keepWord = false;
       if (end > first + 1) {
         const word = input.slice(first, end);
-        const parts = word.map(unit => unit.text);
-        const text = parts.join("");
         if (word.every(unit => unit.text && !unit.roman && unit.sungBy === word[0].sungBy)) {
-          const saved = splitSuggestion(text, learned, suggestions);
-          keepWord = saved.custom;
-          beats = refineBeats(parts, saved.cuts, word);
-        } else keepWord = Array.isArray(learned[learnedKey(text)]);
+          const parts = word.map(unit => unit.text);
+          beats = refineBeats(parts, suggestSplit(parts.join(""), undefined, suggestions), word);
+        }
       }
       for (let i = first; i < end; i++) {
         const unit = input[i];
         let parts = beats?.[i - first];
-        if (!parts && !unit.roman && !keepWord) {
-          const cuts = suggestSplit(unit.text, learned, unit, suggestions);
-          if (cuts.length) parts = cutAt(unit.text, cuts).filter(Boolean);
+        if (end === first + 1 && !unit.roman) {
+          const cuts = suggestSplit(unit.text, unit, suggestions);
+          if (cuts.length) parts = cutAt(unit.text, cuts);
         }
         if (parts && parts.length > 1) {
           output ??= input.slice(0, i);
@@ -87,64 +77,23 @@ export function splitAllWords(
   });
 }
 
-function canMerge(word: CreatorUnit[]) {
-  const untimed = word[0].start === undefined;
-  for (let i = 0; i < word.length; i++) {
-    const { start, end } = word[i];
-    if (untimed) {
-      if (start !== undefined || end !== undefined) return false;
-    } else if (start === undefined || end === undefined || (i > 0 && start !== word[i - 1].end)) return false;
-  }
-  return true;
-}
-
 // Edit a private slice. Unchanged words keep their original units.
-function fixWord(word: CreatorUnit[], learned: LearnedSplits) {
+function fixWord(word: CreatorUnit[]) {
   const original = word[0];
   const text: string[] = [];
   for (const unit of word) {
     if (!unit.text || unit.roman || unit.sungBy !== original.sungBy) return false;
     text.push(unit.text);
   }
-  const parts = correctedSplit(text, learned);
+  const parts = recutSplit(text, suggestSplit(text.join("")));
   if (parts === text) return false;
-  if (parts?.length === 1) {
-    // Don't erase pauses or partial timing work.
-    if (!canMerge(word)) return false;
-    word[0] = { ...original, text: parts[0], end: word.at(-1)!.end };
-    word.length = 1;
-    return true;
+  for (let i = 0; i < parts.length; i++) {
+    if (parts[i] !== text[i]) word[i] = { ...word[i], text: parts[i] };
   }
-  if (parts) {
-    let changed = false;
-    for (let i = 0; i < parts.length; i++) {
-      if (parts[i] === text[i]) continue;
-      word[i] = { ...word[i], text: parts[i] };
-      changed = true;
-    }
-    return changed;
-  }
-
-  const last = word.length - 1;
-  const previous = word[last - 1];
-  const suffix = word[last];
-  const fix = correctIng(previous, suffix);
-  if (!fix) return false;
-  const { stem, shift, consonant } = fix;
-  word[last - 1] = {
-    ...previous,
-    text: stem,
-    end: previous.end === undefined ? undefined : previous.end - shift,
-  };
-  word[last] = {
-    ...suffix,
-    text: consonant + suffix.text,
-    start: suffix.start === undefined ? undefined : suffix.start - shift,
-  };
   return true;
 }
 
-export function fixSplits(lines: CreatorLine[], learned: LearnedSplits) {
+export function fixSplits(lines: CreatorLine[]) {
   let count = 0;
   const next = splitLines(lines, units => {
     let output: CreatorUnit[] | undefined;
@@ -156,7 +105,7 @@ export function fixSplits(lines: CreatorLine[], learned: LearnedSplits) {
         continue;
       }
       const word = units.slice(first, end);
-      if (fixWord(word, learned)) {
+      if (fixWord(word)) {
         output ??= units.slice(0, first);
         count++;
       }

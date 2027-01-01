@@ -2,7 +2,7 @@ import { isNumber, isString } from "./value-types";
 import { createChangeListeners } from "./change-listeners";
 import { cachedParser, readLocal, removeLocal, writeLocalJson } from "./local-storage";
 import { useSyncExternalStore } from "react";
-import { applyPreferences, cloudDefaults, localPreferences, preparePatch, supportedPreferences } from "./cloud-preferences";
+import { applyPreferences, cloudDefaults, localPreferences, preparePatch, supportedCreator, supportedPreferences } from "./cloud-preferences";
 import { cachedLyssnaProfile, lyssnaAccountRequest, lyssnaNeedsSyncAccess, lyssnaSessionIdentity, readLyssnaProfile, subscribeLyssnaAccount } from "./lyssna-account";
 import { readActAs, subscribeActAs } from "./lyssna-act-as";
 import { lyssnaResponseError, responseProblem } from "./lyssna-api";
@@ -17,7 +17,11 @@ type Pairing = { account: string; baseline?: SettingsRecord; rev?: number; retai
 
 const parsePairing = cachedParser((raw: string): Pairing | undefined => {
   const saved = JSON.parse(raw);
-  if (isString(saved?.account)) return saved;
+  if (!isString(saved?.account)) return;
+  for (const snapshot of [saved.baseline, saved.retained]) {
+    if (isRecord(snapshot?.creator)) snapshot.creator = supportedCreator(snapshot.creator);
+  }
+  return saved;
 });
 
 function pairing() {

@@ -1,6 +1,6 @@
 import type { CreatorLine, CreatorUnit, Cursor } from "./ttml-creator-model";
 import { romanParts } from "./line-timing";
-import { cutAt } from "./ttml-syllables";
+import { cutAt, suggestSplit } from "./ttml-syllables";
 import { wordBounds } from "./word-placement";
 
 function replaceUnits(lines: CreatorLine[], index: number, start: number, end: number, parts: CreatorUnit[]) {
@@ -52,15 +52,15 @@ export function splitUnit(
 export function splitMatching(
   lines: CreatorLine[],
   text: string,
-  cut: (unit: CreatorUnit) => string[],
+  cut: (unit: CreatorUnit, units: CreatorUnit[], index: number) => string[],
   ignoreCase: boolean,
 ): CreatorLine[] {
   const target = ignoreCase ? text.toLowerCase() : text;
   return lines.map(line => {
     const units: CreatorUnit[] = [];
-    for (const unit of line.units) {
+    for (const [index, unit] of line.units.entries()) {
       if ((ignoreCase ? unit.text.toLowerCase() : unit.text) === target) {
-        const parts = cut(unit).filter(Boolean);
+        const parts = cut(unit, line.units, index).filter(Boolean);
         if (parts.length > 1) {
           divided(unit, parts, units);
           continue;
@@ -133,6 +133,16 @@ export function splitDetails(units: CreatorUnit[], index: number) {
     cuts.push(offset);
   }
   return { start, end, pieces, cuts, word: mergeUnits(pieces) };
+}
+
+// A beat can also spell an unrelated dictionary word. Project only the
+// full word's boundaries onto the selected beat.
+export function suggestUnitSplit(units: CreatorUnit[], index: number) {
+  if (!units[index].joined && !units[index + 1]?.joined) return suggestSplit(units[index].text);
+  const { start, cuts, word } = splitDetails(units, index);
+  const offset = cuts[index - start - 1] ?? 0;
+  const limit = cuts[index - start] ?? Infinity;
+  return suggestSplit(word.text).filter(at => at > offset && at < limit).map(at => at - offset);
 }
 
 export function adjustSplit(lines: CreatorLine[], at: Cursor, offsets: number[]) {

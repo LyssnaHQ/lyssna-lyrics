@@ -175,8 +175,6 @@ export function CreatorSettingsDialog({
   romanizationDisabled,
   primaryShare,
   onPrimaryShare,
-  learnedCount,
-  onForgetSplits,
   timingAssistance,
   onTimingAssistance,
   keys,
@@ -195,8 +193,6 @@ export function CreatorSettingsDialog({
   romanizationDisabled: boolean;
   primaryShare: number;
   onPrimaryShare: (share: number) => void;
-  learnedCount: number;
-  onForgetSplits: () => void;
   timingAssistance: TimingAssistance;
   onTimingAssistance: (next: TimingAssistance) => void;
   keys: KeyMap;
@@ -208,7 +204,6 @@ export function CreatorSettingsDialog({
     <Toggle label={label} checked={toggles[name]} onChange={on => onToggle(name, on)} />;
   const [start, setStart] = useState(readAutomationStart);
   const [listening, setListening] = useState<KeyAction | null>(null);
-  const [confirmForget, setConfirmForget] = useState(false);
   useEffect(() => {
     if (!listening) return;
     const onKey = (event: KeyboardEvent) => {
@@ -286,7 +281,7 @@ export function CreatorSettingsDialog({
           canReset={primaryShare !== defaultPrimaryShare} onChange={onPrimaryShare} onReset={() => onPrimaryShare(defaultPrimaryShare)} />
       </SettingRow>,
       <SettingRow key="creator-auto-split" label="Auto-split new drafts" keywords="syllables automatic segment words"
-        help="Separate words that share one timing, then split them into syllables when time allows. Opening a saved draft keeps existing splits.">
+        help="Separate words that share one timing, then use the Lyssna dictionary to split words when time allows. Saved drafts keep their existing splits.">
         {toggle("autoSplit", "Auto-split new drafts")}
       </SettingRow>,
       <SettingRow key="auto-detect-bpm" label={autoDetectBpmLabel}
@@ -299,19 +294,6 @@ export function CreatorSettingsDialog({
       </SettingRow>,
     ], false, "automation"],
     ["Settings", "Timing", Timer, [
-      <SettingRow key="creator-forget-splits" label="Remembered splits" keywords="forget all splits clear reset saved syllables dictionary"
-        help={confirmForget
-          ? `Forget saved splits for all ${learnedCount} words on this device? This cannot be undone. Existing drafts stay unchanged.`
-          : `${learnedCount} saved ${learnedCount === 1 ? "word" : "words"} on this device. Forgetting splits restores default suggestions in Creator and playback.`}>
-        {confirmForget ? <>
-          <button type="button" className="pill outline" onClick={() => setConfirmForget(false)}>Cancel</button>
-          <button type="button" className="pill outline" onClick={() => {
-            setConfirmForget(false);
-            onForgetSplits();
-          }}>Confirm</button>
-        </> : <button type="button" className="pill outline" disabled={!learnedCount}
-          onClick={() => setConfirmForget(true)}>Forget all splits</button>}
-      </SettingRow>,
       <SettingRow key="replay-on-double-click" label={replayOnDoubleClickLabel}
         help="While audio is playing, double-click a timed word to replay from one second before it. Turn this off to edit the word while audio keeps playing.">
         {toggle("replayOnDoubleClick", replayOnDoubleClickLabel)}
@@ -337,7 +319,7 @@ export function CreatorSettingsDialog({
         </SettingRow>
       )) : []),
       <SettingRow key="fix-ing-splits" label={fixSplitsLabel}
-        help={'Correct existing splits using saved splits and the dictionary. Speech suggestions can move consonants onto vowel-led syllables without changing timing. The fallback for "ing" can shift the last split up to 50 ms earlier.'}>
+        help="Match existing splits to the Lyssna dictionary. Timing and words without a matching split stay unchanged.">
         {toggle("showFixSplits", fixSplitsLabel)}
       </SettingRow>,
     ]],

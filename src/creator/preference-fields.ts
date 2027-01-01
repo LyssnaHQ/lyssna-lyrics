@@ -21,7 +21,6 @@ export function creatorFields() {
     ["hidden_shortcuts", "unpinned-shortcuts", "json"],
     ["split_options", "split-options", "json"],
     ["replace_options", "replace-options", "json"],
-    ["learned_splits", "splits", "json"],
     ["spectrogram.open", "spectrogram", "flag"],
     ["spectrogram.pitch_gain", "pitch-gain", "json"],
     ...["voice", "gain", "follow", "every_line", "centered", "snap", "zoom", "pitch_scale", "volume_scale",
