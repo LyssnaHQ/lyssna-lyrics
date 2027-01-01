@@ -289,6 +289,7 @@ function startPlugin(host: Host, options: BuildOptions) {
   let mutedPreviewPanel: HTMLElement | undefined;
   let backdrop: PanelSurface | undefined;
   let sidebarCover: string | undefined;
+  let artworkSyncPending = false;
   let opening = false;
   let switchingLyricsView = false;
   let rememberedView = readViewSession();
@@ -360,6 +361,9 @@ function startPlugin(host: Host, options: BuildOptions) {
 
   function setSidebarCover(cover?: string) {
     if (sidebarCover === cover) return;
+    // A change inside the lyrics shadow root needn't mutate the native
+    // panel. Restore or remove its motion slot even when Spotify stays idle.
+    if (!!sidebarCover !== !!cover && showSpotifyMotion && !immersiveLyrics) scheduleArtworkSync();
     sidebarCover = cover;
     sidebarMedia.artwork.sync(findNowPlaying(), cover);
   }
@@ -841,9 +845,16 @@ function startPlugin(host: Host, options: BuildOptions) {
     if (disposed || immersiveLyrics === active) return;
     immersiveLyrics = active;
     slides.setEnabled(slideSidebars && !active);
-    // This can run from a layout effect. Unmount sibling roots after commit.
+    scheduleArtworkSync();
+  }
+  // These changes can share a React commit. Reconcile sibling roots once
+  // after layout effects have settled on their final panel and cover.
+  function scheduleArtworkSync() {
+    if (artworkSyncPending || disposed || unloading) return;
+    artworkSyncPending = true;
     queueMicrotask(() => {
-      if (disposed || unloading || immersiveLyrics !== active) return;
+      artworkSyncPending = false;
+      if (disposed || unloading) return;
       const panel = findNowPlaying();
       syncBackdrop(panel);
       syncSpotifyMotion?.(panel);
@@ -905,6 +916,7 @@ function startPlugin(host: Host, options: BuildOptions) {
         current.classList.toggle("lyssna-npv-expanded-panel", expanded);
         placeNowPlayingPreview(current, container);
         sidebarMedia.sync(current);
+        if (showSpotifyMotion && !immersiveLyrics) scheduleArtworkSync();
       };
       const detach = () => {
         current?.classList.remove("lyssna-npv-expanded-panel", "lyssna-npv-replace-lyrics");
