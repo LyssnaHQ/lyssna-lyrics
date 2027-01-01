@@ -1,27 +1,49 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { watchArtworkQueue } from "./artwork-queue";
+import { createChangeListeners } from "./change-listeners";
 import { useCommittedRef } from "./component-refs";
-import type { Host } from "./host";
+import type { CanvasInfo, Host } from "./host";
 import { watchArtworkColor } from "./lyssna/artwork-color";
 import { canBridgeTrackGap, playbackGapMs } from "./playback";
 import { catalogueTrack } from "./spotify-song";
-import { useCanvas } from "./spotify-artwork";
+import { CanvasArtwork, useCanvas } from "./spotify-artwork";
+
+type Candidate = { from: string; id: string };
+type Staged = { item: Candidate; info: CanvasInfo; video: HTMLVideoElement };
+
+// Publish only committed attachments. The lyrics view reads the matching
+// source when the song changes and only subscribes during a player gap.
+export function createCanvasQueue() {
+  const { subscribe, notify } = createChangeListeners();
+  let staged: Staged | undefined;
+  return {
+    subscribe,
+    read: () => staged,
+    lookup: (id: string) => staged?.item.id === id ? staged.info : undefined,
+    attach(next?: Staged) {
+      staged = next;
+      notify();
+    },
+  };
+}
+
+type AlbumProps = {
+  host: Host; view: Window; trackId?: string; playing: boolean; enabled: boolean;
+  queue: ReturnType<typeof createCanvasQueue>; foreground: ReactNode; children: ReactNode;
+};
 
 /** Keep one paused Canvas in the same view as the playing track. Wait for
  * skips and queue edits to settle before opening another media source. */
-export function useQueuedCanvas(host: Host, view: Window, trackId: string | undefined, playing: boolean, enabled: boolean) {
-  const [queued, setQueued] = useState<{ from: string; id: string }>();
+export function CanvasAlbum({ host, view, trackId, playing, enabled, queue, foreground, children }: AlbumProps) {
+  const [queued, setQueued] = useState<Candidate>();
   const candidate = useCommittedRef(queued);
   // Attaching a hidden video doesn't change the playing view. Only consult
   // the last committed attachment when playback enters a gap, and never
   // carry an older candidate across a simultaneous queue edit.
-  const staged = useRef<{ item: typeof queued; video: HTMLVideoElement } | null>(null);
-  const attach = useCallback((video: HTMLVideoElement | null) => {
-    staged.current = video ? { item: queued, video } : null;
-  }, [queued]);
+  const staged = queue.read();
   // A video already attached here may still be waiting for its manifest or
   // first frame. Keep its current load alive for the same bounded handoff.
-  const gapVideo = !trackId && queued && staged.current?.item === queued ? staged.current.video : null;
+  const gapVideo = !trackId && queued && staged?.item === queued ? staged.video : null;
   // Let sync distinguish an ordinary pause from a pending promotion
   // before dropping a candidate already attached to this view.
   const watching = enabled && (!!queued || (!!trackId && playing));
@@ -51,7 +73,7 @@ export function useQueuedCanvas(host: Host, view: Window, trackId: string | unde
       // The host can advance before React commits the new track. Leave
       // its staged video in place for that first render.
       if (host.trackId() !== from) return;
-      const allowed = queue.allowed();
+      const allowed = watcher.allowed();
       // Never select a new candidate while Spotify has no display item.
       if (!from) {
         if (!allowed || !(gapVideo || stopCover.current) || !canBridgeTrackGap(host)) return setQueued(undefined);
@@ -133,26 +155,31 @@ export function useQueuedCanvas(host: Host, view: Window, trackId: string | unde
         if (!stillWanted()) return;
         timer = view.setTimeout(load, Math.max(0, due - view.performance.now()));
         prepareCover();
-        const video = staged.current?.video;
+        const video = queue.read()?.video;
         if (video && video.readyState >= video.HAVE_ENOUGH_DATA) return;
         setQueued(current => current === item ? undefined : current);
       }, playbackGapMs);
     }
-    const queue = watchArtworkQueue(host, view, sync);
+    const watcher = watchArtworkQueue(host, view, sync);
     sync();
     return () => {
       view.clearTimeout(timer);
-      queue.stop();
+      watcher.stop();
     };
-  }, [host, view, trackId, watching, gapVideo, candidate]);
+  }, [host, view, trackId, watching, gapVideo, candidate, queue]);
 
   const preparing = watching && !!queued && (trackId ? queued.from === trackId : !!gapVideo);
-  const promoting = !!queued && queued.id === trackId;
-  const info = useCanvas(host, queued?.id, preparing || promoting);
-  const next = info && preparing ? { id: queued.id, info } : undefined;
-  return {
-    next, attach,
-    promoted: promoting ? info : undefined,
-    discard: () => setQueued(item => item === queued ? undefined : item),
-  };
+  const info = useCanvas(host, queued?.id, preparing);
+  const attach = useCallback((video: HTMLVideoElement | null) => {
+    queue.attach(video && queued && info ? { item: queued, info, video } : undefined);
+  }, [queue, queued, info]);
+  const discard = () => setQueued(item => item === queued ? undefined : item);
+  if (!trackId && !info) return null;
+  // Keep both videos as keyed siblings, even across an empty player update.
+  return <div className={trackId ? "lyrics-album" : "lyrics-canvas-preload"}>
+    {foreground}
+    {info && queued && <CanvasArtwork key={queued.id} info={info}
+      cover="" playing={false} preparing="queue" onUnavailable={discard} onVideo={attach} />}
+    {children}
+  </div>;
 }

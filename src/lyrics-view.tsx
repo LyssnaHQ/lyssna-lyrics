@@ -22,7 +22,7 @@ import { useReviewerSettings } from "./ttml-reviewer";
 import { refreshLyrics } from "./lyric-sources";
 import { CanvasArtwork, placeholderArtwork, SpotifyVisualiser, TrackArtwork, useCanvas } from "./spotify-artwork";
 import { CanvasBackdrop, createCanvasSource } from "./canvas-backdrop";
-import { useQueuedCanvas } from "./use-queued-canvas";
+import { CanvasAlbum, createCanvasQueue } from "./canvas-album";
 import { SeasonalEffects } from "./seasonal-loader";
 import { useWinter } from "./new-year";
 import { TrackMetadata } from "./track-metadata";
@@ -338,9 +338,9 @@ export function LyricsView({ host, options, close, parent, view = window, fullsc
   const instrumentalCanvasAllowed = instrumental && !narrow && !settings.lyrics_hide_artwork &&
     !settings.reduce_motion && !motionPreference(view).matches;
   const canvasEnabled = settings.canvas_lyrics && !hideArtwork && (!coverOnly || instrumentalCanvasAllowed);
-  const queuedCanvas = useQueuedCanvas(host, view, trackId, playing, settings.canvas_lyrics && !settings.lyrics_hide_artwork &&
-    !showCreator && !narrating && !localPlayback && !settings.reduce_motion);
-  const canvasInfo = useCanvas(host, trackId, canvasEnabled, queuedCanvas.promoted);
+  const [canvasQueue] = useState(createCanvasQueue);
+  const preloadCanvas = settings.canvas_lyrics && !settings.lyrics_hide_artwork && !localPlayback && !settings.reduce_motion;
+  const canvasInfo = useCanvas(host, trackId, canvasEnabled, canvasQueue.lookup);
   const [unavailableCanvas, setUnavailableCanvas] = useState<CanvasInfo>();
   const [unavailableMotion, setUnavailableMotion] = useState<ReadyMotionCover>();
   const spotifyCanvas = canvasInfo === unavailableCanvas ? undefined : canvasInfo;
@@ -369,7 +369,8 @@ export function LyricsView({ host, options, close, parent, view = window, fullsc
     ? canvasFrame.seconds : undefined;
   useEffect(() => { setCanvasFrame((frame) => frame?.video === canvasVideo ? frame : undefined); }, [canvasVideo]);
   useEffect(() => setUnavailableCanvas(undefined), [track?.id, canvasEnabled]);
-  const holdingCanvas = !track && !!queuedCanvas.next;
+  const holdingCanvas = !!useSyncExternalStore(track ? noSubscription : canvasQueue.subscribe,
+    track ? noSnapshot : canvasQueue.read);
   const sidebarCover = displayedCanvas ? cover : undefined;
   useLayoutEffect(() => {
     // Avoid briefly restoring a tall native Canvas between square covers.
@@ -812,18 +813,16 @@ export function LyricsView({ host, options, close, parent, view = window, fullsc
       onClickCapture={resumeFullscreenOnClick}
       onPointerMove={wakeTools} onPointerLeave={sleepTools} onKeyDownCapture={wakeTools}>
       {narrating && <DJInterlude playing={playing} reduceMotion={settings.reduce_motion} />}
-      {!narrating && (track || queuedCanvas.next) && <div className={track ? "lyrics-album" : "lyrics-canvas-preload"}>
-        {/* Keep both videos as keyed siblings, even across an empty player update. */}
-        {track && displayedCanvas && <CanvasArtwork key={spotifyCanvas ? track.id : `${track.id}:${displayedCanvas.url}`}
+      {!narrating && <CanvasAlbum host={host} view={view} trackId={trackId} playing={playing}
+        enabled={preloadCanvas} queue={canvasQueue}
+        foreground={track && displayedCanvas && <CanvasArtwork key={spotifyCanvas ? track.id : `${track.id}:${displayedCanvas.url}`}
           info={displayedCanvas} cover={artwork ?? ""} playing={playing && !settings.reduce_motion}
-          onUnavailable={canvasUnavailable} onVideo={canvasSource.attach} heldFrame={heldFrame} />}
-        {queuedCanvas.next && <CanvasArtwork key={queuedCanvas.next.id} info={queuedCanvas.next.info}
-          cover="" playing={false} preparing="queue" onUnavailable={queuedCanvas.discard} onVideo={queuedCanvas.attach} />}
+          onUnavailable={canvasUnavailable} onVideo={canvasSource.attach} heldFrame={heldFrame} />}>
         {track && (artworkDock ? playback : <>
           {!displayedCanvas && renderCover()}
           {instrumentalCanvas ? <div className="lyrics-instrumental-details">{details}{instrumentalNote}</div> : details}
         </>)}
-      </div>}
+      </CanvasAlbum>}
       {!narrating && (track ? <>
         {!coverOnly && <div className="lyrics-body">
           {missing ? settings.lyrics_no_lyrics_notice && <MissingLyrics key={track.id} track={track} host={host}
@@ -853,7 +852,7 @@ export function LyricsView({ host, options, close, parent, view = window, fullsc
           </button>}
           <button type="button" aria-pressed={draftReviewer} onClick={() => setReviewerOverride(!draftReviewer)}>Reviewer mode</button>
         </div>}
-      </> : !surface && !queuedCanvas.next && <div className="lyrics-message"><Music2 /><h2>Play something you love</h2><p>Your lyrics will appear here.</p></div>)}
+      </> : !surface && !holdingCanvas && <div className="lyrics-message"><Music2 /><h2>Play something you love</h2><p>Your lyrics will appear here.</p></div>)}
       {track && showVisualiser && <SpotifyVisualiser key={track.id} host={host} trackId={track.id}
         opacity={settings.lyrics_visualiser_opacity} lyrics={lyrics} playing={playing} capture={capture} motion={visualiser} read={localPlayback?.read} />}
       {track && !narrating && (settings.lyrics_snowfall || settings.lyrics_new_year_countdown || settings.lyrics_new_year_fireworks) &&

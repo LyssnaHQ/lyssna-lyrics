@@ -54,20 +54,17 @@ export function TrackArtwork({ src, alternate, className = "cover", placeholder,
   </div>;
 }
 
-export function useCanvas(host: Host, trackId: string | undefined, enabled: boolean, promoted?: CanvasInfo) {
+export function useCanvas(host: Host, trackId: string | undefined, enabled: boolean, prepared?: (id: string) => CanvasInfo | undefined) {
   const uri = enabled && trackId && !trackId.startsWith("spotify:local:") ? `spotify:track:${trackId}` : undefined;
   const [canvas, setCanvas] = useState<{ uri: string; info: CanvasInfo }>();
   const current = canvas?.uri === uri ? canvas?.info : undefined;
-  // Select a known video on the first render, before mounting a fallback
-  // background or starting an animated album lookup. Network work stays below.
+  // Read the queued source before React moves its video to the foreground.
+  // Keep that exact source when the album starts preparing another song.
   const ready = useMemo(() => {
-    if (uri) return promoted ?? current ?? host.canvasMetadata(uri);
-  }, [host, uri, promoted, current]);
+    if (uri && trackId) return prepared?.(trackId) ?? current ?? host.canvasMetadata(uri);
+  }, [host, uri, trackId, prepared, current]);
   useEffect(() => {
-    // Promotion lasts one render. Pin that exact source before the queue
-    // advances, but don't mirror an immediate metadata hit back into state.
-    if (uri && promoted && promoted !== current) setCanvas({ uri, info: promoted });
-    else if (!current) setCanvas(undefined);
+    if (!current) setCanvas(undefined);
     if (!uri || ready !== undefined) return;
     let active = true;
     let timer: number | undefined;
@@ -91,7 +88,7 @@ export function useCanvas(host: Host, trackId: string | undefined, enabled: bool
     };
     void lookup(true);
     return () => { active = false; window.clearTimeout(timer); unwatch?.(); };
-  }, [host, trackId, uri, ready, current, promoted]);
+  }, [host, trackId, uri, ready, current]);
   return ready ?? undefined;
 }
 
