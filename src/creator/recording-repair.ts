@@ -250,19 +250,22 @@ export async function inspectGap(store: IDBObjectStore, key: string, rate: numbe
     let extended: Uint8Array | undefined;
     const minSpan = probe + Math.round(rate * minimumShoulderMs / 1000);
     const rightSection = check.rightEnd - check.end;
-    // Wait until the fresh take covers the search reach before scanning
-    // its saved right shoulder. Immediate matches bypass this wait.
-    const rightSpan = rightSection;
+    // A closed probe run ends at a dropout in this take. Search only the
+    // saved windows that its remaining contiguous prefix can reach.
+    const rightSpan = wide && check.closed
+      ? Math.min(rightSection, Math.max(0, lastFresh - check.end + radius))
+      : rightSection;
     if (after === undefined && rightSection >= (wide ? probe : minSpan)) {
       const rightReady = Math.min(check.rightEnd + radius, check.nextGap ?? Infinity, total - Math.round(rate * v4TailMs / 1000));
-      if (lastFresh < rightReady) {
+      if (lastFresh < rightReady && !(wide && check.closed)) {
         if (!wide) check.extended = true;
         pending = check;
         return 0;
       }
       if (rightSpan >= probe) {
-        extended = stereoRange(tiles, check.end, check.rightEnd, rate) ??
-          await pcmRange(store, key, check.end, check.rightEnd, rate);
+        const readEnd = check.end + rightSpan;
+        extended = stereoRange(tiles, check.end, readEnd, rate) ??
+          await pcmRange(store, key, check.end, readEnd, rate);
         if (extended) for (const i of shoulderSteps(probe, rate, rightSpan)) {
           after = match(extended, i, check.end + i - first);
           if (after === undefined) continue;
@@ -308,6 +311,7 @@ export async function inspectGap(store: IDBObjectStore, key: string, rate: numbe
       anchor = "end";
     }
     if (wide && after === undefined && anchor !== "end" &&
+        !check.closed &&
         lastFresh < Math.min(check.rightEnd + radius, check.nextGap ?? Infinity, total - Math.round(rate * v4TailMs / 1000))) {
       pending = check;
       return 0;
@@ -325,8 +329,15 @@ export async function inspectGap(store: IDBObjectStore, key: string, rate: numbe
     }
     const rests = replayRests(check, fillStart + before, join + after, probe);
     const wideReplace = wide && (before !== after || fillStart !== check.start || join !== check.end || !!check.islands);
+    if (rests && wideReplace) {
+      pass.report?.("recording-gap-rest-unverified", {
+        startMs: check.start * 1000 / rate, endMs: check.end * 1000 / rate,
+        strategy: wide ? "wide" : "ordinary", reachMs: recovery?.reachMs, anchor: anchor ?? "both",
+      });
+      return 0;
+    }
     let verifyRest = false;
-    if (rests && !wideReplace) {
+    if (rests) {
       if (!left || !right) return 0;
       if (before !== after || join !== check.end || fillStart !== check.start) return 0;
       const width = check.end - check.start;

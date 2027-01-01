@@ -14,6 +14,7 @@ export type GapCheck = {
   rightBoundary: number;
   islands?: Range[];
   extended?: boolean;
+  closed?: boolean;
   nextGap?: number;
   probes: ReplayPacket[];
   next: GapCheck | null;
@@ -61,11 +62,15 @@ export function pendingGaps(timeline: Range[], from: number, probe: number, radi
 export function collectProbes(check: GapCheck, incoming: ReplayPacket[], radius: number) {
   const boundary = check.nextGap ?? Infinity;
   for (const packet of incoming) {
+    if (check.closed) break;
     if (packet.startFrame >= Math.min(check.rightEnd + radius, boundary)) break;
     if (endOf(packet) <= check.leftStart - radius) continue;
     const last = check.probes.at(-1);
     if (last && endOf(last) !== packet.startFrame) {
-      if (endOf(last) >= check.end + radius) break;
+      if (endOf(last) >= check.end + radius) {
+        check.closed = true;
+        break;
+      }
       check.probes.length = 0;
     }
     const samples = endOf(packet) <= boundary ? packet.samples :
