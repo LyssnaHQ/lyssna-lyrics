@@ -63,31 +63,41 @@ export function findNowPlaying() {
 export function nowPlayingMedia(isPlaying: () => boolean) {
   let hidden: HTMLElement | null = null;
   let overlay: HTMLElement | null = null;
-  const paused = new Map<HTMLVideoElement, { source: string; loop: boolean }>();
+  type Paused = { source: string; loop: boolean };
+  const paused = new Map<HTMLVideoElement, Paused>();
   let resuming = false;
+  function source(video: HTMLVideoElement) {
+    // The artwork container can also host a user-controlled player.
+    if (video.controls || video.srcObject || video === video.ownerDocument.pictureInPictureElement) return;
+    return video.currentSrc || video.src;
+  }
   function decorative(video: HTMLVideoElement) {
-    return video.muted && video.loop && !video.controls && !video.srcObject &&
-      video !== video.ownerDocument.pictureInPictureElement && !!video.closest(canvasSurface);
+    return video.muted && video.loop && !!video.closest(canvasSurface);
   }
   function covered(video: HTMLVideoElement) {
     return overlay?.contains(video) || (hidden?.contains(video) && decorative(video));
   }
   function pause(video: HTMLVideoElement) {
     if (video.paused || !covered(video)) return;
-    paused.set(video, { source: video.currentSrc || video.src, loop: decorative(video) });
+    const url = source(video);
+    if (!url) return;
+    paused.set(video, { source: url, loop: decorative(video) });
     video.pause();
   }
   function onPlay(event: Event) {
     if (event.target instanceof HTMLVideoElement) pause(event.target);
   }
+  function ownsPause(video: HTMLVideoElement, saved: Paused) {
+    return video.isConnected && video.paused && !video.ended && saved.source === source(video) &&
+      (!saved.loop || decorative(video));
+  }
   function resumeVisible() {
     resuming = false;
     for (const [video, saved] of paused) {
-      if (video.isConnected && covered(video)) continue;
+      const resume = ownsPause(video, saved);
+      if (resume && covered(video)) continue;
       paused.delete(video);
-      if (video.isConnected && video.paused && saved.source === (video.currentSrc || video.src) &&
-          (!saved.loop || decorative(video)) && isPlaying())
-        void video.play().catch(ignoreFailure);
+      if (resume && isPlaying()) void video.play().catch(ignoreFailure);
     }
   }
   function watch(previous: HTMLElement | null, next: HTMLElement | null) {
@@ -101,8 +111,8 @@ export function nowPlayingMedia(isPlaying: () => boolean) {
     }
     // A panel move can uncover a video and place it under another cover
     // in the same commit. Resume only after both placements have settled.
-    if (!resuming && paused.size) for (const video of paused.keys()) {
-      if (video.isConnected && covered(video)) continue;
+    if (!resuming && paused.size) for (const [video, saved] of paused) {
+      if (covered(video) && ownsPause(video, saved)) continue;
       resuming = true;
       queueMicrotask(resumeVisible);
       break;
