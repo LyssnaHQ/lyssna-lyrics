@@ -25,25 +25,38 @@ function copyShade(node: Element, layer: HTMLElement, pseudo: "::before" | "::af
   layer.append(shade);
 }
 
-// Preserve the source aspect ratio so the browser applies the same crop
-// as the live player. Keep only the pixels needed at the displayed size.
+// Capture just the visible pixels for a centered cover. Leave custom
+// positions to the browser, preserving the source aspect ratio for them.
 function captureFrame(node: HTMLVideoElement | HTMLCanvasElement, box: DOMRect, css: CSSStyleDeclaration) {
   const video = node instanceof HTMLVideoElement;
   const width = video ? node.videoWidth : node.width;
   const height = video ? node.videoHeight : node.height;
   if (!width || !height || (video && node.readyState < 2)) return;
-  const fit = css.objectFit;
-  const ratio = fit === "contain" ? Math.min : Math.max;
-  const scale = fit === "none" || fit === "scale-down" ? 1
-    : Math.min(1, ratio(box.width / width, box.height / height) * window.devicePixelRatio);
+  let fit = css.objectFit;
+  const zoom = node.currentCSSZoom || 1;
+  if (fit === "scale-down") fit = width * zoom <= box.width && height * zoom <= box.height ? "none" : "contain";
+  const cover = Math.max(box.width / width, box.height / height);
+  const pixels = window.devicePixelRatio;
+  let cropWidth = width, cropHeight = height;
+  if ((fit === "cover" || (fit === "none" && cover <= zoom)) && css.objectPosition === "50% 50%" && css.padding === "0px") {
+    const scale = fit === "cover" ? cover : zoom;
+    cropWidth = Math.min(width, box.width / scale);
+    cropHeight = Math.min(height, box.height / scale);
+    fit = "fill";
+  }
+  const ratio = fit === "contain" ? Math.min(box.width / width, box.height / height) : cover;
+  const scale = fit === "none" ? 1 : Math.min(1, ratio * pixels);
   const frame = document.createElement("canvas");
-  frame.width = Math.max(1, Math.round(width * scale));
-  frame.height = Math.max(1, Math.round(height * scale));
+  frame.width = Math.max(1, Math.round(fit === "fill" ? Math.min(cropWidth, box.width * pixels) : width * scale));
+  frame.height = Math.max(1, Math.round(fit === "fill" ? Math.min(cropHeight, box.height * pixels) : height * scale));
   frame.style.cssText = `display:block;width:100%;height:100%;border-radius:inherit;
     object-fit:${fit};object-position:${css.objectPosition}`;
   const context = frame.getContext("2d");
   if (!context) return;
-  try { context.drawImage(node, 0, 0, frame.width, frame.height); }
+  try {
+    context.drawImage(node, (width - cropWidth) / 2, (height - cropHeight) / 2,
+      cropWidth, cropHeight, 0, 0, frame.width, frame.height);
+  }
   catch { return; }
   return frame;
 }
