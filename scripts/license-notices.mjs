@@ -13,6 +13,7 @@ const files = [
   "vendor/compromise-speech/LICENSE",
   "src/fonts/Inter-OFL.txt",
   "src/fonts/Vazirmatn-OFL.txt",
+  "src/fonts/NotoSansCJK-OFL.txt",
   "src/fonts/Metropolis-Unlicense.txt",
   "src/fonts/Adobe-Blank-OFL.txt",
 ];

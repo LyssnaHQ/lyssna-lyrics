@@ -68,6 +68,8 @@ The desktop Lyssna fonts are [Inter](https://github.com/rsms/inter) by the Inter
 
 Lyssna also loads [Vazirmatn Non-Latin v33.003](https://github.com/rastikerdar/vazirmatn/tree/v33.003/misc/Non-Latin) for Arabic and Persian text. Copyright 2015 The Vazirmatn Project Authors. The built plugin includes the SIL Open Font License 1.1 and copyright notice. Local copies of Inter and Vazirmatn omit PostScript glyph names.
 
+The East Asian fallbacks are WOFF2 subsets of [Noto Sans CJK 2.004](https://github.com/notofonts/noto-cjk/tree/f8d157532fbfaeda587e826d4cd5b21a49186f7c/Sans). Hangul and kana use the Korean variable font. Han characters use the Simplified Chinese bold font. Copyright 2014-2021 Adobe. The built plugin includes the SIL Open Font License 1.1 and copyright notice.
+
 ## Lyric romanization
 
 The WebAssembly romanizer uses [Lyssna's lyric-romanize crate](https://github.com/LyssLabs/lyssna-app/tree/679211d7b8b3f67649270df13653c232318f0598/crates/lyric-romanize) under AGPL-3.0. The plugin includes its source and a browser adapter in `crates/lyric-romanize`. Run `npm run build:romanization` with Rust's `wasm32-unknown-unknown` target to regenerate the downloadable engine.
