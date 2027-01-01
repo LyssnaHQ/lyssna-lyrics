@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v2.0.0-ba86fd1b
+
+### ✨ Highlights
+
+- The full-screen progress bar now hides while **DJ** speaks.
+
 ## v2.0.0-0013a6fd
 
 ### ✨ Highlights
