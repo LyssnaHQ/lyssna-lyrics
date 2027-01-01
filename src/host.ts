@@ -127,7 +127,7 @@ type PlayerAPI = {
   pause?(): Promise<void>;
   resume?(): Promise<void>;
   _state?: PlayerState | null;
-  getQueue?(): PlaybackQueue;
+  getQueue?(): PlaybackQueue | Promise<PlaybackQueue>;
   addToQueue?(items: { uri: string }[]): Promise<void>;
   sendSignal?(signal: string, parameters?: string): unknown;
   setRepeat?(mode: number): unknown;
@@ -434,7 +434,7 @@ export function getHost() {
   const canvases = new Map<string, CanvasLookup>();
   const analyses = new Map<string, Promise<AudioAnalysis | null>>();
   const currentTrack = () => kit?.Player.state?.item ?? kit?.Player.track ?? spice?.Player.data?.item;
-  let orderedQueue: PlaybackQueue | undefined;
+  let readQueue: (() => PlaybackQueue | undefined) | undefined;
   // SpotiKit can expose a newer display track than the queue state.
   // Keep the same priority for metadata, identity checks and audio capture.
   const displayTrack = () => kit?.Player.track ?? currentTrack();
@@ -448,7 +448,7 @@ export function getHost() {
     if (!song || song.local || song.cover) return song;
     const state = currentTrack();
     if (state && state !== display && state.uri === display?.uri) song.cover = albumArtwork(state);
-    const current = orderedQueue?.current;
+    const current = readQueue?.()?.current;
     if (!song.cover && current && current.uri === display?.uri) song.cover = albumArtwork(current);
     if (queuedCover?.id === song.id) playingCover = queuedCover;
     if (playingCover?.id === song.id) song.cover ||= playingCover.url;
@@ -516,6 +516,7 @@ export function getHost() {
   function upcomingTrack(index: number) {
     const state = playerState();
     const item = state?.item ?? currentTrack();
+    const orderedQueue = readQueue?.();
     const current = orderedQueue?.current;
     if (current?.uri && current.uri === item?.uri && (!current.uid || !item.uid || current.uid === item.uid) &&
         Array.isArray(orderedQueue?.queued) && Array.isArray(orderedQueue.nextUp)) {
@@ -537,6 +538,7 @@ export function getHost() {
       if (value !== undefined) return value;
     }
     const player = playerState();
+    const orderedQueue = readQueue?.();
     const next = orderedQueue?.queued?.[0] ?? orderedQueue?.nextUp?.[0];
     for (const item of [kit?.Player.track, player?.item, orderedQueue?.current, next,
       player?.nextItems?.[0], spice?.Queue?.nextTracks?.[0]?.contextTrack]) {
@@ -1204,21 +1206,43 @@ export function getHost() {
       const api = playerAPI() ?? queuePlayer;
       const events = api?._events;
       if (!events?.addListener || !events.removeListener) return () => {};
+      let latest: PlaybackQueue | undefined;
       const update = (event: QueueUpdate) => {
-        orderedQueue = event.data;
+        latest = event.data;
         listener();
       };
       try {
-        orderedQueue = api?.getQueue?.();
         events.addListener("queue_update", update);
       } catch {
         // Older clients may expose only the player state's nextItems.
-        orderedQueue = undefined;
         return () => {};
       }
+      // Spotify updates its local snapshot before emitting queue_update.
+      // An empty queue may wait 500 ms, longer than a near-end preload.
+      let snapshot = typeof api?.getQueue === "function" ? api.getQueue.bind(api) : undefined;
+      function read() {
+        if (snapshot) {
+          try {
+            const queue = snapshot();
+            if (!queue) return latest;
+            if (!("then" in queue)) return queue;
+            // Probe asynchronous clients once. Never overwrite a newer
+            // event or revive a queue after its subscribers have gone.
+            void queue.then(initial => {
+              if (readQueue !== read || latest) return;
+              latest = initial;
+              listener();
+            }, ignoreFailure);
+          } catch { /* Use the event payload when synchronous reads are unavailable. */ }
+          snapshot = undefined;
+        }
+        return latest;
+      }
+      readQueue = read;
+      read();
       return () => {
         events.removeListener?.("queue_update", update);
-        orderedQueue = undefined;
+        readQueue = undefined;
       };
     },
     watchControls(listener: () => void, includeTrack = false): Removal {
