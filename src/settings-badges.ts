@@ -82,6 +82,7 @@ const revisions: Record<string, BadgeRevision> = {
   lyrics_hide_npv_empty: updated(1),
   npv_ambience: updated(1),
   animated_covers: updated(1),
+  cover_animation: updated(1),
   lyrics_text_blur: updated(3),
   lyrics_sections: updated(4),
   "pinned-footer": updated(2),

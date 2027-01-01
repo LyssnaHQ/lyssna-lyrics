@@ -141,7 +141,7 @@ export function visualSections(settings: Settings, onSettings: (patch: Partial<S
         flag(
           "cover_animation",
           "Cover art animation",
-          "Crossfade the artwork beside the lyrics when the song changes.",
+          "Fade in cover art and blend ready Canvas backgrounds when the song changes.",
           "cover artwork album fade transition",
         ),
       ], true],

@@ -783,7 +783,7 @@ export function LyricsView({ host, options, close, parent, view = window, fullsc
   return <>
     {canvasBackdrop
       ? <CanvasBackdrop source={canvasSource} cover={artwork} brightness={settings.lyrics_background_brightness}
-        animate={background === "animated" && !settings.reduce_motion} />
+        animate={background === "animated" && !settings.reduce_motion} crossfade={settings.cover_animation} />
       : hasAmbience && <Ambience image={artwork} animate={!!artwork && playing && background === "animated"} reduceMotion={settings.reduce_motion}
         brightness={settings.lyrics_background_brightness}
         findVideo={background === "animated" && appleCover && motion.state === "ready" ? motionVideo : undefined} />}

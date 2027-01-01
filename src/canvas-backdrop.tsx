@@ -1,6 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, type CSSProperties } from "react";
 import { createChangeListeners } from "./change-listeners";
 import { listen } from "./listen";
+import { motionPreference } from "./motion-preference";
 import { IS_MAC } from "./platform";
 import { cappedFps } from "./lyssna/frame-cap";
 import { watchArtwork } from "./watch-artwork";
@@ -18,21 +19,45 @@ export function createCanvasSource() {
       video = next;
       notify();
     },
-    follow(start: (video: HTMLVideoElement) => (() => void) | undefined) {
+    follow(start: (video: HTMLVideoElement, changed: boolean) => (() => void) | undefined) {
       let stop: (() => void) | undefined;
-      function sync() {
+      function sync(changed = true) {
         stop?.();
-        stop = video ? start(video) : undefined;
+        stop = video ? start(video, changed) : undefined;
       }
-      sync();
+      sync(false);
       const remove = subscribe(sync);
       return () => { remove(); stop?.(); };
     },
   };
 }
 
-export function CanvasBackdrop({ source, cover, brightness, animate }: {
-  source: ReturnType<typeof createCanvasSource>; cover?: string; brightness: number; animate: boolean;
+// Fade just the last small sample. The previous decoder and its network
+// requests can be released immediately, even when skipping rapidly.
+function fadeBackdrop(canvas: HTMLCanvasElement, view: Window, done: () => void) {
+  const motion = motionPreference(view);
+  if (motion.matches || !canvas.hasAttribute("data-painted") || !canvas.animate) return;
+  const last = canvas.cloneNode(false) as HTMLCanvasElement;
+  const context = last.getContext("2d", { alpha: false });
+  if (!context) return;
+  try { context.drawImage(canvas, 0, 0); }
+  catch { return; }
+  canvas.after(last);
+  const fade = last.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 250, easing: "ease-out", fill: "forwards" });
+  function clear() {
+    fade.onfinish = fade.oncancel = null;
+    fade.cancel();
+    last.remove();
+    motion.removeEventListener("change", clear);
+    done();
+  }
+  fade.onfinish = fade.oncancel = clear;
+  motion.addEventListener("change", clear);
+  return clear;
+}
+
+export function CanvasBackdrop({ source, cover, brightness, animate, crossfade }: {
+  source: ReturnType<typeof createCanvasSource>; cover?: string; brightness: number; animate: boolean; crossfade: boolean;
 }) {
   const surface = useRef<HTMLCanvasElement>(null);
   const light = Math.min(1, (166 / 255) * brightness / 100);
@@ -41,18 +66,23 @@ export function CanvasBackdrop({ source, cover, brightness, animate }: {
     const canvas = surface.current!;
     return () => { canvas.width = canvas.height = 0; };
   }, []);
-  useLayoutEffect(() => source.follow(video => {
+  useLayoutEffect(() => source.follow((video, changed) => {
     const canvas = surface.current;
     // Keep the last blur through an empty player update. A new video
     // starts with its own cover until its first frame is drawable.
     if (!canvas) return;
-    delete canvas.dataset.painted;
     // This surface only draws video. Let Chromium choose accelerated storage.
     const context = canvas.getContext("2d", { alpha: false });
     if (!context) return;
     let lost = context.isContextLost?.() ?? false;
     const page = video.ownerDocument;
     const view = page.defaultView ?? window;
+    let stopFade: (() => void) | undefined;
+    if (changed && animate && crossfade && !page.hidden && !lost &&
+      video.autoplay && video.readyState >= video.HAVE_CURRENT_DATA) {
+      stopFade = fadeBackdrop(canvas, view, () => { stopFade = undefined; });
+    }
+    delete canvas.dataset.painted;
     const retention = 0.7;
     let { width, height } = canvas;
     let measured = width > 0 && height > 0;
@@ -100,6 +130,7 @@ export function CanvasBackdrop({ source, cover, brightness, animate }: {
     };
 
     const reset = () => {
+      stopFade?.();
       stop();
       lastDraw = -Infinity;
       delete canvas.dataset.painted;
@@ -149,14 +180,16 @@ export function CanvasBackdrop({ source, cover, brightness, animate }: {
     // A queued video may already have delivered loadeddata. Reuse the
     // measured surface and paint its first frame before the next display.
     if (measured) refresh();
+    if (lastDraw === -Infinity) stopFade?.();
     return () => {
+      stopFade?.();
       view.cancelAnimationFrame(resizeFrame);
       observer.disconnect();
       stopLoss();
       stopRestore();
       unwatch();
     };
-  }), [animate, light, source]);
+  }), [animate, crossfade, light, source]);
 
   return <div className="lyrics-canvas-backdrop" aria-hidden="true"
     style={{ "--canvas-backdrop-brightness": light, "--canvas-backdrop-cover": fallback } as CSSProperties}>
