@@ -16,6 +16,7 @@ import { LyricPlayback, type LyricPlaybackOptions, type RenderLyrics } from "./l
 import { requestLyssnaLyrics } from "./lyssna-provider";
 import { InstrumentalAction } from "./instrumental-actions";
 import { ReviewQuoteMenu, reviewQuoteTarget, type ReviewQuoteTarget } from "./creator/review-quote-menu";
+import { LyricSplitDialog, type SplitTarget } from "./creator/lyric-split-dialog";
 import type { ReviewQuote } from "./creator/review-quotes";
 import { useLyssnaPlay } from "./lyssna-plays";
 import { discordInvite } from "./support-links";
@@ -126,7 +127,12 @@ export function TrackLyrics(options: TrackLyricsProps) {
     return target + offset;
   }
   const [quoteTarget, setQuoteTarget] = useState<ReviewQuoteTarget>();
-  useEffect(() => setQuoteTarget(undefined), [onReviewQuote]);
+  const interactive = settings.lyrics_interactive_menu;
+  const [split, setSplit] = useState<SplitTarget>();
+  useEffect(() => {
+    setQuoteTarget(undefined);
+    setSplit(undefined);
+  }, [onReviewQuote, track.id, interactive]);
   const [extraWriters, setExtraWriters] = useState<{ trackId: string; lyrics: Lyrics; appleEnabled: boolean; names: string[] }>();
   const appleEnabled = lyrics?.source !== "TTML Creator" && !settings.lyrics_sources_disabled.includes("apple");
   useEffect(() => {
@@ -156,7 +162,7 @@ export function TrackLyrics(options: TrackLyricsProps) {
       {settings.lyrics_pinned_footer !== "off" && syncPrompt}
     </LyricCredits>
   </div>;
-  const openQuoteMenu = rendered && onReviewQuote && ((event: MouseEvent<HTMLElement>) => {
+  const openQuoteMenu = rendered && (interactive || onReviewQuote) && ((event: MouseEvent<HTMLElement>) => {
     const target = reviewQuoteTarget(event, rendered);
     if (!target) return;
     cancelEvent(event);
@@ -165,7 +171,8 @@ export function TrackLyrics(options: TrackLyricsProps) {
 
   const wrapper = { display: "contents", ...useHangulFont(view.document, rendered, settings) };
   const marker = <span ref={playMarker} hidden />;
-  const menu = onReviewQuote && quoteTarget && <ReviewQuoteMenu target={quoteTarget} view={view}
+  const menu = (interactive || onReviewQuote) && quoteTarget && <ReviewQuoteMenu target={quoteTarget} view={view}
+    onSplit={interactive ? setSplit : undefined}
     close={() => setQuoteTarget(undefined)} onQuote={onReviewQuote}
     onCopy={text => void host.copyText(text, view).catch(() => host.notifyError("Couldn't copy the lyrics."))} />;
 
@@ -202,6 +209,8 @@ export function TrackLyrics(options: TrackLyricsProps) {
           onSeek={seek} compact={compact} writers={fallbackWriters} upNext={upNext} syncPrompt={syncPrompt}
           reviewQuotes={!!onReviewQuote} followCue={wrappedCue} />}
       {menu}
+      {interactive && split && <LyricSplitDialog target={split} copy={text => host.copyText(text, view)}
+        close={() => setSplit(undefined)} />}
     </div>;
   };
 

@@ -108,6 +108,7 @@ export const defaults = {
   }),
   slide_sidebars: true,
   lyrics_text_blur: true,
+  lyrics_interactive_menu: false,
   lyrics_compact_snap: true,
   ...synced({
     lyrics_follow_button: true,

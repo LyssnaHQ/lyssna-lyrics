@@ -1,3 +1,4 @@
+import { useShortEndings } from "./lyric-wrapping";
 import { drawPinnedHeading, timedSections } from "./pinned-sections";
 import { useLatest } from "../component-refs";
 import { preventDefault } from "../listen";
@@ -107,6 +108,7 @@ export function LyricsDisplay({
   const clock = frameConsumer?.current;
   const positionMs = clock ? clock.position + offset : renderedPosition;
   const scroll = useRef<HTMLDivElement>(null);
+  useShortEndings(scroll, lyrics, settings, !compact && !captions);
   useLayoutEffect(() => {
     if (scroll.current) return watchLyricRows(scroll.current, settings.lyrics_rainbow);
   }, [lyrics, settings.lyrics_rainbow, settings.lyrics_highlighter, settings.lyrics_animator, settings.lyrics_simple,
@@ -734,10 +736,10 @@ export function LyricsDisplay({
   const renderRows = useMemo(() => createLyricRows({
     lyrics, ends, gaps, waiting, countdown, rightToLeft,
     textBlur: settings.lyrics_text_blur !== false,
-    reduceMotion: settings.reduce_motion, songVoices, captions, compact, showSections, reviewQuotes,
+    reduceMotion: settings.reduce_motion, songVoices, captions, compact, showSections, reviewQuotes: reviewQuotes || settings.lyrics_interactive_menu,
     lineActions, highlighter, inkFrames, appleStyle, markerStarts,
   }), [lyrics, ends, gaps, rightToLeft, settings.lyrics_text_blur, settings.reduce_motion, songVoices,
-    captions, compact, showSections, reviewQuotes, lineActions, highlighter, inkFrames, appleStyle, markerStarts]);
+    captions, compact, showSections, reviewQuotes, settings.lyrics_interactive_menu, lineActions, highlighter, inkFrames, appleStyle, markerStarts]);
   const rows = useMemo(() => renderRows({
     distant, provisional, rowTime, scrollBoundary, active, primary, gapStart, voiceLead, voiceTime, fading,
   }), [renderRows, distant, provisional, rowTime, scrollBoundary, active, primary, gapStart,
@@ -852,7 +854,7 @@ export function LyricsDisplay({
         settings.lyrics_follow_button !== false && (
           <button
             type="button"
-            className="follow-lyrics"
+            className={settings.liquid_glass ? "follow-lyrics glass-follow" : "follow-lyrics"}
             title="Return to current lyric"
             aria-label="Return to current lyric"
             onMouseDown={preventDefault}

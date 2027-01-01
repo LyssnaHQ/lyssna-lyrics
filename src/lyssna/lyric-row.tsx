@@ -1,3 +1,4 @@
+import { repeatingRun } from "./lyric-wrapping";
 import { preventDefault } from "../listen";
 import { lyricDirection } from "./text-direction";
 import { Fragment, memo, useMemo, type CSSProperties } from "react";
@@ -96,7 +97,7 @@ export const LyricRow = memo(function LyricRow({
         {distantHeight !== undefined ? <span className="lyric-plain">{line.text}</span> : highlighter ? (
           <HighlighterWords line={line} time={time} frames={inkFrames} followingStart={followingStart} appleStyle={appleStyle} />
         ) : (
-          <LyricWords line={line} appleStyle={appleStyle} voiceRgbs={voiceRgbs} reviewQuotes={reviewIndex !== undefined} />
+          <LyricWords line={line} appleStyle={appleStyle} voiceRgbs={voiceRgbs} />
         )}
       </span>
       {line.reading && (
@@ -113,24 +114,22 @@ export const LyricRow = memo(function LyricRow({
   );
 });
 
-const LyricWords = memo(function LyricWords({ line, appleStyle, reviewQuotes, voiceRgbs }: {
+const LyricWords = memo(function LyricWords({ line, appleStyle, voiceRgbs }: {
   line: Line;
   appleStyle: boolean;
-  reviewQuotes?: boolean;
   voiceRgbs?: readonly string[];
 }) {
   if (!line.words.length)
     return <span className="lyric-plain">{line.text.split(/(\s+)/u).map((part, index) => part.trim()
-      ? <span className={reviewQuotes ? "review-plain-word" : undefined} key={index}>{part}</span> : part)}</span>;
+      ? <span className="review-plain-word" data-keep={/[-‐]/u.test(part) && !repeatingRun([{ text: part }]) || undefined} key={index}>{part}</span> : part)}</span>;
 
   const boxes = [];
   for (const group of wordGroups(line.words)) {
     const timing = appleStyle ? appleWordTiming(group) : undefined;
-    // A hyphenated run may wrap between boxes. Keep the offsets and
-    // animation timing of the entire word on both sides of the break.
+    const repeat = repeatingRun(group);
     let offset = 0;
     for (let end = 1; end <= group.length; end++) {
-      if (end < group.length && !/[-‐]$/u.test(group[end - 1].text)) continue;
+      if (end < group.length && (!repeat || !/[-‐]$/u.test(group[end - 1].text))) continue;
       const words = !offset && end === group.length ? group : group.slice(offset, end);
       boxes.push(renderLyricWord(words, boxes.length, voiceRgbs, timing, offset, group.length));
       offset = end;

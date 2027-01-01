@@ -7,9 +7,9 @@ import { dismissOnBackdrop } from "../backdrop";
 import { useCreatorEnvironment, useCreatorMenuDismiss } from "./environment";
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { BookOpen, Check, ChevronRight, Info, type LucideIcon } from "lucide-react";
-import { cachedLyssnaProfile, lyssnaAccountRequest, lyssnaNeedsStaffAccess, subscribeLyssnaAccount } from "../lyssna-account";
+import { subscribeLyssnaAccount } from "../lyssna-account";
 import { readActAs, subscribeActAs } from "../lyssna-act-as";
-import { consumeProblem, lyssnaResponseError } from "../lyssna-api";
+import { dictionaryModerator, saveSplit } from "./shared-dictionary";
 import { syllableGuide } from "./syllable-guide";
 import { cutAt, dictionaryToken, fitSplitToTiming, suggestSplit } from "./ttml-syllables";
 import { type CreatorUnit, splitDetails, suggestUnitSplit, wordDirection } from "./ttml-creator-model";
@@ -252,11 +252,6 @@ export function ReplaceDialog({
   );
 }
 
-function dictionaryModerator() {
-  const profile = cachedLyssnaProfile();
-  return (profile?.role === "moderator" || profile?.role === "admin") && !lyssnaNeedsStaffAccess(true)
-    ? profile.id : undefined;
-}
 
 // Keep manual edits fixed while a dictionary refresh updates automatic choices.
 // If the entry disappears, restore the draft's original boundaries.
@@ -306,18 +301,7 @@ function SharedSplit({ account, word, initial, onBack, onSaved }: {
     setSaving(true);
     setError("");
     try {
-      const response = await lyssnaAccountRequest(`/v1/admin/syllables/words/${word.replace(/'/g, "%27")}`,
-        { parts, note: note.trim() || undefined }, "PUT", account, true);
-      if (!response) throw new Error("Couldn't save the shared split. Check your staff access.");
-      if (!response.ok) {
-        const problem = await consumeProblem(response);
-        if (problem?.message) throw new Error(problem.message);
-        throw await lyssnaResponseError(response, "save the shared split", problem?.error);
-      }
-      // Use the acknowledged edit while the next guide version propagates.
-      // Only a full guide response replaces the persistent cache and ETag.
-      const lengths = parts.slice(0, -1).map(part => part.length);
-      syllableGuide().dictionary[word] = lengths.length > 1 ? lengths : lengths[0] ?? 0;
+      await saveSplit(account, word, parts, note);
       setSaved(true);
       onSaved();
     } catch (reason) {

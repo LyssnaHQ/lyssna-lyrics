@@ -312,6 +312,12 @@ export function visualSections(settings: Settings, onSettings: (patch: Partial<S
           "seek jump glide instant now playing card compact",
         ),
         flag(
+          "lyrics_interactive_menu",
+          "Interactive menu in lyrics",
+          "Right-click lyrics to copy a line or word and work with syllable splits.",
+          "context menu copy word line dictionary split",
+        ),
+        flag(
           "lyrics_follow_button",
           "Show scroll to active button",
           "While you scroll through lyrics, show a button that returns to the current line.",

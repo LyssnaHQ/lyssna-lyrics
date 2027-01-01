@@ -1,7 +1,9 @@
 import { showContextMenu, popoverClosed } from "../anchored-popover";
 import { stopPropagation } from "../listen";
 import { useLayoutEffect, useRef, type MouseEvent } from "react";
-import { ClipboardCopy, Copy, MessageSquare, MessageSquareText } from "lucide-react";
+import { Scissors, ClipboardCopy, Copy, MessageSquare, MessageSquareText } from "lucide-react";
+import { splitTarget, type SplitTarget } from "./lyric-split-dialog";
+import { dictionaryModerator } from "./shared-dictionary";
 import { joinText, wordGroups } from "../lyssna/word-groups";
 import type { Line, Lyrics } from "../lyssna/types";
 import { matchingReviewLines, matchingWordQuote, type ReviewQuote } from "./review-quotes";
@@ -35,7 +37,7 @@ function previewWord(line: Line, synced: boolean, index: number, groups = wordGr
 }
 
 export function reviewQuoteTarget(event: MouseEvent<HTMLElement>, lyrics: Lyrics): ReviewQuoteTarget | undefined {
-  if (!(event.target instanceof Element)) return;
+  if (!(event.target instanceof event.currentTarget.ownerDocument.defaultView!.Element)) return;
   const row = event.target.closest<HTMLElement>(".lyric-line[data-review-line], .gravity-line[data-line]");
   if (!row) return;
   const lyric = lyrics.lines[Number(row.dataset.reviewLine ?? row.dataset.line)];
@@ -67,11 +69,12 @@ export function reviewQuoteTarget(event: MouseEvent<HTMLElement>, lyrics: Lyrics
   return { x: left, y: bottom, line, word };
 }
 
-export function ReviewQuoteMenu({ target, view, close, onQuote, onCopy }: {
+export function ReviewQuoteMenu({ target, view, close, onQuote, onCopy, onSplit }: {
   target: ReviewQuoteTarget;
   view: Window;
   close(): void;
-  onQuote(quote: ReviewQuote): void;
+  onQuote?(quote: ReviewQuote): void;
+  onSplit?(target: SplitTarget): void;
   onCopy(text: string): void;
 }) {
   const menu = useRef<HTMLDivElement>(null);
@@ -81,6 +84,7 @@ export function ReviewQuoteMenu({ target, view, close, onQuote, onCopy }: {
     showContextMenu(element, target, view);
   }, [target, view]);
   const copy = (quote: ReviewQuote) => onCopy(quote.text.trim());
+  const split = onSplit && splitTarget(target.word?.text, dictionaryModerator());
   const actions = [
     { label: "Comment on line...", icon: MessageSquareText, quote: target.line, run: onQuote },
     { label: "Comment on word...", icon: MessageSquare, quote: target.word, run: onQuote },
@@ -98,7 +102,7 @@ export function ReviewQuoteMenu({ target, view, close, onQuote, onCopy }: {
         stopPropagation(event);
         menu.current?.hidePopover();
       }}>
-      {actions.map(({ label, icon: Icon, quote, run }) => (
+      {actions.map(({ label, icon: Icon, quote, run }) => run && (
         <button key={label} type="button" className="lyssna-quick-choice" disabled={!quote}
           onClick={() => {
             if (!quote) return;
@@ -109,6 +113,15 @@ export function ReviewQuoteMenu({ target, view, close, onQuote, onCopy }: {
           <Icon size={15} aria-hidden="true" />{label}
         </button>
       ))}
+      {split && onSplit && <button type="button" className="lyssna-quick-choice"
+        onClick={() => {
+          menu.current?.hidePopover();
+          close();
+          onSplit(split);
+        }}>
+        <Scissors size={15} aria-hidden="true" />
+        {split.account ? "Edit dictionary split..." : "Suggest a split..."}
+      </button>}
     </div>
   );
 }
