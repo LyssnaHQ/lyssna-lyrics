@@ -90,21 +90,39 @@ export function useQueuedCanvas(host: Host, view: Window, trackId: string | unde
       target = next;
       deadline = due;
       view.clearTimeout(timer);
-      // The queue can advance before the display track, or briefly empty
-      // between updates. Keep the old candidate until the change sticks.
-      timer = view.setTimeout(() => {
-        timer = undefined;
+      function stillWanted() {
         if (host.trackId() !== from) {
           // Let a transient host mismatch retry on the next matching update.
+          timer = undefined;
           target = null;
-          return;
+          return false;
         }
+        // Leave the timer marked pending so sync rechecks playback ownership
+        // even if Spotify advanced silently without changing the queue URI.
+        const pending = timer;
         sync();
-        if (target !== next) return;
+        return timer === pending && target === next;
+      }
+      const load = () => {
+        if (!stillWanted()) return;
+        timer = undefined;
         if (!id || id === from) return setQueued(undefined);
         prepareCover(id);
         setQueued(item => item?.from === from && item.id === id ? item : { from, id });
-      }, delay);
+      };
+      if (!prepared || prepared === next || delay <= playbackGapMs) {
+        timer = view.setTimeout(load, delay);
+        return;
+      }
+      // Give an advancing player time to claim its video. After that, stop
+      // downloading a displaced candidate without moving the new deadline.
+      timer = view.setTimeout(() => {
+        if (!stillWanted()) return;
+        timer = view.setTimeout(load, Math.max(0, due - view.performance.now()));
+        const video = staged.current?.video;
+        if (video && video.readyState >= video.HAVE_ENOUGH_DATA) return;
+        setQueued(current => current === item ? undefined : current);
+      }, playbackGapMs);
     }
     const unwatch = host.watchControls(sync);
     const stopVisibility = onVisibilityChange(sync, view.document);
