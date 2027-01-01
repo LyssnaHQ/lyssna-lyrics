@@ -29,7 +29,8 @@ export function verificationSeek(gaps: BlockGap[], gap: Interval, to: number, po
   const shoulder = start >= recordingProbeMs ? recordingProbeMs : minimumShoulderMs;
   const windowMs = 80;
   const early = to < windowMs;
-  const limit = early ? Math.max(1, Math.min(windowMs, start - shoulder)) : to;
+  // Preserve a varied opening target while choosing a safe block phase.
+  const limit = early ? Math.max(1, Math.min(to || windowMs, start - shoulder)) : to;
   const min = early ? 1 : to - windowMs;
 
   // Prefer coarse positions that survive a player rounding the seek.

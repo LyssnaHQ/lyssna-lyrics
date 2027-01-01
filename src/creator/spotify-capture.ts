@@ -24,6 +24,7 @@ import { autoRecordPlaylist } from "./auto-record-playlist";
 import { creatorOwnsRepeat } from "./repeat";
 import { repeatedBlocks, wholeBlocks } from "./recording-blocks";
 import { v4HeadMs } from "./recording-timeline";
+import { gapSeek } from "./recording-gaps";
 import { createRecordingRetry, retryLeadMs, urgentTailMs, type RecordingTrack, type RecordingRewind } from "./recording-retry";
 import { trackCapture } from "./capture-sessions";
 import { recordingRoute, recoverRecordingOutput, watchOutputGuard } from "./recording-output";
@@ -80,6 +81,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
   let autoRecording = false;
   let retriesBlocked = false;
   let manualSeek: AbortController | undefined;
+  let manualGap: { uri: string; start: number; end: number; attempt: number } | undefined;
   let skipContext: string | undefined;
   const skippedRecordings = new Set<string>();
   let recordingRevision = 0;
@@ -818,7 +820,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
           const cut = !switched && previousClock && previousClock.transportRevision !== transportRevision &&
             rewind?.revision === transportRevision ? rewind : undefined;
           rewind = undefined;
-          const verifyFrom = cut?.gaps && cut.seek < songStartMs ? cut.seek : undefined;
+          const verifyFrom = cut && (cut.gaps || cut.seek > 0) && cut.seek < songStartMs ? cut.seek : undefined;
           const resumed = !recordingResumed && pause?.uri === uri && pause.transportRevision === transportRevision &&
             ms >= pause.ms - 65 && ms <= pause.ms + pauseBufferMs ? pause : undefined;
           const resumeAt = resumed?.ms ?? verifyFrom;
@@ -1055,14 +1057,23 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
         controller.signal.throwIfAborted();
         if (!canSeek()) throw changed();
         const current = host.position();
-        const position = (gaps.find(gap => gap.end > current) ?? gaps[0])?.seek;
-        if (position === undefined) return false;
+        const gap = gaps.find(item => item.end > current) ?? gaps[0];
+        if (!gap) return false;
+        const attempt = manualGap?.uri === uri && manualGap.start === gap.start && manualGap.end === gap.end
+          ? manualGap.attempt + 1 : 0;
+        const position = gapSeek(gap, duration, attempt, gap.seek);
         phase = "seek";
         let sent = false;
         await host.seek(position, () => {
           if (controller.signal.aborted || !canSeek()) return false;
           sent = true;
           transportRevision++;
+          manualGap = { uri, start: gap.start, end: gap.end, attempt };
+          if (position > 0 && position < songStartMs && current > gap.end)
+            rewind = { ms: current, seek: position, revision: transportRevision };
+          logDiagnostic?.("creator", "recording-manual-seek", {
+            startMs: gap.start, endMs: gap.end, seekMs: position, attempt: attempt + 1,
+          });
           return true;
         });
         if (!sent) throw changed();

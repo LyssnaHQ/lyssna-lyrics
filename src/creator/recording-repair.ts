@@ -9,6 +9,17 @@ import { tileRange, type RecordingTile as Tile } from "./recording-store";
 import { channels } from "./recording-tiles";
 import { mergeRanges, unrecordedRanges, v4TailMs, type Range } from "./recording-timeline";
 
+// A full probe step can skip the only distinct onset between silence and
+// a dropout. Try overlapping windows close to the gap first on either side.
+function* shoulderSteps(probe: number, rate: number, span: number) {
+  const limit = span - probe;
+  for (const ms of [minimumShoulderMs, 20, recordingProbeMs / 2]) {
+    const step = Math.round(rate * ms / 1000);
+    if (step <= limit) yield step;
+  }
+  for (let step = probe; step <= limit; step += probe) yield step;
+}
+
 function readTiles(store: IDBObjectStore, key: string, start: number, end: number, rate: number) {
   return requestResult<Tile[]>(store.getAll(tileRange(key, Math.floor(start / rate), Math.floor((end - 1) / rate))));
 }
@@ -219,7 +230,8 @@ export async function inspectGap(store: IDBObjectStore, key: string, rate: numbe
     let after = match(right, 0, check.end - first);
     let join = check.end;
     let extended: Uint8Array | undefined;
-    if (after === undefined && check.rightEnd >= check.end + 2 * probe) {
+    const minSpan = probe + Math.round(rate * minimumShoulderMs / 1000);
+    if (after === undefined && check.rightEnd - check.end >= minSpan) {
       if (last < Math.min(check.rightEnd + radius, check.nextGap ?? Infinity, total - Math.round(rate * v4TailMs / 1000))) {
         check.extended = true;
         pending = check;
@@ -228,7 +240,7 @@ export async function inspectGap(store: IDBObjectStore, key: string, rate: numbe
       extended = stereoRange(tiles, check.end, check.rightEnd, rate) ??
         await pcmRange(store, key, check.end, check.rightEnd, rate);
       if (!extended) return 0;
-      for (let i = probe; i + probe <= check.rightEnd - check.end; i += probe) {
+      for (const i of shoulderSteps(probe, rate, check.rightEnd - check.end)) {
         after = match(extended, i, check.end + i - first);
         if (after === undefined) continue;
         join = check.end + i + Math.floor(probe / 2);
@@ -237,11 +249,13 @@ export async function inspectGap(store: IDBObjectStore, key: string, rate: numbe
     }
     let before = match(left, 0, check.start - probe - first);
     let fillStart = check.start;
-    if (before === undefined && after !== undefined && check.start - check.leftStart >= 2 * probe) {
+    if (before === undefined && after !== undefined && check.start - check.leftStart >= minSpan) {
       const earlier = stereoRange(tiles, check.leftStart, check.start, rate) ??
         await pcmRange(store, key, check.leftStart, check.start, rate);
       if (!earlier) return 0;
-      for (let end = check.start - probe; end - probe >= check.leftStart && end + radius >= first; end -= probe) {
+      for (const step of shoulderSteps(probe, rate, check.start - check.leftStart)) {
+        const end = check.start - step;
+        if (end - probe + radius < first) break;
         before = match(earlier, end - probe - check.leftStart, end - probe - first);
         if (before === undefined) continue;
         const from = end - Math.floor(probe / 2);
@@ -253,6 +267,9 @@ export async function inspectGap(store: IDBObjectStore, key: string, rate: numbe
       pass.report?.("recording-gap-unmatched", {
         startMs: check.start * 1000 / rate, endMs: check.end * 1000 / rate,
         leftMatched: before !== undefined, rightMatched: after !== undefined,
+        leftOffsetMs: before === undefined ? null : before * 1000 / rate,
+        rightOffsetMs: after === undefined ? null : after * 1000 / rate,
+        leadMs: (check.start - first) * 1000 / rate, trailMs: (endOf(check.probes.at(-1)!) - check.end) * 1000 / rate,
       });
       return 0;
     }

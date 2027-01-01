@@ -3,7 +3,7 @@ import type { Host } from "../host";
 import type { RecordingGap, RecordingUpdate } from "./captured-replay";
 import { captureBlockFrames, recordingProbeMs } from "./recording-alignment";
 import {
-  attemptsFor, interruptedRange, maxGapRetries, maxTrackRetries, urgentTailMs, verificationPosition,
+  attemptsFor, gapSeek, interruptedRange, maxGapRetries, maxTrackRetries, urgentTailMs, verificationPosition,
   type Interruption, type RecordingTrack,
 } from "./recording-gaps";
 import { verificationSeek, type BlockGap } from "./recording-blocks";
@@ -406,7 +406,10 @@ export function createRecordingRetry(host: Host, view: Window, actions: Actions)
       actions.notice("failed");
       return;
     }
-    if (retry && track.blockGaps) to = verificationSeek(track.blockGaps, gap, to, position, attempt);
+    if (retry) {
+      to = gapSeek(gap, track.duration, attempt, to);
+      if (track.blockGaps) to = verificationSeek(track.blockGaps, gap, to, position, attempt);
+    }
     seek(track, work, gap, to, retry, attempt, entered);
   }
 

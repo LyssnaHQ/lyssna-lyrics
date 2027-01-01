@@ -1,5 +1,6 @@
 import type { RecordingGap } from "./captured-replay";
 import { minimumShoulderMs, recordingProbeMs, recordingSearchMs } from "./recording-alignment";
+import { songStartMs } from "./recording-clock";
 import type { BlockGap } from "./recording-blocks";
 
 export const maxGapRetries = 3;
@@ -28,11 +29,25 @@ export type Interruption = {
   rate: number; latencyMs: number; blockOrigin?: number;
 };
 
+// Whole seconds land on identical capture block boundaries at 48 kHz.
+// Keep the first seek and leave enough lead for alignment on short openings.
+export function gapSeek(gap: RecordingGap, duration: number, attempt: number, base: number) {
+  if (!attempt || gap.end >= duration || gap.end - gap.start > recordingSearchMs) return base;
+  const shifts = [0, 53, 127];
+  const shift = shifts[attempt % shifts.length];
+  if (base >= songStartMs + shift) return base - shift;
+  return base === 0 && gap.start >= 2 * recordingSearchMs + shift ? shift : base;
+}
+
 export function attemptsFor(track: RecordingTrack, gap: RecordingGap) {
   // Count a shrinking internal gap once per seek. A moving recording
   // frontier and disjoint dropouts each get their own attempts.
   let count = 0;
   for (const previous of track.attempts) {
+    // Once a broad gap shrinks to a repairable seam, allow independent
+    // confirmation passes. All seeks still count against the track cap.
+    if (gap.end < track.duration && gap.end - gap.start <= recordingProbeMs &&
+        previous.end - previous.start > recordingSearchMs) continue;
     if (previous.start < gap.end && gap.start < previous.end &&
         (previous.end < track.duration || Math.abs(previous.start - gap.start) < 250)) count++;
   }
