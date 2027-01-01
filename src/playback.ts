@@ -1,6 +1,7 @@
-import { useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
+import { noSnapshot, noSubscription } from "./change-listeners";
 import { useCommittedRef } from "./component-refs";
-import type { Host } from "./host";
+import type { Host, Track } from "./host";
 import { watchPlaybackFrames } from "./playback-frames";
 import { playbackState } from "./playback-state";
 import { isLocalArtwork } from "./lyssna/local-artwork";
@@ -51,21 +52,25 @@ export function waitForPlayer(host: Host, ready: () => boolean, timeout: number)
   });
 }
 
-function useLocalCover(track: ReturnType<Host["track"]>) {
-  const [fallback, setFallback] = useState<{ track: NonNullable<typeof track>; url: string }>();
-  useEffect(() => {
-    if (!track?.local || (track.cover && !isLocalArtwork(track.cover))) return;
+// Lyrics, the sidebar and its background share the normalized track.
+// Probe embedded artwork and observe the playbar once for all of them.
+const localCovers = new WeakMap<Track, ReturnType<typeof createLocalCover>>();
+
+function createLocalCover(track: Track) {
+  const listeners = new Set<() => void>();
+  let displayed = track;
+  let stop: (() => void) | undefined;
+  function watch() {
     let active = true;
     let observer: MutationObserver | undefined;
     let playbar: Element | null = null;
-    let previousUrl: string | undefined;
-    const song = track;
+    let image: HTMLImageElement | undefined;
     function update() {
       if (!active) return;
-      const url = findLocalPlaybarArtwork(song) ?? "";
-      if (url === previousUrl) return;
-      previousUrl = url;
-      setFallback({ track: song, url });
+      const cover = findLocalPlaybarArtwork(track) ?? "";
+      if (cover === displayed.cover) return;
+      displayed = cover === track.cover ? track : { ...track, cover };
+      for (const notify of listeners) notify();
     }
     function watchPlaybar() {
       if (!active) return;
@@ -79,29 +84,49 @@ function useLocalCover(track: ReturnType<Host["track"]>) {
       playbar.addEventListener("error", update, true);
     }
     if (track.cover) {
-      const image = new Image();
+      image = new Image();
       image.src = track.cover;
-      void image.decode().catch(watchPlaybar);
+      void image.decode().then(() => { image = undefined; }, watchPlaybar);
     } else {
       watchPlaybar();
     }
     return () => {
       active = false;
+      image?.removeAttribute("src");
       observer?.disconnect();
       playbar?.removeEventListener("load", update, true);
       playbar?.removeEventListener("error", update, true);
     };
-  }, [track]);
-  return fallback && fallback.track === track ? fallback.url : track?.cover;
+  }
+  function subscribe(notify: () => void) {
+    listeners.add(notify);
+    if (listeners.size === 1) stop = watch();
+    return () => {
+      listeners.delete(notify);
+      if (listeners.size) return;
+      stop?.();
+      stop = undefined;
+      displayed = track;
+    };
+  }
+  return { subscribe, snapshot: () => displayed };
+}
+
+function useLocalCover(track: Track | null) {
+  let source: ReturnType<typeof createLocalCover> | undefined;
+  if (track?.local && (!track.cover || isLocalArtwork(track.cover))) {
+    source = localCovers.get(track);
+    if (!source) localCovers.set(track, source = createLocalCover(track));
+  }
+  return useSyncExternalStore<Track | undefined>(source?.subscribe ?? noSubscription, source?.snapshot ?? noSnapshot) ?? track;
 }
 
 export function usePlayback(host: Host, watchNarration = false) {
   const state = playbackState(host);
   const { track, playing, narrating: narration } = useSyncExternalStore(state.subscribe, state.snapshot);
   const narrating = watchNarration && narration;
-  const cover = useLocalCover(track);
-  const displayTrack = useMemo(() => track && cover !== undefined && cover !== track.cover ? { ...track, cover } : track, [track, cover]);
-  return { track: narrating ? null : displayTrack, playing, narrating };
+  const displayTrack = useLocalCover(narrating ? null : track);
+  return { track: displayTrack, playing, narrating };
 }
 
 export type PlaybackClock = {
