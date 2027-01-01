@@ -333,8 +333,8 @@ export class LyricAnimator {
     if (!motion) {
       if (!this.#reduceMotion) {
         // Untouched letters have their first paint before their springs.
-        scaleTo(target, "1.0000");
-        translateTo(target, "0 0.0000em");
+        scaleTo(target, "none");
+        translateTo(target, "none");
         shadow(target, "", 0);
       }
       return;
@@ -350,15 +350,17 @@ export class LyricAnimator {
     const liftDone = finished && motion.lift.asleep;
     const scale = 1 + ((scaleDone ? goal.scale : motion.scale.position) - 1) * this.#motionStrength;
     const lift = (liftDone ? goal.lift : motion.lift.position) * this.#motionStrength;
+    // Match the resting CSS as soon as motion ends. Identity transforms
+    // still create a stacking context until the later glow cleanup.
     if (motion.lastScale === undefined || (scale !== motion.lastScale &&
       (!tail || scaleDone || Math.abs(scale - motion.lastScale) >= 0.0005))) {
       motion.lastScale = scale;
-      scaleTo(target, scaleText(scale));
+      scaleTo(target, scale === 1 ? "none" : scaleText(scale));
     }
     if (motion.lastLift === undefined || (lift !== motion.lastLift &&
       (!tail || liftDone || Math.abs(lift - motion.lastLift) >= 0.0005))) {
       motion.lastLift = lift;
-      translateTo(target, liftText(lift));
+      translateTo(target, lift === 0 ? "none" : liftText(lift));
     }
     if (!glow) return;
     const strength = motion.glow.position * this.#motionStrength;

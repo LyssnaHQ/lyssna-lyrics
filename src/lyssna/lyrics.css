@@ -666,13 +666,14 @@
 .lyrics-display .lyric-scroll > .lyric-line[data-lyric-distant]:not([data-lyric-near]) {
   filter: none;
 }
-/* Keep the same rasterization for the whole visible animation. Changing
-   layers word by word can round each resting baseline to a different pixel.
-   Joined scripts move as one box. Letter layers stay local to a wave. */
+/* Keep word layers together while singing. Switch to the resting baseline
+   when the line scrolls past. Waiting for the last glow to fade can round
+   the whole line to a different pixel after scrolling has stopped. */
 @media (prefers-reduced-motion: no-preference) {
-  .lyrics-display .lyric-line[data-lyric-near] :is(.lyric-main, .lyric-romanization, .lyric-translation) [data-lyric-wave] > .lyric-letter,
+  .lyrics-display .lyric-line[data-lyric-near]:not(.past)
+    :is(.lyric-main, .lyric-romanization, .lyric-translation) [data-lyric-wave] > .lyric-letter,
   .lyrics-display:not(.wrapped-captions *)
-    .lyric-line[data-lyric-near][data-lyric-animating] :is(.lyric-main, .lyric-romanization, .lyric-translation)
+    .lyric-line[data-lyric-near][data-lyric-animating]:not(.past) :is(.lyric-main, .lyric-romanization, .lyric-translation)
     :is(.lyric-word[data-joined-script], .lyric-word:not([data-joined-script]) > .lyric-syllable) {
     will-change: transform;
   }
@@ -1965,6 +1966,10 @@
 }
 .lyrics-display.simple-lyrics .lyric-line.past {
   opacity: 0.35;
+}
+/* Match the final lift in simpleGoal when the animator clears its styles. */
+.lyrics-display.simple-lyrics:not(.static-lyrics, .reduce-motion) .lyric-line.past[data-lyric-near] .lyric-syllable {
+  translate: 0 -0.033em;
 }
 .lyrics-display.simple-lyrics .lyric-line.active {
   opacity: 1;
