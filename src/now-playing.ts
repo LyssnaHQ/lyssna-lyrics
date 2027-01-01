@@ -1,4 +1,5 @@
 import { ignoreFailure } from "./ignore-failure";
+import { focusWithoutScroll } from "./focus";
 import type { Host, Track } from "./host";
 import { isLocalArtwork } from "./lyssna/local-artwork";
 
@@ -145,9 +146,23 @@ export function nowPlayingVideo(panel: HTMLElement, motionVideo?: SidebarMotionV
 }
 
 export function placeNowPlayingPreview(panel: HTMLElement, preview: HTMLElement) {
+  function move(parent: Element, before: ChildNode | null = null) {
+    // Keep focus and running lyric animations when toggling expansion or
+    // moving a live card next to Spotify's late-mounted preview.
+    if (preview.isConnected && parent.isConnected && typeof parent.moveBefore === "function")
+      return parent.moveBefore(preview, before);
+    const focused = preview.isConnected && preview.ownerDocument.activeElement;
+    const restore = focused instanceof HTMLElement && preview.contains(focused);
+    parent.insertBefore(preview, before);
+    if (restore && focused.isConnected) focusWithoutScroll(focused);
+  }
+  if (preview.classList.contains("lyssna-npv-expanded")) {
+    if (preview.parentElement !== panel) move(panel);
+    return;
+  }
   const stock = panel.querySelector(nativePreview);
-  if (stock) {
-    if (stock.previousElementSibling !== preview) stock.before(preview);
+  if (stock?.parentElement) {
+    if (stock.previousElementSibling !== preview) move(stock.parentElement, stock);
     return;
   }
 
@@ -158,8 +173,8 @@ export function placeNowPlayingPreview(panel: HTMLElement, preview: HTMLElement)
   let section = header;
   while (section?.parentElement && section.parentElement !== content) section = section.parentElement;
   if (section?.parentElement === content) {
-    if (section.nextElementSibling !== preview) section.after(preview);
-  } else if (preview.parentElement !== content) content.append(preview);
+    if (section.nextElementSibling !== preview) move(content, section.nextSibling);
+  } else if (preview.parentElement !== content) move(content);
 }
 
 export function nowPlayingArtistCard(host: Host) {

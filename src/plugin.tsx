@@ -894,8 +894,7 @@ function startPlugin(host: Host, options: BuildOptions) {
         if (!mounted || container.classList.contains("lyssna-npv-expanded") === expanded) return;
         container.classList.toggle("lyssna-npv-expanded", expanded);
         panel.classList.toggle("lyssna-npv-expanded-panel", expanded);
-        if (expanded) panel.append(container);
-        else placeNowPlayingPreview(panel, container);
+        placeNowPlayingPreview(panel, container);
         sidebarMedia.sync(panel);
       };
       card = { panel, container,
@@ -909,8 +908,6 @@ function startPlugin(host: Host, options: BuildOptions) {
         },
       };
       root.render(<SongSheetScope><NowPlayingCard host={host} panel={panel} open={openLyrics} expand={expand} /></SongSheetScope>);
-    } else if (card.container.classList.contains("lyssna-npv-expanded")) {
-      if (card.container.parentElement !== panel) panel.append(card.container);
     } else placeNowPlayingPreview(panel, card.container);
   }
   function syncNowPlaying(panel = findNowPlaying()) {
