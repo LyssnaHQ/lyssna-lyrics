@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v2.0.0-92dd1a0f
+
+### 🛠️ Fixes
+
+- **TTML Creator** now lets wider recovery group closely spaced recording gaps around a short saved section, such as two 8 ms gaps separated by 90 ms of audio. It verifies the outer shoulders and the saved section together instead of rejecting the small fragment on its own. Ordinary repair keeps its existing boundaries.
+
 ## v2.0.0-72ee9839
 
 ### 🛠️ Fixes
