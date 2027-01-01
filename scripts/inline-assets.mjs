@@ -7,14 +7,18 @@ import { build, minify } from "vite";
 // immutable so the browser can reuse each weight and Unicode range across
 // updates. Bump the pin only after the new WOFF2 files are public.
 const fontRevision = "3aa73f575ffa16d37712d21759271625fa7c3cdc";
-const fontCdn = `https://cdn.jsdelivr.net/gh/LyssnaHQ/lyssna-lyrics@${fontRevision}/src/fonts/`;
-const fontMirror = `https://raw.githubusercontent.com/LyssnaHQ/lyssna-lyrics/${fontRevision}/src/fonts/`;
+const cjkRevision = "aa53f1cede2734545477b70b915ec911106352f7";
 
 // Rewrite before Vite inlines the files. Keep the same format hint for
 // both hosts, including variable fonts. Never embed a private build URL.
 function hostedFonts(css) {
   const result = css.replace(/url\((["']?)\.\/([\w-]+\.woff2)\1\)(\s*format\([^)]+\))/g,
-    (_, quote, file, format) => `url(${fontCdn}${file})${format},url(${fontMirror}${file})${format}`);
+    (_, quote, file, format) => {
+      const revision = file.startsWith("noto-cjk-") ? cjkRevision : fontRevision;
+      const cdn = `https://cdn.jsdelivr.net/gh/LyssnaHQ/lyssna-lyrics@${revision}/src/fonts/${file}`;
+      const mirror = `https://raw.githubusercontent.com/LyssnaHQ/lyssna-lyrics/${revision}/src/fonts/${file}`;
+      return `url(${cdn})${format},url(${mirror})${format}`;
+    });
   if (/url\((?!https:\/\/)/.test(result)) throw new Error("Unsupported font source");
   return result;
 }
