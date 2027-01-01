@@ -42,27 +42,25 @@ export function CanvasBackdrop({ video, cover, brightness, animate }: {
       const drawnWidth = videoWidth * scale;
       const drawnHeight = videoHeight * scale;
       const primed = lastDraw !== -Infinity;
-      if (!primed) {
-        context.globalAlpha = 1;
-        if (!IS_MAC) context.filter = `blur(5px) saturate(2.5) brightness(${light})`;
-      } else if (IS_MAC) {
+      // A paused seek has no following frames to finish a blend.
+      const replace = !primed || (!fps && video.paused);
+      if (!primed && !IS_MAC) context.filter = `blur(5px) saturate(2.5) brightness(${light})`;
+      if (replace) context.globalAlpha = 1;
+      else if (IS_MAC) {
         // Keep the original 30 fps blend time as the sampling rate changes.
         context.globalAlpha = 1 - retention ** Math.max(1, (now - lastDraw) * 30 / 1000);
       }
       const start = IS_MAC ? view.performance.now() : 0;
       context.drawImage(video, (width - drawnWidth) / 2, (height - drawnHeight) / 2, drawnWidth, drawnHeight);
-      if (IS_MAC && primed) {
+      if (IS_MAC && !replace) {
         // Smooth out isolated stalls and require headroom before speeding up.
         drawCost += (view.performance.now() - start - drawCost) / 8;
         if (drawCost > 8) backdropFps = 5;
         else if (drawCost < 2) backdropFps = 15;
         else if ((backdropFps === 15 && drawCost > 4) || (backdropFps === 5 && drawCost < 5)) backdropFps = 10;
       }
-      if (!primed) {
-        canvas.dataset.painted = "";
-        // A fixed blend can stay on the context for every subsequent frame.
-        if (!IS_MAC) context.globalAlpha = 1 - retention;
-      }
+      if (!primed) canvas.dataset.painted = "";
+      if (replace && !IS_MAC) context.globalAlpha = 1 - retention;
       lastDraw = now;
     };
 

@@ -34,9 +34,10 @@ export function watchArtwork(
     schedule();
   }
 
-  // Playback events bypass the rate limit, even for a paused video.
-  function refresh() {
-    draw(view.performance.now());
+  // Playing often follows loadeddata or promotion in the same frame.
+  // Keep that draw within the cap. Pause and seek still update immediately.
+  function refresh(event?: Event) {
+    draw(view.performance.now(), event?.type === "playing" ? (videoFrames ? 60 : 30) : undefined);
     schedule();
   }
 
