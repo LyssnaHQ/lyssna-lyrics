@@ -33,13 +33,23 @@ export function pendingGaps(timeline: Range[], from: number, probe: number, radi
     const short = right.end - right.start < probe;
     if (short && (i !== timeline.length - 1 || right.end < total - radius ||
         right.end - right.start < minimum)) continue;
-    // A short island between dropouts cannot verify either join on its
-    // own. Look for continuous shoulders outside the entire group.
+    // A single probe cannot verify both edges of a short saved island.
+    // Wider recovery groups such an island with its neighboring gaps and
+    // checks the outer shoulders. Ordinary planning keeps its old bounds.
+    const islandSpan = recovery && !short ? 2 * probe + minimum : probe;
     let j = i - 1;
-    while (j && timeline[j].end - timeline[j].start < probe) j--;
+    while (j && timeline[j].end - timeline[j].start < islandSpan) j--;
     if (short && j !== i - 1) continue;
-    const left = timeline[j];
-    const width = right.start - left.end;
+    let left = timeline[j];
+    let width = right.start - left.end;
+    if (recovery && j !== i - 1 && width > radius) {
+      // Do not merge gaps into a region wider than the ordinary search
+      // window. Keep the old boundaries for this pair instead.
+      j = i - 1;
+      while (j && timeline[j].end - timeline[j].start < probe) j--;
+      left = timeline[j];
+      width = right.start - left.end;
+    }
     const wide = width > radius;
     if (wide && (width > maxBlockGap(rate) || (j === i - 1 && width % captureBlockFrames))) continue;
     // A gap in the opening can have only a few milliseconds on the
