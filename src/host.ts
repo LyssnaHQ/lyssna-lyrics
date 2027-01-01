@@ -104,6 +104,7 @@ export type CanvasInfo = {
   retry?: () => void;
   fallback?: () => Promise<CanvasInfo | null | undefined> | undefined;
 };
+type CanvasLookup = { pending: Promise<CanvasInfo | null | undefined>; info?: CanvasInfo };
 type PlayerState = {
   item?: SpotifyTrack;
   playbackId?: string;
@@ -423,7 +424,7 @@ export function getHost() {
   const artistGalleryPhotos = new Map<string, Promise<string | undefined>>();
   const releaseYears = new Map<string, Promise<string | undefined>>();
   const trackCredits = new Map<string, Promise<TrackCredit[]>>();
-  const canvases = new Map<string, Promise<CanvasInfo | null | undefined>>();
+  const canvases = new Map<string, CanvasLookup>();
   const analyses = new Map<string, Promise<AudioAnalysis | null>>();
   const currentTrack = () => kit?.Player.state?.item ?? kit?.Player.track ?? spice?.Player.data?.item;
   // SpotiKit can expose a newer display track than the queue state.
@@ -515,12 +516,13 @@ export function getHost() {
   }
   function canvasMetadata(trackUri: string) {
     // The state, display track and queue can advance in separate updates.
+    // Prefer fresh metadata, then reuse a completed lookup synchronously.
     return canvasFromTrack(trackUri, currentTrack()) ?? canvasFromTrack(trackUri, kit?.Player.track) ??
-      canvasFromTrack(trackUri, upcomingTrack(0));
+      canvasFromTrack(trackUri, upcomingTrack(0)) ?? canvases.get(trackUri)?.info;
   }
   function queryCanvas(trackUri: string) {
     const cached = canvases.get(trackUri);
-    if (cached) return cached;
+    if (cached) return cached.pending;
     const { definitions, request } = graph();
     if (!definitions?.canvas || !request) return;
     const definition = definitions.canvas;
@@ -530,13 +532,15 @@ export function getHost() {
       if (!canvas) return null;
       // A failed preload must not pin an expired URL for the actual song.
       // Leave newer lookups and other mounted decoders alone.
-      const retry = () => { deleteIfCurrent(canvases, trackUri, pending); };
-      return { fileId: canvas.fileId, type: canvas.type, url: canvas.url, retry };
+      const retry = () => { deleteIfCurrent(canvases, trackUri, entry); };
+      entry.info = { fileId: canvas.fileId, type: canvas.type, url: canvas.url, retry };
+      return entry.info;
     }).catch(() => {
-      deleteIfCurrent(canvases, trackUri, pending);
+      deleteIfCurrent(canvases, trackUri, entry);
       return undefined;
     });
-    return setBounded(canvases, trackUri, pending, 50);
+    const entry: CanvasLookup = { pending };
+    return setBounded(canvases, trackUri, entry, 50).pending;
   }
   function artistHeader(artistUri: string, trackId: string) {
     const cached = artistHeaders.get(artistUri);
