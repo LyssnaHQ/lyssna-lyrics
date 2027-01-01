@@ -58,6 +58,11 @@ export function findNowPlaying() {
   return panel && !hiddenPeek(panel) ? panel : null;
 }
 
+function userVideo(video: HTMLVideoElement) {
+  const page = video.ownerDocument;
+  return video.controls || !!video.srcObject || video === page.pictureInPictureElement || video === page.fullscreenElement;
+}
+
 /** Keep native videos attached while covered. A panel and its artwork can
  * hide the same Canvas, so only the last one to uncover it should resume it. */
 export function nowPlayingMedia(isPlaying: () => boolean) {
@@ -68,7 +73,7 @@ export function nowPlayingMedia(isPlaying: () => boolean) {
   let resuming = false;
   function source(video: HTMLVideoElement) {
     // The artwork container can also host a user-controlled player.
-    if (video.controls || video.srcObject || video === video.ownerDocument.pictureInPictureElement) return;
+    if (userVideo(video)) return;
     return video.currentSrc || video.src;
   }
   function decorative(video: HTMLVideoElement) {
@@ -154,14 +159,19 @@ export function nowPlayingVideo(panel: HTMLElement, motionVideo?: SidebarMotionV
   const videos = panel.getElementsByTagName("video");
   return () => {
     if (panel.classList.contains("lyssna-npv-expanded-panel")) return;
+    let canvas = false;
+    let still: HTMLVideoElement | undefined;
     for (const video of videos) {
-      if (video.closest(canvasSurface)) {
-        // Leave Spotify in charge while its first Canvas is loading or hidden.
-        if (video.readyState >= video.HAVE_CURRENT_DATA && !video.closest(".lyssna-npv-album-artwork")) return video;
-        return;
-      }
+      if (!video.closest(canvasSurface)) continue;
+      canvas = true;
+      // Spotify can retain a paused or loading element beside the new
+      // Canvas. Decorative video wrappers can legitimately be aria-hidden.
+      if (video.error || video.readyState < video.HAVE_CURRENT_DATA || userVideo(video) ||
+          video.closest("[hidden], .lyssna-npv-album-artwork")) continue;
+      if (!video.paused && !video.ended) return video;
+      still ??= video;
     }
-    return motionVideo?.(panel);
+    return canvas ? still : motionVideo?.(panel);
   };
 }
 
@@ -300,9 +310,14 @@ function nowPlayingArtwork(setOverlay: (surface: HTMLElement | null) => void) {
   let shown: { surface: HTMLElement; cover: string; image: HTMLImageElement } | undefined;
 
   function update() {
-    if (!shown?.image.complete) return;
+    if (!shown) return;
     const { surface, image } = shown;
-    const ready = !!image.naturalWidth && image.parentElement === surface;
+    // Reserve the square on the first layout. Keep the native visual in
+    // that crop until the cover loads, and undo the reservation on error.
+    const attached = image.parentElement === surface;
+    surface.classList.toggle("lyssna-npv-album-slot", attached && (!image.complete || !!image.naturalWidth));
+    if (attached && !image.complete) return;
+    const ready = attached && !!image.naturalWidth;
     surface.classList.toggle("lyssna-npv-album-artwork", ready);
     setOverlay(ready ? surface : null);
   }
@@ -313,7 +328,7 @@ function nowPlayingArtwork(setOverlay: (surface: HTMLElement | null) => void) {
     shown = undefined;
     image.removeEventListener("load", update);
     image.removeEventListener("error", update);
-    surface.classList.remove("lyssna-npv-album-artwork");
+    surface.classList.remove("lyssna-npv-album-artwork", "lyssna-npv-album-slot");
     image.remove();
     setOverlay(null);
   }
@@ -325,6 +340,7 @@ function nowPlayingArtwork(setOverlay: (surface: HTMLElement | null) => void) {
         canvas?.closest<HTMLElement>(".main-nowPlayingView-canvasContainer, .main-nowPlayingView-coverArtContainer") ??
         (canvas instanceof HTMLVideoElement ? canvas.parentElement : canvas);
       if (!surface || !cover) return clear();
+      for (const video of surface.getElementsByTagName("video")) if (userVideo(video)) return clear();
       if (shown && (shown.surface !== surface || shown.image.parentElement !== surface)) clear();
       if (shown?.cover === cover) return;
       if (!shown) {

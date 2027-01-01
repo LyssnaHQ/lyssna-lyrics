@@ -1461,7 +1461,7 @@ body:has(> .lyssna-lyrics-host) :is(.Root__main-view, .main-view-panel, #main-vi
   display: none;
 }
 
-.lyssna-npv-album-artwork {
+.lyssna-npv-album-slot {
   position: relative !important;
   aspect-ratio: 1 !important;
   height: auto !important;
