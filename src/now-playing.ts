@@ -1,5 +1,6 @@
 import { ignoreFailure } from "./ignore-failure";
 import { focusWithoutScroll } from "./focus";
+import { preferredPanel } from "./enhancements/features/peek-controls";
 import type { Host, Track } from "./host";
 import { isLocalArtwork } from "./lyssna/local-artwork";
 
@@ -41,9 +42,8 @@ export function findNowPlayingCover(panel: HTMLElement | null) {
 }
 
 function findPanel() {
-  return document.querySelector<HTMLElement>(
-    `aside.NowPlayingView, aside[aria-label="Now playing view" i], aside#Desktop_PanelContainer_Id:has(${panelContent}, ${panelBody}, ${trackVisual}, [data-canvas-surface], [data-testid="cover-art-slot"]), .now-playing-view`,
-  ) ?? document.querySelector<HTMLElement>(panelContent);
+  return preferredPanel(document,
+    `aside.NowPlayingView, aside[aria-label="Now playing view" i], aside#Desktop_PanelContainer_Id:has(${panelContent}, ${panelBody}, ${trackVisual}, [data-canvas-surface], [data-testid="cover-art-slot"]), .now-playing-view, ${panelContent}`);
 }
 
 // Disable Peek keeps Spotify's native panel mounted so its toggle still

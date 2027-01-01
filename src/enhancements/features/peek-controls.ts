@@ -20,8 +20,21 @@ const NATIVE_PLAYBAR_BUTTON_SELECTOR =
 
 export const PANEL_BUTTONS = `${sidebarSelectors.show},${HIDE_BUTTON_SELECTOR},${NATIVE_PLAYBAR_BUTTON_SELECTOR}`;
 
+function nativePanelVisible(panel: Element) {
+  // Ignore our own Peek marker here. This result also decides when the
+  // host has reopened a panel and the marker needs to be removed.
+  return !panel.closest('[aria-hidden="true"], [inert], [hidden], .Root__right-sidebar-collapsed');
+}
+
+export function preferredPanel(root: ParentNode, selector: string) {
+  const first = root.querySelector<HTMLElement>(selector);
+  // Keep the collapsed shell for Peek controls when no sibling is open.
+  if (!first || nativePanelVisible(first)) return first;
+  return findElement(root, selector, nativePanelVisible) ?? first;
+}
+
 export function findPanel(root: ParentNode = document) {
-  return root.querySelector<HTMLElement>(PANEL_SELECTOR);
+  return preferredPanel(root, PANEL_SELECTOR);
 }
 
 export function findSidebar(panel = findPanel()) {
@@ -72,10 +85,7 @@ export function isNowPlayingOpen() {
 }
 
 function findOpenNowPlayingView() {
-  return findElement(document, sidebarSelectors.view,
-    (view) =>
-      !view.closest('[aria-hidden="true"], [inert], [hidden], .Root__right-sidebar-collapsed')
-  );
+  return findElement(document, sidebarSelectors.view, nativePanelVisible);
 }
 
 export function isNativeButtonAvailable(button: HTMLButtonElement) {

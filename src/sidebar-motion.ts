@@ -1,7 +1,7 @@
 import { findSidebarLayout, isSidebarPanelAvailable, nativeControls, nativePanelState } from "./creator/review-sidebar";
 import { findElement } from "./enhancements/dom";
 import { resetFailedPeekClose } from "./enhancements/features/disablePeek";
-import { HIDE_BUTTON_SELECTOR, isNativeButtonAvailable, isNowPlayingOpen, isQueueOpen } from "./enhancements/features/peek-controls";
+import { HIDE_BUTTON_SELECTOR, isNativeButtonAvailable, isNowPlayingOpen, isQueueOpen, preferredPanel } from "./enhancements/features/peek-controls";
 import type { Host } from "./host";
 import { findNowPlaying } from "./now-playing";
 import { cancelImmediateEvent, listen } from "./listen";
@@ -45,7 +45,7 @@ function peekHidden(panel: Element) {
 
 function rightPanel(main: HTMLElement, revealing = false) {
   const panel = document.querySelector<HTMLElement>(reviewPanel) ??
-    document.querySelector<HTMLElement>(".Root__right-sidebar:not(.Root__right-sidebar-collapsed)") ??
+    preferredPanel(document, ".Root__right-sidebar:not(.Root__right-sidebar-collapsed)") ??
     document.getElementById("Desktop_PanelContainer_Id") ?? findNowPlaying();
   if (!panel || peekHidden(panel) ||
       !(panel.offsetWidth || (revealing && panel.offsetHeight))) return null;
@@ -460,7 +460,7 @@ function animateRightSidebar(main: HTMLElement, readPanel: Host["rightSidebarPan
     changes.disconnect();
     changes.observe(grid, { childList: true });
     navigation = grid.querySelector(":scope > .Root__nav-bar");
-    native = grid.querySelector(".Root__right-sidebar");
+    native = preferredPanel(grid, ".Root__right-sidebar");
     if (!native) return;
     changes.observe(native, { childList: true, attributeFilter: ["class", "data-spotify-plus-peek-hidden"] });
     // Watch the Peek shell through wrapper replacements, never the list or
