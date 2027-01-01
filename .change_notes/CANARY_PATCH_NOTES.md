@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v2.0.0-1153dcb1
+
+### ✨ Highlights
+
+- Lyrics now match the full song length when **Spotify DJ** cuts a track short.
+
 ## v2.0.0-ba86fd1b
 
 ### ✨ Highlights
