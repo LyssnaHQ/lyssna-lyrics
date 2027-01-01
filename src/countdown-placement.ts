@@ -1,4 +1,7 @@
 import { useLayoutEffect, useRef } from "react";
+import { changedTreeMatches } from "./enhancements/dom";
+
+const layoutParts = ".lyrics-album, .lyrics-media, .cover, .lyrics-canvas-cover, .lyrics-details, .lyrics-title, .lyrics-artists, .lyrics-body";
 
 /** Seats the clock along the top of a Canvas, or at the foot of a cover. Over a
  *  cover it also finds the spot under the title it moves to while the full
@@ -116,17 +119,19 @@ export function useCountdownPlacement(docked: boolean, trackId: string) {
       resize.disconnect();
       resize.observe(page);
       if (clock) resize.observe(clock);
-      page
-        .querySelectorAll(
-          ".lyrics-album, .lyrics-media, .lyrics-canvas-cover, .lyrics-details, .lyrics-title, .lyrics-artists, .lyrics-body",
-        )
-        .forEach((node) => resize.observe(node));
-      schedule();
+      page.querySelectorAll(layoutParts).forEach((node) => resize.observe(node));
+      changes.disconnect();
+      changes.observe(page, { childList: true, attributeFilter: ["class"] });
+      const album = page.querySelector(".lyrics-album");
+      if (album) changes.observe(album, { childList: true, subtree: true });
     }
-    const changes = new MutationObserver(observe);
-    changes.observe(page, { attributes: true, attributeFilter: ["class"] });
-    const album = page.querySelector(".lyrics-album");
-    if (album) changes.observe(album, { childList: true, subtree: true });
+    const changes = new MutationObserver(records => {
+      // Adding a queued video cannot move the clock. ResizeObserver handles
+      // size changes inside the existing title, details and artwork.
+      if (!records.some(record => record.type === "attributes" || changedTreeMatches(record, layoutParts))) return;
+      observe();
+      schedule();
+    });
     observe();
     place();
     return () => {

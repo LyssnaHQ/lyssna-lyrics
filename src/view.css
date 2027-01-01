@@ -899,11 +899,19 @@ body:has(> .lyssna-lyrics-host) :is(.Root__main-view, .main-view-panel, #main-vi
 
 .lyssna-lyrics-view .lyrics-canvas-preload {
   position: absolute;
+  inset: 0 auto auto 0;
   width: 1px;
   height: 1px;
+  contain: strict;
   overflow: hidden;
   opacity: 0;
   pointer-events: none;
+}
+
+.lyssna-lyrics-view .lyrics-canvas-preload > video {
+  display: block;
+  width: 100%;
+  height: 100%;
 }
 
 .lyssna-lyrics-view .lyrics-canvas-cover > video {
