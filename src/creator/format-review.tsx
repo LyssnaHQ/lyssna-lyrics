@@ -11,6 +11,7 @@ import { cachedLyssnaProfile, lyssnaNeedsStaffAccess } from "../lyssna-account";
 import { readActAs } from "../lyssna-act-as";
 import { formatTime, type CreatorLine } from "./ttml-creator-model";
 import { SyncDiff, type SyncComparison } from "./sync-diff";
+import { CapitalizationException } from "./capitalization-exception";
 
 type Context = Parameters<typeof checkFormatting>[1];
 
@@ -271,6 +272,9 @@ export function FormatReview({ uploadCheck, credit, syncComparison, run, invalid
           const note = notes?.get(issue.id);
           const fix = (value: string) => !locked && !pending ? replace?.(value) : undefined;
           return <FormatIssueRow key={issue.id} issue={issue} text={text} row={index} note={note}
+            exception={moderator && account?.role === "admin" && account.id && !pending && !dirty && capital?.style === "normal" &&
+              <CapitalizationException issue={issue} line={text} account={account.id}
+                onSaved={() => { invalidate(); setRequest({ ...options }); }} />}
             onSplit={split && index !== undefined && !locked && !pending ? () => onGo(index, unitIndex, new Map([[index, split]])) : undefined}
             fixable={value => !!fix(value)} onFix={value => { const changes = fix(value); if (index !== undefined && changes) onGo(index, unitIndex, changes); }}
             onJump={() => { if (index !== undefined) onGo(index, unitIndex); }}
@@ -345,6 +349,7 @@ export function FormatReview({ uploadCheck, credit, syncComparison, run, invalid
 const shown = (text: string) => (text.trim() ? text : text.replace(/ /g, "␣"));
 
 function FormatIssueRow({
+  exception,
   text, canDispute,
   issue,
   note,
@@ -356,6 +361,7 @@ function FormatIssueRow({
   onDispute,
 }: {
   text?: string;
+  exception?: React.ReactNode;
   canDispute: boolean;
   issue: FormatIssue;
   note?: string;
@@ -432,6 +438,7 @@ function FormatIssueRow({
             </button>
           )}
         </div>
+        {exception}
         {canDispute && issue.disputable &&
           issue.severity === "error" &&
           (disputed ? (
