@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v2.0.0-afd2c1be
+
+### 🛠️ Fixes
+
+- **TTML Creator** now leaves confirmed guest credits out of Genius searches and skips automatic matches for unrelated mixes and medleys. Links chosen by users and reviewers still take priority.
+
 ## v2.0.0-245e3279
 
 ### 🛠️ Fixes
