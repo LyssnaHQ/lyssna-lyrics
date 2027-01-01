@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v2.0.0-c0195bfe
+
+### 🛠️ Fixes
+
+- Recording retries no longer prepend preroll from the old playback position when rewinding to the start. That stale preroll could create a false signal-zero-signal seam near 30-40 ms in every retry take.
+
 ## v2.0.0-92dd1a0f
 
 ### 🛠️ Fixes
