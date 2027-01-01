@@ -14,6 +14,17 @@ function copyTextStyle(style: CSSStyleDeclaration, css: CSSStyleDeclaration) {
   style.textTransform = css.textTransform;
 }
 
+// The photo and Canvas shades are generated boxes. They have no child
+// node to copy, but losing them changes the contrast behind white labels.
+function copyShade(node: Element, layer: HTMLElement, pseudo: "::before" | "::after") {
+  const css = getComputedStyle(node, pseudo);
+  if (css.content === "none" || css.display === "none" || !css.backgroundImage.includes("gradient(")) return;
+  const shade = document.createElement("div");
+  shade.style.cssText = `position:absolute;inset:${css.inset};width:${css.width};height:${css.height};
+    background:${css.background};z-index:${css.zIndex};opacity:${css.opacity};border-radius:${css.borderRadius}`;
+  layer.append(shade);
+}
+
 // Preserve the source aspect ratio so the browser applies the same crop
 // as the live player. Keep only the pixels needed at the displayed size.
 function captureFrame(node: HTMLVideoElement | HTMLCanvasElement, box: DOMRect, css: CSSStyleDeclaration) {
@@ -30,7 +41,9 @@ function captureFrame(node: HTMLVideoElement | HTMLCanvasElement, box: DOMRect, 
   frame.height = Math.max(1, Math.round(height * scale));
   frame.style.cssText = `display:block;width:100%;height:100%;border-radius:inherit;
     object-fit:${fit};object-position:${css.objectPosition}`;
-  try { frame.getContext("2d")?.drawImage(node, 0, 0, frame.width, frame.height); }
+  const context = frame.getContext("2d");
+  if (!context) return;
+  try { context.drawImage(node, 0, 0, frame.width, frame.height); }
   catch { return; }
   return frame;
 }
@@ -90,6 +103,8 @@ export function capturePanel(panel: HTMLElement, offset = 0) {
     if (css.zIndex !== "auto") style.zIndex = css.zIndex;
     parent.append(layer);
     if (image || (node instanceof HTMLVideoElement && node.readyState < 2 && node.poster)) {
+      // A failed or still empty image must not start another request on close.
+      if (image && !node.naturalWidth) return;
       const source = image ? node.currentSrc || node.src : node.poster;
       if (!source) return;
       style.backgroundImage = `url(${JSON.stringify(source)})`;
@@ -116,6 +131,8 @@ export function capturePanel(panel: HTMLElement, offset = 0) {
         top: cropY ? Math.max(clip.top, box.top) : clip.top,
         bottom: cropY ? Math.min(clip.bottom, box.bottom) : clip.bottom,
       };
+      const visual = node.matches('[data-testid="track-visual-enhancement"] ~ [aria-hidden="true"]');
+      if (visual) copyShade(node, layer, "::before");
       // Child boxes already have absolute geometry. Only read font and
       // text effects on the elements that actually draw the text.
       let text = false;
@@ -127,6 +144,7 @@ export function capturePanel(panel: HTMLElement, offset = 0) {
           layer.append(child.textContent);
         }
       }
+      if (visual || node.classList.contains("lyssna-npv-artist-portrait")) copyShade(node, layer, "::after");
     }
   }
   copy(panel, shadow, rect, rect);
