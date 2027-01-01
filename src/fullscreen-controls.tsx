@@ -20,8 +20,8 @@ const rangeFocus = {
 };
 
 // Keep the progress clock out of the artwork, volume and transport controls.
-function FullscreenSeek({ host, playing, view, trackId, localPlayback, narrating }: {
-  host: Host; playing: boolean; view: Window; trackId?: string; localPlayback?: CreatorPlayback; narrating: boolean;
+function FullscreenSeek({ host, playing, view, trackId, localPlayback }: {
+  host: Host; playing: boolean; view: Window; trackId?: string; localPlayback?: CreatorPlayback;
 }) {
   const seek = localPlayback?.seek ?? host.seek;
   const { input, fill, duration, elapsed, change, hold, release } = useSeekBar(host, playing, view, localPlayback?.read, trackId);
@@ -34,7 +34,7 @@ function FullscreenSeek({ host, playing, view, trackId, localPlayback, narrating
     <div className="lyrics-glass-seek">
       <span ref={fill} className="lyrics-glass-fill" aria-hidden="true" />
       <input ref={input} aria-label="Seek position" type="range" min={0} max={duration || 1} {...rangeFocus}
-        disabled={narrating || !duration}
+        disabled={!duration}
         onChange={change}
         onPointerDown={(event) => {
           rangeFocus.onPointerDown(event);
@@ -118,8 +118,8 @@ export function FullscreenControls({ host, capture, playing, settings, view, tra
   const likeLabel = liked ? "Remove from Liked Songs" : "Save to Liked Songs";
   const always = settings.fullscreen_always_show;
   const timeChars = { "--time-chars": clock(host.duration()).length } as CSSProperties;
-  const seekPart = <FullscreenSeek host={host} playing={playing} view={view} trackId={trackId}
-    localPlayback={localPlayback} narrating={narrating} />;
+  const seekPart = !narrating && <FullscreenSeek host={host} playing={playing} view={view} trackId={trackId}
+    localPlayback={localPlayback} />;
   const heart = trackId && <button type="button" className={`icon-button lyrics-fullscreen-like${liked ? " is-saved" : ""}`}
     title={likeLabel} aria-label={likeLabel} aria-pressed={liked}
     onClick={activate(host.toggleLiked)}><FullscreenHeartIcon /></button>;
