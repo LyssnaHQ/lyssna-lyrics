@@ -8,6 +8,7 @@ import { checkLocalPlayback, getConnectDevicesApi, isLocalDevice, requireLocalPl
 import { hosts } from "./host-react";
 import { normalizeIsrc } from "./spotify-track-metadata";
 import { spotifyImageUrl } from "./spotify-image";
+import { canvasUrl } from "./canvas-media";
 import { catalogueAlbum, catalogueId, cataloguePlaylist, catalogueTrack, isSongUri, localSongTags, spotifySongKey } from "./spotify-song";
 import type { SpotifyImage } from "./spotify-album";
 import { albumArtwork, artwork, playbackTrack, type SpotifyTrack } from "./playback-track";
@@ -505,12 +506,22 @@ export function getHost() {
   const upcomingUri = (index = 0, item = upcomingTrack(index)) =>
     item?.uri ?? spice?.Queue?.nextTracks?.[index]?.uri ?? kit?.Queue?.next?.[index]?.uri;
 
+  function directCanvas(trackUri: string): Promise<CanvasInfo> | undefined {
+    // A stream ID can arrive before the direct URL, or on a different
+    // player item. Recheck each matching source only if streaming fails.
+    function direct(item?: SpotifyTrack | null) {
+      const metadata = item?.uri === trackUri ? item.metadata : undefined;
+      return metadata && canvasUrl(metadata["canvas.url"], metadata["canvas.type"]);
+    }
+    const url = direct(currentTrack()) ?? direct(kit?.Player.track) ?? direct(upcomingTrack(0));
+    if (url) return Promise.resolve({ url });
+  }
   function canvasFromTrack(trackUri: string, item?: SpotifyTrack | null): CanvasInfo | undefined {
     const metadata = item?.uri === trackUri ? item.metadata : undefined;
     if (metadata?.["canvas.fileId"] || metadata?.["canvas.url"]) {
       return {
         fileId: metadata["canvas.fileId"], type: metadata["canvas.type"], url: metadata["canvas.url"],
-        fallback: () => queryCanvas(trackUri),
+        fallback: () => directCanvas(trackUri) ?? queryCanvas(trackUri),
       };
     }
   }
@@ -533,7 +544,8 @@ export function getHost() {
       // A failed preload must not pin an expired URL for the actual song.
       // Leave newer lookups and other mounted decoders alone.
       const retry = () => { deleteIfCurrent(canvases, trackUri, entry); };
-      entry.info = { fileId: canvas.fileId, type: canvas.type, url: canvas.url, retry };
+      entry.info = { fileId: canvas.fileId, type: canvas.type, url: canvas.url, retry,
+        fallback: () => directCanvas(trackUri) };
       return entry.info;
     }).catch(() => {
       deleteIfCurrent(canvases, trackUri, entry);

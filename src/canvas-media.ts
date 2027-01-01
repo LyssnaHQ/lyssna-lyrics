@@ -42,6 +42,19 @@ export function canStreamCanvas(fileId?: string) {
   return !!fileId && /^[a-f0-9]{16,80}$/i.test(fileId) && !!globalThis.MediaSource;
 }
 
+export function videoCanvas(type?: string) {
+  return !type || /^VIDEO(?:_|$)/i.test(type);
+}
+
+export function canvasUrl(value?: string, type?: string) {
+  if (!value || !videoCanvas(type)) return;
+  try {
+    const url = new URL(value);
+    if (url.protocol === "https:" && !url.username && !url.password &&
+        /\.(?:scdn\.co|spotifycdn\.(?:com|net))$/i.test(url.hostname)) return url.href;
+  } catch { /* Keep the cover when Spotify has no usable Canvas URL. */ }
+}
+
 export async function playCanvasMedia(video: HTMLVideoElement, fileId: string, signal: AbortSignal,
   priority: () => RequestPriority) {
   if (!canStreamCanvas(fileId)) throw new Error("Canvas media is unavailable");

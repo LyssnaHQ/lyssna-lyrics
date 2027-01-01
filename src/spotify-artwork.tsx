@@ -7,7 +7,7 @@ import type { CanvasInfo, Host } from "./host";
 import type { ReadyMotionCover } from "./motion-artwork";
 import { LyricsVisualiser } from "./lyssna/lyrics-visualiser";
 import { VISUALISER_BARS, type VisualiserFrame } from "./lyssna/visualiser-frame";
-import { canStreamCanvas, playCanvasMedia } from "./canvas-media";
+import { canStreamCanvas, canvasUrl, playCanvasMedia, videoCanvas } from "./canvas-media";
 import type { SpotifyCapture } from "./creator/spotify-capture";
 import { useSavedSpectrum } from "./creator/use-saved-spectrum";
 import { estimateBars, lyricAccents } from "./visualiser-estimate";
@@ -53,13 +53,9 @@ export function TrackArtwork({ src, alternate, className = "cover", placeholder,
   </div>;
 }
 
-function videoCanvas(info: CanvasInfo) {
-  return !info.type || /^VIDEO(?:_|$)/i.test(info.type);
-}
-
 function usableCanvas(info?: CanvasInfo | null) {
   if (!info) return;
-  if (!videoCanvas(info)) return null;
+  if (!videoCanvas(info.type)) return null;
   if (canStreamCanvas(info.fileId) || canvasUrl(info.url)) return info;
 }
 
@@ -103,15 +99,6 @@ export function useCanvas(host: Host, trackId: string | undefined, enabled: bool
     return () => { active = false; window.clearTimeout(timer); unwatch?.(); };
   }, [host, trackId, uri, ready, current, promoted]);
   return ready ?? undefined;
-}
-
-function canvasUrl(value?: string) {
-  if (!value) return;
-  try {
-    const url = new URL(value);
-    if (url.protocol === "https:" && !url.username && !url.password &&
-        /\.(?:scdn\.co|spotifycdn\.(?:com|net))$/i.test(url.hostname)) return url.href;
-  } catch { /* Keep the cover when Spotify has no usable Canvas URL. */ }
 }
 
 export function CanvasArtwork<T extends CanvasInfo | ReadyMotionCover>({ info, cover, playing, onUnavailable, onVideo, heldFrame, preparing }: {
@@ -193,9 +180,9 @@ export function CanvasArtwork<T extends CanvasInfo | ReadyMotionCover>({ info, c
       if (!fallback) return fail();
       void fallback.then(next => {
         if (!active) return;
-        const url = next && videoCanvas(next) && canvasUrl(next.url);
+        const url = next && canvasUrl(next.url, next.type);
         if (!url) return fail();
-        retry = next.retry;
+        retry = next.retry ?? retry;
         playDirect(url);
       }, fail);
     }
