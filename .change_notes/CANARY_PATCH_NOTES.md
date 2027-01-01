@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v2.0.0-493dc18f
+
+### ✨ Highlights
+
+- **TTML Creator** keeps the first letter lowercase when you change it from uppercase.
+
 ## v2.0.0-65589658
 
 ### ✨ Highlights
