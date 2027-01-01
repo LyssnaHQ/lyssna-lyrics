@@ -3,6 +3,7 @@ import { ignoreFailure } from "../ignore-failure";
 import { readLocal, removeLocal, writeLocalJson } from "../local-storage";
 import { readActAs } from "../lyssna-act-as";
 import { canReview } from "./review-api";
+import { geniusTitle, otherVersion } from "./genius-title";
 import type { Track } from "./types";
 import { cachedLyssnaProfile, hasLyssnaSession, lyssnaAccountRequest, lyssnaSessionIdentity } from "../lyssna-account";
 import { learnVoiceColors, type VoiceColorAnswer } from "./voice-suggestions";
@@ -50,11 +51,12 @@ function page(input: string) {
 }
 
 function queries(track: Track): Query[] {
-  // Only remove trailing soundtrack credits. Parenthetical subtitles identify the song.
+  // Prefer the song title. Keep the full catalog title as a fallback.
   const suffix = /\s*(?:[([]|[-–—]\s*)\s*from\s+(?:(?:the\s+)?(?:series|film|movie|show|soundtrack|motion picture)\b|["“])[^)\]]*[)\]]?\s*$/i;
-  const title = track.name.replace(suffix, "").trim() || track.name;
-  const credit = track.name.slice(title.length).toLowerCase();
+  const base = track.name.replace(suffix, "").trim() || track.name;
+  const credit = track.name.slice(base.length).toLowerCase();
   const artists = [...new Set(track.artists.map(a => a.name.trim()).filter(Boolean))];
+  const title = geniusTitle(base, artists);
   if (!artists.length) artists.push("");
   const rank = (name: string) => Number(credit.includes(name.toLowerCase()));
   artists.sort((a, b) => rank(a) - rank(b));
@@ -72,8 +74,17 @@ function publicLookup({ title, artist }: Query, romanized = false) {
 
 export function geniusMatch(track: Track, isrc?: string) {
   const key = "lyssna.genius." + (isrc || track.uri);
+  const choices = queries(track);
+  const first = choices[0];
+  const conflicts = (match?: SharedMatch) =>
+    match?.source === "search" && otherVersion(first.title, match);
   function read(): Match | undefined {
-    try { return JSON.parse(readLocal(key) || "null") ?? undefined; }
+    try {
+      const match: Match | null = JSON.parse(readLocal(key) || "null");
+      // Old automatic links remember the unstripped query, not the page title.
+      if (match && !match.manual && (match.title !== first.title || otherVersion(first.title, match))) return;
+      return match ?? undefined;
+    }
     catch { return; }
   }
   function save(match?: Match) {
@@ -110,7 +121,8 @@ export function geniusMatch(track: Track, isrc?: string) {
     const session = lyssnaSessionIdentity();
     const locked = shared && (!!readActAs() || (match?.source === "reviewer" && !canReview(cachedLyssnaProfile()?.role)));
     const description = match
-      ? [{ search: "Automatic match", user: "User match", reviewer: "Reviewer match" }[match.source],
+      ? [{ search: conflicts(match) ? "Skipped automatic match" : "Automatic match",
+          user: "User match", reviewer: "Reviewer match" }[match.source],
           match.genius_id === null ? "No Genius page" : [match.artist, match.title].filter(Boolean).join(" - ")].join(". ")
       : shared ? saved?.manual ? "Local link only. Save to share it." : "No shared match yet."
         : "Saved on this device. Linked imports require Lyssna sign-in.";
@@ -140,11 +152,13 @@ export function geniusMatch(track: Track, isrc?: string) {
     const shared = path && hasLyssnaSession();
     const match = shared ? await stored() : undefined;
     if (match?.genius_id === null) throw new GeniusLookupError(noPage);
-    const saved: Match | undefined = match ? { url: match.url ?? undefined, id: match.genius_id ?? undefined } : read();
+    const saved: Match | undefined = match
+      ? conflicts(match) ? undefined : { url: match.url ?? undefined, id: match.genius_id ?? undefined }
+      : read();
     const url = saved?.url && page(saved.url);
     if (url) return url;
     if (saved?.id) return "https://genius.com/songs/" + saved.id;
-    const lookup = publicLookup(saved?.title && saved.artist ? { title: saved.title, artist: saved.artist } : queries(track)[0]);
+    const lookup = publicLookup(saved?.title && saved.artist ? { title: saved.title, artist: saved.artist } : first);
     lookup.searchParams.set("open", "1");
     return lookup.href;
   }
@@ -155,9 +169,14 @@ export function geniusMatch(track: Track, isrc?: string) {
     const shared = !!isrc && signed;
     // Never send a device cache's ID ahead of a shared correction.
     const local = read();
-    const saved = !shared || (local?.manual && !await stored()) ? local : undefined;
+    // Translation and romanization answers may omit the original page title.
+    const preflight = local?.manual || mode !== "lyrics" || first.title !== track.name;
+    const linked = shared && preflight ? await stored() : undefined;
+    if (linked?.genius_id === null) throw new GeniusLookupError(noPage);
+    const saved = !shared || (local?.manual && !linked) ? local : undefined;
+    let useIsrc = shared && !conflicts(linked);
     if ((saved?.manual || mode === "translation") && !signed) throw new GeniusLookupError("Sign in to Lyssna to use this Genius link.");
-    const candidates = queries(track);
+    const candidates = choices.slice();
     if (saved?.title && saved.artist) candidates.unshift({ title: saved.title, artist: saved.artist });
     const tried = new Set<string>();
     const publicQueries = new Set<string>();
@@ -170,10 +189,11 @@ export function geniusMatch(track: Track, isrc?: string) {
     const localLink = signed && saved?.manual ? saved : undefined;
     const direct = localLink?.id ? { id: String(localLink.id) } : localLink?.url ? { url: localLink.url } : undefined;
     const attempts: (Query | { id: string } | { url: string })[] = direct ? [direct] : candidates;
-    let checkedMiss = false;
-    for (const attempt of attempts) {
+    let checkedMiss = !!preflight && !linked;
+    while (attempts.length) {
+      const attempt = attempts.shift()!;
       const query = new URLSearchParams(attempt);
-      if (shared && !direct) query.set("isrc", isrc);
+      if (useIsrc && isrc && !direct) query.set("isrc", isrc);
       if (romanized) query.set("romanized", "1");
       if (tried.has(query.toString())) continue;
       if (Date.now() >= deadline) throw new TemporaryGeniusError("Genius lookup timed out.");
@@ -182,10 +202,13 @@ export function geniusMatch(track: Track, isrc?: string) {
       if (response?.status === 429 || response?.status === 503) throw new GeniusLookupError("Genius is busy. Try again later.");
       if (shared && !direct && response?.status === 404) {
         // A missing search result and an explicit "no page" share a 404.
-        if (!checkedMiss) {
+        if (useIsrc && !checkedMiss) {
           const match = await stored();
           if (match?.genius_id === null) throw new GeniusLookupError(noPage);
-          if (match) break;
+          if (conflicts(match)) {
+            useIsrc = false;
+            attempts.unshift(attempt);
+          } else if (match) break;
           checkedMiss = true;
         }
         continue;
@@ -211,6 +234,18 @@ export function geniusMatch(track: Track, isrc?: string) {
       }
       const answer: Answer = await response.json();
       if (!translation && !answer.text?.trim()) continue;
+      if (!direct && !romanized && otherVersion(first.title, answer.song)) {
+        if (!useIsrc) continue;
+        const match = await stored();
+        if (match?.genius_id === null) throw new GeniusLookupError(noPage);
+        if (!match || match.source === "search") {
+          // A cached automatic ISRC hit overrides every artist query. Retry
+          // without that hint, leaving the shared mapping untouched.
+          useIsrc = false;
+          attempts.unshift(attempt);
+          continue;
+        }
+      }
       if (start !== revision) throw new GeniusLookupError("Genius link changed. Try again.");
       if (!shared && !romanized && !direct && "title" in attempt) {
         try { save({ ...attempt, id: answer.song?.id, url: answer.song?.url }); }
