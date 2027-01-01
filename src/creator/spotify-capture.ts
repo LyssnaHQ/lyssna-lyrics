@@ -924,9 +924,10 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
             const approach = recoveryApproach?.uri === uri &&
               Math.abs(ms - recoveryApproach.target) <= recoveryApproach.tolerance ? recoveryApproach : undefined;
             const retryRecovery = approach ? approach.recovery : cut?.recovery;
-            replay = { id: ++nextReplayId, uri, duration, from: toFrame(from), resumeAt, resumed, opening, verification: cut?.gaps,
+            const passId = ++nextReplayId;
+            replay = { id: passId, uri, duration, from: toFrame(from), resumeAt, resumed, opening, verification: cut?.gaps,
               pass: {
-                report: (event, fields) => logDiagnostic?.("creator", event, fields),
+                report: (event, fields) => logDiagnostic?.("creator", event, { pass: passId, ...fields }),
                 recovery: retryRecovery,
                 track: song?.title && song.artists && spotifySongUri(song.id) === uri ? {
                   uri, title: song.title, artists: song.artists, album: song.album, cover: song.cover, duration,

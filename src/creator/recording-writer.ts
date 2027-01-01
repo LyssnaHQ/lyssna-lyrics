@@ -25,6 +25,8 @@ export type RecordingPass = {
   report?: (event: string, fields: DiagnosticFields) => void;
   queuedAt?: number;
   freshKey?: string;
+  inputEnd?: number;
+  missingFrames?: number;
   check?: GapCheck | null;
   placement?: { offsetMs: number; correlation?: number };
   recovery?: GapRecovery;
@@ -85,6 +87,12 @@ async function savePackets(requested: string, packets: ReplayPacket[], evidence:
       });
       const seconds: number[] = [];
       let spans = previous ? partialSpans(previous, duration) : [];
+      if (pass.check === undefined) pass.report?.("recording-pass-start", {
+        sampleRate, fresh, savedFrames: previous?.frames ?? 0, firstFrame: aligned[0].startFrame,
+        savedRanges: spans?.length, firstGapStart: spans && spans.length > 1 ? spans[0].end : undefined,
+        firstGapEnd: spans?.[1]?.start, secondGapStart: spans && spans.length > 2 ? spans[1].end : undefined,
+        secondGapEnd: spans?.[2]?.start,
+      });
       const layout = async (verify = false) => {
         if (verify && spans === previous?.spans) spans = undefined;
         return spans ??= recordingTimeline(await readTileTimings(tiles, uri),
@@ -154,6 +162,13 @@ async function savePackets(requested: string, packets: ReplayPacket[], evidence:
   if (fresh) pass.freshKey = requested;
   if (repair) repair.commit();
   else pass.check = null; // Never repair holes from this take's own first batch.
+  if (summary && (summary.sealed || summary.missingFrames !== pass.missingFrames)) {
+    pass.missingFrames = summary.missingFrames;
+    pass.report?.("recording-pass-coverage", {
+      fresh: pass.freshKey === requested, sampleRate: summary.sampleRate, savedFrames: summary.frames,
+      missingFrames: summary.missingFrames, sealed: !!summary.sealed,
+    });
+  }
   // Keep metadata on the recording itself. A later cache clear should also
   // stick while this pass continues writing audio.
   if (summary) for (const packet of packets) packet.pass.track = undefined;
@@ -260,6 +275,12 @@ export function createRecordingWriter(onSaved: (summary: RecordingUpdate) => voi
   return {
     append(packet: ReplayPacket) {
       if (removing.has(recordingKey(packet.uri))) return;
+      // Observe the queue before resampling, alignment or any storage edits.
+      const { pass, startFrame, sampleRate, samples } = packet;
+      if (pass.inputEnd !== undefined && startFrame !== pass.inputEnd) pass.report?.("recording-input-discontinuity", {
+        sampleRate, expectedFrame: pass.inputEnd, startFrame, differenceFrames: startFrame - pass.inputEnd,
+      });
+      pass.inputEnd = startFrame + samples.length / channels;
       packet.pass.queuedAt ??= performance.now();
       pending.push(packet);
       if (pending.length >= packetBatch) void flush();

@@ -114,7 +114,9 @@ async function reopen(store: IDBObjectStore, key: string, rate: number, start: n
 function limitWrites(packets: ReplayPacket[], boundary: number) {
   while (packets.length && packets.at(-1)!.startFrame >= boundary) packets.pop();
   const last = packets.at(-1);
-  if (last && endOf(last) > boundary) last.samples = last.samples.subarray(0, (boundary - last.startFrame) * channels);
+  if (last && endOf(last) > boundary) {
+    packets[packets.length - 1] = { ...last, samples: last.samples.subarray(0, (boundary - last.startFrame) * channels) };
+  }
 }
 
 // Copy only probe lists reached by this batch. The PCM and the rest of
@@ -137,6 +139,8 @@ export async function inspectGap(store: IDBObjectStore, key: string, rate: numbe
   const probe = Math.round(rate * recordingProbeMs / 1000);
   const radius = Math.round(rate * recordingSearchMs / 1000);
   const recovery = pass.recovery;
+  const target = recovery?.target;
+  let checked: GapCheck | undefined;
   const wide = !!recovery;
   let neighbors: Tile[] | undefined;
   const last = endOf(packets[packets.length - 1]);
@@ -179,10 +183,8 @@ export async function inspectGap(store: IDBObjectStore, key: string, rate: numbe
           samples: packet.samples.subarray((check.end - packet.startFrame) * channels) };
       } else packets.splice(i, 1);
     }
-    const ready = wide
-      ? Math.min(check.end + probe + radius, total - Math.round(rate * v4TailMs / 1000))
-      : (check.extended ? check.rightEnd : check.end + probe) + radius;
-    if (last < Math.min(ready, check.nextGap ?? Infinity, total - Math.round(rate * v4TailMs / 1000))) continue;
+    const ready = check.waitFor ?? check.end + probe + radius;
+    if (!(wide && check.closed) && last < Math.min(ready, check.nextGap ?? Infinity, total - Math.round(rate * v4TailMs / 1000))) continue;
     pending = current;
     removed += await repair(check);
     // A shifted section changes the next gap's coordinates. Re-read it
@@ -196,6 +198,13 @@ export async function inspectGap(store: IDBObjectStore, key: string, rate: numbe
   // Publish the new position, probes and confirmations with the tiles.
   return { removed, commit() {
     pass.check = pending;
+    if (target && checked && !target.checked) {
+      target.checked = true;
+      pass.report?.("recording-survey-checked", {
+        startMs: checked.start * 1000 / rate, endMs: checked.end * 1000 / rate,
+        islands: checked.islands?.length ?? 0, throughMs: last * 1000 / rate,
+      });
+    }
     if (pass.placement) pass.placement.offsetMs = offsetMs;
     if (history) {
       evidence.length = 0;
@@ -256,15 +265,21 @@ export async function inspectGap(store: IDBObjectStore, key: string, rate: numbe
     const rightSection = check.rightEnd - check.end;
     // A closed probe run ends at a dropout in this take. Search only the
     // saved windows that its remaining contiguous prefix can reach.
-    const rightSpan = wide && check.closed
+    let rightSpan = wide && check.closed
       ? Math.min(rightSection, Math.max(0, lastFresh - check.end + radius))
       : rightSection;
     if (after === undefined && rightSection >= (wide ? probe : minSpan)) {
       const rightReady = Math.min(check.rightEnd + radius, check.nextGap ?? Infinity, total - Math.round(rate * v4TailMs / 1000));
       if (lastFresh < rightReady && !(wide && check.closed)) {
-        if (!wide) check.extended = true;
-        pending = check;
-        return 0;
+        // Give a wide pass the usual nearby windows first. Only wait for
+        // the full survey if those windows also fail to locate a join.
+        const nearReady = check.end + 9 * probe + radius;
+        if (!wide || lastFresh < nearReady) {
+          check.waitFor = wide ? Math.min(nearReady, rightReady) : rightReady;
+          pending = check;
+          return 0;
+        }
+        rightSpan = 9 * probe;
       }
       if (rightSpan >= probe) {
         const readEnd = check.end + rightSpan;
@@ -276,6 +291,11 @@ export async function inspectGap(store: IDBObjectStore, key: string, rate: numbe
           join = check.end + i + Math.floor(probe / 2);
           break;
         }
+      }
+      if (after === undefined && wide && !check.closed && lastFresh < rightReady) {
+        check.waitFor = rightReady;
+        pending = check;
+        return 0;
       }
     }
     let before = left ? match(left, 0, check.start - probe - first) : undefined;
@@ -327,12 +347,15 @@ export async function inspectGap(store: IDBObjectStore, key: string, rate: numbe
         }
       }
     }
-    if (wide && after === undefined && anchor !== "end" &&
-        !check.closed &&
+    if (wide && after === undefined && anchor !== "end" && !check.closed &&
         lastFresh < Math.min(check.rightEnd + radius, check.nextGap ?? Infinity, total - Math.round(rate * v4TailMs / 1000))) {
       pending = check;
       return 0;
     }
+    // A completed comparison (including a miss) releases this seek only
+    // after commit. Earlier gaps in the same take cannot release it.
+    if (target && check.start <= Math.round(target.startMs * rate / 1000) &&
+        check.end >= Math.round(target.endMs * rate / 1000)) checked = check;
     if (before === undefined || after === undefined || Math.abs(after - before) > radius) {
       pass.report?.("recording-gap-unmatched", {
         startMs: check.start * 1000 / rate, endMs: check.end * 1000 / rate,
@@ -379,7 +402,13 @@ export async function inspectGap(store: IDBObjectStore, key: string, rate: numbe
     if (part.end - join < Math.abs(after - before)) return 0;
     let replaceIslands = false;
     if (islands) {
-      if (before !== after) return 0;
+      if (before !== after) {
+        pass.report?.("recording-island-offset-conflict", {
+          startMs: check.start * 1000 / rate, endMs: check.end * 1000 / rate,
+          leftOffsetFrames: before, rightOffsetFrames: after, islands: islands.length,
+        });
+        return 0;
+      }
       for (let i = 0; i < islands.length; i++) {
         const { start, end } = islands[i];
         const saved = timeline[index - islands.length + i];
@@ -407,7 +436,8 @@ export async function inspectGap(store: IDBObjectStore, key: string, rate: numbe
       if (!confirmed(history ??= evidence.slice(), key, pass, check, from, to, verifyRest ? rests : undefined)) {
         pass.report?.("recording-gap-confirming", {
           startMs: check.start * 1000 / rate, endMs: check.end * 1000 / rate,
-          strategy: wide ? "wide" : "ordinary", reachMs: recovery?.reachMs,
+          strategy: wide ? "wide" : "ordinary", reachMs: recovery?.reachMs, anchor: anchor ?? "both",
+          islands: islands?.length ?? 0, confirmationFrames: to - from, replacedMs: replaced * 1000 / rate,
         });
         return 0;
       }

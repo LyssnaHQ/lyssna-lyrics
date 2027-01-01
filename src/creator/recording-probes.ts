@@ -13,7 +13,7 @@ export type GapCheck = {
   rightEnd: number;
   rightBoundary: number;
   islands?: Range[];
-  extended?: boolean;
+  waitFor?: number;
   closed?: boolean;
   nextGap?: number;
   probes: ReplayPacket[];
@@ -65,6 +65,10 @@ export function pendingGaps(timeline: Range[], from: number, probe: number, radi
       start: left.end, end: right.start, nextGap: timeline[i + 1] ? right.end : undefined,
       probes: [], next, islands: j === i - 1 ? undefined : timeline.slice(j + 1, i),
     };
+    // The outer check owns every gap it spans. Planning the inner gap
+    // again would cap its replay at the island and trim the shared packet
+    // before the outer check could collect the far shoulder.
+    i = j + 1;
   }
   return next;
 }

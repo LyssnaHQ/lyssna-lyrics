@@ -1,7 +1,7 @@
 import { logDiagnostic } from "../diagnostics";
 import type { Host } from "../host";
 import type { RecordingGap, RecordingUpdate } from "./captured-replay";
-import { captureBlockFrames, recordingProbeMs, type GapRecovery } from "./recording-alignment";
+import { captureBlockFrames, recordingProbeMs, recordingSearchMs, type GapRecovery } from "./recording-alignment";
 import {
   attemptsFor, gapRecovery, gapSeek, interruptedRange, maxGapAttempts, maxTrackRetries, urgentTailMs, verificationPosition,
   type Interruption, type RecordingTrack,
@@ -27,6 +27,7 @@ type GapPlan = {
   timer?: number;
   seeking?: SeekRequest;
   checkAt?: number;
+  survey?: GapRecovery;
   settledAt?: number;
   watchingTail?: boolean;
   interrupted?: Interruption[];
@@ -306,10 +307,15 @@ export function createRecordingRetry(host: Host, view: Window, actions: Actions)
       // second from the target. Require movement toward the request.
       const distance = Math.abs(position - to);
       request.tolerance = Math.min(1000, Math.max(50, distance / 2));
+      const recovery = retry ? gapRecovery(attempt) : undefined;
       if (retry) {
         track.attempts.push(gap);
         actions.notice("checking");
-        const recovery = gapRecovery(attempt);
+        if (recovery && !work.interrupted && gap.start >= recordingProbeMs &&
+            gap.end + recordingProbeMs <= track.duration && gap.end - gap.start <= recordingSearchMs) {
+          recovery.target = { startMs: gap.start, endMs: gap.end, checked: false };
+          work.survey = recovery;
+        }
         logDiagnostic?.("creator", "recording-retry", {
           startMs: gap.start, endMs: gap.end, seekMs: to, attempt: attempt + 1,
           strategy: recovery ? "wide" : "ordinary", reachMs: recovery?.reachMs,
@@ -318,7 +324,7 @@ export function createRecordingRetry(host: Host, view: Window, actions: Actions)
       entered();
       track.lastPosition = undefined;
       if (retry) request.rewind = {
-        ms: position, seek: to, gaps: track.blockGaps?.slice(), recovery: gapRecovery(attempt),
+        ms: position, seek: to, gaps: track.blockGaps?.slice(), recovery,
       };
       // Capture can begin the replay before the seek is accepted. Tag the
       // approach now as well as carrying it through the accepted rewind.
@@ -370,6 +376,17 @@ export function createRecordingRetry(host: Host, view: Window, actions: Actions)
     }
     if (plan?.checkAt !== undefined) {
       if (position < plan.checkAt) return;
+      // A wide check may still be collecting the right shoulder. Wait for
+      // its transaction, bounded by the requested reach, a grouped gap and
+      // the alignment radius. Leave time for another seek near handoff.
+      const survey = plan.survey;
+      if (survey?.target && !survey.target.checked && plan.checkAt < track.duration) {
+        const deadline = Math.min(track.duration - settleMs, plan.checkAt + survey.reachMs + 2 * recordingSearchMs);
+        if (position < deadline) return;
+        logDiagnostic?.("creator", "recording-survey-timeout", {
+          startMs: survey.target.startMs, endMs: survey.target.endMs, positionMs: position, deadlineMs: deadline,
+        });
+      }
       // Near the end there may be too little playback left for the usual
       // buffer. Wait for late packets or re-read on the next playthrough.
       if (plan.checkAt === track.duration && now < (plan.settledAt ??= now + settleMs)) return;
