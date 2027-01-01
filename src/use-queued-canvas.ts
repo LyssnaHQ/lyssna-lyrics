@@ -19,8 +19,9 @@ export function useQueuedCanvas(host: Host, view: Window, trackId: string | unde
   const attach = useCallback((video: HTMLVideoElement | null) => {
     staged.current = video ? { item: queued, video } : null;
   }, [queued]);
-  const video = !trackId && queued && staged.current?.item === queued ? staged.current.video : null;
-  const gapVideo = video && !video.error && video.readyState >= video.HAVE_CURRENT_DATA ? video : null;
+  // A video already attached here may still be waiting for its manifest or
+  // first frame. Keep its current load alive for the same bounded handoff.
+  const gapVideo = !trackId && queued && staged.current?.item === queued ? staged.current.video : null;
   // Let sync distinguish an ordinary pause from a pending promotion
   // before dropping a candidate already attached to this view.
   const watching = enabled && (!!queued || (!!trackId && playing));
@@ -51,7 +52,7 @@ export function useQueuedCanvas(host: Host, view: Window, trackId: string | unde
       // its staged video in place for that first render.
       if (host.trackId() !== from) return;
       const allowed = queue.allowed();
-      // Never start a load in the gap. Only hold an existing frame or cover.
+      // Never select a new candidate while Spotify has no display item.
       if (!from) {
         if (!allowed || !(gapVideo || stopCover.current) || !canBridgeTrackGap(host)) return setQueued(undefined);
         timer ??= view.setTimeout(() => { if (!host.trackId()) setQueued(undefined); }, playbackGapMs);
@@ -74,14 +75,21 @@ export function useQueuedCanvas(host: Host, view: Window, trackId: string | unde
         timer = undefined;
         return;
       }
-      if (next !== target) prepareCover();
       if (next === undefined) {
+        prepareCover();
         target = undefined;
         view.clearTimeout(timer);
         timer = undefined;
         return setQueued(undefined);
       }
       const id = next.match(catalogueTrack)?.[1];
+      // A short-lived queue change can precede the display update. Keep
+      // the old image with its video until the change sticks, or until a
+      // new display track has had a chance to claim it.
+      if (next !== target) {
+        waitingForCover = undefined;
+        if (!prepared) prepareCover();
+      }
       const remaining = host.duration() - host.position();
       // A seek can move the handoff inside the original debounce window.
       // Bring the load forward without letting progress events postpone it.
@@ -108,7 +116,10 @@ export function useQueuedCanvas(host: Host, view: Window, trackId: string | unde
       const load = () => {
         if (!stillWanted()) return;
         timer = undefined;
-        if (!id || id === from) return setQueued(undefined);
+        if (!id || id === from) {
+          prepareCover();
+          return setQueued(undefined);
+        }
         prepareCover(id);
         setQueued(item => item?.from === from && item.id === id ? item : { from, id });
       };
@@ -121,6 +132,7 @@ export function useQueuedCanvas(host: Host, view: Window, trackId: string | unde
       timer = view.setTimeout(() => {
         if (!stillWanted()) return;
         timer = view.setTimeout(load, Math.max(0, due - view.performance.now()));
+        prepareCover();
         const video = staged.current?.video;
         if (video && video.readyState >= video.HAVE_ENOUGH_DATA) return;
         setQueued(current => current === item ? undefined : current);
