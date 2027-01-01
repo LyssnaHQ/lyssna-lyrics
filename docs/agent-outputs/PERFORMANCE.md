@@ -3116,6 +3116,7 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 
 ### Preparing the next song
 
+- In the installed Spotify client, `xpui-modules.js` emits `queue_update` separately from player updates. The queue view combines manual picks in `queued` with `nextUp`. Lyssna follows that order when the current URI and any available item IDs agree. It respects an empty list and falls back to player state on older clients. Matching items can supply missing artwork independently of the order. See 3e37bb79 and 9f0d956a.
 - With Canvas in lyrics enabled, a visible lyrics view can hold one additional paused video. The candidate must stay at the front of the queue for 2.5 seconds. With less than 15 seconds left, the delay falls to 250 ms or a quarter of the remaining time, whichever is shorter. Seeking can bring a pending load forward. The view checks the URI again before loading. See 20d476a5 and ee7b6496.
 - Pausing, hiding the page, repeat track, reduced motion, offline mode and data saver limit speculative work. A player that has already selected the prepared song can keep it while the display catches up. The same keyed video moves into view with its buffer intact. An empty player update can hold a decoded frame for up to 750 ms. Selecting a non-song item cancels that hold. See 75e73249, 307c8b3d, d8cdf502 and 3f0f554f.
 - The WebM loader starts up to three requests while the MediaSource opens. It appends each segment in order without waiting for the rest of the batch. Queued manifests and chunks request low priority. Later requests use normal priority after promotion. Existing requests and direct video URLs keep their original priority. See b8d203b8 and 23bdbc4c.
@@ -3128,10 +3129,12 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 ### Artwork and lyrics
 
 - The playbar and Now Playing share one animated album decoder. When Spotify replaces both slots, the decoder can stay connected for 150 ms. Disabling the feature bypasses this delay. Native Canvas still takes priority for the sidebar background. See 4fc9c1ca and 4db96be0.
-- The sidebar keeps a square cover slot while an image changes. A covered native Canvas can pause. When Spotify moves a video or uncovers it, only a video Lyssna paused on the same source is eligible to resume during playback. See 7c2c6d2b, a40fd2ae and 33b370ea.
+- Animated album lookups share the queue notifications and prefetch conditions with Canvas. The lookup checks the upcoming album again after the delay and before requesting a cover URL. Disabling animated artwork removes its listener. See 14d40f48.
+- The sidebar keeps a square cover slot while an image changes. A covered native Canvas can pause. Only a video Lyssna paused on the same source is eligible to resume during playback. Videos with native controls, attached streams or picture-in-picture stay under Spotify's control. See 7c2c6d2b, a40fd2ae, 33b370ea and fae3d0ce.
 - When Spotify replaces one panel with another, the lyrics card and background can move with their React roots intact. Moving the card preserves keyboard focus where possible. Video resumes wait for both the cover and panel to settle in the current task. See aee97e19, 7e748f0d and c942508a.
 - Expanding or collapsing lyrics refreshes the animated cover slots. Moving the same video to another panel keeps its background samples. A different source resets those samples. See e0db94a4 and 2dc7f40f.
 - A decoded Canvas can skip loading a poster. Playback startup respects the draw cap, while a paused seek refreshes the blur immediately. If a video loses its frame during a draw, the next frame can still update the blur. See 15c719d0, 114cf27d and 9d6efd9a.
+- The backdrop connects directly when the foreground video attaches. The lyrics view only subscribes to video replacement while settings are open or a frame is frozen. The backdrop applies the cover image while waiting for a frame or recovering from a lost drawing context. See fe628d9e and 3a44c8fe.
 - Visible backgrounds listen for video readiness, source changes, pause and resume in the document or shadow tree. A 500 ms check remains for silent moves. The lyrics Canvas blur samples at most 80 by 240 pixels and keeps its last frame during continuous resizing. Previously a zero-width column with 1,000 pixels of height could request an 80 by 80,000 buffer. These bounds follow from the sizing code in ec61ee89. See also 7b0be7c1 and 95f1afd3.
 - Expanded lyrics can stay in place during a lookup. An empty player update can preserve the sidebar placement and the background in either view for up to 750 ms. Track-specific lines reset on a song change. A late cover or year alone no longer restarts the lyrics lookup. See ddc83c59, c49bbc4b, 639e2ccb, 5478583c and 95abd40b.
 
@@ -3142,10 +3145,11 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 - A narrower replacement can start to the left of its resting position. When a replacement interrupts a deferred close, the previous slide's eased progress gives the starting edge even if Spotify has already resized the grid. A window resize can also complete a pending panel removal. See 844395ed and cb3efb4f.
 - A header or playbar reversal can cancel an unsent close. When Spotify restores a different panel, its identity can trigger a reverse slide before the 1.8 second recovery timeout. A completed close waits for the outer panel to shrink if Peek hides the contents first. See c20e5e1d, 1854a711 and 74b0d406.
 - The fallback copy skips unrelated controls and clipped content, preserves artwork crops, masks and text effects, and checks panel ownership. Only a docked header can start a header close. A re-rendered close button must still belong to the same panel and be usable. See c82d89d3, 08bd610e, dff44747, f8320022 and c1199133.
+- Hidden panels and the nested lyrics preview no longer identify the active panel. The copy keeps the gradients over artist photos and Canvas. Centered covers crop before copying. For a 720 by 1,280 video covering a 360 pixel square at 1x, the sizing formula gives 360 by 360 pixels instead of 360 by 640, a 43.75% reduction in the snapshot buffer. This calculation does not measure GPU time. See 82176265, ca0efd3b and 590acbc7.
 
 ### Build evidence and limits
 
-Regular local `npm run build` runs TypeScript and Vite. The build at cb3efb4f transformed 636 modules. The bundle grew by 5,156 bytes including notices and 3.91 kB gzip before notices compared with f07786c6.
+Regular local `npm run build` runs TypeScript and Vite. The build at 14d40f48 transformed 637 modules. The bundle grew by 6,208 bytes including notices and 4.73 kB gzip before notices compared with f07786c6.
 
 | Local revision | Bytes including notices | Vite gzip before notices |
 | --- | ---: | ---: |
@@ -3157,6 +3161,7 @@ Regular local `npm run build` runs TypeScript and Vite. The build at cb3efb4f tr
 | 4f6446d9 | 852,159 | 607.36 kB |
 | 9d6efd9a | 852,763 | 607.83 kB |
 | cb3efb4f | 853,047 | 608.06 kB |
+| 14d40f48 | 854,099 | 608.88 kB |
 
 Verification was limited to source review and output builds. No tests or live Spotify playback were run on these revisions. A skip or queue edit can waste a partial download. A missing queue entry, early skip or delayed media response can still require a cold load. First-frame latency, transfer volume, rapid reversals, concurrent Library resizing and the previously observed one-pixel edge remain unmeasured on these revisions.
 
