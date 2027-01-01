@@ -3114,25 +3114,43 @@ Successive minified Vite builds in Node. Times are medians for the indicated bat
 
 ## Spotify Canvas preloading and Now Playing
 
-- In 20d476a5, 75e73249 and 8c230746, a visible lyrics view can prepare one extra paused Spotify Canvas. The queue must stay on the same candidate for 2.5 seconds, shortened to 250 ms with less than 15 seconds left. The view checks the track URI again before loading. A matching song reuses the video element and its buffer. Unrelated queue changes, pause, hiding the page, repeat track, reduced motion, offline mode and data saver limit speculative work. A skip can still waste part of a download.
-- In b8d203b8 the WebM loader starts up to three requests while the MediaSource opens. It appends each segment in order as soon as that segment is ready. A later slow response used to hold back the entire batch. Failure cancels outstanding requests before trying the direct URL.
-- The [sidebar review](reports/Now%20Playing%20sidebar%20transitions.md) traces the baseline at f07786c6. The installed Spotify desktop stylesheet, `xpui-snapshot.css`, gives Peek content a 200 ms transform transition and the sidebar a 300 ms margin transition. During Lyssna's slide, aeeb4adb suppresses those transitions, matches the hidden panel and gap rules, and handles a reversal across the header and playbar. In 397c8f04 a Library resize adjusts the main slot's width keyframes on the existing timeline. Neither bar needs a grid width change.
-- In c82d89d3, 08bd610e and dff44747 the fallback copy skips unrelated controls and clipped content, preserves artwork fit and position, and checks panel ownership. In ddc83c59 the expanded lyrics shell survives a lookup while the song content resets. In 4fc9c1ca the playbar and Now Playing share a connected animated artwork decoder. The sidebar background still gives Spotify Canvas priority.
-- Regular local `npm run build` output including notices grew from 847,891 bytes at f07786c6 to 849,739 bytes at 8c230746, an increase of 1,848 bytes. Vite reported 604.15 and 605.65 kB gzip respectively for the payload before notices. The build ran TypeScript and bundled 635 modules in the latter revision.
-- In 307c8b3d a brief empty player update keeps a decoded, paused video for up to 750 ms. A non-song item or missing frame cancels that hold. In a14e6242 the same candidate can warm the cover colour from matching queue artwork at low priority. The shared cache holds at most 64 entries. A skip may also waste that image request.
-- In ee7b6496 seeking near the end can shorten a pending wait. Below 15 seconds the delay is capped at 250 ms or a quarter of the remaining time, whichever is shorter. In 23bdbc4c queued manifests and WebM chunks request low priority. Later requests use normal priority after promotion. This hint cannot reprioritize an existing fetch and does not affect direct video URLs.
-- In c20e5e1d the end of a live close waits for the outer panel to shrink when Peek hides its contents first. A large resize of a still-open panel no longer records a false closed edge. In 1854a711 a deferred close checks Spotify's panel identity, with markup as a fallback. Restoring a different panel in the same slot can reverse the slide before the 1.8 second recovery timeout.
-- The regular build at 23bdbc4c produced 850,431 bytes including notices and 606.12 kB gzip before notices, up 2,540 bytes and 1.97 kB respectively from f07786c6.
-- In 7c2c6d2b the sidebar can pause a native Canvas under an album cover. Only a video Lyssna paused with the same source is eligible to resume. In c49bbc4b and 639e2ccb a brief gap in the player can preserve the sidebar lyrics position and background for up to 750 ms. The old video stops supplying new frames during the gap.
-- In 7b0be7c1 visible backgrounds capture `loadeddata` and `emptied` in their document or shadow tree. Source changes on a reused video can start a new sampler. The 500 ms check remains for silent DOM moves. In 6413c6a8 a missing Canvas can pick up late player metadata even when the queue URI stays the same. The listener reads local state and stops once the video lookup succeeds.
-- In ec61ee89 a foreground Canvas backdrop samples at most 80 by 240 pixels. A zero-width column with 1,000 pixels of height could previously request an 80 by 80,000 buffer. The new path stops sampling at zero size and keeps the old blur during continuous layout changes. These dimensions follow from the sizing code.
-- In 6ccb2839 the slide detects native Peek visibility on the shell and its content path. In 74b0d406 a changed panel identity during a deferred close can start a reverse slide before dispatching a click, including when Spotify replaces the outer slot.
-- The regular build at 74b0d406 transformed 635 modules. Output grew to 851,003 bytes including notices and 606.53 kB gzip before notices, up 3,112 bytes and 2.38 kB from f07786c6.
-- In 21924d04 a queue edit releases a pending cover colour request when the last consumer leaves. In d8cdf502 an already selected playback item keeps its prepared Canvas if the queue advances or pauses before the display catches up. In 5478583c the lyrics background can keep its last blur during a player gap for up to 750 ms. The sidebar also tolerates a song ID arriving before its cover.
-- In 0477c891 and ab77ee38 a media failure can evict the matching Canvas lookup without dropping a newer result. If playback metadata contains only a stream ID and that stream fails, the same video can try a direct Spotify URL once. This path can add a lookup on failure.
-- In 1b65d091 a late sidebar width updates slide endpoints on the current timeline, including during a reversal. In a40fd2ae the sidebar keeps the square artwork slot while its image changes. In 95f1afd3 the background can respond to video pause and resume events. In 4db96be0 an animated cover decoder can stay connected for 150 ms when Spotify replaces both output slots. Disabling the feature bypasses this delay.
-- At 5478583c the regular local build transformed 635 modules and wrote 851,683 bytes including notices. Vite reported 607.07 kB gzip before notices. The increases from f07786c6 were 3,792 bytes and 2.92 kB respectively.
-- Verification was limited to source review and output builds. No tests or live Spotify playback were run. First-frame latency, skipped download volume, rapid reversals, concurrent Library resizing and the previously observed one-pixel edge remain unmeasured on these revisions. A missing queue entry, an early skip or a delayed media response can still require a cold load.
+### Preparing the next song
+
+- With Canvas in lyrics enabled, a visible lyrics view can hold one additional paused video. The candidate must stay at the front of the queue for 2.5 seconds. With less than 15 seconds left, the delay falls to 250 ms or a quarter of the remaining time, whichever is shorter. Seeking can bring a pending load forward. The view checks the URI again before loading. See 20d476a5 and ee7b6496.
+- Pausing, hiding the page, repeat track, reduced motion, offline mode and data saver limit speculative work. A player that has already selected the prepared song can keep it while the display catches up. The same keyed video moves into view with its buffer intact. An empty player update can hold a decoded frame for up to 750 ms. Selecting a non-song item cancels that hold. See 75e73249, 307c8b3d, d8cdf502 and 3f0f554f.
+- The WebM loader starts up to three requests while the MediaSource opens. It appends each segment in order without waiting for the rest of the batch. Queued manifests and chunks request low priority. Later requests use normal priority after promotion. Existing requests and direct video URLs keep their original priority. See b8d203b8 and 23bdbc4c.
+- On failure, the loader cancels outstanding requests. A stream with no direct URL can trigger one Spotify lookup for a fallback. Failed media can evict the matching lookup while leaving newer entries intact. See 0477c891 and ab77ee38.
+- The first render can select player metadata or a completed result from the 50-entry Canvas cache. Missing videos can still pick up late metadata for the same URI. Attaching a hidden video and reading a local result no longer require separate state updates. See 8c230746, 6413c6a8, 50922243, f1ade805, 6904a213 and 4f6446d9.
+- The same candidate can warm the cover colour at low priority. The shared cache holds up to 64 entries. An abandoned image request loses its source after the last consumer leaves. A matching queue image can fill in for a missing display cover until Spotify supplies one. See a14e6242, 21924d04 and 732fb46a.
+
+### Artwork and lyrics
+
+- The playbar and Now Playing share one animated album decoder. When Spotify replaces both slots, the decoder can stay connected for 150 ms. Disabling the feature bypasses this delay. Native Canvas still takes priority for the sidebar background. See 4fc9c1ca and 4db96be0.
+- The sidebar keeps a square cover slot while an image changes. A covered native Canvas can pause. When Spotify moves a video or uncovers it, only a video Lyssna paused on the same source is eligible to resume during playback. See 7c2c6d2b, a40fd2ae and 33b370ea.
+- Visible backgrounds listen for video readiness, source changes, pause and resume in the document or shadow tree. A 500 ms check remains for silent moves. The lyrics Canvas blur samples at most 80 by 240 pixels and keeps its last frame during continuous resizing. Previously a zero-width column with 1,000 pixels of height could request an 80 by 80,000 buffer. These bounds follow from the sizing code in ec61ee89. See also 7b0be7c1 and 95f1afd3.
+- Expanded lyrics can stay in place during a lookup. An empty player update can preserve the sidebar placement and the background in either view for up to 750 ms. Track-specific lines reset on a song change. A late cover or year alone no longer restarts the lyrics lookup. See ddc83c59, c49bbc4b, 639e2ccb, 5478583c and 95abd40b.
+
+### Sidebar geometry
+
+- The [sidebar review](reports/Now%20Playing%20sidebar%20transitions.md) traces the baseline at f07786c6. The installed Spotify desktop stylesheet, `xpui-snapshot.css`, gives Peek content a 200 ms transform transition and the sidebar a 300 ms margin transition. Lyssna suppresses both while sliding and measures the final margin even on a snapshot close. The hidden panel and gap rules use matching visibility conditions. See aeeb4adb, 6ccb2839 and 0f5bee21.
+- Library and panel width changes update the existing slide timeline. A replacement panel retains the measured closed edge. For equal-width panels with half the travel left, the duration formula gives about 240 ms instead of restarting at 340 ms. This is a calculation from the keyframes. The grid width stays under Spotify's control. See 397c8f04, 1b65d091 and 7e3257a0.
+- A header or playbar reversal can cancel an unsent close. When Spotify restores a different panel, its identity can trigger a reverse slide before the 1.8 second recovery timeout. A completed close waits for the outer panel to shrink if Peek hides the contents first. See c20e5e1d, 1854a711 and 74b0d406.
+- The fallback copy skips unrelated controls and clipped content, preserves artwork crops, masks and text effects, and checks panel ownership. A re-rendered close button must still belong to the same panel and be usable. See c82d89d3, 08bd610e, dff44747 and f8320022.
+
+### Build evidence and limits
+
+Regular local `npm run build` runs TypeScript and Vite. The build at 4f6446d9 transformed 635 modules. The bundle grew by 4,268 bytes including notices and 3.21 kB gzip before notices compared with f07786c6.
+
+| Local revision | Bytes including notices | Vite gzip before notices |
+| --- | ---: | ---: |
+| f07786c6 | 847,891 | 604.15 kB |
+| 8c230746 | 849,739 | 605.65 kB |
+| 23bdbc4c | 850,431 | 606.12 kB |
+| 74b0d406 | 851,003 | 606.53 kB |
+| 5478583c | 851,683 | 607.07 kB |
+| 4f6446d9 | 852,159 | 607.36 kB |
+
+Verification was limited to source review and output builds. No tests or live Spotify playback were run on these revisions. A skip or queue edit can waste a partial download. A missing queue entry, early skip or delayed media response can still require a cold load. First-frame latency, transfer volume, rapid reversals, concurrent Library resizing and the previously observed one-pixel edge remain unmeasured on these revisions.
 
 ## Follow-up measurements
 
