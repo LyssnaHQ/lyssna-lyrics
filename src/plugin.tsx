@@ -77,6 +77,7 @@ import { LyricsView, PopoutView, isFullscreenShortcut, requestDisplayFullscreen,
 const popupGlassAttribute = "data-lyssna-liquid-glass";
 const sidebarStorage = { review: "lyssna-lyrics.review-sidebar-open", "whats-new": "lyssna-lyrics.whats-new-sidebar-open" };
 type SidebarKind = keyof typeof sidebarStorage;
+type PanelSurface = { place(panel: HTMLElement): void; dispose(): void };
 
 function ProfileSettings({ host, options, close, capture, request }: {
   host: Host; options: BuildOptions; close(): void; capture: SpotifyCapture; request: SettingsRequest;
@@ -284,9 +285,9 @@ function startPlugin(host: Host, options: BuildOptions) {
   let enterFullscreen: ((mode: FullscreenMode) => void) | undefined;
   let showMainSettings: ((request: SettingsRequest) => void) | undefined;
   let closeProfileSettings: (() => void) | undefined;
-  let card: { panel: HTMLElement; container: HTMLElement; dispose(): void } | undefined;
+  let card: PanelSurface | undefined;
   let mutedPreviewPanel: HTMLElement | undefined;
-  let backdrop: { panel: HTMLElement; container: HTMLElement; dispose(): void } | undefined;
+  let backdrop: PanelSurface | undefined;
   let sidebarCover: string | undefined;
   let opening = false;
   let switchingLyricsView = false;
@@ -851,17 +852,29 @@ function startPlugin(host: Host, options: BuildOptions) {
   function syncBackdrop(panel: HTMLElement | null) {
     if (immersiveLyrics) panel = null;
     if (panel?.querySelector(":scope > :is(.lyssna-dynamic-bg, .spicy-dynamic-bg)")) panel = null;
-    if (backdrop && backdrop.panel === panel && backdrop.container.parentElement === panel) return;
-    backdrop?.dispose();
-    backdrop = undefined;
-    if (!panel) return;
-    const container = document.createElement("div");
-    container.className = "lyssna-lyrics-view lyssna-npv-backdrop";
-    container.setAttribute("aria-hidden", "true");
-    panel.prepend(container);
-    const root = host.mount(container);
-    root.render(<NowPlayingBackdrop host={host} panel={panel} motionVideo={spotifyMotion.video} />);
-    backdrop = { panel, container, dispose() { root.unmount(); container.remove(); } };
+    if (!panel) {
+      backdrop?.dispose();
+      backdrop = undefined;
+      return;
+    }
+    if (!backdrop) {
+      const container = document.createElement("div");
+      container.className = "lyssna-lyrics-view lyssna-npv-backdrop";
+      container.setAttribute("aria-hidden", "true");
+      const root = host.mount(container);
+      let current: HTMLElement | undefined;
+      backdrop = {
+        place(next) {
+          // Keep the WebGL surface when Spotify replaces the panel shell.
+          if (container.parentElement !== next) next.prepend(container);
+          if (current === next) return;
+          current = next;
+          root.render(<NowPlayingBackdrop host={host} panel={next} motionVideo={spotifyMotion.video} />);
+        },
+        dispose() { root.unmount(); container.remove(); },
+      };
+    }
+    backdrop.place(panel);
   }
 
   const spotifyMotion = spotifyMotionCovers(host);
@@ -875,40 +888,53 @@ function startPlugin(host: Host, options: BuildOptions) {
   };
 
   function attachCard(panel: HTMLElement | null) {
-    if (panel?.querySelector("#LyssnaLyricsNPVCard, #SpicyLyricsNPVCard")) panel = null;
-    if (card && panel !== card.panel) {
-      card.dispose();
+    if (!panel || panel.querySelector("#LyssnaLyricsNPVCard, #SpicyLyricsNPVCard")) {
+      card?.dispose();
       card = undefined;
+      return;
     }
-    if (!panel) return;
     if (!card) {
       const container = document.createElement("div");
       container.className = "lyssna-lyrics-view lyssna-npv";
-      // Keep Spotify's card hidden until Lyssna's first lookup has settled.
-      panel.classList.toggle("lyssna-npv-replace-lyrics", !!host.trackId() && !readSettingFlag("lyrics_hide_npv"));
-      placeNowPlayingPreview(panel, container);
       const root = host.mount(container);
-      let mounted = true;
+      let current: HTMLElement | undefined;
       const openLyrics = () => { if (!close) void open(); };
       const expand = (expanded: boolean) => {
-        if (!mounted || container.classList.contains("lyssna-npv-expanded") === expanded) return;
+        if (!current || container.classList.contains("lyssna-npv-expanded") === expanded) return;
         container.classList.toggle("lyssna-npv-expanded", expanded);
-        panel.classList.toggle("lyssna-npv-expanded-panel", expanded);
-        placeNowPlayingPreview(panel, container);
-        sidebarMedia.sync(panel);
+        current.classList.toggle("lyssna-npv-expanded-panel", expanded);
+        placeNowPlayingPreview(current, container);
+        sidebarMedia.sync(current);
       };
-      card = { panel, container,
+      const detach = () => {
+        current?.classList.remove("lyssna-npv-expanded-panel", "lyssna-npv-replace-lyrics");
+        current = undefined;
+      };
+      card = {
+        place(next) {
+          if (current === next) return placeNowPlayingPreview(next, container);
+          // Transfer placement without remounting the lyric renderer or
+          // restarting its lookup. Keep the native preview hidden on load.
+          const replace = current?.classList.contains("lyssna-npv-replace-lyrics") ??
+            (!!host.trackId() && !readSettingFlag("lyrics_hide_npv"));
+          const expanded = container.classList.contains("lyssna-npv-expanded");
+          detach();
+          current = next;
+          next.classList.toggle("lyssna-npv-replace-lyrics", replace);
+          next.classList.toggle("lyssna-npv-expanded-panel", expanded);
+          placeNowPlayingPreview(next, container);
+          if (expanded) sidebarMedia.sync(next);
+          root.render(<SongSheetScope><NowPlayingCard host={host} panel={next} open={openLyrics} expand={expand} /></SongSheetScope>);
+        },
         dispose() {
-          mounted = false;
-          const expanded = panel.classList.contains("lyssna-npv-expanded-panel");
-          panel.classList.remove("lyssna-npv-expanded-panel", "lyssna-npv-replace-lyrics");
-          if (expanded && !disposed) sidebarMedia.sync();
+          detach();
+          if (!disposed && container.classList.contains("lyssna-npv-expanded")) sidebarMedia.sync();
           root.unmount();
           container.remove();
         },
       };
-      root.render(<SongSheetScope><NowPlayingCard host={host} panel={panel} open={openLyrics} expand={expand} /></SongSheetScope>);
-    } else placeNowPlayingPreview(panel, card.container);
+    }
+    card.place(panel);
   }
   function syncNowPlaying(panel = findNowPlaying()) {
     if (disposed) return;
