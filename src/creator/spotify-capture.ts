@@ -940,7 +940,12 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
             // Watch one packet ahead of the retry window, allowing for clock skew.
             const alertFrom = state.retryMissing ? toFrame(audioMs + duration - ms - urgentTailMs - 150) : undefined;
             const overlap = resumed?.leadFrames ? resumed.leadFrames - resumed.early + 1 : undefined;
-            worklet.port.postMessage({ id: replay.id, resume: usePreroll, overlap, finishAt, alertFrom });
+            // A pause resume wants the preroll overlap. A rewind is a new
+            // position: old preroll would prepend unrelated audio and leave
+            // a fake signal-zero-signal seam at the start of the replay.
+            worklet.port.postMessage({
+              id: replay.id, resume: usePreroll, preroll: usePreroll && !approach && !cut, overlap, finishAt, alertFrom,
+            });
             if (resumeAt !== undefined) logDiagnostic?.("creator", "capture-resumed", { pausedMs: resumeAt, positionMs: ms });
           }
         }
@@ -981,7 +986,15 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
         worklet = node;
         const output = audioContext.createGain();
         output.gain.value = 0;
-        node.port.onmessage = ({ data }: MessageEvent<ReplayBatch | { closed: number }>) => {
+        node.port.onmessage = ({ data }: MessageEvent<ReplayBatch | { closed: number } |
+          { discontinuity: { id: number | null; frames: number } }>) => {
+          if ("discontinuity" in data) {
+            if (session === active) logDiagnostic?.("creator", "capture-worklet-gap", {
+              ...data.discontinuity, sampleRate: audioContext.sampleRate,
+              contextMs: audioContext.currentTime * 1000,
+            });
+            return;
+          }
           if ("samples" in data) receivedPcm = true;
           const clock = captureClock();
           if (session !== active) return;

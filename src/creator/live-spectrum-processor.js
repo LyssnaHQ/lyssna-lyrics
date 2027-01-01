@@ -11,7 +11,7 @@ class LiveSpectrumProcessor extends AudioWorkletProcessor {
     this.port.onmessage = ({ data }) => this.control(data);
   }
 
-  control({ id, until, resume, overlap, finishAt, drain, alertFrom }) {
+  control({ id, until, resume, preroll = resume, overlap, finishAt, drain, alertFrom }) {
     this.finishDue();
     // Playback controls describe the newest take, which may still be
     // waiting for the last block of the previous track.
@@ -32,7 +32,7 @@ class LiveSpectrumProcessor extends AudioWorkletProcessor {
     if (drain) this.port.postMessage({ drained: true });
     if (id === undefined) return;
     this.takes.push({ id, alertFrom: alertFrom ?? Infinity });
-    if (resume && this.prerollLength && Math.abs(this.prerollEnd - currentFrame) <= this.blockFrames)
+    if (preroll && this.prerollLength && Math.abs(this.prerollEnd - currentFrame) <= this.blockFrames)
       this.sendPreroll(id, this.prerollLength);
   }
 
@@ -79,7 +79,12 @@ class LiveSpectrumProcessor extends AudioWorkletProcessor {
     }
     this.blockFrames = left.length;
     const resumed = this.nextBlock !== undefined && currentFrame !== this.nextBlock;
-    if (this.replayOffset && resumed) this.sendReplay();
+    if (resumed) {
+      this.port.postMessage({
+        discontinuity: { id: this.takes[0]?.id ?? null, frames: currentFrame - this.nextBlock },
+      });
+      if (this.replayOffset) this.sendReplay();
+    }
     this.nextBlock = currentFrame + left.length;
 
     // Include the exact block end. A paused source may never deliver
