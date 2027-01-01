@@ -1,5 +1,6 @@
 import type { CreatorLine, CreatorUnit, Cursor } from "./ttml-creator-model";
 import { noWords, selectedUnitsByLine } from "./creator-selection";
+import { joinText } from "../lyssna/word-groups";
 
 export function wordBounds(units: CreatorUnit[], index: number) {
   let start = index;
@@ -73,9 +74,43 @@ export function withoutPickedUnits(
 }
 
 const capitalised = (unit?: CreatorUnit) =>
-  !!unit && /^\P{L}*\p{Lu}/u.test(unit.text);
+  !!unit && /^\P{L}*[\p{Lu}\p{Lt}]/u.test(unit.text);
+
+const hasLetter = (unit: CreatorUnit) => /\p{L}/u.test(unit.text);
+const startsLowercase = (unit: CreatorUnit) => /^\P{L}*\p{Ll}/u.test(unit.text);
+
+function openingWord(units: CreatorUnit[], at: number) {
+  const { start, end } = wordBounds(units, at);
+  return joinText(units, start, end).replace(/\p{P}/gu, "");
+}
+
+// Only direct edits establish intent. Rebuilding the same word with different
+// syllable boundaries can carry an existing choice into the new units.
+export function keepOpeningCase(before: CreatorUnit[], units: CreatorUnit[], source: "edit" | "draft") {
+  const at = units.findIndex(hasLetter);
+  const unit = units[at];
+  if (!unit || unit === before[at]) return;
+  if (startsLowercase(unit)) {
+    if (unit.explicitLowercase) return;
+    const first = before.findIndex(hasLetter);
+    const previous = before[first];
+    if ((source === "edit" && capitalised(previous)) ||
+        (previous?.explicitLowercase && openingWord(before, first) === openingWord(units, at)))
+      units[at] = { ...unit, explicitLowercase: true };
+  } else if (unit.explicitLowercase) {
+    const { explicitLowercase, ...rest } = unit;
+    units[at] = rest;
+  }
+}
+
+export function overridesOpeningCase(before: CreatorUnit[], units: CreatorUnit[]) {
+  const at = before.findIndex(hasLetter);
+  const unit = before[at];
+  return unit?.explicitLowercase && startsLowercase(unit) && capitalised(units[at]);
+}
 
 function cased(unit: CreatorUnit, upper: boolean): CreatorUnit {
+  if (upper && unit.explicitLowercase) return unit;
   // "I" and acronyms keep their capitals in the middle of a line.
   if (
     !upper &&

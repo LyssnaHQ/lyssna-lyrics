@@ -132,11 +132,7 @@ export function splitBrackets(
     units
       .map((unit, index) => {
         let text = unit.text;
-        // A backing line starts like any other line, with a capital.
-        if (index === 0)
-          text = text
-            .slice(1)
-            .replace(/^\p{Ll}/u, (letter) => letter.toUpperCase());
+        if (index === 0) text = openingText(unit, text.slice(1));
         if (index === units.length - 1) text = text.replace(/\)$/, "");
         return { ...unit, text, joined: index > 0 && unit.joined };
       })
@@ -164,10 +160,14 @@ export function splitBrackets(
   );
 }
 
-export const capitalFirst = (unit: CreatorUnit): CreatorUnit => ({
-  ...unit,
-  text: unit.text.replace(/^\p{Ll}/u, (letter) => letter.toUpperCase()),
-});
+function openingText(unit: CreatorUnit, text: string) {
+  return unit.explicitLowercase ? text : text.replace(/^\p{Ll}/u, letter => letter.toUpperCase());
+}
+
+export function capitalFirst(unit: CreatorUnit): CreatorUnit {
+  const text = openingText(unit, unit.text);
+  return text === unit.text ? unit : { ...unit, text };
+}
 
 /** A line's words, with the brackets of a line all in brackets kept on them. */
 function untimedUnits(text: string): CreatorUnit[] {

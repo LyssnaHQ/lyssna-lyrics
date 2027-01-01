@@ -6,6 +6,7 @@ import { readActAs, withActAs } from "../lyssna-act-as";
 import { catalogueId } from "../spotify-song";
 import { normalizeIsrc } from "../spotify-track-metadata";
 import { lineTimingOnly, timed } from "./line-timing";
+import { overridesOpeningCase } from "./word-placement";
 import type { CreatorLine } from "./ttml-creator-model";
 import type { FormatIssue, FormatOptions, FormatReport, StyleOverride } from "./format-report";
 
@@ -231,7 +232,9 @@ export function autoFix(lines: CreatorLine[], report: FormatReport, untimed: boo
     const { index, replace } = targets[i];
     if (index === undefined || issue.end > (limits.get(index) ?? Infinity)) continue;
     const changes = replace(issue.suggestion!, next);
-    if (!changes || [...changes.keys()].some(i => issue.end > (limits.get(i) ?? Infinity))) continue;
+    // Keep the API suggestion available for an explicit fix in Check formatting.
+    if (!changes || [...changes].some(([i, row]) => issue.end > (limits.get(i) ?? Infinity) ||
+        (!manual && overridesOpeningCase(next[i].units, row.units)))) continue;
     // Missing words can change the apparent start of a line or leave a
     // syllable's hyphen at the end. Wait for the full lead or backing row.
     const needsFullLine = songCase(issue) || issue.rule === "line_capital" || issue.rule === "all_caps" || issue.rule === "dashes";

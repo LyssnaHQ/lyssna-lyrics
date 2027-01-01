@@ -18,7 +18,7 @@ export function matchesSectionSeed(before: CreatorLine[], after: CreatorLine[]) 
 
 // A proposal may move words between lines, including across empty lines.
 // Compare the timing sequence in order without flattening either draft.
-function keepsTiming(lines: CreatorLine[], proposed: Line[]) {
+function matchDraftUnits(lines: CreatorLine[], proposed: Line[]) {
   let line = 0;
   let index = 0;
   function next() {
@@ -33,13 +33,18 @@ function keepsTiming(lines: CreatorLine[], proposed: Line[]) {
     for (const unit of units) {
       const original = next();
       if (!original || unit.start !== original.start || unit.end !== original.end) return false;
+      // The API can move a word to a new line. Keep its local case choice.
+      if (original.explicitLowercase && original.text.toLowerCase() === unit.text.toLowerCase()) {
+        unit.text = original.text;
+        unit.explicitLowercase = true;
+      }
     }
   }
   return next() === undefined;
 }
 
-// Object rest makes one independent copy. Rename the two fields on that copy.
-function sendUnit({ sungBy, explicitSpace, ...unit }: CreatorUnit) {
+// Keep draft-only casing out of the API payload.
+function sendUnit({ sungBy, explicitSpace, explicitLowercase: _local, ...unit }: CreatorUnit) {
   const result: Unit = unit;
   result.sung_by = sungBy;
   result.explicit_space = explicitSpace;
@@ -67,7 +72,7 @@ async function requestAlignment(lines: CreatorLine[], genius: string) {
   const proposal: Proposal = await response.json();
   learnVoiceColors(proposal.voice_colors);
   if (!proposal.changed) return;
-  if (!proposal.lines.length || !keepsTiming(lines, proposal.lines)) return applyGeniusLyrics(lines, genius);
+  if (!proposal.lines.length || !matchDraftUnits(lines, proposal.lines)) return applyGeniusLyrics(lines, genius);
   return proposal.lines.map(({ units, sung_by, line_timing, ...line }) => ({
     ...line, background: !!line.background, opposite: !!line.opposite, sungBy: sung_by, lineTiming: line_timing,
     units: units.map(readUnit),

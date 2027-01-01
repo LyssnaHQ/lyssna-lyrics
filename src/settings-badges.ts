@@ -64,6 +64,7 @@ const revisions: Record<string, BadgeRevision> = {
   [automationBadge("lyrics")]: updated(2, automation),
   [automationBadge("sections")]: updated(3, automation),
   [automationBadge("singers")]: updated(3, automation),
+  [automationBadge("format")]: updated(2, automation),
   "creator-suggest-duet": updated(4, automation),
   "creator-duet-primary-share": updated(2, automation),
   "creator-auto-split": updated(6, automation),

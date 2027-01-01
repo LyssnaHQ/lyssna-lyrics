@@ -7,6 +7,8 @@ export interface CreatorUnit {
   joined: boolean;
   /** A manually inserted space takes precedence over automatic hyphen joining. */
   explicitSpace?: boolean;
+  /** The editor deliberately lowercased this line opening. Draft only. */
+  explicitLowercase?: boolean;
   /** The reading, split with "|" into the pieces it's sung in: 命 as "i|no|chi". */
   roman?: string;
   /** The reading came from Auto romanize, so running it again may replace it. */

@@ -3,7 +3,7 @@ import { emptySection, runsOn, sectionFrom, withoutSection } from "./creator-tex
 import { parseText } from "./draft-timings";
 import type { SongSection } from "./song-parts";
 import { divided } from "./unit-splits";
-import { inheritOpeningCase, withoutPickedUnits } from "./word-placement";
+import { inheritOpeningCase, keepOpeningCase, withoutPickedUnits } from "./word-placement";
 
 export function removeLines(
   lines: CreatorLine[],
@@ -64,9 +64,9 @@ function replacement(text: string) {
       (!following.explicitSpace && runsOn(parts.at(-1)?.text ?? "")));
     const trailingSpace = spaced && !following && !spaceAfter;
     if (sameText && !separateNext && !trailingSpace) return;
-    const punctuationOnly = parts.length === 1 &&
-      parts[0].text.replace(/\p{P}/gu, "") === unit.text.replace(/\p{P}/gu, "");
-    const units = sameText ? [unit] : punctuationOnly ? [{ ...unit, text: parts[0].text }]
+    const sameWord = parts.length === 1 &&
+      parts[0].text.replace(/\p{P}/gu, "").toLowerCase() === unit.text.replace(/\p{P}/gu, "").toLowerCase();
+    const units = sameText ? [unit] : sameWord ? [{ ...unit, text: parts[0].text }]
       : divided(unit, parts);
     // Deleting a word's first syllable makes the next syllable start the word.
     const removedWordStart = !units.length && !unit.joined;
@@ -81,6 +81,7 @@ function replacement(text: string) {
 function editedLine(line: CreatorLine, units: CreatorUnit[], removedFirst: boolean, trailingSpace: boolean) {
   if (units[0].joined) units[0] = { ...units[0], joined: false };
   if (removedFirst) inheritOpeningCase(line.units, units);
+  else keepOpeningCase(line.units, units, "edit");
   return { ...line, units, ...(trailingSpace && { spaceAfter: true }) };
 }
 

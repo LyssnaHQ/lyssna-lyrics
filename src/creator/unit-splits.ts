@@ -19,6 +19,7 @@ export function divided(
 ): CreatorUnit[] {
   const { start, end } = unit;
   let boundary = start;
+  let lowercase = unit.explicitLowercase && typeof parts[0] === "string";
   for (let i = 0; i < parts.length; i++) {
     const part = parts[i];
     const next = i === parts.length - 1 ? end
@@ -30,6 +31,10 @@ export function divided(
       sungBy: unit.sungBy,
     };
     if (!i && unit.explicitSpace) piece.explicitSpace = true;
+    if (lowercase && /\p{L}/u.test(piece.text)) {
+      piece.explicitLowercase = true;
+      lowercase = false;
+    }
     piece.start = boundary;
     piece.end = next;
     output.push(piece);
@@ -102,6 +107,7 @@ function mergeUnits(units: CreatorUnit[]): CreatorUnit {
     text,
     joined: first.joined,
     ...(first.explicitSpace && { explicitSpace: true }),
+    ...(units.find(unit => /\p{L}/u.test(unit.text))?.explicitLowercase && { explicitLowercase: true }),
     ...(readings.length && { roman: readings.join("|") }),
     ...(romanStarts.some(tap => tap !== null) && { romanStarts }),
     ...(auto && { romanAuto: true }),

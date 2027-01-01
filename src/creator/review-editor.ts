@@ -5,6 +5,7 @@ import type { ReviewSubmission } from "./review-api";
 import type { ReviewQuote } from "./review-quotes";
 import { joinHyphenated, textOf } from "./creator-text";
 import { timedTextEdits } from "./line-timing";
+import { keepOpeningCase } from "./word-placement";
 import { defaultMetadata, type MetaEntry, type SongMeta } from "./song-metadata";
 import type { CreatorLine, CreatorUnit } from "./ttml-creator-model";
 import type { Lyrics, Track } from "./types";
@@ -111,6 +112,7 @@ export function applySongDraftToReview(submitted: CreatorLine[], draft: CreatorL
     if (!original) return;
     const units = reviewUnits(original.units, line.units);
     if (!units) return;
+    keepOpeningCase(line.units, units, "draft");
     lines.push({ ...original, units, ...(useDraftSections && { part: line.part, singer: line.singer, voiceColors: line.voiceColors }), sungBy: line.sungBy,
       background: line.background, opposite: line.opposite });
   }

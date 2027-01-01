@@ -3,7 +3,7 @@ import { OPPOSITE_PREFIX, parseDraft, sectionFrom, textBody, textUnits, withoutS
 import { hasWordTiming } from "./line-timing";
 import { sectionLabel } from "./song-parts";
 import { divided } from "./unit-splits";
-import { inheritOpeningCase } from "./word-placement";
+import { inheritOpeningCase, keepOpeningCase } from "./word-placement";
 
 export function toText(lines: CreatorLine[]): string {
   return lines
@@ -87,6 +87,7 @@ function editedLine(prior: CreatorLine, line: CreatorLine): CreatorLine {
     }
   }
   if (offset > 0 && suffix === next.length) inheritOpeningCase(previous, units);
+  else keepOpeningCase(previous, units, "edit");
   if (allMatch) return { ...withoutSection(prior), ...line, units };
   const edited = { ...line, units };
   return hasWordTiming(edited) ? { ...edited, sungBy: prior.sungBy, direction: prior.direction } : edited;
@@ -144,7 +145,15 @@ export function keepTimings(
       const base = "part" in match || "singer" in match ? withoutSection(match) : match;
       return { ...base, ...line, units: match.units };
     }
-    const prior = moved && !moved[index] ? previous[index] : undefined;
+    let prior = moved && !moved[index] ? previous[index] : undefined;
+    // Inserting or deleting lines breaks positional matching. After reserving
+    // exact matches, a lowercased opening can still identify its original row.
+    if (!aligned) {
+      const key = shape(line);
+      const upper = key.replace(/^\P{L}*\p{Ll}/u, start => start.toUpperCase());
+      const source = upper !== key ? pool.get(upper)?.pop() : undefined;
+      if (source !== undefined) prior = previous[source];
+    }
     return prior ? editedLine(prior, line) : { ...line, units: textUnits(textBody(line), false) };
   });
 }
@@ -156,6 +165,7 @@ function applyImportedTimings(line: CreatorLine, match: CreatorLine): CreatorLin
     : line.units.map((unit, i) => {
         const prior = match.units[i];
         const timed = { ...unit, start: prior.start, end: prior.end };
+        if (prior.explicitLowercase) timed.explicitLowercase = true;
         if (prior.roman) {
           timed.roman = prior.roman;
           timed.romanAuto = prior.romanAuto;
