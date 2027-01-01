@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v2.0.0-e4f50c8a
+
+### ✨ Highlights
+
+- Admins can add capitalization exceptions for all songs in **Check formatting**.
+
 ## v2.0.0-493dc18f
 
 ### ✨ Highlights
