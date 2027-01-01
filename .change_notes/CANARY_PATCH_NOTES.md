@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v2.0.0-c7ea386a
+
+### 🛠️ Fixes
+
+- **TTML Creator** now retries a stubborn short recording gap with a wider section of the recording. It can replace audio from the start or end of a saved section when the opposite edge matches, and still requires two independent recordings to agree before existing audio is replaced.
+
 ## v2.0.0-92ca02b0
 
 ### ✍️ TTML Creator
