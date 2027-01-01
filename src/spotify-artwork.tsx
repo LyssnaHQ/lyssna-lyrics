@@ -124,6 +124,16 @@ export function CanvasArtwork<T extends CanvasInfo | ReadyMotionCover>({ info, c
   const queued = preparing === "queue";
   const priority = useCommittedRef<RequestPriority>(queued ? "low" : "auto");
   const apple = "state" in info;
+  function syncPoster(video: HTMLVideoElement) {
+    // A promoted video can already display its first frame. Only assign
+    // a poster to a cold load, including a switch to the direct fallback.
+    const poster = video.readyState < video.HAVE_CURRENT_DATA ? cover : "";
+    if (!poster) video.removeAttribute("poster");
+    else if (video.getAttribute("poster") !== poster) video.poster = poster;
+  }
+  useLayoutEffect(() => {
+    if (ref.current) syncPoster(ref.current);
+  }, [cover]);
   function syncFrame(video: HTMLVideoElement) {
     if (preparing || video.ownerDocument.hidden) {
       if (!video.paused || video.autoplay) video.pause();
@@ -223,7 +233,8 @@ export function CanvasArtwork<T extends CanvasInfo | ReadyMotionCover>({ info, c
   return <div className={queued ? "lyrics-canvas-preload" : "lyrics-canvas-cover"} aria-hidden={queued || undefined}>
     <video ref={attach} data-canvas-video={queued ? undefined : ""}
     data-motion-cover={apple ? "" : undefined} crossOrigin={apple ? "anonymous" : undefined}
-    poster={cover || undefined} preload="auto" muted autoPlay={!preparing && playing && heldFrame === undefined} loop playsInline
+    preload="auto" muted autoPlay={!preparing && playing && heldFrame === undefined} loop playsInline
+    onLoadStart={(event) => syncPoster(event.currentTarget)}
     onDurationChange={(event) => syncFrame(event.currentTarget)} onLoadedData={(event) => syncFrame(event.currentTarget)}
     onCanPlay={(event) => syncFrame(event.currentTarget)} onPlaying={() => { frameSelected.current = true; }}
     aria-label={apple ? "Apple Music animated artwork" : "Spotify Canvas"} /></div>;
