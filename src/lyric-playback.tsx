@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, type ReactNode } from "react";
+import { hangulSample, loadHangul } from "./fonts/hangul";
 import type { Host, Track } from "./host";
 import { ignoreFailure } from "./ignore-failure";
 import { preloadQueuedLyrics } from "./lyric-sources";
@@ -35,8 +36,11 @@ function useQueuePreload({ track, host, settings, view = window }: LyricPlayback
           };
           if (!current()) break;
           seen.add(next.id);
-          await preloadQueuedLyrics(next, host, { lyrics_source_order, lyrics_sources_disabled, lyrics_display_uncurated },
+          const files = await preloadQueuedLyrics(next, host, { lyrics_source_order, lyrics_sources_disabled, lyrics_display_uncurated },
             current).catch(ignoreFailure);
+          if (!files || !current()) continue;
+          const sample = files.map(hangulSample).find(Boolean);
+          if (sample) void loadHangul(view.document, sample);
         }
       };
       void preload();

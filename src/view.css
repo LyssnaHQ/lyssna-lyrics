@@ -69,9 +69,9 @@ html.lyssna-optimize-volume .main-nowPlayingBar-volumeBar .playback-progressbar-
   color: #fff;
   color-scheme: dark;
   background: #181818;
-  font-family: "Lyssna Metropolis", "Lyssna Vazirmatn", "Segoe UI Variable Text", "Segoe UI", Arial, "Lyssna CJK", "Lyssna Han", sans-serif;
+  font-family: "Lyssna Metropolis", "Lyssna Vazirmatn", "Segoe UI Variable Text", "Segoe UI", Arial, "Lyssna Hangul", "Lyssna CJK", "Lyssna Han", sans-serif;
   font-synthesis: none;
-  --lyric-font: "Lyssna Inter", "Lyssna Vazirmatn", "Segoe UI", "Lyssna CJK", "Lyssna Han", sans-serif;
+  --lyric-font: "Lyssna Inter", "Lyssna Vazirmatn", "Segoe UI", "Lyssna Hangul", "Lyssna CJK", "Lyssna Han", sans-serif;
   --lyric-size: 58px;
   --lead-top: 31vh;
   --lyssna-button-radius: 7px;

@@ -1,9 +1,11 @@
 import { clamp01 } from "./unit-interval";
 import { isString } from "./value-types";
-import { useId, useRef, useState, type CSSProperties } from "react";
+import { useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { pageZoom, useDisplayScale } from "./display-scale";
 import { FeedbackNotice } from "./feedback-notice";
 import { getGlyphProbe, glyphProbeFamily } from "./fonts/glyph-probe-context";
+import { hangulFamily, hangulSample, loadHangul } from "./fonts/hangul";
+import type { Lyrics } from "./lyssna/types";
 import { Toggle } from "./lyssna/toggle";
 import { readSettings, spotifyMix, type Settings } from "./settings";
 import { SuggestionInput } from "./suggestion-input";
@@ -12,8 +14,9 @@ type FontField = "ui_font" | "lyric_font";
 const defaultLabel = "Default";
 const systemSuggestions = ["Segoe UI", "Arial", "Georgia", "Verdana", "Trebuchet MS", "Consolas"];
 const cjkFallback = '"Lyssna CJK", "Lyssna Han", sans-serif';
-const appFallback = `"Lyssna Metropolis", "Lyssna Vazirmatn", "Segoe UI Variable Text", "Segoe UI", Arial, ${cjkFallback}`;
-const lyricFallback = `"Lyssna Inter", "Lyssna Vazirmatn", "Segoe UI", ${cjkFallback}`;
+const appFallback = `"Lyssna Metropolis", "Lyssna Vazirmatn", "Segoe UI Variable Text", "Segoe UI", Arial, ${hangulFamily}, ${cjkFallback}`;
+const lyricFaces = '"Lyssna Inter", "Lyssna Vazirmatn", "Segoe UI"';
+const lyricFallback = `${lyricFaces}, ${hangulFamily}, ${cjkFallback}`;
 const fontToggle = { lyric_font: "lyrics_font_enabled", ui_font: "custom_fonts_enabled" } as const;
 
 function fontChoice(value?: string) {
@@ -27,9 +30,8 @@ function fontFamily(family: string) {
   return `"${family.replace(/["\\]/g, "\\$&")}"`;
 }
 
-async function installedFontAvailable(family: string, page: Document) {
-  const sample = "AWzm90中あ한عאअกЖΩሀ★♫\uE000\uF000";
-  const font = `28px ${fontFamily(family)}`;
+async function installedFontAvailable(family: string, page: Document, sample = "AWzm90中あ한عאअกЖΩሀ★♫\uE000\uF000", weight = 400) {
+  const font = `${weight} 28px ${fontFamily(family)}`;
   const probe = await getGlyphProbe(page);
   if (!probe) return false;
   try { await page.fonts.load(font, sample); } catch { return false; }
@@ -53,6 +55,31 @@ function stack(family: string | undefined, fallback: string) {
   if (!family) return fallback;
   const chosen = family === spotifyMix ? 'var(--encore-body-font-stack, "SpotifyMixUI")' : fontFamily(family);
   return `${chosen}, ${fallback}`;
+}
+
+// Changing the order once the face is ready makes Chromium reshape runs
+// that were first painted with the custom font's missing glyph.
+export function useHangulFont(page: Document, lyrics: Lyrics | undefined, settings: Settings) {
+  const family = settings.lyrics_font_enabled ? fontChoice(settings.lyric_font) : "";
+  const sample = useMemo(() => {
+    if (!lyrics) return;
+    for (const line of lyrics.lines) {
+      const character = hangulSample(line.text) ?? hangulSample(line.reading?.text) ?? hangulSample(line.translatedLine?.text);
+      if (character) return character;
+    }
+  }, [lyrics]);
+  const [ready, setReady] = useState<{ page: Document; family: string; sample: string }>();
+  useLayoutEffect(() => {
+    if (!sample) return;
+    let active = true;
+    const custom = family && family !== spotifyMix && installedFontAvailable(family, page, sample, 700);
+    void Promise.all([loadHangul(page, sample), custom]).then(([faces, supported]) => {
+      if (active && faces?.length && !supported) setReady({ page, family, sample });
+    });
+    return () => { active = false; };
+  }, [page, sample, family]);
+  if (ready?.page !== page || ready.family !== family || ready.sample !== sample) return;
+  return { "--lyric-font": `${hangulFamily}, ${stack(family, lyricFaces)}, ${cjkFallback}` } as CSSProperties;
 }
 
 function lyricScale(view: Window) {

@@ -756,7 +756,7 @@ export async function preloadLyssnaTrack(track: LookupTrack, lookupIsrc: Host["l
   if (!current() || !validDuration(length)) return;
   // Two queued songs, each with two duration aliases for both review modes.
   trimCache(preloadAliases, 4);
-  await Promise.all((uncurated ? [false, true] : [false]).map(open => {
+  return Promise.all((uncurated ? [false, true] : [false]).map(async open => {
     const path = trackLyricsPath(track.id, isrc, open, length);
     const request = readTrackPath(track.id, path);
     // Spotify's queue and player can round the same duration 1 ms apart.
@@ -765,7 +765,7 @@ export async function preloadLyssnaTrack(track: LookupTrack, lookupIsrc: Host["l
       if (validDuration(adjacent))
         preloadAliases.set(trackLyricsPath(track.id, isrc, open, adjacent), path);
     }
-    return request;
+    return (await request)?.value?.ttml;
   }));
 }
 

@@ -5,7 +5,7 @@ import { spotifySongKey } from "./spotify-song";
 import { LyricsDisplay } from "./lyssna/renderer";
 import type { Lyrics } from "./lyssna/types";
 import type { Settings } from "./settings";
-import { appFontStyles } from "./font-settings";
+import { appFontStyles, useHangulFont } from "./font-settings";
 import { LyricCredits } from "./credits";
 import { usePlayback, usePosition, type PositionFrame } from "./playback";
 import type { WrappedLyricCache } from "./wrapped-lyrics";
@@ -21,9 +21,10 @@ export function WrappedCaptions({ host, uri, preloadedLyrics }: { host: Host; ur
   const { lyrics } = useTrackLyrics(track, duration, window, settings, host, { preloadedLyrics });
   const rendered = useRenderedLyrics(lyrics, track?.id, duration, settings, host, settings.experimental_word_sync, false);
   const captions = useMemo(() => rendered && { ...rendered, lines: rendered.lines.filter(line => line.text.trim()) }, [rendered]);
+  const hangul = useHangulFont(document, captions, settings);
   if (!track || !captions?.synced || captions.instrumental || !captions.lines.length) return null;
   const offset = settings.lyric_offset_ms + (settings.lyric_song_offsets[track.id] ?? 0);
-  const fonts = appFontStyles(settings);
+  const fonts = { ...appFontStyles(settings), ...hangul };
   return <div className="wrapped-captions lyssna-lyrics-view" aria-label="Lyrics" style={fonts} data-lyrics-source={captions.source}>
     <WrappedLyricLines key={track.id} host={host} lyrics={captions} playing={playing} offset={offset} settings={settings} />
     <div className="wrapped-lyric-credit"><LyricCredits lyrics={captions} expanded /></div>

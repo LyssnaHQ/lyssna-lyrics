@@ -20,6 +20,7 @@ import type { ReviewQuote } from "./creator/review-quotes";
 import { useLyssnaPlay } from "./lyssna-plays";
 import { discordInvite } from "./support-links";
 import { useRenderedLyrics } from "./use-rendered-lyrics";
+import { useHangulFont } from "./font-settings";
 
 export function MissingLyrics({ track, host, openCreator, searchAgain, openTtml }: {
   track: Track; host: Host; openCreator?: () => void;
@@ -162,7 +163,7 @@ export function TrackLyrics(options: TrackLyricsProps) {
     setQuoteTarget(target);
   });
 
-  const wrapper = { display: "contents" };
+  const wrapper = { display: "contents", ...useHangulFont(view.document, rendered, settings) };
   const marker = <span ref={playMarker} hidden />;
   const menu = onReviewQuote && quoteTarget && <ReviewQuoteMenu target={quoteTarget} view={view}
     close={() => setQuoteTarget(undefined)} onQuote={onReviewQuote}

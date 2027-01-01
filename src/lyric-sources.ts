@@ -77,7 +77,7 @@ export async function preloadQueuedLyrics(track: Pick<Track, "id" | "isrc" | "dj
   const first = preferred ?? sources.find(id => id !== "local");
   if (!first || !sources.includes(first) || (first !== "lyssna" && first !== "apple")) return;
   if (!preferred && sources.includes("local") && await readLocalLyrics(track.id, track.duration).catch(ignoreFailure)) return;
-  if (current()) await preloadLyssnaTrack(track, host.lookupIsrc, track.duration,
+  if (current()) return preloadLyssnaTrack(track, host.lookupIsrc, track.duration,
     first === "lyssna" && settings.lyrics_display_uncurated, current);
 }
 
