@@ -4,6 +4,7 @@ import { preventDefault } from "../listen";
 import { watchAmbience } from "./ambience-clock";
 import { memo, useEffect, useRef, useState, type CSSProperties } from "react";
 import type Kawarp from "../../vendor/kawarp-core-1.4.0";
+import { preparedBackground } from "./artwork-color";
 import { drawLocalArtwork, isLocalArtwork } from "./local-artwork";
 
 export const Ambience = memo(function Ambience({
@@ -38,17 +39,18 @@ export const Ambience = memo(function Ambience({
   const [loadedLocalCover, setLoadedLocalCover] = useState<{ source: string; generation: number }>();
 
   async function loadCover(engine: Kawarp, url: string, page: Document, current: () => boolean) {
-    if (!isLocalArtwork(url)) return engine.loadImage(url);
-    const drawn = await drawLocalArtwork(url, page, 512);
-    if (!drawn || !current()) return;
+    const local = isLocalArtwork(url);
+    const canvas = local ? (await drawLocalArtwork(url, page, 512))?.canvas : await preparedBackground(url);
+    if (!current()) return;
+    if (!canvas) return local ? undefined : engine.loadImage(url);
     const ready = engine.pendingShaders;
     if (ready) {
       await ready;
       if (!current()) return;
     }
     // WebGL accepts the scaled canvas directly. No PNG encode/decode pass.
-    engine.loadImageElement(drawn.canvas);
-    if (current()) setLoadedLocalCover({ source: url, generation });
+    engine.loadImageElement(canvas);
+    if (local && current()) setLoadedLocalCover({ source: url, generation });
     return true;
   }
   useEffect(() => {

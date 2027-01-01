@@ -86,10 +86,44 @@ export function headerColor(pixels: Uint8ClampedArray): Rgb {
 
 type ColorRequest = {
   image?: HTMLImageElement;
+  preload: boolean;
   result: Promise<string | undefined>;
   users: number;
 };
 const cache = new Map<string, string | ColorRequest>();
+// Kawarp downsizes stills to a 128px square before blurring. Keep the
+// last two queued samples separate from the larger colour cache.
+const backgrounds = new Map<string, HTMLCanvasElement>();
+
+export function preparedBackground(url: string) {
+  const ready = backgrounds.get(url);
+  if (ready) return ready;
+  // The colour consumer owns cancellation. If it leaves before decoding
+  // finishes, the background can still fall back to its own loader.
+  const request = cache.get(url);
+  if (request && typeof request !== "string" && request.preload && request.image) {
+    request.image.fetchPriority = "auto";
+    return request.result.then(() => backgrounds.get(url));
+  }
+}
+
+function sampleImage(image: HTMLImageElement, size: number, willReadFrequently = false) {
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = size;
+  const context = canvas.getContext("2d", { willReadFrequently });
+  if (!context) return;
+  context.drawImage(image, 0, 0, size, size);
+  return context;
+}
+
+function prepareBackground(url: string, image: HTMLImageElement) {
+  try {
+    const canvas = sampleImage(image, 128)?.canvas;
+    if (!canvas) return;
+    setBounded(backgrounds, url, canvas, 2);
+    canvas.addEventListener("contextlost", () => deleteIfCurrent(backgrounds, url, canvas), { once: true });
+  } catch { /* The normal background loader can still use the URL. */ }
+}
 
 async function sampleColor(url: string, image?: HTMLImageElement) {
   const size = 24;
@@ -101,32 +135,33 @@ async function sampleColor(url: string, image?: HTMLImageElement) {
     image.decoding = "async";
     image.src = url;
     await image.decode();
-    const canvas = document.createElement("canvas");
-    canvas.width = canvas.height = size;
-    context = canvas.getContext("2d", { willReadFrequently: true }) ?? undefined;
-    context?.drawImage(image, 0, 0, size, size);
+    context = sampleImage(image, size, true);
   }
   if (!context) return;
   const rgb = headerColor(context.getImageData(0, 0, size, size).data);
   return `rgb(${rgb.join(" ")})`;
 }
 
-// Share work across a queue handoff. Retain only the sampled colour, and
-// keep generated artwork and large inline images out of the shared cache.
+// Share work across a queue handoff. Keep generated artwork and large
+// inline images out of the shared cache.
 function readArtworkColor(url: string, preload: boolean) {
   const cached = cache.get(url);
   if (cached) return cached;
   const image = isLocalArtwork(url) ? undefined : new Image();
   if (image && preload) image.fetchPriority = "low";
   const result = sampleColor(url, image).catch(ignoreFailure).then(color => {
+    const decoded = request.image;
     request.image = undefined;
     if (cache.get(url) === request) {
-      if (color) cache.set(url, color);
-      else cache.delete(url);
+      if (!color) cache.delete(url);
+      else {
+        cache.set(url, color);
+        if (preload && decoded && request.users) prepareBackground(url, decoded);
+      }
     }
     return color;
   });
-  const request: ColorRequest = { image, result, users: 0 };
+  const request: ColorRequest = { image, result, preload, users: 0 };
   if (!url.startsWith("data:") && url.length <= 2048) setBounded(cache, url, request, 64);
   return request;
 }
