@@ -51,7 +51,14 @@ export function CanvasBackdrop({ video, cover, brightness, animate }: {
         context.globalAlpha = 1 - retention ** Math.max(1, (now - lastDraw) * 30 / 1000);
       }
       const start = IS_MAC ? view.performance.now() : 0;
-      context.drawImage(video, (width - drawnWidth) / 2, (height - drawnHeight) / 2, drawnWidth, drawnHeight);
+      try {
+        context.drawImage(video, (width - drawnWidth) / 2, (height - drawnHeight) / 2, drawnWidth, drawnHeight);
+      } catch {
+        // A source swap can invalidate a decoded frame. Retry on the next draw.
+        return;
+      } finally {
+        if (replace && !IS_MAC) context.globalAlpha = 1 - retention;
+      }
       if (IS_MAC && !replace) {
         // Smooth out isolated stalls and require headroom before speeding up.
         drawCost += (view.performance.now() - start - drawCost) / 8;
@@ -60,7 +67,6 @@ export function CanvasBackdrop({ video, cover, brightness, animate }: {
         else if ((backdropFps === 15 && drawCost > 4) || (backdropFps === 5 && drawCost < 5)) backdropFps = 10;
       }
       if (!primed) canvas.dataset.painted = "";
-      if (replace && !IS_MAC) context.globalAlpha = 1 - retention;
       lastDraw = now;
     };
 

@@ -12,7 +12,8 @@ export function watchArtwork(
 ) {
   const page = video.ownerDocument;
   const view = page.defaultView ?? window;
-  let videoFrames = typeof video.requestVideoFrameCallback === "function";
+  let videoFrames = typeof video.requestVideoFrameCallback === "function"
+    && typeof video.cancelVideoFrameCallback === "function";
   let callback: number | undefined;
 
   function stop() {
@@ -24,6 +25,9 @@ export function watchArtwork(
 
   function schedule() {
     if (!active() || page.hidden || video.paused || video.ended) return stop();
+    // A stalled decoder won't send video frames. Let playing restart the
+    // animation-frame fallback too, instead of repainting the last sample.
+    if (!videoFrames && video.readyState < video.HAVE_FUTURE_DATA) return stop();
     if (callback === undefined)
       callback = videoFrames ? video.requestVideoFrameCallback(frame) : view.requestAnimationFrame(frame);
   }
