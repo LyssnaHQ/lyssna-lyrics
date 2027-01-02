@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v2.0.0-fdbe8cf4
+
+### 🛠️ Fixes
+
+- **TTML Creator** repeats a short rewind to confirm a promising recording repair before trying a longer rewind.
+- Recording keeps audio needed to check nearby gaps while an earlier repair waits for more sound.
+
 ## v2.0.0-f86fd137
 
 ### 🛠️ Fixes
