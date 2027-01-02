@@ -26,6 +26,8 @@ const revisions: Record<string, BadgeRevision> = {
   escape: updated(1),
   "fullscreen-volume": updated(1),
   "cloud-settings": updated(4),
+  "global-offset": updated(1),
+  "song-offset": updated(1),
   seasonal: updated(3),
   "seasonal-preview": newSeasonal,
   seasonal_utc_offset: updated(2, seasonal),

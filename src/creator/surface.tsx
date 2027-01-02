@@ -1127,7 +1127,8 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
 
   const state: CreatorState = {
     settings: {
-      lyric_offset_ms: settings.lyric_offset_ms + (track ? settings.lyric_song_offsets[track.id] ?? 0 : 0),
+      // Times made here are for everyone, so the listener's own offsets stay out.
+      lyric_offset_ms: 0,
       reduce_motion: settings.reduce_motion,
       liquid_glass: settings.liquid_glass,
       romaji_as_written: settings.romaji_as_written,

@@ -257,12 +257,12 @@ export function visualSections(settings: Settings, onSettings: (patch: Partial<S
         ),
       ]],
       ["Lyrics", "Timing and scrolling", Timer, [
-        <SettingRow key="global-offset" label="Lyric timing offset" help="Positive values show lyrics earlier." keywords="delay timing offset">
+        <SettingRow key="global-offset" label="Lyric timing offset" help="Positive values show lyrics earlier. The TTML Creator ignores this." keywords="delay timing offset">
           <SettingsRange label="Lyric timing offset" value={settings.lyric_offset_ms} min={-10_000} max={10_000} unit=" ms" signed
             canReset={settings.lyric_offset_ms !== defaults.lyric_offset_ms} onChange={(lyric_offset_ms) => onSettings({ lyric_offset_ms })}
             onReset={() => onSettings({ lyric_offset_ms: defaults.lyric_offset_ms })} />
         </SettingRow>,
-        <SettingRow key="song-offset" label="This song's offset" help="Added to the global lyric timing offset." unavailable={emptyTrack}>
+        <SettingRow key="song-offset" label="This song's offset" help="Added to the global lyric timing offset. The TTML Creator ignores this." unavailable={emptyTrack}>
           <SettingsRange key={trackId} label="This song's offset" value={offset} min={-10_000} max={10_000} unit=" ms" signed
             disabled={!trackId} canReset={offset !== 0} onChange={changeSongOffset} onReset={() => changeSongOffset(0)} />
         </SettingRow>,
