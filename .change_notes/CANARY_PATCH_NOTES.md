@@ -1,5 +1,13 @@
 # Lyssna Lyrics patch notes
 
+## v2.0.0-e28d787a
+
+### 🛠️ Fixes
+
+- **TTML Creator** now looks for a matching section after playback settles when repairing gaps near the start of a song.
+- Recording retries keep nearby gaps together and allow one more confirmation when the first match comes on the last attempt, within the existing limit per song.
+- Recording diagnostics now report gaps that remain after a repair and show where replays disagree.
+
 ## v2.0.0-506748ca
 
 ### 🎤 Lyrics
