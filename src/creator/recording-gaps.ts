@@ -16,6 +16,7 @@ export const maxGapAttempts = maxGapRetries + recoveryReachMs.length;
 
 export type RecordingTrack = {
   uri: string;
+  trackNumber: number;
   duration: number;
   complete?: boolean;
   hasAudio?: boolean;
@@ -39,14 +40,15 @@ export type Interruption = {
 export function gapSeek(gap: RecordingGap, duration: number, attempt: number, base: number,
   recovery: GapRecovery | undefined, avoidZero = false, previous?: GapRecovery) {
   if (recovery) {
-    // Reproduce the placement of a usable opening before trying another
+    // Reproduce the placement of a usable repair before trying another
     // offset. The audio still needs an independent alignment and comparison.
-    if (gap.start <= openingReachMs && previous?.target?.checked?.needsSecondPass)
+    if (previous?.target?.checked?.needsSecondPass)
       return previous.target.seekMs;
     const target = Math.max(0, gap.start - recovery.reachMs);
     // A rewind to zero can reproduce a startup mute on every pass.
     // Repeat the same positive target for comparable independent takes.
-    if (avoidZero && !target)
+    const missedZero = previous?.target?.seekMs === 0 && previous.target.checked?.unmatched;
+    if ((avoidZero || missedZero) && !target)
       return seekShiftsMs.findLast(ms => gap.start >= ms + 2 * recordingSearchMs) ?? 0;
     if (attempt >= maxGapRetries) {
       const shift = seekShiftsMs[(attempt - maxGapRetries) % seekShiftsMs.length];
@@ -59,16 +61,30 @@ export function gapSeek(gap: RecordingGap, duration: number, attempt: number, ba
   return base === 0 && gap.start >= 2 * recordingSearchMs + shift ? shift : base;
 }
 
-export function gapRecovery(attempt: number, gap: RecordingGap, duration: number, interrupted = false): GapRecovery | undefined {
-  // A short internal opening gap already has the whole intro within one
-  // second. Check that bounded region on the first rewind so it can supply
-  // confirmation evidence, detect a startup mute or group nearby gaps.
-  if (attempt < maxGapRetries) {
-    if (!interrupted && gap.start >= recordingProbeMs && gap.start <= openingReachMs &&
-        gap.end - gap.start <= recordingProbeMs && gap.end + recordingProbeMs <= duration)
-      return { reachMs: openingReachMs };
-    return;
+export function gapRecovery(attempt: number, gap: RecordingGap, duration: number,
+  gaps?: RecordingGap[], previous?: GapRecovery): GapRecovery | undefined {
+  if (gaps && gap.start >= recordingProbeMs && gap.end - gap.start <= recordingSearchMs &&
+      gap.end + recordingProbeMs <= duration) {
+    // Keep the successful search extent for independent confirmation.
+    // Do not carry the completed check itself into the next transaction.
+    if (previous?.target?.checked?.needsSecondPass) return { reachMs: previous.reachMs };
+    if (attempt < maxGapRetries && gap.end - gap.start <= recordingProbeMs) {
+      // Short islands can leave neither gap enough audio to match on its
+      // own. Survey both on the first seek, within the normal rewind lead.
+      const nearby = gaps.some(other => other !== gap && other.end < duration &&
+        other.start <= gap.end + 2 * recordingSearchMs && gap.start <= other.end + 2 * recordingSearchMs);
+      if (gap.start <= openingReachMs || nearby)
+        return { reachMs: openingReachMs * (nearby ? attempt + 1 : 1) };
+    }
+    // Change start position after a completed miss from zero. If even
+    // the longest survey missed, try the shorter lead at a new offset.
+    if (previous?.target?.seekMs === 0 && previous.target.checked?.unmatched &&
+        previous.reachMs >= recoveryReachMs[0] && gap.start >= 2 * recordingSearchMs + seekShiftsMs[1] &&
+        gap.start <= recoveryReachMs[0]) return { reachMs: Math.max(openingReachMs, Math.ceil(gap.start)) };
+    if (previous?.target?.checked?.unmatched && previous.reachMs === recoveryReachMs.at(-1))
+      return { reachMs: recoveryReachMs[0] };
   }
+  if (attempt < maxGapRetries) return;
   return { reachMs: recoveryReachMs[Math.min(attempt - maxGapRetries, recoveryReachMs.length - 1)] };
 }
 

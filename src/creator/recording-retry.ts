@@ -18,7 +18,7 @@ const settleMs = 1500;
 export type RecordingRewind = { ms: number; seek: number; gaps?: BlockGap[]; recovery?: GapRecovery };
 export type RecordingApproach = { uri: string; target: number; tolerance: number; recovery?: GapRecovery };
 
-type SeekRequest = { revision: number; target?: number; tolerance: number; rewind?: RecordingRewind };
+type SeekRequest = { revision: number; target?: number; tolerance: number; rewind?: RecordingRewind; sentAt?: number };
 
 type GapPlan = {
   gaps?: RecordingGap[];
@@ -199,6 +199,13 @@ export function createRecordingRetry(host: Host, view: Window, actions: Actions)
         gaps = urgent;
       }
       work.gaps = retry ? gaps.filter(available) : gaps;
+      logDiagnostic?.("creator", "recording-gap-plan", {
+        trackNumber: track.trackNumber, durationMs: track.duration, positionMs: host.position(),
+        reads, elapsedMs: view.performance.now() - started, interruptions: interruptions?.length,
+        retry, total: gaps.length, eligible: work.gaps.length, attempts: track.attempts.length,
+        startMs: work.gaps[0]?.start, endMs: work.gaps[0]?.end,
+        nextStartMs: work.gaps[1]?.start, nextEndMs: work.gaps[1]?.end, lastEndMs: work.gaps.at(-1)?.end,
+      });
       if (!work.gaps.length) {
         work.interrupted = undefined;
         track.unavailableCount = 0;
@@ -301,11 +308,13 @@ export function createRecordingRetry(host: Host, view: Window, actions: Actions)
       const wait = Math.min(2750, Math.max(seekTimeoutMs, track.duration - position - 550));
       work.timer = view.setTimeout(failed, wait);
       request.target = to;
+      if (logDiagnostic) request.sentAt = view.performance.now();
       // On a short track the old position may already be less than a
       // second from the target. Require movement toward the request.
       const distance = Math.abs(position - to);
       request.tolerance = Math.min(1000, Math.max(50, distance / 2));
       if (retry) {
+        const previous = logDiagnostic && retryPlan(track, gap);
         track.attempts.push({ ...gap, survey: recovery });
         actions.notice("checking");
         if (recovery && !work.interrupted && gap.start >= recordingProbeMs &&
@@ -313,8 +322,12 @@ export function createRecordingRetry(host: Host, view: Window, actions: Actions)
           recovery.target = { startMs: gap.start, endMs: gap.end, seekMs: to };
           work.survey = recovery;
         }
-        logDiagnostic?.("creator", "recording-retry", {
-          startMs: gap.start, endMs: gap.end, seekMs: to, attempt: retryPlan(track, gap).count,
+        if (previous) logDiagnostic?.("creator", "recording-retry", {
+          trackNumber: track.trackNumber, startMs: gap.start, endMs: gap.end, seekMs: to, attempt: previous.count + 1,
+          positionMs: position, distanceMs: distance, toleranceMs: request.tolerance, interrupted: !!work.interrupted,
+          previousSeekMs: previous.survey?.target?.seekMs, previousReachMs: previous.survey?.reachMs,
+          confirming: previous.survey?.target?.checked?.needsSecondPass, avoidZero: previous.avoidZero,
+          previousUnmatched: previous.survey?.target?.checked?.unmatched,
           stage: attempt + 1, trackAttempts: track.attempts.length,
           strategy: recovery ? "wide" : "ordinary", reachMs: recovery?.reachMs,
         });
@@ -428,11 +441,16 @@ export function createRecordingRetry(host: Host, view: Window, actions: Actions)
     const latest = retry ? gap.start + (tail ? 2000 : 0) : gap.ending ? gap.seek + 250 : gap.start + 200;
     if (!work.interrupted && position >= to - 250 && (position <= latest || work.index > 0)) return entered();
     if (retry && track.attempts.length >= maxTrackRetries) {
+      logDiagnostic?.("creator", "recording-track-retry-limit", {
+        trackNumber: track.trackNumber, attempts: track.attempts.length, remaining: gaps.length - work.index,
+        startMs: gap.start, endMs: gap.end, missingFrames: track.missingFrames,
+      });
       suppress();
       actions.notice("failed");
       return;
     }
-    const recovery = retry ? gapRecovery(attempt, gap, track.duration, !!work.interrupted) : undefined;
+    const recovery = retry ? gapRecovery(attempt, gap, track.duration,
+      work.interrupted ? undefined : gaps, next?.survey) : undefined;
     if (retry) {
       to = gapSeek(gap, track.duration, attempt, to, recovery, !work.interrupted && next?.avoidZero,
         work.interrupted ? undefined : next?.survey);
@@ -446,8 +464,13 @@ export function createRecordingRetry(host: Host, view: Window, actions: Actions)
   function acceptPosition(position: number) {
     const work = plan;
     if (!work || work.seeking?.target === undefined) return true;
-    const { revision, target, tolerance, rewind } = work.seeking;
+    const { revision, target, tolerance, rewind, sentAt } = work.seeking;
     if (!(Math.abs(position - target) < tolerance)) return false;
+    logDiagnostic?.("creator", "recording-seek-landed", {
+      seekMs: target, positionMs: position, deltaMs: position - target, toleranceMs: tolerance,
+      elapsedMs: sentAt === undefined ? undefined : view.performance.now() - sentAt,
+      sameRevision: actions.revision() === revision, reachMs: rewind?.recovery?.reachMs,
+    });
     view.clearTimeout(work.timer);
     work.timer = undefined;
     work.seeking = undefined;

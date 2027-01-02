@@ -24,6 +24,7 @@ export type RecordingPass = {
   track?: RecordedSongInfo;
   report?: (event: string, fields: DiagnosticFields) => void;
   queuedAt?: number;
+  lastWriteReport?: number;
   freshKey?: string;
   inputEnd?: number;
   missingFrames?: number;
@@ -40,6 +41,7 @@ export type ReplayPacket = {
   samples: Int32Array;
   suspect?: boolean;
   confirmed?: boolean;
+  enqueuedAt?: number;
   pass: RecordingPass;
 };
 
@@ -213,20 +215,45 @@ export function createRecordingWriter(onSaved: (summary: RecordingUpdate) => voi
   let saving: Promise<void> | undefined;
 
   async function writeBatch(uri: string, packets: ReplayPacket[]) {
+    const first = packets[0], pass = first.pass;
+    const count = packets.length;
+    const started = pass.report ? performance.now() : undefined;
     for (let attempt = 0; active && !removing.has(uri); attempt++) {
       try {
         return await withRecordingWrite(uri, async () => {
           if (!active || removing.has(uri)) return;
           const key = recordingWriteKey(uri);
+          const locked = started === undefined ? 0 : performance.now();
           await alignReplayPass(key, packets, onAligned);
           if (!active || removing.has(uri)) return;
           if (evidence.length && evidence[0].key !== key) evidence.length = 0;
+          const aligned = started === undefined ? 0 : performance.now();
+          const missingBefore = pass.missingFrames;
           const saved = await savePackets(uri, packets, evidence);
+          if (started !== undefined && pass.report) {
+            const done = performance.now();
+            if (!pass.lastWriteReport || done - pass.lastWriteReport >= 5000 || done - started >= 100 ||
+                saved?.edges || pass.missingFrames !== missingBefore) {
+              pass.lastWriteReport = done;
+              pass.report("recording-write-timing", {
+                packets: count, outputPackets: packets.length, backlog: pending.length, attempt,
+                queueMs: first.enqueuedAt !== undefined ? started - first.enqueuedAt : undefined,
+                lockAndRetryMs: locked - started, alignmentMs: aligned - locked, storageAndRepairMs: done - aligned,
+                totalMs: done - started, changedTiles: saved?.seconds.length ?? 0, sealed: saved?.sealed,
+                savedFrames: saved?.frames, missingFrames: saved?.missingFrames, evidenceCount: evidence.length,
+                offsetMs: pass.placement?.offsetMs, correlation: pass.placement?.correlation,
+              });
+            }
+          }
           if (saved?.sealed) evidence.length = 0;
           return saved;
         });
       } catch (error) {
         if (!active) return;
+        pass.report?.("recording-write-interrupted", {
+          attempt, packets: packets.length, backlog: pending.length, retryable: interruptedWrite(error),
+          quota: error instanceof DOMException && error.name === "QuotaExceededError",
+        });
         if (packets.length > packetBatch) {
           // A larger write can exceed the space left on disk. Retry at
           // normal size, preserving the original order of the rest.
@@ -288,7 +315,8 @@ export function createRecordingWriter(onSaved: (summary: RecordingUpdate) => voi
         sampleRate, expectedFrame: pass.inputEnd, startFrame, differenceFrames: startFrame - pass.inputEnd,
       });
       pass.inputEnd = startFrame + samples.length / channels;
-      packet.pass.queuedAt ??= performance.now();
+      if (pass.report) packet.enqueuedAt = performance.now();
+      pass.queuedAt ??= packet.enqueuedAt ?? performance.now();
       pending.push(packet);
       if (pending.length >= packetBatch) void flush();
     },

@@ -144,12 +144,20 @@ export async function inspectGap(store: IDBObjectStore, key: string, rate: numbe
   let checked: GapCheck | undefined;
   let needsSecondPass = false;
   let openingMute = false;
+  let unmatched = false;
   const wide = !!recovery;
   let neighbors: Tile[] | undefined;
   const last = endOf(packets[packets.length - 1]);
   let pending: GapCheck | null | undefined = pass.check === undefined
     ? pendingGaps(await layout(), packets[0].startFrame, probe, radius, total, rate, recovery)
     : stageChecks(pass.check, last + radius);
+  if (pass.check === undefined && (pending || target)) pass.report?.("recording-probe-plan", {
+    firstFrame: packets[0].startFrame, lastFrame: last, sampleRate: rate, reachMs: recovery?.reachMs,
+    targetMs: target?.startMs, seekMs: target?.seekMs, gapStart: pending?.start, gapEnd: pending?.end,
+    leftStart: pending?.leftStart, leftBoundary: pending?.leftBoundary, rightEnd: pending?.rightEnd,
+    rightBoundary: pending?.rightBoundary, islands: pending?.islands?.length ?? 0, nextGap: pending?.nextGap,
+    history: evidence.length,
+  });
   if (!pending) return;
   let offsetMs = pass.placement?.offsetMs ?? 0;
   let history: RepairEvidence[] | undefined;
@@ -189,7 +197,16 @@ export async function inspectGap(store: IDBObjectStore, key: string, rate: numbe
     const ready = check.waitFor ?? check.end + probe + radius;
     if (!(wide && check.closed) && last < Math.min(ready, check.nextGap ?? Infinity, total - Math.round(rate * v4TailMs / 1000))) continue;
     pending = current;
-    removed += await repair(check);
+    const started = pass.report ? performance.now() : undefined;
+    const repaired = await repair(check);
+    removed += repaired;
+    if (started !== undefined) pass.report?.("recording-probe-result", {
+      startFrame: check.start, endFrame: check.end, samplesFrom: check.probes[0]?.startFrame,
+      samplesThrough: check.probes.length ? endOf(check.probes.at(-1)!) : undefined,
+      readyFrame: ready, waitFor: check.waitFor, waiting: pending === check, closed: !!check.closed,
+      packets: check.probes.length, islands: check.islands?.length ?? 0, removed: repaired,
+      targetChecked: checked === check, needsSecondPass, unmatched, elapsedMs: performance.now() - started,
+    });
     // A shifted section changes the next gap's coordinates. Re-read it
     // before inspecting more audio instead of carrying stale boundaries.
     if (pending === undefined || pending === check) break;
@@ -204,7 +221,7 @@ export async function inspectGap(store: IDBObjectStore, key: string, rate: numbe
     if (target && checked && !target.checked) {
       target.checked = {
         startMs: checked.start * 1000 / rate, endMs: checked.end * 1000 / rate,
-        needsSecondPass, openingMute,
+        needsSecondPass, openingMute, unmatched,
       };
       pass.report?.("recording-survey-checked", {
         ...target.checked,
@@ -250,7 +267,13 @@ export async function inspectGap(store: IDBObjectStore, key: string, rate: numbe
 
   async function repair(check: GapCheck) {
     const first = check.probes[0]?.startFrame;
-    if (first === undefined || first > check.start - probe || endOf(check.probes.at(-1)!) < check.end + probe) return 0;
+    if (first === undefined || first > check.start - probe || endOf(check.probes.at(-1)!) < check.end + probe) {
+      pass.report?.("recording-probe-short", {
+        first, requiredFrom: check.start - probe, requiredThrough: check.end + probe,
+        through: check.probes.length ? endOf(check.probes.at(-1)!) : undefined, nextGap: check.nextGap,
+      });
+      return 0;
+    }
     // Both immediate shoulders and any islands share a single IDB read.
     if (!neighbors?.length || neighbors[0].index * rate > check.start - probe ||
         (neighbors.at(-1)!.index + 1) * rate < check.end + probe) {
@@ -363,7 +386,13 @@ export async function inspectGap(store: IDBObjectStore, key: string, rate: numbe
     // after commit. Earlier gaps in the same take cannot release it.
     if (target && check.start <= Math.round(target.startMs * rate / 1000) &&
         check.end >= Math.round(target.endMs * rate / 1000)) checked = check;
+    pass.report?.("recording-probe-matches", {
+      startFrame: check.start, endFrame: check.end, first, lastFresh, leftSection, rightSection,
+      leftSaved: !!left, rightSaved: !!right, leftFound, rightFound, before, after, fillStart, join,
+      anchor: anchor ?? "both", radius, probe, offsetMs, wide, target: checked === check,
+    });
     if (before === undefined || after === undefined || Math.abs(after - before) > radius) {
+      if (checked === check) unmatched = true;
       pass.report?.("recording-gap-unmatched", {
         startMs: check.start * 1000 / rate, endMs: check.end * 1000 / rate,
         leftMatched: leftFound, rightMatched: rightFound,

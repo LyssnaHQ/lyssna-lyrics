@@ -246,20 +246,30 @@ export function compareEvidence(history: RepairEvidence[], key: string, pass: Re
     }
   }
   const frames = last - first;
-  let compared = 0;
+  let compared = 0, samePass = 0, differentRests = 0, differentBounds = 0;
   let closest: ReturnType<typeof disagreement>;
   for (const prior of history) {
-    if (prior.key !== key || prior.start !== check.start || prior.end !== check.end ||
-        prior.placement === pass.placement ||
-        rests?.length !== prior.rests?.length || rests?.some((frame, i) => frame !== prior.rests![i])) continue;
+    if (prior.key !== key || prior.start !== check.start || prior.end !== check.end) continue;
+    if (prior.placement === pass.placement) { samePass++; continue; }
+    if (rests?.length !== prior.rests?.length || rests?.some((frame, i) => frame !== prior.rests![i])) {
+      differentRests++;
+      continue;
+    }
     // The earlier replay may cover one extra opening grid step. Only
     // discard whole eight-frame bins before the final replacement. All
     // bins in the replacement must still line up and pass comparison.
     const skip = patchStart - prior.patchStart;
-    if (skip && (!openingGrid || prior.openingGrid !== openingGrid || skip !== openingGrid || skip % 8)) continue;
-    if (prior.frames - skip !== frames) continue;
+    if (prior.frames - skip !== frames ||
+        (skip && (!openingGrid || prior.openingGrid !== openingGrid || skip !== openingGrid || skip % 8))) {
+      differentBounds++;
+      continue;
+    }
     const mismatch = disagreement(skip ? prior.samples.subarray(skip / 8 * channels) : prior.samples, samples);
     if (mismatch === undefined) {
+      pass.report?.("recording-evidence-matched", {
+        patchStart, frames, priorStart: prior.patchStart, priorFrames: prior.frames, skip,
+        compared: compared + 1, history: history.length, samePass, differentRests, differentBounds,
+      });
       for (let i = history.length - 1; i >= 0; i--) {
         const item = history[i];
         if (item.key === key && item.start === check.start && item.end === check.end) history.splice(i, 1);
@@ -272,6 +282,8 @@ export function compareEvidence(history: RepairEvidence[], key: string, pass: Re
   }
   pass.report?.("recording-gap-evidence", {
     patchStart, frames, compared, replayLeadFrames: first - check.probes[0].startFrame,
+    history: history.length, samePass, differentRests, differentBounds,
+    oldestEvicted: history.length === 4, restCount: (rests?.length ?? 0) / 2,
     firstDisagreeingBlockFrame: closest?.blocks ? patchStart + closest.first : undefined,
     lastDisagreeingBlockFrame: closest?.blocks ? patchStart + closest.last : undefined,
     disagreeingBlocks: closest?.blocks,
