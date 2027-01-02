@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v2.0.0-f652e245
+
+### 🛠️ Fixes
+
+- **TTML Creator** can now repair intro gaps when a rewind starts with silence but the audio matches farther along. Automatic retries and **Skip to missing** can start slightly later if that silence keeps blocking the repair.
+
 ## v2.0.0-e28d787a
 
 ### 🛠️ Fixes
