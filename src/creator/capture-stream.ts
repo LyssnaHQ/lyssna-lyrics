@@ -1,13 +1,28 @@
 import { listen } from "../listen";
 import { queueCaptureBatch, trimMuteStart, type ReplayBatch } from "./capture-batches";
-import { dropoutLimits } from "./recording-alignment";
+import { defaultBlockFrames, dropoutLimits, preferredBlockFrames } from "./recording-alignment";
+
+// Older Spotify clients have a fixed 128-frame quantum. Only request a
+// smaller one when we can also read back the size used by this context.
+export function captureContext(Context: typeof AudioContext, sampleRate?: number) {
+  const options = { sampleRate, renderSizeHint: preferredBlockFrames };
+  if ("renderQuantumSize" in Context.prototype) {
+    try { return new Context(options); }
+    catch { /* Some embedded clients reject custom render sizes. */ }
+  }
+  return new Context({ sampleRate });
+}
+
+export function captureBlockFrames(context: AudioContext) {
+  return (context as AudioContext & { renderQuantumSize?: number }).renderQuantumSize || defaultBlockFrames;
+}
 
 // A track can mute and unmute inside one worklet packet. Use render
 // frames so delayed messages and pause pre-roll see the same holes.
 export function captureStream(track: MediaStreamTrack, context: AudioContext, prerollMs: number,
   resumed: (first: number, last: number) => void) {
   const rate = context.sampleRate;
-  const bounds = dropoutLimits(rate);
+  const bounds = dropoutLimits(rate, captureBlockFrames(context));
   const preroll = Math.ceil(prerollMs * rate / 1000);
   const mutes: { start: number; end: number; limit: number }[] = [];
   let muted = false;

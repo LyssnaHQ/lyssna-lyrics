@@ -10,12 +10,13 @@ export type GapRecovery = {
 export const recordingSearchMs = 200;
 export const recordingProbeMs = 70;
 export const minimumShoulderMs = 8;
-export const captureBlockFrames = 128;
+export const defaultBlockFrames = 128;
+export const preferredBlockFrames = 64;
 export const maxBlockGap = (rate: number) => rate * 2;
 
-export function dropoutLimits(rate: number) {
+export function dropoutLimits(rate: number, blockFrames = defaultBlockFrames) {
   return {
-    sampleRate: rate, minimum: captureBlockFrames, blockLimit: maxBlockGap(rate),
+    sampleRate: rate, minimum: blockFrames, blockLimit: maxBlockGap(rate),
     limit: Math.round(rate * recordingSearchMs / 1000),
     shoulder: Math.round(rate * .001), edge: 4096,
   };

@@ -1,6 +1,6 @@
 import type { RecordingPass, ReplayPacket } from "./captured-replay";
 import { pcm24, pcm24Bytes, pcm24Scale } from "./pcm24";
-import { captureBlockFrames, maxBlockGap, minimumShoulderMs, shoulderOffset, type GapRecovery } from "./recording-alignment";
+import { maxBlockGap, minimumShoulderMs, preferredBlockFrames, shoulderOffset, type GapRecovery } from "./recording-alignment";
 import { mixRecordedMono, replayMono } from "./recording-pcm";
 import { channels } from "./recording-tiles";
 import type { Range } from "./recording-timeline";
@@ -51,7 +51,9 @@ export function pendingGaps(timeline: Range[], from: number, probe: number, radi
       width = right.start - left.end;
     }
     const wide = width > radius;
-    if (wide && (width > maxBlockGap(rate) || (j === i - 1 && width % captureBlockFrames))) continue;
+    // Stored gaps may come from a different session. Both 64- and
+    // 128-frame clients can verify a whole run with exact stereo checks.
+    if (wide && (width > maxBlockGap(rate) || (j === i - 1 && width % preferredBlockFrames))) continue;
     // A gap in the opening can have only a few milliseconds on the
     // left. Require a clean song start and a full right shoulder.
     if (left.end - left.start < probe &&
@@ -113,7 +115,7 @@ export function exactRests(check: GapCheck) {
 
 export type RepairEvidence = {
   key: string; start: number; end: number; placement: RecordingPass["placement"]; samples: Int32Array;
-  frames: number; rests?: number[];
+  patchStart: number; frames: number; rests?: number[];
 };
 
 // Keep identical saved audio, including silence, in place.
@@ -133,8 +135,39 @@ export function agrees(check: GapCheck, saved: Uint8Array, from: number, to: num
   return cursor === to;
 }
 
-function sameTake(a: Int32Array, b: Int32Array) {
-  if (a.length !== b.length) return false;
+// Search inside a proposed replacement, after alignment. Locate the exact
+// frame next to the damage, requiring an uninterrupted stereo match with
+// enough changing signal to rule out digital silence or a constant value.
+export function stitchEdge(check: GapCheck, saved: Uint8Array, from: number, to: number,
+  minimum: number, side: "left" | "right") {
+  let cursor = from, run = from, signal = 0;
+  let edge = side === "left" ? from : to;
+  for (const packet of check.probes) {
+    const start = Math.max(cursor, packet.startFrame), end = Math.min(to, endOf(packet));
+    if (start >= end) continue;
+    if (start !== cursor || packet.suspect) return 0;
+    for (let i = start; i < end; i++) {
+      const index = (i - packet.startFrame) * channels;
+      const at = (i - from) * channels * pcm24Bytes;
+      const left = packet.samples[index], right = packet.samples[index + 1];
+      if (left !== pcm24(saved, at) || right !== pcm24(saved, at + pcm24Bytes)) {
+        run = i + 1;
+        signal = 0;
+        continue;
+      }
+      if (signal < minimum && i > run && Math.max(Math.abs(left), Math.abs(right)) >= 512 &&
+          (left !== pcm24(saved, at - channels * pcm24Bytes) || right !== pcm24(saved, at - pcm24Bytes))) signal++;
+      if (signal < minimum) continue;
+      if (side === "right") return to - run;
+      edge = i + 1;
+    }
+    cursor = end;
+  }
+  return cursor === to && side === "left" ? edge - from : 0;
+}
+
+function firstDisagreement(a: Int32Array, b: Int32Array) {
+  if (a.length !== b.length) return 0;
   // Compare short blocks separately so a loud passage cannot hide a
   // disagreement over a quiet join.
   let signal = false;
@@ -145,10 +178,10 @@ function sameTake(a: Int32Array, b: Int32Array) {
       energy += a[i] * a[i] + b[i] * b[i];
       error += (a[i] - b[i]) ** 2;
     }
-    if (error > 0.04 * energy) return false;
+    if (error > 0.04 * energy) return start / channels * 8;
     if (energy) signal = true;
   }
-  return signal;
+  return signal ? undefined : 0;
 }
 
 // An ordinary second take can verify a rest with the exact same
@@ -165,9 +198,10 @@ export function replayRests(check: GapCheck, start: number, end: number, probe: 
 
 // A match farther into the saved take may bypass a damaged edge. Require
 // two independently placed replays before replacing conflicting samples.
-// Keep eight-frame stereo sums for at most four pending joins per session.
+// Keep the last four observations. A bad replay between two good ones
+// must not evict the first before the third can corroborate it.
 export function confirmed(history: RepairEvidence[], key: string, pass: RecordingPass, check: GapCheck,
-  first: number, last: number, rests?: number[]) {
+  first: number, last: number, patchStart: number, rests?: number[]) {
   const samples = new Int32Array(Math.ceil((last - first) / 8) * channels);
   for (const packet of check.probes) {
     const start = Math.max(first, packet.startFrame), end = Math.min(last, endOf(packet));
@@ -179,15 +213,27 @@ export function confirmed(history: RepairEvidence[], key: string, pass: Recordin
     }
   }
   const frames = last - first;
-  const previous = history.findIndex(item => item.key === key && item.start === check.start &&
-    item.end === check.end && item.frames === frames);
-  if (previous >= 0) {
-    const [prior] = history.splice(previous, 1);
-    if (prior.placement !== pass.placement && rests?.length === prior.rests?.length &&
-        (!rests || rests.every((frame, i) => frame === prior.rests![i])) && sameTake(prior.samples, samples)) return true;
+  let compared = 0, agreedThrough = 0;
+  for (const prior of history) {
+    if (prior.key !== key || prior.start !== check.start || prior.end !== check.end ||
+        prior.patchStart !== patchStart || prior.frames !== frames || prior.placement === pass.placement ||
+        rests?.length !== prior.rests?.length || rests?.some((frame, i) => frame !== prior.rests![i])) continue;
+    const mismatch = firstDisagreement(prior.samples, samples);
+    if (mismatch === undefined) {
+      for (let i = history.length - 1; i >= 0; i--) {
+        const item = history[i];
+        if (item.key === key && item.start === check.start && item.end === check.end) history.splice(i, 1);
+      }
+      return true;
+    }
+    compared++;
+    agreedThrough = Math.max(agreedThrough, mismatch);
   }
+  pass.report?.("recording-gap-evidence", {
+    patchStart, frames, compared, firstDisagreeingBlockFrame: compared ? patchStart + agreedThrough : undefined,
+  });
   if (history.length === 4) history.shift();
-  history.push({ key, start: check.start, end: check.end, placement: pass.placement, samples, frames, rests });
+  history.push({ key, start: check.start, end: check.end, placement: pass.placement, samples, frames, patchStart, rests });
   return false;
 }
 

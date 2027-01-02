@@ -1,14 +1,14 @@
-import { captureBlockFrames, minimumShoulderMs, recordingProbeMs } from "./recording-alignment";
+import { minimumShoulderMs, recordingProbeMs } from "./recording-alignment";
 
 type Interval = { start: number; end: number };
-export type BlockGap = Interval & { rate: number; phase: number };
+export type BlockGap = Interval & { rate: number; phase: number; blockFrames: number };
 
-export function wholeBlocks(first: number, last: number) {
-  return first % captureBlockFrames === 0 && last % captureBlockFrames === 0;
+export function wholeBlocks(first: number, last: number, blockFrames: number) {
+  return first % blockFrames === 0 && last % blockFrames === 0;
 }
 
-export function repeatedBlocks(gaps: BlockGap[], first: number, last: number, origin: number, rate: number) {
-  if (!wholeBlocks(first, last)) return false;
+export function repeatedBlocks(gaps: BlockGap[], first: number, last: number, origin: number, rate: number, blockFrames: number) {
+  if (!wholeBlocks(first, last, blockFrames)) return false;
   const start = (first + origin) * 1000 / rate;
   const end = (last + origin) * 1000 / rate;
   return gaps.some(gap => start < gap.end && gap.start < end);
@@ -39,8 +39,8 @@ export function verificationSeek(gaps: BlockGap[], gap: Interval, to: number, po
     let best = 0;
     for (let ms = Math.floor(limit / step) * step; ms >= min; ms -= step) {
       const frame = Math.round(ms * block.rate / 1000);
-      const offset = Math.abs(frame - block.phase) % captureBlockFrames;
-      const distance = Math.min(offset, captureBlockFrames - offset);
+      const offset = Math.abs(frame - block.phase) % block.blockFrames;
+      const distance = Math.min(offset, block.blockFrames - offset);
       if (distance > best) { best = distance; to = ms; }
     }
     if (best > 1) break;

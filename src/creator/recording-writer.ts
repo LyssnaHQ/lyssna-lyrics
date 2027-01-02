@@ -39,6 +39,7 @@ export type ReplayPacket = {
   sampleRate: number;
   samples: Int32Array;
   suspect?: boolean;
+  confirmed?: boolean;
   pass: RecordingPass;
 };
 

@@ -6,7 +6,7 @@ import { createCaptureEncoder, trimMuteStart, type ReplayBatch } from "./capture
 import { drainCapture } from "./capture-drain";
 import { closePause, resumeGap, type CapturePause } from "./capture-pause";
 import { minimumShoulderMs } from "./recording-alignment";
-import { captureStream } from "./capture-stream";
+import { captureBlockFrames, captureContext, captureStream } from "./capture-stream";
 import { checkLocalPlayback, localPlaybackCheckMs, localPlaybackMessage, playbackIsLocal, watchLocalPlayback } from "../spotify-connect";
 import type { Host } from "../host";
 import { diagnosticLoggingEnabled, logDiagnostic } from "../diagnostics";
@@ -452,7 +452,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
           syncProcessing?.(true);
         }
       });
-      context = new view.AudioContext();
+      context = captureContext(view.AudioContext);
       void context.resume().catch(ignoreFailure);
       const options: DisplayOptions = {
         video: { displaySurface: desktop ? "window" : "browser", ...minimumVideo },
@@ -504,7 +504,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
       const preferredRate = prior?.sampleRate ?? streamSettings.sampleRate;
       if (preferredRate && preferredRate !== context.sampleRate) {
         const previous = context;
-        try { context = new view.AudioContext({ sampleRate: preferredRate }); }
+        try { context = captureContext(view.AudioContext, preferredRate); }
         catch (error) { if (prior) throw error; }
         if (context !== previous) {
           void previous.close().catch(ignoreFailure);
@@ -518,8 +518,10 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
       // Only connect audio from the picker. No video frames are read or stored.
       const source = context.createMediaStreamSource(new view.MediaStream([audio]));
       const audioContext = context;
+      let blockFrames = captureBlockFrames(audioContext);
       // Spotify is already locked at full volume. Store the shared PCM at unity.
       logDiagnostic?.("creator", "capture-v4-format", {
+        blockFrames, configurableBlocks: "renderQuantumSize" in audioContext,
         streamRate: streamSettings.sampleRate, contextRate: audioContext.sampleRate, savedRate: prior?.sampleRate ?? audioContext.sampleRate,
         streamLatencyMs: streamSettings.latency === undefined ? undefined : streamSettings.latency * 1000,
         baseLatencyMs: audioContext.baseLatency * 1000, outputLatencyMs: audioContext.outputLatency * 1000,
@@ -620,9 +622,9 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
         const start = Math.max(0, (cut ?? Math.max(gap.first, first) + origin) * 1000 / sampleRate + shift);
         const end = (gap.last + origin) * 1000 / sampleRate + shift;
         if (start > 0 || end > v4HeadMs) {
-          const block = gap.suspect && (wholeBlocks(gap.first, gap.last) || window.resumed?.after === gap.last);
+          const block = gap.suspect && (wholeBlocks(gap.first, gap.last, blockFrames) || window.resumed?.after === gap.last);
           const latencyMs = window.latencyMs ?? 0;
-          recovery.interrupted(track, { start, end, suspect: gap.suspect, rate: sampleRate, latencyMs,
+          recovery.interrupted(track, { start, end, suspect: gap.suspect, rate: sampleRate, latencyMs, blockFrames,
             blockOrigin: block ? origin + toFrame(latencyMs) : undefined });
         }
       }
@@ -703,7 +705,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
           const verify = window.verification;
           // A whole-block stall on another retry is still ambiguous. Keep
           // the audio on both sides, but leave those zeros out of the join.
-          if (batch.suspect && verify && repeatedBlocks(verify, start, last, window.origin, sampleRate)) continue;
+          if (batch.suspect && verify && repeatedBlocks(verify, start, last, window.origin, sampleRate, blockFrames)) continue;
           const { samples, clipped, audible } = encodeCapture(batch, start, last, !window.heard);
           if (!clippingReported && clipped) {
             clippingReported = true;
@@ -987,8 +989,16 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
         worklet = node;
         const output = audioContext.createGain();
         output.gain.value = 0;
-        node.port.onmessage = ({ data }: MessageEvent<ReplayBatch | { closed: number } |
+        node.port.onmessage = ({ data }: MessageEvent<ReplayBatch | { closed: number } | { blockFrames: number } |
           { discontinuity: { id: number | null; frames: number } }>) => {
+          if ("blockFrames" in data) {
+            if (session !== active) return;
+            logDiagnostic?.("creator", "capture-worklet-format", {
+              contextFrames: blockFrames, inputFrames: data.blockFrames, sampleRate,
+            });
+            blockFrames = input.bounds.minimum = data.blockFrames;
+            return;
+          }
           if ("discontinuity" in data) {
             if (session === active) logDiagnostic?.("creator", "capture-worklet-gap", {
               ...data.discontinuity, sampleRate: audioContext.sampleRate,

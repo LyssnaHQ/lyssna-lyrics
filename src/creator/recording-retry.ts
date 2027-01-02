@@ -1,7 +1,7 @@
 import { logDiagnostic } from "../diagnostics";
 import type { Host } from "../host";
 import type { RecordingGap, RecordingUpdate } from "./captured-replay";
-import { captureBlockFrames, recordingProbeMs, recordingSearchMs, type GapRecovery } from "./recording-alignment";
+import { recordingProbeMs, recordingSearchMs, type GapRecovery } from "./recording-alignment";
 import {
   attemptsFor, gapRecovery, gapSeek, interruptedRange, maxGapAttempts, maxTrackRetries, urgentTailMs, verificationPosition,
   type Interruption, type RecordingTrack,
@@ -233,16 +233,16 @@ export function createRecordingRetry(host: Host, view: Window, actions: Actions)
   // At the end there may be no time left for the usual save callback.
   // A definite interruption is stronger evidence than a buffered tail.
   function interrupted(track: RecordingTrack, gap: Interruption) {
-    const { start, end, suspect, rate, blockOrigin } = gap;
+    const { start, end, suspect, rate, blockOrigin, blockFrames } = gap;
     if (plan?.seeking?.target !== undefined || start >= end || start >= track.duration) return;
     // Earlier gaps normally wait for a save. Keep their block timing
     // as well, since one retry can cover several interruptions.
     const related = track.blockGaps?.find(item => item.start < end && start < item.end);
-    const known = blockOrigin !== undefined && related?.rate === rate;
+    const known = blockOrigin !== undefined && related?.rate === rate && related.blockFrames === blockFrames;
     if (blockOrigin !== undefined && !known) {
       const gaps = track.blockGaps ??= [];
       if (gaps.length >= maxTrackRetries) gaps.shift();
-      gaps.push({ start, end, rate, phase: blockOrigin % captureBlockFrames });
+      gaps.push({ start, end, rate, phase: blockOrigin % blockFrames, blockFrames });
     }
     if (end < track.duration - urgentTailMs && !(known && plan?.interrupted)) return;
     // Several losses can arrive during one lookup, editor hold or

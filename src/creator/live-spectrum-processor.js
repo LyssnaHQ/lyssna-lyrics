@@ -77,7 +77,10 @@ class LiveSpectrumProcessor extends AudioWorkletProcessor {
       this.finishDue();
       return true;
     }
-    this.blockFrames = left.length;
+    if (this.blockFrames !== left.length) {
+      this.blockFrames = left.length;
+      this.port.postMessage({ blockFrames: left.length });
+    }
     const resumed = this.nextBlock !== undefined && currentFrame !== this.nextBlock;
     if (resumed) {
       this.port.postMessage({

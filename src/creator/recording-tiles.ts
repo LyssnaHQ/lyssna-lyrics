@@ -5,11 +5,11 @@ import { mergeRanges, unrecordedRanges, type Range, type TileTiming } from "./re
 export const channels = 2;
 const stitchMs = 8;
 
-type TileWrite = { offset: number; samples: Int32Array; pass: RecordingPass };
+type TileWrite = { offset: number; samples: Int32Array; pass: RecordingPass; confirmed?: boolean };
 
 export function splitTileWrites(packets: ReplayPacket[], framesPerTile: number) {
   const changes = new Map<number, TileWrite[]>();
-  for (const { startFrame, samples, duration, pass, suspect } of packets) {
+  for (const { startFrame, samples, duration, pass, suspect, confirmed } of packets) {
     if (suspect) continue;
     const end = Math.min(startFrame + samples.length / channels, Math.ceil(duration * framesPerTile / 1000));
     for (let frame = Math.max(startFrame, 0); frame < end;) {
@@ -17,7 +17,7 @@ export function splitTileWrites(packets: ReplayPacket[], framesPerTile: number) 
       const offset = frame - index * framesPerTile;
       const next = Math.min(end, (index + 1) * framesPerTile);
       const part = samples.subarray((frame - startFrame) * channels, (next - startFrame) * channels);
-      const write = { offset, samples: part, pass };
+      const write = { offset, samples: part, pass, confirmed };
       const existing = changes.get(index);
       if (existing) existing.push(write);
       else changes.set(index, [write]);
@@ -34,7 +34,10 @@ export function joinTileWrites(writes: TileWrite[]) {
     const write = writes[first];
     let length = write.samples.length;
     let last = first + 1;
+    // An ordinary packet beside a verified insert may still conflict.
+    // Keep its overlap and 8 ms guard outside the confirmed boundaries.
     while (last < writes.length && writes[last].pass === write.pass &&
+      !!writes[last].confirmed === !!write.confirmed &&
       writes[last].offset === write.offset + length / channels) {
       length += writes[last].samples.length;
       last++;

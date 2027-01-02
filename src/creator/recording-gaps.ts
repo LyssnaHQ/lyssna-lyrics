@@ -30,7 +30,7 @@ export type RecordingTrack = {
 
 export type Interruption = {
   start: number; end: number; suspect: boolean;
-  rate: number; latencyMs: number; blockOrigin?: number;
+  rate: number; latencyMs: number; blockOrigin?: number; blockFrames: number;
 };
 
 // Whole seconds land on identical capture block boundaries at 48 kHz.

@@ -3,7 +3,8 @@ import type { RecordingPass, ReplayPacket } from "./captured-replay";
 import { pcm24, pcm24Bytes } from "./pcm24";
 import { minimumShoulderMs, recordingProbeMs, recordingSearchMs } from "./recording-alignment";
 import {
-  agrees, collectProbes, confirmed, endOf, exactRests, pendingGaps, replayRests, shoulderMatcher, type GapCheck, type RepairEvidence,
+  agrees, collectProbes, confirmed, endOf, exactRests, pendingGaps, replayRests, shoulderMatcher, stitchEdge,
+  type GapCheck, type RepairEvidence,
 } from "./recording-probes";
 import { tileRange, type RecordingTile as Tile } from "./recording-store";
 import { channels } from "./recording-tiles";
@@ -304,8 +305,9 @@ export async function inspectGap(store: IDBObjectStore, key: string, rate: numbe
     // damaged. A wider pass uses every frame its take can reach.
     const leftStart = wide ? Math.max(check.leftStart, first - radius) : check.leftStart;
     const leftSection = check.start - leftStart;
+    let earlier: Uint8Array | undefined;
     if (before === undefined && (after !== undefined || wide) && leftSection >= (wide ? probe : minSpan)) {
-      const earlier = stereoRange(tiles, leftStart, check.start, rate) ??
+      earlier = stereoRange(tiles, leftStart, check.start, rate) ??
         await pcmRange(store, key, leftStart, check.start, rate);
       if (earlier) for (const step of shoulderSteps(probe, rate, leftSection)) {
         const end = check.start - step;
@@ -400,7 +402,7 @@ export async function inspectGap(store: IDBObjectStore, key: string, rate: numbe
     if (!part || timeline[index - 1 - (islands?.length ?? 0)]?.end !== check.start) return 0;
     if (extended && agrees(check, extended, check.end + after, join + after)) join = check.end;
     if (part.end - join < Math.abs(after - before)) return 0;
-    let replaceIslands = false;
+    const damagedIslands: Range[] = [];
     if (islands) {
       if (before !== after) {
         pass.report?.("recording-island-offset-conflict", {
@@ -415,10 +417,29 @@ export async function inspectGap(store: IDBObjectStore, key: string, rate: numbe
         if (saved.start !== start || saved.end !== end) return 0;
         const bytes = stereoRange(tiles, start, end, rate);
         if (!bytes) return 0;
-        if (!agrees(check, bytes, start + before, end + before)) replaceIslands = true;
+        if (!agrees(check, bytes, start + before, end + before)) damagedIslands.push(saved);
       }
     }
-    const interior = replaceIslands && islands ? islands.reduce((sum, item) => sum + item.end - item.start, 0) : 0;
+    // A coarse match can put the join hundreds of milliseconds from the
+    // damage. Keep the saved side of a sample-exact stereo overlap. Leave
+    // shifts and suspected rests on their original verification path.
+    const minimum = Math.ceil(rate * minimumShoulderMs / 1000);
+    let keptLeft = 0, keptRight = 0;
+    if (!rests && before === after) {
+      if (check.start - fillStart >= minimum) {
+        const saved = earlier && fillStart >= leftStart ? earlier.subarray((fillStart - leftStart) * channels * pcm24Bytes) :
+          stereoRange(tiles, fillStart, check.start, rate) ?? await pcmRange(store, key, fillStart, check.start, rate);
+        if (saved) keptLeft = stitchEdge(check, saved, fillStart + before, check.start + before, minimum, "left");
+      }
+      if (join - check.end >= minimum) {
+        const saved = extended && extended.length >= (join - check.end) * channels * pcm24Bytes ? extended :
+          stereoRange(tiles, check.end, join, rate) ?? await pcmRange(store, key, check.end, join, rate);
+        if (saved) keptRight = stitchEdge(check, saved, check.end + after, join + after, minimum, "right");
+      }
+      fillStart += keptLeft;
+      join -= keptRight;
+    }
+    const interior = damagedIslands.reduce((sum, item) => sum + item.end - item.start, 0);
     const fillEnd = join + after - before;
     const replaced = check.start - fillStart + join - check.end + interior;
     if (verifyRest && !replaced && islands && !before && rests?.length === 2 * (islands.length + 1) &&
@@ -428,16 +449,20 @@ export async function inspectGap(store: IDBObjectStore, key: string, rate: numbe
       // already agreed exactly on a second independent take.
       verifyRest = false;
     }
-    if (verifyRest || replaced) {
+    const needsConfirmation = !!(verifyRest || replaced || keptLeft || keptRight);
+    if (needsConfirmation) {
       if (verifyRest && replaced) return 0;
-      const shoulder = verifyRest ? probe : 0;
-      const from = fillStart + before - shoulder, to = fillEnd + before + shoulder;
+      // Even when both edges shrink all the way to the gap, require a
+      // second independent take across the insert and the new joins.
+      const from = fillStart + before - (verifyRest ? probe : keptLeft ? minimum : 0);
+      const to = fillEnd + before + (verifyRest ? probe : keptRight ? minimum : 0);
       if (fillEnd <= fillStart || from < first || to > endOf(check.probes.at(-1)!)) return 0;
-      if (!confirmed(history ??= evidence.slice(), key, pass, check, from, to, verifyRest ? rests : undefined)) {
+      if (!confirmed(history ??= evidence.slice(), key, pass, check, from, to, from - before, verifyRest ? rests : undefined)) {
         pass.report?.("recording-gap-confirming", {
           startMs: check.start * 1000 / rate, endMs: check.end * 1000 / rate,
           strategy: wide ? "wide" : "ordinary", reachMs: recovery?.reachMs, anchor: anchor ?? "both",
           islands: islands?.length ?? 0, confirmationFrames: to - from, replacedMs: replaced * 1000 / rate,
+          keptLeft, keptRight, offsetFrames: before,
         });
         return 0;
       }
@@ -446,7 +471,7 @@ export async function inspectGap(store: IDBObjectStore, key: string, rate: numbe
       // Reopen only the matched interval, in the same transaction as its replacement.
       neighbors = undefined;
       await reopen(store, key, rate, fillStart, check.start, seconds);
-      if (interior && islands) for (const { start, end } of islands) await reopen(store, key, rate, start, end, seconds);
+      for (const { start, end } of damagedIslands) await reopen(store, key, rate, start, end, seconds);
       await reopen(store, key, rate, check.end, join, seconds);
       // The probes below supply the entire replacement, including any
       // packets from this batch that were previously outside the hole.
@@ -479,6 +504,7 @@ export async function inspectGap(store: IDBObjectStore, key: string, rate: numbe
     pass.report?.("recording-gap-aligned", {
       startMs: check.start * 1000 / rate, endMs: check.end * 1000 / rate,
       shiftMs: (after - before) * 1000 / rate, removedFrames: removed, replacedMs: replaced * 1000 / rate,
+      keptLeft, keptRight,
       strategy: wide ? "wide" : "ordinary", reachMs: recovery?.reachMs, anchor: anchor ?? "both",
     });
     // Re-anchor this pass to the left shoulder, then fill from the uninterrupted take.
@@ -493,7 +519,7 @@ export async function inspectGap(store: IDBObjectStore, key: string, rate: numbe
         const original = packet.startFrame - before;
         const start = Math.max(fillStart, original);
         const end = Math.min(fillEnd, original + packet.samples.length / channels);
-        if (end > start) fills.push({ ...packet, suspect: false, startFrame: start,
+        if (end > start) fills.push({ ...packet, suspect: false, confirmed: needsConfirmation, startFrame: start,
           samples: packet.samples.subarray((start - original) * channels, (end - original) * channels) });
       }
     }
