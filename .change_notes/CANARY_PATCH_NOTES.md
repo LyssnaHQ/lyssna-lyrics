@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v2.0.0-506748ca
+
+### 🎤 Lyrics
+
+- Sign in to Lyssna and right-click a word with **Interactive menu in lyrics** enabled. **Suggest a split...** now sends your suggestion directly to moderators. Approved splits arrive with the shared dictionary.
+
 ## v2.0.0-5fec8d5f
 
 ### 🛠️ Fixes
