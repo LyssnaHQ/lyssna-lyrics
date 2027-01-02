@@ -405,7 +405,8 @@ export function createRecordingRetry(host: Host, view: Window, actions: Actions)
     if (work.index && position < gaps[work.index - 1].end + 750) return;
     const gap = gaps[work.index];
     const tail = gap.end >= track.duration;
-    const attempt = retry ? retryPlan(track, gap).stage : 0;
+    const next = retry ? retryPlan(track, gap) : undefined;
+    const attempt = next?.stage ?? 0;
     let to = Math.max(0, Math.min(gap.seek, gap.start - (attempt + 1) * 1000));
     function entered() {
       work.index++;
@@ -433,7 +434,7 @@ export function createRecordingRetry(host: Host, view: Window, actions: Actions)
       return;
     }
     if (retry) {
-      to = gapSeek(gap, track.duration, attempt, to);
+      to = gapSeek(gap, track.duration, attempt, to, !work.interrupted && next?.avoidZero);
       if (track.blockGaps) to = verificationSeek(track.blockGaps, gap, to, position, attempt);
     }
     seek(track, work, gap, to, retry, attempt, entered);

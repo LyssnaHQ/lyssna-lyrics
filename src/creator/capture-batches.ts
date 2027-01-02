@@ -147,7 +147,7 @@ export function queueCaptureBatch(
     keep = i;
     detected = true;
     logDiagnostic?.("creator", "capture-zero-gap", {
-      firstFrame: firstFrame + start / 2, frames, sampleRate: bounds.sampleRate,
+      pass: id, firstFrame: firstFrame + start / 2, frames, sampleRate: bounds.sampleRate,
     });
   }
   if (!keep) pending.push(batch);

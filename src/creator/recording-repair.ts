@@ -8,7 +8,7 @@ import {
 } from "./recording-probes";
 import { tileRange, type RecordingTile as Tile } from "./recording-store";
 import { channels } from "./recording-tiles";
-import { mergeRanges, unrecordedRanges, v4TailMs, type Range } from "./recording-timeline";
+import { mergeRanges, unrecordedRanges, v4HeadMs, v4TailMs, type Range } from "./recording-timeline";
 
 // Capture alignment jitters by a few frames between retries. Edge anchors
 // use a stable coarse boundary so two independent takes cover the same span.
@@ -143,6 +143,7 @@ export async function inspectGap(store: IDBObjectStore, key: string, rate: numbe
   const target = recovery?.target;
   let checked: GapCheck | undefined;
   let needsSecondPass = false;
+  let openingMute = false;
   const wide = !!recovery;
   let neighbors: Tile[] | undefined;
   const last = endOf(packets[packets.length - 1]);
@@ -203,7 +204,7 @@ export async function inspectGap(store: IDBObjectStore, key: string, rate: numbe
     if (target && checked && !target.checked) {
       target.checked = {
         startMs: checked.start * 1000 / rate, endMs: checked.end * 1000 / rate,
-        needsSecondPass,
+        needsSecondPass, openingMute,
       };
       pass.report?.("recording-survey-checked", {
         ...target.checked,
@@ -373,11 +374,54 @@ export async function inspectGap(store: IDBObjectStore, key: string, rate: numbe
       });
       return 0;
     }
-    const rests = replayRests(check, fillStart + before, join + after, probe);
+    const minimum = Math.ceil(rate * minimumShoulderMs / 1000);
+    let keptLeft = 0, keptRight = 0;
+    let rests = replayRests(check, fillStart + before, join + after, probe);
     const wideReplace = wide && (before !== after || fillStart !== check.start || join !== check.end || !!check.islands);
+    // A zero seek can put a mute in the proposed opening, far from the
+    // hole. Keep the saved prefix only if a real stereo join exists after
+    // the mute. The final insert and both full probes must still be clean.
+    const muteEnd = rests && fillStart + rests.at(-1)!;
+    const settled = first - before + Math.ceil(rate * seekSettlingMs / 1000);
+    if (before === after && check.start - fillStart >= minimum &&
+        (muteEnd === undefined || (anchor === "start" && muteEnd + probe <= check.start))) {
+      const from = Math.max(fillStart, muteEnd ?? fillStart);
+      const saved = earlier && from >= leftStart ? earlier.subarray((from - leftStart) * channels * pcm24Bytes) :
+        stereoRange(tiles, from, check.start, rate) ?? await pcmRange(store, key, from, check.start, rate);
+      if (saved) {
+        const exact = stitchEdge(check, saved, from + before, check.start + before, minimum, "left");
+        const clear = muteEnd === undefined ? from : muteEnd + probe;
+        if (exact && from + exact >= clear) keptLeft = from + exact - fillStart;
+        // Look between the coarse windows after playback has settled.
+        // Require the same offset as the match on the far side.
+        if (anchor === "start" && !keptLeft && (rests || fillStart < settled)) {
+          const earliest = Math.max(settled, clear);
+          const limit = Math.min(check.start - probe, earliest + 2 * radius);
+          for (let start = Math.ceil(earliest / edgeGrid) * edgeGrid; start <= limit; start += edgeGrid) {
+            const offset = start - from;
+            const bytes = saved.subarray(offset * channels * pcm24Bytes);
+            if (!stereoShoulder(check, bytes, start + before, start + before + probe)) continue;
+            if (match(saved, offset, start - first) !== before) continue;
+            keptLeft = start + Math.floor(probe / 2) - fillStart;
+            anchor = "settled";
+            break;
+          }
+        }
+        if (keptLeft) {
+          fillStart += keptLeft;
+          if (rests) rests = replayRests(check, fillStart + before, join + after, probe);
+        }
+      }
+    }
     if (rests && wideReplace) {
+      const restEnd = fillStart + rests.at(-1)!;
+      const early = anchor === "start" && check.leftBoundary <= Math.round(rate * v4HeadMs / 1000) &&
+        restEnd <= settled && restEnd + probe <= check.start;
+      if (checked === check) openingMute = early;
       pass.report?.("recording-gap-rest-unverified", {
         startMs: check.start * 1000 / rate, endMs: check.end * 1000 / rate,
+        firstRestFrame: fillStart + rests[0], lastRestEndFrame: restEnd, offsetFrames: before,
+        sampleRate: rate, openingMute: early,
         strategy: wide ? "wide" : "ordinary", reachMs: recovery?.reachMs, anchor: anchor ?? "both",
       });
       return 0;
@@ -399,7 +443,8 @@ export async function inspectGap(store: IDBObjectStore, key: string, rate: numbe
     }
     // Confirm the stored layout from the audio tiles before moving or
     // replacing any saved samples, even when the timing index is present.
-    const timeline = await layout(after !== before || !!check.islands || join !== check.end || fillStart !== check.start);
+    const timeline = await layout(after !== before || !!check.islands || join !== check.end ||
+      fillStart !== check.start || !!keptLeft);
     const index = timeline.findIndex(range => range.start === check.end);
     const part = timeline[index];
     const islands = check.islands;
@@ -424,39 +469,11 @@ export async function inspectGap(store: IDBObjectStore, key: string, rate: numbe
         if (!agrees(check, bytes, start + before, end + before)) damagedIslands.push(saved);
       }
     }
-    // A coarse match can put the join hundreds of milliseconds from the
-    // damage. Keep the saved side of a sample-exact stereo overlap. Leave
-    // shifts and suspected rests on their original verification path.
-    const minimum = Math.ceil(rate * minimumShoulderMs / 1000);
-    let keptLeft = 0, keptRight = 0;
-    if (!rests && before === after) {
-      if (check.start - fillStart >= minimum) {
-        const saved = earlier && fillStart >= leftStart ? earlier.subarray((fillStart - leftStart) * channels * pcm24Bytes) :
-          stereoRange(tiles, fillStart, check.start, rate) ?? await pcmRange(store, key, fillStart, check.start, rate);
-        if (saved) keptLeft = stitchEdge(check, saved, fillStart + before, check.start + before, minimum, "left");
-        // A zero seek can place the first comparison inside the player's
-        // settling interval. Look between the coarse windows for a full
-        // shoulder after it. Never move the join on timing alone.
-        const settled = first - before + Math.ceil(rate * seekSettlingMs / 1000);
-        if (anchor === "start" && !keptLeft && saved && fillStart < settled) {
-          const limit = Math.min(check.start - probe, settled + 2 * radius);
-          for (let start = Math.ceil(settled / edgeGrid) * edgeGrid; start <= limit; start += edgeGrid) {
-            const offset = start - fillStart;
-            const bytes = saved.subarray(offset * channels * pcm24Bytes);
-            if (!stereoShoulder(check, bytes, start + before, start + before + probe)) continue;
-            if (match(saved, offset, start - first) !== before) continue;
-            keptLeft = offset + Math.floor(probe / 2);
-            anchor = "settled";
-            break;
-          }
-        }
-      }
-      if (join - check.end >= minimum) {
-        const saved = extended && extended.length >= (join - check.end) * channels * pcm24Bytes ? extended :
-          stereoRange(tiles, check.end, join, rate) ?? await pcmRange(store, key, check.end, join, rate);
-        if (saved) keptRight = stitchEdge(check, saved, check.end + after, join + after, minimum, "right");
-      }
-      fillStart += keptLeft;
+    // Also keep the saved right edge of a sample-exact stereo overlap.
+    if (!rests && before === after && join - check.end >= minimum) {
+      const saved = extended && extended.length >= (join - check.end) * channels * pcm24Bytes ? extended :
+        stereoRange(tiles, check.end, join, rate) ?? await pcmRange(store, key, check.end, join, rate);
+      if (saved) keptRight = stitchEdge(check, saved, check.end + after, join + after, minimum, "right");
       join -= keptRight;
     }
     const interior = damagedIslands.reduce((sum, item) => sum + item.end - item.start, 0);
