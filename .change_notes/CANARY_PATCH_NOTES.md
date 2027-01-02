@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v2.0.0-136868ab
+
+### 🛠️ Fixes
+
+- **TTML Creator** checks short gaps in the first second of a song more thoroughly on the first rewind. Two replays can now confirm the same repair even when one starts slightly earlier, reducing repeat seeks.
+
 ## v2.0.0-f652e245
 
 ### 🛠️ Fixes
