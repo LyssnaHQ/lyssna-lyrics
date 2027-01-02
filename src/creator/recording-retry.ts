@@ -326,10 +326,10 @@ export function createRecordingRetry(host: Host, view: Window, actions: Actions)
           trackNumber: track.trackNumber, startMs: gap.start, endMs: gap.end, seekMs: to, attempt: previous.count + 1,
           positionMs: position, distanceMs: distance, toleranceMs: request.tolerance, interrupted: !!work.interrupted,
           previousSeekMs: previous.survey?.target?.seekMs, previousReachMs: previous.survey?.reachMs,
-          confirming: previous.survey?.target?.checked?.needsSecondPass, avoidZero: previous.avoidZero,
+          confirming: recovery?.confirmSeekMs !== undefined, avoidZero: previous.avoidZero,
           previousUnmatched: previous.survey?.target?.checked?.unmatched,
           stage: attempt + 1, trackAttempts: track.attempts.length,
-          strategy: recovery ? "wide" : "ordinary", reachMs: recovery?.reachMs,
+          strategy: recovery?.reachMs ? "wide" : "ordinary", reachMs: recovery?.reachMs,
         });
       }
       entered();
@@ -391,7 +391,7 @@ export function createRecordingRetry(host: Host, view: Window, actions: Actions)
       // its transaction, bounded by the requested reach, a grouped gap and
       // the alignment radius. Leave time for another seek near handoff.
       const survey = plan.survey;
-      if (survey?.target && !survey.target.checked && plan.checkAt < track.duration) {
+      if (survey?.reachMs && survey.target && !survey.target.checked && plan.checkAt < track.duration) {
         const deadline = Math.min(track.duration - settleMs, plan.checkAt + survey.reachMs + 2 * recordingSearchMs);
         if (position < deadline) return;
         logDiagnostic?.("creator", "recording-survey-timeout", {
@@ -454,7 +454,9 @@ export function createRecordingRetry(host: Host, view: Window, actions: Actions)
     if (retry) {
       to = gapSeek(gap, track.duration, attempt, to, recovery, !work.interrupted && next?.avoidZero,
         work.interrupted ? undefined : next?.survey);
-      if (track.blockGaps) to = verificationSeek(track.blockGaps, gap, to, position, attempt);
+      // A confirmation already carries the seek after block adjustment.
+      if (track.blockGaps && recovery?.confirmSeekMs === undefined)
+        to = verificationSeek(track.blockGaps, gap, to, position, attempt);
     }
     seek(track, work, gap, to, retry, attempt, entered, recovery);
   }

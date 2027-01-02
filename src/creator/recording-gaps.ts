@@ -39,11 +39,10 @@ export type Interruption = {
 // Keep the first seek and leave enough lead for alignment on short openings.
 export function gapSeek(gap: RecordingGap, duration: number, attempt: number, base: number,
   recovery: GapRecovery | undefined, avoidZero = false, previous?: GapRecovery) {
-  if (recovery) {
-    // Reproduce the placement of a usable repair before trying another
-    // offset. The audio still needs an independent alignment and comparison.
-    if (previous?.target?.checked?.needsSecondPass)
-      return previous.target.seekMs;
+  // Reproduce the placement of a usable repair before trying another
+  // offset. The audio still needs an independent alignment and comparison.
+  if (recovery?.confirmSeekMs !== undefined) return recovery.confirmSeekMs;
+  if (recovery?.reachMs) {
     const target = Math.max(0, gap.start - recovery.reachMs);
     // A rewind to zero can reproduce a startup mute on every pass.
     // Repeat the same positive target for comparable independent takes.
@@ -67,7 +66,9 @@ export function gapRecovery(attempt: number, gap: RecordingGap, duration: number
       gap.end + recordingProbeMs <= duration) {
     // Keep the successful search extent for independent confirmation.
     // Do not carry the completed check itself into the next transaction.
-    if (previous?.target?.checked?.needsSecondPass) return { reachMs: previous.reachMs };
+    if (previous?.target?.checked?.needsSecondPass &&
+        (previous.reachMs || previous.confirmSeekMs === undefined))
+      return { reachMs: previous.reachMs, confirmSeekMs: previous.target.seekMs };
     if (attempt < maxGapRetries && gap.end - gap.start <= recordingProbeMs) {
       // Short islands can leave neither gap enough audio to match on its
       // own. Survey both on the first seek, within the normal rewind lead.
@@ -76,10 +77,17 @@ export function gapRecovery(attempt: number, gap: RecordingGap, duration: number
       if (gap.start <= openingReachMs || nearby)
         return { reachMs: openingReachMs * (nearby ? attempt + 1 : 1) };
     }
+    // A neighboring gap can close while this retry is playing. Preserve
+    // the ordinary two-sided check and remember its placement too, so a
+    // usable short repair does not restart with a different 10 s window.
+    if (attempt < maxGapRetries) return {};
+    // A short confirmation uses an attempt. If it failed, still start
+    // with the shortest wide search instead of skipping ahead to 30 s.
+    if (previous && !previous.reachMs) return { reachMs: recoveryReachMs[0] };
     // Change start position after a completed miss from zero. If even
     // the longest survey missed, try the shorter lead at a new offset.
     if (previous?.target?.seekMs === 0 && previous.target.checked?.unmatched &&
-        previous.reachMs >= recoveryReachMs[0] && gap.start >= 2 * recordingSearchMs + seekShiftsMs[1] &&
+        (previous.reachMs ?? 0) >= recoveryReachMs[0] && gap.start >= 2 * recordingSearchMs + seekShiftsMs[1] &&
         gap.start <= recoveryReachMs[0]) return { reachMs: Math.max(openingReachMs, Math.ceil(gap.start)) };
     if (previous?.target?.checked?.unmatched && previous.reachMs === recoveryReachMs.at(-1))
       return { reachMs: recoveryReachMs[0] };
@@ -107,7 +115,7 @@ export function retryPlan(track: RecordingTrack, gap: RecordingGap) {
       survey = same ? previous.survey : undefined;
       needsSecondPass = !!checked?.needsSecondPass && same;
       if (same && checked?.openingMute) avoidZero = true;
-    } else if (checked && checked.startMs <= gap.start && checked.endMs >= gap.end) {
+    } else if (checked && previous.survey?.reachMs && checked.startMs <= gap.start && checked.endMs >= gap.end) {
       // A neighboring hole already reached the wide comparison with
       // this one. Restarting ordinary probes would split the group again.
       stage = Math.max(stage, maxGapRetries);

@@ -978,7 +978,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
               reachMs: retryRecovery?.reachMs, targetMs: retryRecovery?.target?.startMs,
             });
             if (approach || retryRecovery) logDiagnostic?.("creator", "capture-v4-recovery", {
-              pass: replay.id, strategy: retryRecovery ? "wide" : "ordinary",
+              pass: replay.id, strategy: retryRecovery?.reachMs ? "wide" : "ordinary",
               reachMs: retryRecovery?.reachMs, matchedApproach: !!approach,
             });
             // Watch one packet ahead of the retry window, allowing for clock skew.
@@ -1223,12 +1223,12 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
           sent = true;
           transportRevision++;
           manualGap = { uri, start: gap.start, end: gap.end, attempt, survey: gapMode, avoidZero };
-          if ((position > 0 && position < songStartMs && current > gap.end) || gapMode)
+          if ((position > 0 && position < songStartMs && current > gap.end) || gapMode?.reachMs)
             rewind = { ms: current, seek: position, revision: transportRevision, recovery: gapMode };
           recoveryApproach = { uri, target: position, tolerance: 1000, recovery: gapMode };
           logDiagnostic?.("creator", "recording-manual-seek", {
             startMs: gap.start, endMs: gap.end, seekMs: position, attempt: attempt + 1,
-            strategy: gapMode ? "wide" : "ordinary", reachMs: gapMode?.reachMs,
+            strategy: gapMode?.reachMs ? "wide" : "ordinary", reachMs: gapMode?.reachMs,
           });
           return true;
         });

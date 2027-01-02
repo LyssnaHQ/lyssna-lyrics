@@ -1,6 +1,6 @@
 import type { RecordingPass, ReplayPacket } from "./captured-replay";
 import { pcm24, pcm24Bytes, pcm24Scale } from "./pcm24";
-import { maxBlockGap, minimumShoulderMs, preferredBlockFrames, shoulderOffset, type GapRecovery } from "./recording-alignment";
+import { maxBlockGap, minimumShoulderMs, preferredBlockFrames, shoulderOffset } from "./recording-alignment";
 import { mixRecordedMono, replayMono } from "./recording-pcm";
 import { channels } from "./recording-tiles";
 import type { Range } from "./recording-timeline";
@@ -23,9 +23,9 @@ export type GapCheck = {
 export const endOf = (packet: ReplayPacket) => packet.startFrame + packet.samples.length / channels;
 
 export function pendingGaps(timeline: Range[], from: number, probe: number, radius: number, total: number, rate: number,
-  recovery?: GapRecovery) {
+  reachMs?: number) {
   const minimum = Math.round(rate * minimumShoulderMs / 1000);
-  const reach = recovery ? Math.round(rate * recovery.reachMs / 1000) : 9 * probe;
+  const reach = reachMs ? Math.round(rate * reachMs / 1000) : undefined;
   let next: GapCheck | null = null;
   for (let i = timeline.length - 1; i > 0; i--) {
     const right = timeline[i];
@@ -36,13 +36,13 @@ export function pendingGaps(timeline: Range[], from: number, probe: number, radi
     // A single probe cannot verify both edges of a short saved island.
     // Wider recovery groups such an island with its neighboring gaps and
     // checks the outer shoulders. Ordinary planning keeps its old bounds.
-    const islandSpan = recovery && !short ? 2 * probe + minimum : probe;
+    const islandSpan = reach && !short ? 2 * probe + minimum : probe;
     let j = i - 1;
     while (j && timeline[j].end - timeline[j].start < islandSpan) j--;
     if (short && j !== i - 1) continue;
     let left = timeline[j];
     let width = right.start - left.end;
-    if (recovery && j !== i - 1 && width > radius) {
+    if (reach && j !== i - 1 && width > radius) {
       // Do not merge gaps into a region wider than the ordinary search
       // window. Keep the old boundaries for this pair instead.
       j = i - 1;
@@ -60,7 +60,7 @@ export function pendingGaps(timeline: Range[], from: number, probe: number, radi
         (short || i !== 1 || left.start !== 0 || left.end < minimum)) continue;
     // Wide gaps use exact stereo verification only. No need to hold
     // alternative alignment windows for those.
-    const span = recovery ? reach : wide ? probe : 9 * probe;
+    const span = reach ?? (wide ? probe : 9 * probe);
     next = {
       leftStart: Math.max(left.start, left.end - span), leftBoundary: left.start,
       rightEnd: Math.min(right.end, right.start + span), rightBoundary: right.end,

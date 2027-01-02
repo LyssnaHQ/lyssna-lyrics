@@ -1,8 +1,10 @@
 type FrameRange = { start: number; end: number };
 export type RecordingMatch = { offset: number; correlation: number };
-// A wider replay uses one contiguous capture reach for both shoulders.
+// Both ordinary and wide replays can produce evidence worth confirming.
 export type GapRecovery = {
-  reachMs: number;
+  // Omit for an ordinary two-sided check. Only wide surveys extend the search.
+  reachMs?: number;
+  confirmSeekMs?: number;
   // Shared only by the retry and the capture windows for that seek.
   target?: {
     startMs: number; endMs: number; seekMs: number;

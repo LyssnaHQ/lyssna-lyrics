@@ -145,11 +145,11 @@ export async function inspectGap(store: IDBObjectStore, key: string, rate: numbe
   let needsSecondPass = false;
   let openingMute = false;
   let unmatched = false;
-  const wide = !!recovery;
+  const wide = !!recovery?.reachMs;
   let neighbors: Tile[] | undefined;
   const last = endOf(packets[packets.length - 1]);
   let pending: GapCheck | null | undefined = pass.check === undefined
-    ? pendingGaps(await layout(), packets[0].startFrame, probe, radius, total, rate, recovery)
+    ? pendingGaps(await layout(), packets[0].startFrame, probe, radius, total, rate, recovery?.reachMs)
     : stageChecks(pass.check, last + radius);
   if (pass.check === undefined && (pending || target)) pass.report?.("recording-probe-plan", {
     firstFrame: packets[0].startFrame, lastFrame: last, sampleRate: rate, reachMs: recovery?.reachMs,
@@ -162,16 +162,16 @@ export async function inspectGap(store: IDBObjectStore, key: string, rate: numbe
   let offsetMs = pass.placement?.offsetMs ?? 0;
   let history: RepairEvidence[] | undefined;
 
-  // Nearby gaps can share a packet. Give each its own unmodified probes
-  // and keep their verified inserts separate from the ordinary writes.
-  const incoming = pending.next ? packets.slice() : packets;
+  // Collect before trimming writes or waiting for a longer right shoulder.
+  // This batch can already contain the next gap's only left shoulder.
+  for (let step: GapCheck | null = pending; step && last > step.leftStart - radius; step = step.next)
+    collectProbes(step, packets, radius);
   const fills: ReplayPacket[] = [];
   let removed = 0;
   let current: GapCheck | null = pending;
   while (current && last > current.leftStart - radius) {
     const check: GapCheck = current;
     current = check.next;
-    collectProbes(check, incoming, radius);
     if (!wide && (check.end - check.start > radius || check.start - check.leftStart < probe || check.rightEnd - check.end < probe)) {
       // Preserve ordinary writes outside the correlation search.
       if (last >= Math.min(check.rightEnd, check.end + probe)) {
@@ -273,6 +273,18 @@ export async function inspectGap(store: IDBObjectStore, key: string, rate: numbe
         through: check.probes.length ? endOf(check.probes.at(-1)!) : undefined, nextGap: check.nextGap,
       });
       return 0;
+    }
+    // An earlier repair may have reopened part of this shoulder. Its
+    // replacement is still queued, so use only untouched saved audio.
+    const prior = fills.at(-1);
+    if (prior && endOf(prior) > check.leftStart) {
+      check.leftStart = endOf(prior);
+      if (check.start - check.leftStart < probe) {
+        pass.report?.("recording-probe-overlap", {
+          startFrame: check.start, requiredFrom: check.start - probe, priorEnd: check.leftStart,
+        });
+        return 0;
+      }
     }
     // Both immediate shoulders and any islands share a single IDB read.
     if (!neighbors?.length || neighbors[0].index * rate > check.start - probe ||
@@ -470,25 +482,25 @@ export async function inspectGap(store: IDBObjectStore, key: string, rate: numbe
         if (end > width && (end > width + probe || !agrees(check, right, start + width, start + width + probe))) return 0;
       }
     }
+    const islands = check.islands;
+    if (islands && before !== after) {
+      pass.report?.("recording-island-offset-conflict", {
+        startMs: check.start * 1000 / rate, endMs: check.end * 1000 / rate,
+        leftOffsetFrames: before, rightOffsetFrames: after, islands: islands.length,
+      });
+      return 0;
+    }
     // Confirm the stored layout from the audio tiles before moving or
     // replacing any saved samples, even when the timing index is present.
     const timeline = await layout(after !== before || !!check.islands || join !== check.end ||
       fillStart !== check.start || !!keptLeft);
     const index = timeline.findIndex(range => range.start === check.end);
     const part = timeline[index];
-    const islands = check.islands;
     if (!part || timeline[index - 1 - (islands?.length ?? 0)]?.end !== check.start) return 0;
     if (extended && agrees(check, extended, check.end + after, join + after)) join = check.end;
     if (part.end - join < Math.abs(after - before)) return 0;
     const damagedIslands: Range[] = [];
     if (islands) {
-      if (before !== after) {
-        pass.report?.("recording-island-offset-conflict", {
-          startMs: check.start * 1000 / rate, endMs: check.end * 1000 / rate,
-          leftOffsetFrames: before, rightOffsetFrames: after, islands: islands.length,
-        });
-        return 0;
-      }
       for (let i = 0; i < islands.length; i++) {
         const { start, end } = islands[i];
         const saved = timeline[index - islands.length + i];
