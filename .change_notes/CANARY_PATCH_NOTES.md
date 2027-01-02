@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v2.0.0-5fec8d5f
+
+### 🛠️ Fixes
+
+- **TTML Creator** can now keep more saved audio around a recording gap when both stereo channels match. Two matching retries can confirm a repair even if another attempt disagrees in between.
+- Recording requests smaller audio blocks on supported Spotify clients. Older clients keep their usual block size.
+
 ## v2.0.0-afd2c1be
 
 ### 🛠️ Fixes
