@@ -1,5 +1,13 @@
 # Lyssna Lyrics patch notes
 
+## v2.0.0-f86fd137
+
+### 🛠️ Fixes
+
+- **TTML Creator** checks nearby recording gaps together on the first rewind and reuses a successful seek for confirmation. Failed long searches can retry from a different position.
+- Recording keeps a matching repair request when Spotify switches songs.
+- **Diagnostics** now keep more Creator history and report seek timing, audio delays, storage writes and the time spent logging.
+
 ## v2.0.0-136868ab
 
 ### 🛠️ Fixes
