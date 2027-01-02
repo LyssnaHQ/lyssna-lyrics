@@ -209,7 +209,7 @@ export function TrackLyrics(options: TrackLyricsProps) {
           onSeek={seek} compact={compact} writers={fallbackWriters} upNext={upNext} syncPrompt={syncPrompt}
           reviewQuotes={!!onReviewQuote} followCue={wrappedCue} />}
       {menu}
-      {interactive && split && <LyricSplitDialog target={split} copy={text => host.copyText(text, view)}
+      {interactive && split && <LyricSplitDialog target={split} songId={lyrics?.lyssna?.songId}
         close={() => setSplit(undefined)} />}
     </div>;
   };
