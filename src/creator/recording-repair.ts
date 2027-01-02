@@ -478,6 +478,19 @@ export async function inspectGap(store: IDBObjectStore, key: string, rate: numbe
     }
     const interior = damagedIslands.reduce((sum, item) => sum + item.end - item.start, 0);
     const fillEnd = join + after - before;
+    // Two retries of the same opening can land on adjacent grid lines.
+    // If this take starts earlier, keep the saved prefix and verify the
+    // entire prior proposal. Never shorten a verified shoulder or a rest.
+    const openingGrid = anchor === "start" && !keptLeft && !keptRight && !rests && !islands &&
+      check.leftBoundary <= Math.round(rate * v4HeadMs / 1000) && fillEnd === check.end &&
+      check.start - fillStart >= probe ? edgeGrid : undefined;
+    const proposedStart = fillStart;
+    if (openingGrid && check.start - fillStart >= probe + openingGrid &&
+        (history ?? evidence).some(prior => prior.key === key && prior.start === check.start &&
+          prior.end === check.end && prior.placement !== pass.placement && prior.openingGrid === openingGrid &&
+          prior.patchStart === fillStart + openingGrid && prior.patchStart + prior.frames === fillEnd)) {
+      fillStart += openingGrid;
+    }
     const replaced = check.start - fillStart + join - check.end + interior;
     if (verifyRest && !replaced && islands && !before && rests?.length === 2 * (islands.length + 1) &&
         exactRests(check)?.length === islands.length + 1 &&
@@ -494,14 +507,15 @@ export async function inspectGap(store: IDBObjectStore, key: string, rate: numbe
       const from = fillStart + before - (verifyRest ? probe : keptLeft ? minimum : 0);
       const to = fillEnd + before + (verifyRest ? probe : keptRight ? minimum : 0);
       if (fillEnd <= fillStart || from < first || to > endOf(check.probes.at(-1)!)) return 0;
-      const result = compareEvidence(history ??= evidence.slice(), key, pass, check, from, to, from - before, verifyRest ? rests : undefined);
+      const result = compareEvidence(history ??= evidence.slice(), key, pass, check, from, to, from - before,
+        verifyRest ? rests : undefined, openingGrid);
       if (result !== "confirmed") {
         if (checked === check && result === "first") needsSecondPass = true;
         pass.report?.("recording-gap-confirming", {
           startMs: check.start * 1000 / rate, endMs: check.end * 1000 / rate,
           strategy: wide ? "wide" : "ordinary", reachMs: recovery?.reachMs, anchor: anchor ?? "both",
           islands: islands?.length ?? 0, confirmationFrames: to - from, replacedMs: replaced * 1000 / rate,
-          keptLeft, keptRight, offsetFrames: before,
+          keptLeft, keptRight, offsetFrames: before, proposedStart, fillStart,
         });
         return 0;
       }
@@ -543,7 +557,7 @@ export async function inspectGap(store: IDBObjectStore, key: string, rate: numbe
     pass.report?.("recording-gap-aligned", {
       startMs: check.start * 1000 / rate, endMs: check.end * 1000 / rate,
       shiftMs: (after - before) * 1000 / rate, removedFrames: removed, replacedMs: replaced * 1000 / rate,
-      keptLeft, keptRight,
+      keptLeft, keptRight, proposedStart, fillStart,
       strategy: wide ? "wide" : "ordinary", reachMs: recovery?.reachMs, anchor: anchor ?? "both",
     });
     // Re-anchor this pass to the left shoulder, then fill from the uninterrupted take.

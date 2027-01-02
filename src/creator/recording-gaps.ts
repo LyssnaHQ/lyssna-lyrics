@@ -10,6 +10,7 @@ export const urgentTailMs = 2000;
 // After the ordinary retries, first survey a wider contiguous section, then
 // repeat a wider survey so two independent takes can confirm its boundaries.
 const recoveryReachMs = [10_000, 30_000, 30_000];
+const openingReachMs = 1000;
 const seekShiftsMs = [0, 53, 127];
 export const maxGapAttempts = maxGapRetries + recoveryReachMs.length;
 
@@ -35,18 +36,22 @@ export type Interruption = {
 
 // Whole seconds land on identical capture block boundaries at 48 kHz.
 // Keep the first seek and leave enough lead for alignment on short openings.
-export function gapSeek(gap: RecordingGap, duration: number, attempt: number, base: number, avoidZero = false) {
-  const recovery = gapRecovery(attempt);
+export function gapSeek(gap: RecordingGap, duration: number, attempt: number, base: number,
+  recovery: GapRecovery | undefined, avoidZero = false, previous?: GapRecovery) {
   if (recovery) {
-    // Start enough before the gap to reach back across its entire recovery
-    // window. Later surveys move slightly earlier without losing that reach.
+    // Reproduce the placement of a usable opening before trying another
+    // offset. The audio still needs an independent alignment and comparison.
+    if (gap.start <= openingReachMs && previous?.target?.checked?.needsSecondPass)
+      return previous.target.seekMs;
     const target = Math.max(0, gap.start - recovery.reachMs);
     // A rewind to zero can reproduce a startup mute on every pass.
     // Repeat the same positive target for comparable independent takes.
     if (avoidZero && !target)
       return seekShiftsMs.findLast(ms => gap.start >= ms + 2 * recordingSearchMs) ?? 0;
-    const shift = seekShiftsMs[(attempt - maxGapRetries) % seekShiftsMs.length];
-    return target >= shift ? target - shift : 0;
+    if (attempt >= maxGapRetries) {
+      const shift = seekShiftsMs[(attempt - maxGapRetries) % seekShiftsMs.length];
+      return target >= shift ? target - shift : 0;
+    }
   }
   if (!attempt || gap.end >= duration || gap.end - gap.start > recordingSearchMs) return base;
   const shift = seekShiftsMs[attempt % seekShiftsMs.length];
@@ -54,8 +59,16 @@ export function gapSeek(gap: RecordingGap, duration: number, attempt: number, ba
   return base === 0 && gap.start >= 2 * recordingSearchMs + shift ? shift : base;
 }
 
-export function gapRecovery(attempt: number): GapRecovery | undefined {
-  if (attempt < maxGapRetries) return;
+export function gapRecovery(attempt: number, gap: RecordingGap, duration: number, interrupted = false): GapRecovery | undefined {
+  // A short internal opening gap already has the whole intro within one
+  // second. Check that bounded region on the first rewind so it can supply
+  // confirmation evidence, detect a startup mute or group nearby gaps.
+  if (attempt < maxGapRetries) {
+    if (!interrupted && gap.start >= recordingProbeMs && gap.start <= openingReachMs &&
+        gap.end - gap.start <= recordingProbeMs && gap.end + recordingProbeMs <= duration)
+      return { reachMs: openingReachMs };
+    return;
+  }
   return { reachMs: recoveryReachMs[Math.min(attempt - maxGapRetries, recoveryReachMs.length - 1)] };
 }
 
@@ -63,6 +76,7 @@ export function retryPlan(track: RecordingTrack, gap: RecordingGap) {
   // Count a shrinking internal gap once per seek. A moving recording
   // frontier and disjoint dropouts each get their own attempts.
   let stage = 0, count = 0, needsSecondPass = false, avoidZero = false;
+  let survey: GapRecovery | undefined;
   for (const previous of track.attempts) {
     // Once a broad gap shrinks to a repairable seam, allow independent
     // confirmation passes. All seeks still count against the track cap.
@@ -74,6 +88,7 @@ export function retryPlan(track: RecordingTrack, gap: RecordingGap) {
       count++;
       stage++;
       const same = previous.start === gap.start && previous.end === gap.end;
+      survey = same ? previous.survey : undefined;
       needsSecondPass = !!checked?.needsSecondPass && same;
       if (same && checked?.openingMute) avoidZero = true;
     } else if (checked && checked.startMs <= gap.start && checked.endMs >= gap.end) {
@@ -84,7 +99,7 @@ export function retryPlan(track: RecordingTrack, gap: RecordingGap) {
   }
   // A first observation at the limit still needs an independent replay.
   // Allow just one, inside the existing per-track cap.
-  return { stage, count, avoidZero, available: stage < maxGapAttempts || (stage === maxGapAttempts && needsSecondPass) };
+  return { stage, count, avoidZero, survey, available: stage < maxGapAttempts || (stage === maxGapAttempts && needsSecondPass) };
 }
 
 // Charge only the observed interval, even when the rest of the

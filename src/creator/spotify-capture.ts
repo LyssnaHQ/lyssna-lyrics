@@ -1153,9 +1153,9 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
           ? manualGap : undefined;
         const attempt = previous ? previous.attempt + 1 : 0;
         const avoidZero = !!(previous?.avoidZero || previous?.survey?.target?.checked?.openingMute);
-        const position = gapSeek(gap, duration, attempt, gap.seek, avoidZero);
-        const gapMode = gapRecovery(attempt);
-        if (gapMode) gapMode.target = { startMs: gap.start, endMs: gap.end };
+        const gapMode = gapRecovery(attempt, gap, duration);
+        const position = gapSeek(gap, duration, attempt, gap.seek, gapMode, avoidZero, previous?.survey);
+        if (gapMode) gapMode.target = { startMs: gap.start, endMs: gap.end, seekMs: position };
         phase = "seek";
         let sent = false;
         await host.seek(position, () => {

@@ -115,7 +115,7 @@ export function exactRests(check: GapCheck) {
 
 export type RepairEvidence = {
   key: string; start: number; end: number; placement: RecordingPass["placement"]; samples: Int32Array;
-  patchStart: number; frames: number; rests?: number[];
+  patchStart: number; frames: number; rests?: number[]; openingGrid?: number;
 };
 
 // Keep identical saved audio, including silence, in place.
@@ -234,7 +234,7 @@ export function replayRests(check: GapCheck, start: number, end: number, probe: 
 // Keep the last four observations. A bad replay between two good ones
 // must not evict the first before the third can corroborate it.
 export function compareEvidence(history: RepairEvidence[], key: string, pass: RecordingPass, check: GapCheck,
-  first: number, last: number, patchStart: number, rests?: number[]) {
+  first: number, last: number, patchStart: number, rests?: number[], openingGrid?: number) {
   const samples = new Int32Array(Math.ceil((last - first) / 8) * channels);
   for (const packet of check.probes) {
     const start = Math.max(first, packet.startFrame), end = Math.min(last, endOf(packet));
@@ -250,9 +250,15 @@ export function compareEvidence(history: RepairEvidence[], key: string, pass: Re
   let closest: ReturnType<typeof disagreement>;
   for (const prior of history) {
     if (prior.key !== key || prior.start !== check.start || prior.end !== check.end ||
-        prior.patchStart !== patchStart || prior.frames !== frames || prior.placement === pass.placement ||
+        prior.placement === pass.placement ||
         rests?.length !== prior.rests?.length || rests?.some((frame, i) => frame !== prior.rests![i])) continue;
-    const mismatch = disagreement(prior.samples, samples);
+    // The earlier replay may cover one extra opening grid step. Only
+    // discard whole eight-frame bins before the final replacement. All
+    // bins in the replacement must still line up and pass comparison.
+    const skip = patchStart - prior.patchStart;
+    if (skip && (!openingGrid || prior.openingGrid !== openingGrid || skip !== openingGrid || skip % 8)) continue;
+    if (prior.frames - skip !== frames) continue;
+    const mismatch = disagreement(skip ? prior.samples.subarray(skip / 8 * channels) : prior.samples, samples);
     if (mismatch === undefined) {
       for (let i = history.length - 1; i >= 0; i--) {
         const item = history[i];
@@ -271,7 +277,7 @@ export function compareEvidence(history: RepairEvidence[], key: string, pass: Re
     disagreeingBlocks: closest?.blocks,
   });
   if (history.length === 4) history.shift();
-  history.push({ key, start: check.start, end: check.end, placement: pass.placement, samples, frames, patchStart, rests });
+  history.push({ key, start: check.start, end: check.end, placement: pass.placement, samples, frames, patchStart, rests, openingGrid });
   return compared ? "disagreed" : "first";
 }
 

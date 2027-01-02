@@ -273,7 +273,7 @@ export function createRecordingRetry(host: Host, view: Window, actions: Actions)
   }
 
   function seek(track: RecordingTrack, work: GapPlan, gap: RecordingGap, to: number,
-    retry: boolean, attempt: number, entered: () => void) {
+    retry: boolean, attempt: number, entered: () => void, recovery?: GapRecovery) {
     const revision = actions.revision();
     const request: SeekRequest = { revision, tolerance: 1000 };
     work.seeking = request;
@@ -305,13 +305,12 @@ export function createRecordingRetry(host: Host, view: Window, actions: Actions)
       // second from the target. Require movement toward the request.
       const distance = Math.abs(position - to);
       request.tolerance = Math.min(1000, Math.max(50, distance / 2));
-      const recovery = retry ? gapRecovery(attempt) : undefined;
       if (retry) {
         track.attempts.push({ ...gap, survey: recovery });
         actions.notice("checking");
         if (recovery && !work.interrupted && gap.start >= recordingProbeMs &&
             gap.end + recordingProbeMs <= track.duration && gap.end - gap.start <= recordingSearchMs) {
-          recovery.target = { startMs: gap.start, endMs: gap.end };
+          recovery.target = { startMs: gap.start, endMs: gap.end, seekMs: to };
           work.survey = recovery;
         }
         logDiagnostic?.("creator", "recording-retry", {
@@ -433,11 +432,13 @@ export function createRecordingRetry(host: Host, view: Window, actions: Actions)
       actions.notice("failed");
       return;
     }
+    const recovery = retry ? gapRecovery(attempt, gap, track.duration, !!work.interrupted) : undefined;
     if (retry) {
-      to = gapSeek(gap, track.duration, attempt, to, !work.interrupted && next?.avoidZero);
+      to = gapSeek(gap, track.duration, attempt, to, recovery, !work.interrupted && next?.avoidZero,
+        work.interrupted ? undefined : next?.survey);
       if (track.blockGaps) to = verificationSeek(track.blockGaps, gap, to, position, attempt);
     }
-    seek(track, work, gap, to, retry, attempt, entered);
+    seek(track, work, gap, to, retry, attempt, entered, recovery);
   }
 
   // A dispatched command may never move playback. Keep the original

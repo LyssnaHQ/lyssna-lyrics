@@ -5,7 +5,7 @@ export type GapRecovery = {
   reachMs: number;
   // Shared only by the retry and the capture windows for that seek.
   target?: {
-    startMs: number; endMs: number;
+    startMs: number; endMs: number; seekMs: number;
     checked?: { startMs: number; endMs: number; needsSecondPass: boolean; openingMute: boolean };
   };
 };
