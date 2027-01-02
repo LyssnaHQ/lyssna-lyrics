@@ -1,3 +1,5 @@
+import { followSung, sungRows } from "./tall-line";
+
 interface ScrollLayout {
   container: HTMLElement;
   line: HTMLElement;
@@ -9,12 +11,14 @@ interface ScrollLayout {
   harmonies: (HTMLElement | null)[];
   protectedLead: HTMLElement | null;
   floor?: number;
+  /** Lyric time, for a line too tall for the sidebar. */
+  time: number;
 }
 
 // The sidebar keeps one faded row above the active line. The expanded
 // sidebar and the lyrics page both follow the centre of the active line.
 export function measureLyricScroll({
-  container, line, first, credits, compact, captions, minimal, harmonies, protectedLead, floor,
+  container, line, first, credits, compact, captions, minimal, harmonies, protectedLead, floor, time,
 }: ScrollLayout) {
   let height = container.clientHeight;
   if (!height) return;
@@ -34,13 +38,19 @@ export function measureLyricScroll({
 
   const end = container.scrollHeight - height;
   const lineTop = line.offsetTop;
-  const base = Math.max(0, Math.min(end, lineTop + (card ? 0 : lineHeight / 2) - focus));
+  // A line too tall for the sidebar follows its words down, staying clear
+  // of the bottom fade.
+  const room = card ? height * 0.8 - focus : Infinity;
+  const rows = lineHeight > room ? sungRows(line) : [];
+  const sungAt = (at: number) => followSung(rows, at, lineHeight, room);
+  const sung = sungAt(time);
+  const base = Math.max(0, Math.min(end, lineTop + sung.offset + (card ? 0 : lineHeight / 2) - focus));
   let target = base;
   let leadLimit = end;
   if (harmonies.length || floor !== undefined) {
     // A backing part can advance the scroll without pushing the lead
     // above the top fade. Keep that advance until the lead catches up.
-    if (protectedLead) leadLimit = Math.max(base, protectedLead.offsetTop - height * 0.10);
+    if (protectedLead) leadLimit = Math.max(base, protectedLead.offsetTop + (protectedLead === line ? sung.singingTop : 0) - height * 0.10);
     target = Math.max(base, Math.min(leadLimit, floor ?? base));
     for (const harmony of harmonies) {
       const size = harmony?.offsetHeight;
@@ -67,5 +77,5 @@ export function measureLyricScroll({
       target = Math.max(target, Math.min(end, leadLimit, lineTop - (card ? focus : 0)));
     }
   }
-  return { height, end, target, floor, beforeCredits, creditsTop };
+  return { height, end, target, floor, beforeCredits, creditsTop, sung, sungAt };
 }

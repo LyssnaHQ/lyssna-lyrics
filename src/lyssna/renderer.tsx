@@ -198,6 +198,7 @@ export function LyricsDisplay({
   const lines = useRef<(HTMLElement | null)[]>([]);
   const [pausedLine, setPausedLine] = useState<{ line: Line; index: number; from: number; target: number }>();
   const lineSeekUntil = useRef(0);
+  const followRows = useRef<((time: number) => void) | undefined>(undefined);
   const transport = useLatest({ playing, positionMs, onSeek });
   const selected = !playing && pausedLine && lyrics.lines[pausedLine.index] === pausedLine.line &&
     (positionMs === pausedLine.from || Math.abs(positionMs - pausedLine.target) <= 25) ? pausedLine.index : undefined;
@@ -302,6 +303,8 @@ export function LyricsDisplay({
   const gap = useMemo(() => lyrics.synced && selected === undefined
     ? vocalGap(lyrics.lines, followBoundary) : undefined, [lyrics, selected, followBoundary]);
   const gapLead = !placingCue && gap ? leadAt(gap.end) : undefined;
+  const sungTime = useRef(lyricTime);
+  sungTime.current = lyricTime;
   const scrollGap = gapLead !== undefined && lyrics.lines[gapLead].start_ms === gap?.end ? gap : undefined;
   // A countdown stays mounted while hidden. Its row only changes when
   // the gap layout changes or the lyrics view itself is replaced.
@@ -500,14 +503,18 @@ export function LyricsDisplay({
       }
     };
     let fitted = container.clientWidth;
+    // The next row's check, so playback frames in between cost nothing.
+    let rowsFrom = Infinity, rowsUntil = -Infinity;
     const retarget = (confirmCue = false, refreshed = false) => {
       lastPixel = undefined;
       const bounds = measureLyricScroll({
         container, line, first: lines.current[0], credits: scrollingCredits.current,
         compact, captions, minimal: settings.lyrics_minimal,
         harmonies, protectedLead, floor: backingFloor.current,
+        time: sungTime.current,
       });
       if (!bounds) return;
+      rowsFrom = Infinity;
       const rewrapped = refreshed || fitted !== container.clientWidth;
       fitted = container.clientWidth;
       const previousTarget = spring.current.target;
@@ -613,6 +620,15 @@ export function LyricsDisplay({
       }
     };
     retarget();
+    followRows.current = time => {
+      sungTime.current = time;
+      const bounds = scrollBounds.current;
+      if (!bounds || (time >= rowsFrom && time < rowsUntil)) return;
+      const now = bounds.sungAt(time);
+      rowsFrom = time;
+      rowsUntil = now.next;
+      if (now.offset !== bounds.sung.offset) retarget();
+    };
     reflow.current = (shift, refreshed = false) => {
       // Expanding a previously unseen line may change its wrapping. Keep
       // the visible text anchored and recompute the exact scroll target.
@@ -650,6 +666,7 @@ export function LyricsDisplay({
     if (album) observer.observe(album);
     return () => {
       reflow.current = undefined;
+      followRows.current = undefined;
       view.cancelAnimationFrame(frame);
       view.cancelAnimationFrame(placementFrame);
       view.cancelAnimationFrame(resizeFrame);
@@ -679,6 +696,8 @@ export function LyricsDisplay({
     placingCue,
     scrollGap?.start,
   ]);
+  // A seek within a tall line changes its row without changing the line.
+  useLayoutEffect(() => followRows.current?.(lyricTime), [lyricTime]);
   useLayoutEffect(() => {
     // Held until follow mode resumes, so a jump while browsing still glides.
     if (following) jumped.current = false;
@@ -724,6 +743,7 @@ export function LyricsDisplay({
       scrollClock.current.position = time;
       scrollClock.current.time = time + scrollLead;
       animator.current?.update(time, playing);
+      followRows.current?.(time);
       if (inkFrames) for (const draw of inkFrames) draw(time);
       paintFade(time);
       if (gap) countdown.current?.(time);
