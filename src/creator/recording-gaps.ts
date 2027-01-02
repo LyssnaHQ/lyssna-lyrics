@@ -18,11 +18,10 @@ export type RecordingTrack = {
   complete?: boolean;
   hasAudio?: boolean;
   advancing?: boolean;
-  attempts: RecordingGap[];
+  attempts: (RecordingGap & { survey?: GapRecovery })[];
   unavailableCount: number;
   missingFrames: number;
   blockGaps?: BlockGap[];
-  through?: number;
   lastPosition?: number;
   retryAt?: number;
   resumeCheck?: number;
@@ -56,19 +55,30 @@ export function gapRecovery(attempt: number): GapRecovery | undefined {
   return { reachMs: recoveryReachMs[Math.min(attempt - maxGapRetries, recoveryReachMs.length - 1)] };
 }
 
-export function attemptsFor(track: RecordingTrack, gap: RecordingGap) {
+export function retryPlan(track: RecordingTrack, gap: RecordingGap) {
   // Count a shrinking internal gap once per seek. A moving recording
   // frontier and disjoint dropouts each get their own attempts.
-  let count = 0;
+  let stage = 0, count = 0, needsSecondPass = false;
   for (const previous of track.attempts) {
     // Once a broad gap shrinks to a repairable seam, allow independent
     // confirmation passes. All seeks still count against the track cap.
     if (gap.end < track.duration && gap.end - gap.start <= recordingProbeMs &&
         previous.end - previous.start > recordingSearchMs) continue;
+    const checked = previous.survey?.target?.checked;
     if (previous.start < gap.end && gap.start < previous.end &&
-        (previous.end < track.duration || Math.abs(previous.start - gap.start) < 250)) count++;
+        (previous.end < track.duration || Math.abs(previous.start - gap.start) < 250)) {
+      count++;
+      stage++;
+      needsSecondPass = !!checked?.needsSecondPass && previous.start === gap.start && previous.end === gap.end;
+    } else if (checked && checked.startMs <= gap.start && checked.endMs >= gap.end) {
+      // A neighboring hole already reached the wide comparison with
+      // this one. Restarting ordinary probes would split the group again.
+      stage = Math.max(stage, maxGapRetries);
+    }
   }
-  return count;
+  // A first observation at the limit still needs an independent replay.
+  // Allow just one, inside the existing per-track cap.
+  return { stage, count, available: stage < maxGapAttempts || (stage === maxGapAttempts && needsSecondPass) };
 }
 
 // Charge only the observed interval, even when the rest of the

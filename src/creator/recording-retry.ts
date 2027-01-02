@@ -3,7 +3,7 @@ import type { Host } from "../host";
 import type { RecordingGap, RecordingUpdate } from "./captured-replay";
 import { recordingProbeMs, recordingSearchMs, type GapRecovery } from "./recording-alignment";
 import {
-  attemptsFor, gapRecovery, gapSeek, interruptedRange, maxGapAttempts, maxTrackRetries, urgentTailMs, verificationPosition,
+  gapRecovery, gapSeek, interruptedRange, maxTrackRetries, retryPlan, urgentTailMs, verificationPosition,
   type Interruption, type RecordingTrack,
 } from "./recording-gaps";
 import { verificationSeek, type BlockGap } from "./recording-blocks";
@@ -109,15 +109,13 @@ export function createRecordingRetry(host: Host, view: Window, actions: Actions)
 
   function saved(track: RecordingTrack, summary: RecordingUpdate) {
     if (summary.missingFrames === undefined) return;
-    // A repair may write an earlier tile. Never move the known recording
-    // frontier backwards when checking for a new hole behind it.
-    const through = Math.max(track.through ?? 0, summary.frames + summary.missingFrames);
-    const missing = through - summary.frames;
+    // The writer reports the committed frontier, including any section shift.
+    const missing = summary.missingFrames;
+    const through = summary.frames + missing;
     // A new gap takes priority over the idle tail. Keep a scheduled
     // interruption intact while its last packets are being saved.
     if (plan?.gaps && !plan.interrupted && missing > track.missingFrames &&
         (plan.watchingTail || plan.checkAt === undefined)) plan.checkAt = 0;
-    track.through = through;
     track.missingFrames = missing;
     if (plan?.watchingTail && plan.checkAt !== 0) plan.checkAt = frontierCheck(track, through * 1000 / summary.sampleRate);
   }
@@ -190,7 +188,7 @@ export function createRecordingRetry(host: Host, view: Window, actions: Actions)
       view.clearTimeout(work.timer);
       work.timer = undefined;
       work.controller = undefined;
-      const available = (gap: RecordingGap) => attemptsFor(track, gap) < maxGapAttempts;
+      const available = (gap: RecordingGap) => retryPlan(track, gap).available;
       if (interruptions) {
         const urgent = interruptedRange(track, gaps, interruptions, available);
         // An old take may already cover this loss, or this gap may have
@@ -309,15 +307,16 @@ export function createRecordingRetry(host: Host, view: Window, actions: Actions)
       request.tolerance = Math.min(1000, Math.max(50, distance / 2));
       const recovery = retry ? gapRecovery(attempt) : undefined;
       if (retry) {
-        track.attempts.push(gap);
+        track.attempts.push({ ...gap, survey: recovery });
         actions.notice("checking");
         if (recovery && !work.interrupted && gap.start >= recordingProbeMs &&
             gap.end + recordingProbeMs <= track.duration && gap.end - gap.start <= recordingSearchMs) {
-          recovery.target = { startMs: gap.start, endMs: gap.end, checked: false };
+          recovery.target = { startMs: gap.start, endMs: gap.end };
           work.survey = recovery;
         }
         logDiagnostic?.("creator", "recording-retry", {
-          startMs: gap.start, endMs: gap.end, seekMs: to, attempt: attempt + 1,
+          startMs: gap.start, endMs: gap.end, seekMs: to, attempt: retryPlan(track, gap).count,
+          stage: attempt + 1, trackAttempts: track.attempts.length,
           strategy: recovery ? "wide" : "ordinary", reachMs: recovery?.reachMs,
         });
       }
@@ -406,7 +405,7 @@ export function createRecordingRetry(host: Host, view: Window, actions: Actions)
     if (work.index && position < gaps[work.index - 1].end + 750) return;
     const gap = gaps[work.index];
     const tail = gap.end >= track.duration;
-    const attempt = retry ? attemptsFor(track, gap) : 0;
+    const attempt = retry ? retryPlan(track, gap).stage : 0;
     let to = Math.max(0, Math.min(gap.seek, gap.start - (attempt + 1) * 1000));
     function entered() {
       work.index++;

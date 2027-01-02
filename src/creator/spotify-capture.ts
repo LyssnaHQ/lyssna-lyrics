@@ -5,7 +5,7 @@ import { createChangeListeners } from "../change-listeners";
 import { createCaptureEncoder, trimMuteStart, type ReplayBatch } from "./capture-batches";
 import { drainCapture } from "./capture-drain";
 import { closePause, resumeGap, type CapturePause } from "./capture-pause";
-import { minimumShoulderMs } from "./recording-alignment";
+import { minimumShoulderMs, seekSettlingMs } from "./recording-alignment";
 import { captureBlockFrames, captureContext, captureStream } from "./capture-stream";
 import { checkLocalPlayback, localPlaybackCheckMs, localPlaybackMessage, playbackIsLocal, watchLocalPlayback } from "../spotify-connect";
 import type { Host } from "../host";
@@ -56,7 +56,6 @@ const dropoutMessage = "Possible audio dropout. Use Skip to missing to record th
 const pausedMessage = "Recording paused. Press Play to record.";
 const preparingMessage = "Preparing recording.";
 const visualiserInterval = 20;
-const seekSettlingMs = 160;
 // Spotify's confirmed pause position can trail its extrapolated clock.
 const pauseBufferMs = 400;
 const minimumVideo = { width: { max: 16 }, height: { max: 16 }, frameRate: { max: 1 } };
@@ -929,7 +928,8 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
             const passId = ++nextReplayId;
             replay = { id: passId, uri, duration, from: toFrame(from), resumeAt, resumed, opening, verification: cut?.gaps,
               pass: {
-                report: (event, fields) => logDiagnostic?.("creator", event, { pass: passId, ...fields }),
+                // Long playlist sessions can rotate the initial format events out of the log.
+                report: (event, fields) => logDiagnostic?.("creator", event, { pass: passId, blockFrames, ...fields }),
                 recovery: retryRecovery,
                 track: song?.title && song.artists && spotifySongUri(song.id) === uri ? {
                   uri, title: song.title, artists: song.artists, album: song.album, cover: song.cover, duration,

@@ -166,11 +166,40 @@ export function stitchEdge(check: GapCheck, saved: Uint8Array, from: number, to:
   return cursor === to && side === "left" ? edge - from : 0;
 }
 
-function firstDisagreement(a: Int32Array, b: Int32Array) {
-  if (a.length !== b.length) return 0;
+// A seek can disturb the beginning of a replay. Only consider a later
+// shoulder at the offset found on the far side of the gap. Check the raw
+// stereo samples in short windows before doing the full offset search.
+export function stereoShoulder(check: GapCheck, saved: Uint8Array, from: number, to: number) {
+  let cursor = from, signal = false;
+  const energy = [0, 0], error = [0, 0];
+  for (const packet of check.probes) {
+    const start = Math.max(cursor, packet.startFrame), end = Math.min(to, endOf(packet));
+    if (start >= end) continue;
+    if (start !== cursor || packet.suspect) return false;
+    for (let i = start; i < end; i++) {
+      for (let channel = 0; channel < channels; channel++) {
+        const a = packet.samples[(i - packet.startFrame) * channels + channel];
+        const b = pcm24(saved, ((i - from) * channels + channel) * pcm24Bytes);
+        energy[channel] += a * a + b * b;
+        error[channel] += (a - b) ** 2;
+        if ((i + 1 - from) % 256 === 0 || i + 1 === to) {
+          if (error[channel] > 0.04 * energy[channel]) return false;
+          if (energy[channel]) signal = true;
+          energy[channel] = error[channel] = 0;
+        }
+      }
+    }
+    cursor = end;
+  }
+  return cursor === to && signal;
+}
+
+function disagreement(a: Int32Array, b: Int32Array) {
+  if (a.length !== b.length) return { first: -1, last: -1, blocks: 0 };
   // Compare short blocks separately so a loud passage cannot hide a
   // disagreement over a quiet join.
   let signal = false;
+  let first = -1, last = -1, blocks = 0;
   for (let start = 0; start < a.length; start += 64) {
     const end = Math.min(a.length, start + 64);
     let energy = 0, error = 0;
@@ -178,10 +207,14 @@ function firstDisagreement(a: Int32Array, b: Int32Array) {
       energy += a[i] * a[i] + b[i] * b[i];
       error += (a[i] - b[i]) ** 2;
     }
-    if (error > 0.04 * energy) return start / channels * 8;
+    if (error > 0.04 * energy) {
+      last = start / channels * 8;
+      if (!blocks) first = last;
+      blocks++;
+    }
     if (energy) signal = true;
   }
-  return signal ? undefined : 0;
+  if (!signal || blocks) return { first, last, blocks };
 }
 
 // An ordinary second take can verify a rest with the exact same
@@ -200,7 +233,7 @@ export function replayRests(check: GapCheck, start: number, end: number, probe: 
 // two independently placed replays before replacing conflicting samples.
 // Keep the last four observations. A bad replay between two good ones
 // must not evict the first before the third can corroborate it.
-export function confirmed(history: RepairEvidence[], key: string, pass: RecordingPass, check: GapCheck,
+export function compareEvidence(history: RepairEvidence[], key: string, pass: RecordingPass, check: GapCheck,
   first: number, last: number, patchStart: number, rests?: number[]) {
   const samples = new Int32Array(Math.ceil((last - first) / 8) * channels);
   for (const packet of check.probes) {
@@ -213,28 +246,33 @@ export function confirmed(history: RepairEvidence[], key: string, pass: Recordin
     }
   }
   const frames = last - first;
-  let compared = 0, agreedThrough = 0;
+  let compared = 0;
+  let closest: ReturnType<typeof disagreement>;
   for (const prior of history) {
     if (prior.key !== key || prior.start !== check.start || prior.end !== check.end ||
         prior.patchStart !== patchStart || prior.frames !== frames || prior.placement === pass.placement ||
         rests?.length !== prior.rests?.length || rests?.some((frame, i) => frame !== prior.rests![i])) continue;
-    const mismatch = firstDisagreement(prior.samples, samples);
+    const mismatch = disagreement(prior.samples, samples);
     if (mismatch === undefined) {
       for (let i = history.length - 1; i >= 0; i--) {
         const item = history[i];
         if (item.key === key && item.start === check.start && item.end === check.end) history.splice(i, 1);
       }
-      return true;
+      return "confirmed";
     }
     compared++;
-    agreedThrough = Math.max(agreedThrough, mismatch);
+    if (!closest || mismatch.first > closest.first ||
+        (mismatch.first === closest.first && mismatch.blocks < closest.blocks)) closest = mismatch;
   }
   pass.report?.("recording-gap-evidence", {
-    patchStart, frames, compared, firstDisagreeingBlockFrame: compared ? patchStart + agreedThrough : undefined,
+    patchStart, frames, compared, replayLeadFrames: first - check.probes[0].startFrame,
+    firstDisagreeingBlockFrame: closest?.blocks ? patchStart + closest.first : undefined,
+    lastDisagreeingBlockFrame: closest?.blocks ? patchStart + closest.last : undefined,
+    disagreeingBlocks: closest?.blocks,
   });
   if (history.length === 4) history.shift();
   history.push({ key, start: check.start, end: check.end, placement: pass.placement, samples, frames, patchStart, rests });
-  return false;
+  return compared ? "disagreed" : "first";
 }
 
 // Decode one saved window at a time. Most joins match the nearest

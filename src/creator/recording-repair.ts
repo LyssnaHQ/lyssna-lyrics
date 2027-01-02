@@ -1,9 +1,9 @@
 import { requestResult } from "../indexed-db";
 import type { RecordingPass, ReplayPacket } from "./captured-replay";
 import { pcm24, pcm24Bytes } from "./pcm24";
-import { minimumShoulderMs, recordingProbeMs, recordingSearchMs } from "./recording-alignment";
+import { minimumShoulderMs, recordingProbeMs, recordingSearchMs, seekSettlingMs } from "./recording-alignment";
 import {
-  agrees, collectProbes, confirmed, endOf, exactRests, pendingGaps, replayRests, shoulderMatcher, stitchEdge,
+  agrees, collectProbes, compareEvidence, endOf, exactRests, pendingGaps, replayRests, shoulderMatcher, stereoShoulder, stitchEdge,
   type GapCheck, type RepairEvidence,
 } from "./recording-probes";
 import { tileRange, type RecordingTile as Tile } from "./recording-store";
@@ -142,6 +142,7 @@ export async function inspectGap(store: IDBObjectStore, key: string, rate: numbe
   const recovery = pass.recovery;
   const target = recovery?.target;
   let checked: GapCheck | undefined;
+  let needsSecondPass = false;
   const wide = !!recovery;
   let neighbors: Tile[] | undefined;
   const last = endOf(packets[packets.length - 1]);
@@ -200,9 +201,12 @@ export async function inspectGap(store: IDBObjectStore, key: string, rate: numbe
   return { removed, commit() {
     pass.check = pending;
     if (target && checked && !target.checked) {
-      target.checked = true;
-      pass.report?.("recording-survey-checked", {
+      target.checked = {
         startMs: checked.start * 1000 / rate, endMs: checked.end * 1000 / rate,
+        needsSecondPass,
+      };
+      pass.report?.("recording-survey-checked", {
+        ...target.checked,
         islands: checked.islands?.length ?? 0, throughMs: last * 1000 / rate,
       });
     }
@@ -320,7 +324,7 @@ export async function inspectGap(store: IDBObjectStore, key: string, rate: numbe
       }
     }
     const leftFound = before !== undefined, rightFound = after !== undefined;
-    let anchor: "start" | "end" | undefined;
+    let anchor: "start" | "end" | "settled" | undefined;
     const edgeGrid = Math.round(rate * recoveryEdgeGridMs / 1000);
     if (wide && before === undefined && after !== undefined && check.leftStart === check.leftBoundary) {
       // The take agrees with a reliable end window. Anchor its coverage
@@ -430,6 +434,22 @@ export async function inspectGap(store: IDBObjectStore, key: string, rate: numbe
         const saved = earlier && fillStart >= leftStart ? earlier.subarray((fillStart - leftStart) * channels * pcm24Bytes) :
           stereoRange(tiles, fillStart, check.start, rate) ?? await pcmRange(store, key, fillStart, check.start, rate);
         if (saved) keptLeft = stitchEdge(check, saved, fillStart + before, check.start + before, minimum, "left");
+        // A zero seek can place the first comparison inside the player's
+        // settling interval. Look between the coarse windows for a full
+        // shoulder after it. Never move the join on timing alone.
+        const settled = first - before + Math.ceil(rate * seekSettlingMs / 1000);
+        if (anchor === "start" && !keptLeft && saved && fillStart < settled) {
+          const limit = Math.min(check.start - probe, settled + 2 * radius);
+          for (let start = Math.ceil(settled / edgeGrid) * edgeGrid; start <= limit; start += edgeGrid) {
+            const offset = start - fillStart;
+            const bytes = saved.subarray(offset * channels * pcm24Bytes);
+            if (!stereoShoulder(check, bytes, start + before, start + before + probe)) continue;
+            if (match(saved, offset, start - first) !== before) continue;
+            keptLeft = offset + Math.floor(probe / 2);
+            anchor = "settled";
+            break;
+          }
+        }
       }
       if (join - check.end >= minimum) {
         const saved = extended && extended.length >= (join - check.end) * channels * pcm24Bytes ? extended :
@@ -457,7 +477,9 @@ export async function inspectGap(store: IDBObjectStore, key: string, rate: numbe
       const from = fillStart + before - (verifyRest ? probe : keptLeft ? minimum : 0);
       const to = fillEnd + before + (verifyRest ? probe : keptRight ? minimum : 0);
       if (fillEnd <= fillStart || from < first || to > endOf(check.probes.at(-1)!)) return 0;
-      if (!confirmed(history ??= evidence.slice(), key, pass, check, from, to, from - before, verifyRest ? rests : undefined)) {
+      const result = compareEvidence(history ??= evidence.slice(), key, pass, check, from, to, from - before, verifyRest ? rests : undefined);
+      if (result !== "confirmed") {
+        if (checked === check && result === "first") needsSecondPass = true;
         pass.report?.("recording-gap-confirming", {
           startMs: check.start * 1000 / rate, endMs: check.end * 1000 / rate,
           strategy: wide ? "wide" : "ordinary", reachMs: recovery?.reachMs, anchor: anchor ?? "both",

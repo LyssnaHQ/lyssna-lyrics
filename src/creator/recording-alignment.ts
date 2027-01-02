@@ -4,11 +4,15 @@ export type RecordingMatch = { offset: number; correlation: number };
 export type GapRecovery = {
   reachMs: number;
   // Shared only by the retry and the capture windows for that seek.
-  target?: { startMs: number; endMs: number; checked: boolean };
+  target?: {
+    startMs: number; endMs: number;
+    checked?: { startMs: number; endMs: number; needsSecondPass: boolean };
+  };
 };
 
 export const recordingSearchMs = 200;
 export const recordingProbeMs = 70;
+export const seekSettlingMs = 160;
 export const minimumShoulderMs = 8;
 export const defaultBlockFrames = 128;
 export const preferredBlockFrames = 64;

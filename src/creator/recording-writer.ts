@@ -112,7 +112,6 @@ async function savePackets(requested: string, packets: ReplayPacket[], evidence:
         duration: duration || previous?.duration,
         version: 4, checkedGaps: true,
       };
-      let writtenThrough = 0;
       await Promise.all([...changes].map(async ([index, writes]) => {
         const existing = await requestResult<Tile | undefined>(tiles.get([uri, index]));
         const tile: Tile = existing ?? { uri, index, samples: new Uint8Array(sampleRate * channels * pcm24Bytes), ranges: [] };
@@ -128,7 +127,6 @@ async function savePackets(requested: string, packets: ReplayPacket[], evidence:
         tile.samples = packed;
         const frames = coverage(tile.ranges);
         const base = index * sampleRate;
-        writtenThrough = Math.max(writtenThrough, base + tile.ranges.at(-1)!.end);
         if (spans) for (const { start, end } of tile.ranges) spans.push({ start: base + start, end: base + end });
         next.frames += frames - before;
         if (next.bytes !== undefined) next.bytes += tileBytes(tile) - previousBytes;
@@ -139,14 +137,21 @@ async function savePackets(requested: string, packets: ReplayPacket[], evidence:
         // A successful seal already writes the final record in this transaction.
         const partial = spans && partialSpans(next, duration, mergeRanges(spans));
         const edges = partial ? undefined : await sealRecording(write, next, duration);
-        if (partial) {
-          next.spans = partial;
-          writtenThrough = partial.at(-1)!.end;
-        }
+        if (partial) next.spans = partial;
         if (!edges) tracks.put(next);
-        // A contiguous take covers every frame up to its last write. Only
-        // re-read the timeline when a hole opens behind the recording head.
-        const missingFrames = Math.max(0, writtenThrough - next.frames);
+        // A repair may only touch an early tile. If a shift or replacement
+        // invalidated the index, find the actual last recorded frame in
+        // this transaction. An empty tile can remain after a left shift.
+        let through = partial?.at(-1)?.end;
+        if (!edges && through === undefined) {
+          await readTileTimings(tiles, uri, tile => {
+            const last = tile.ranges.at(-1);
+            if (!last) return;
+            through = tile.index * sampleRate + last.end;
+            return false;
+          }, "prev");
+        }
+        const missingFrames = Math.max(0, (through ?? next.frames) - next.frames);
         summary = { uri, sampleRate, frames: next.frames, sealed: !!edges, edges, seconds, duration, missingFrames };
         if (!edges) summary.legacy = legacy;
       } else if (previous && spans && !previous.spans && partialSpans(previous, duration, spans)) {
@@ -168,6 +173,7 @@ async function savePackets(requested: string, packets: ReplayPacket[], evidence:
     pass.report?.("recording-pass-coverage", {
       fresh: pass.freshKey === requested, sampleRate: summary.sampleRate, savedFrames: summary.frames,
       missingFrames: summary.missingFrames, sealed: !!summary.sealed,
+      totalMissingFrames: Math.max(0, Math.ceil(duration * summary.sampleRate / 1000) - summary.frames),
     });
   }
   // Keep metadata on the recording itself. A later cache clear should also
